@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for Android 13 full-screen capture and Android 14+ source selection."""
+"""Regression tests for API 33 full-display and API 34+/37 app-window capture paths."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,29 +10,31 @@ en = (ROOT / "app/res/values/strings.xml").read_text(encoding="utf-8")
 ru = (ROOT / "app/res/values-ru/strings.xml").read_text(encoding="utf-8")
 
 checks = {
-    "API 34 can explicitly force the primary display":
-        "MediaProjectionConfig.createConfigForDefaultDisplay()" in main,
-    "API 34 retains the Android app/display chooser":
+    "API 34+ uses the system source chooser":
         "MediaProjectionConfig.createConfigForUserChoice()" in main,
+    "Android 17 enables only app-window projection":
+        "PROJECTION_SOURCE_DISPLAY, false" in main and
+        "PROJECTION_SOURCE_APP, true" in main and
+        "PROJECTION_SOURCE_APP_CONTENT, false" in main and
+        "setInitiallySelectedSource(appSource)" in main,
     "Android 13 always uses the standard full-screen consent intent":
         "else manager.createScreenCaptureIntent()" in main and "sdkInt < 34" in scope,
-    "Android 14+ defaults to the system source chooser":
-        "return sdkInt >= 34 ? USER_CHOICE : FULL_DISPLAY;" in scope,
-    "Android 13 defaults to full display":
-        "if (sdkInt < 34) return FULL_DISPLAY;" in scope,
-    "Consent result carries the selected capture source":
+    "Android 14+ resolves to user-choice, not full-display":
+        "if (sdkInt < 34) return FULL_DISPLAY;" in scope and "return USER_CHOICE;" in scope,
+    "Consent result retains the effective capture-scope contract":
         "putExtra(CaptureService.CAPTURE_SCOPE, captureScope)" in main,
-    "Compose exposes the source selector on API 34+":
-        "captureScopeSelectable = Build.VERSION.SDK_INT >= 34" in main and
-        "CaptureScope.PREFERENCE" in compose,
-    "English resources explain Android 13 full-screen capture":
-        "Android 13 uses full-screen capture" in en and "App-only selection" in en,
-    "Russian resources explain Android 13 full-screen capture":
-        "Android 13 использует захват всего экрана" in ru and "Выбор только одного приложения" in ru,
+    "Compose presents API-specific capture guidance without a dangerous full-display switch":
+        "Description(state.captureNote)" in compose and "captureScopeSelectable = false" in main,
+    "English resources explain the API 33 limitation and app selection":
+        "Android 13 supports full-display capture only" in en and
+        "choose a single app" in en and "Android 17" in en,
+    "Russian resources explain the API 33 limitation and app selection":
+        "Android 13 поддерживает только захват всего дисплея" in ru and
+        "выбрать одно приложение" in ru and "Android 17" in ru,
     "Display-rate display note does not force a 60 Hz minimum":
         "DemoActivity.rateLimit(display).toInt().coerceAtLeast(15)" in main,
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("Capture source prompt regression failed: " + "; ".join(failed))
-print("Capture source prompt regression passed: API 33 full screen; API 34+ defaults to Android's app/display chooser.")
+print("Capture source prompt regression passed: API 33 full display; API 34–36 user choice; API 37 app-only.")
