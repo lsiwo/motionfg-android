@@ -1,3 +1,16 @@
+# Motion FG 1.1.4 — capture source and black-output correction
+
+- Do not expand the fullscreen presentation SurfaceView merely because EGL swaps successfully. The source stream must first produce a verified non-black frame.
+- Add source readiness and black/probe state to the renderer heartbeat.
+- Android 17 (API 37) now offers app-window projection only; display-wide capture is excluded to prevent the full-screen output layer feeding back into its own input.
+- Android 14–16 use the system source chooser; select one app (the game), not the entire display.
+- Android 13 retains standard full-display projection; the public API does not provide app-window selection on that release.
+- Update regression tests and the runtime SHA-256 manifest.
+
+CI/build checks are required before publication. No physical-device test is claimed.
+
+---
+
 # Motion FG 1.1.3 — full-screen capture black-frame hotfix
 
 - Removed `FLAG_SECURE` from the full-screen output SurfaceView. Android excludes secure surfaces from screenshots and MediaProjection; since this surface expands to the display bounds, the captured game could become a full-screen black frame.
