@@ -62,7 +62,7 @@ require("main.postDelayed(inspectSystemUi, 90L);" in OVERLAY,
 require("hasBlockingSystemUiWindow()" in OVERLAY and "AccessibilityWindowInfo.TYPE_SYSTEM" in OVERLAY,
         "System UI overlays must be identified from system windows")
 window_probe_start = OVERLAY.index("private boolean hasBlockingSystemUiWindow()")
-window_probe_end = OVERLAY.index("\\n    void hide()", window_probe_start)
+window_probe_end = OVERLAY.index("\n    void hide()", window_probe_start)
 window_probe = OVERLAY[window_probe_start:window_probe_end]
 require("item.isActive()" not in window_probe and "item.isFocused()" not in window_probe,
         "Persistent focused status/navigation bars must not be mistaken for transient panels")
