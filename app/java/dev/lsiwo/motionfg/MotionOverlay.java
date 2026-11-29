@@ -227,6 +227,7 @@ public final class MotionOverlay extends AccessibilityService {
         placeBubble();
         try {
             windows.addView(bubble, bubbleLayout);
+            android.util.Log.i("MotionFG", "In-game controls bubble attached");
         } catch (RuntimeException error) {
             // The presentation SurfaceView is essential; the draggable settings
             // bubble is optional and must not take down an otherwise valid session.
@@ -765,6 +766,10 @@ public final class MotionOverlay extends AccessibilityService {
             // window snapshot below verifies this hint and catches OEM volume dialogs
             // whose accessibility class names are not stable across firmware builds.
             systemUiEventHint = transientSystemUi;
+            if (transientSystemUi && !systemUiVisible) {
+                systemUiVisible = true;
+                applyVisibility();
+            }
         }
         main.removeCallbacks(inspectSystemUi);
         main.postDelayed(inspectSystemUi, 90L);
