@@ -16,6 +16,7 @@ TRACKED_DIRS = ("app/java", "app/kotlin", "app/assets")
 APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/GenerationModePolicy.java",
     "app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java",
+    "app/java/dev/lsiwo/motionfg/CaptureScope.java",
 }
 REMOVED_RUNTIME_PATHS = {
     "app/assets/shaders/fsr_easu.frag",
