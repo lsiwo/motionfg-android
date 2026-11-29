@@ -1,0 +1,34 @@
+name: Update published release description
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "release-notes/v1.1.1.ru.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-release-description:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out release notes
+        uses: actions/checkout@v7
+
+      - name: Update GitHub Release description
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit v1.1.1 --notes-file release-notes/v1.1.1.ru.md
+
+      - name: Verify published description
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.1.1 --json body --jq .body > /tmp/release-body.md
+          grep -Fq "Генерация промежуточных кадров для Android-игр и видео" /tmp/release-body.md
+          grep -Fq "Известные ограничения" /tmp/release-body.md
+          echo "Release v1.1.1 description updated and verified."
