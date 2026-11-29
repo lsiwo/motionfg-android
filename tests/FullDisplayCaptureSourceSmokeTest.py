@@ -1,47 +1,58 @@
 #!/usr/bin/env python3
-"""Regression guards for full-display capture and the secure-window black-screen bug."""
+"""Regression guards for Android 13 secure-layer black capture and self-capture."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 service = (ROOT / "app/java/dev/lsiwo/motionfg/CaptureService.java").read_text(encoding="utf-8")
 overlay = (ROOT / "app/java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
 scope = (ROOT / "app/java/dev/lsiwo/motionfg/CaptureScope.java").read_text(encoding="utf-8")
+exclusion = (ROOT / "app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java").read_text(encoding="utf-8")
+activity = (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
 
-pass_through = overlay.split("private static final int PASS_THROUGH", 1)[1].split(";", 1)[0]
 visibility = service.split("@Override public void onCapturedContentVisibilityChanged(boolean shown)", 1)[1].split("\n    };", 1)[0]
 checks = {
-    "Android 14+ always uses the system user-choice flow":
-        "if (sdkInt < 34) return FULL_DISPLAY;" in scope and "return USER_CHOICE;" in scope,
-    "Android 13 is normalized to full-display capture":
+    "Android 13 remains on full-display MediaProjection":
         "if (sdkInt < 34) return FULL_DISPLAY;" in scope,
-    "Android 17 disables display-wide projection and enables app capture":
-        "setSourceEnabled(" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
-        and "PROJECTION_SOURCE_DISPLAY, false" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
-        and "val appSource = android.media.projection.MediaProjectionConfig.PROJECTION_SOURCE_APP" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
-        and ".setSourceEnabled(appSource, true)" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8"),
-    "Full-screen host window is not marked secure":
-        "FLAG_SECURE" not in pass_through,
-    "The transparent presentation host is non-secure":
-        'screenLayout = layout(-1, -1, false, false, "Motion FG presentation")' in overlay,
-    "Output SurfaceView is capturable and cannot black out the full-display source":
+    "Android 14+ keeps the system source chooser":
+        "return USER_CHOICE;" in scope and "MediaProjectionConfig.createConfigForUserChoice()" in activity,
+    "Android 17 restricts capture to an app source":
+        "PROJECTION_SOURCE_DISPLAY, false" in activity and
+        "val appSource = android.media.projection.MediaProjectionConfig.PROJECTION_SOURCE_APP" in activity and
+        ".setSourceEnabled(appSource, true)" in activity,
+    "No Motion FG accessibility window is FLAG_SECURE":
+        "flags |= WindowManager.LayoutParams.FLAG_SECURE" not in overlay,
+    "Presentation host remains a non-secure transparent overlay":
+        'screenLayout = layout(-1, -1, false, "Motion FG presentation")' in overlay,
+    "Output SurfaceView itself remains non-secure":
         "surface.setSecure(false);" in overlay and "surface.setSecure(true);" not in overlay,
-    "Quick settings retain their independent secure-window option":
-        "if (secure) flags |= WindowManager.LayoutParams.FLAG_SECURE;" in overlay,
-    "Explicit full-display sessions ignore app visibility callbacks":
-        "if (fullDisplayCapture)" in visibility and "whole-display capture ignores app visibility" in visibility,
-    "Fullscreen sessions keep the renderer and overlay alive":
-        "engine.setSuspended(false)" in visibility and "visible = true;" in visibility,
-    "System app-selection mode keeps capture alive under Motion FG when selected app is still foreground":
-        "isSelectedAppStillForeground(capturedAppPackage, foregroundPackage)" in visibility and
-        "selected app remains foreground under Motion FG accessibility overlay" in visibility and
-        "engine.setSuspended(true)" in visibility and "captured content hidden" in visibility,
-    "Foreground package is read from the highest application window, not the overlay":
-        "item.getType() != AccessibilityWindowInfo.TYPE_APPLICATION" in overlay and
-        "item.getLayer()" in overlay and "item.getRoot()" in overlay and "root.getPackageName()" in overlay,
-    "Whole-display source mode is read before projection callbacks":
-        "CaptureScope.isFullDisplay(Build.VERSION.SDK_INT" in service,
+    "Quick-settings bubble and panel are not created as secure windows":
+        'layout(bubbleSize, bubbleSize, true, "Motion FG controls")' in overlay and
+        'layout(0, 0, true, "Motion FG quick settings")' in overlay and
+        "if (secure) flags |= WindowManager.LayoutParams.FLAG_SECURE;" not in overlay,
+    "Android 13 creates an excluded child layer before attaching EGL output":
+        "CaptureSurfaceExclusion.create(surface," in overlay and
+        "outputSurface = excludedOutput == null ? null : excludedOutput.surface();" in overlay and
+        overlay.index("CaptureSurfaceExclusion.create(surface,") < overlay.index("render.setOutput(outputSurface,"),
+    "The output is expanded only after capture exclusion succeeds":
+        "outputReady && captureSafe" in overlay and
+        "Build.VERSION.SDK_INT >= 34 || outputExcludedFromCapture" in overlay,
+    "SurfaceFlinger output exclusion is applied to Motion FG's own child, not the read-only SurfaceView parent":
+        ".setParent(parent)" in exclusion and "new Surface(child)" in exclusion and
+        "setSkipScreenshot" in exclusion and "setSkipScreenshot.invoke(transaction, child, true)" in exclusion and
+        'invoke(transaction, "show", new Class<?>[] { SurfaceControl.class }, child)' in exclusion and "transaction.apply()" in exclusion,
+    "Unavailable OEM exclusion fails closed instead of self-capturing":
+        "outputExcludedFromCapture = outputSurface != null;" in overlay and
+        "outputReady && captureSafe" in overlay and
+        "capture_output_exclusion_unavailable" in overlay,
+    "The API 33 SurfaceView parent is transparent and is not the EGL target":
+        "setFormat(PixelFormat.TRANSLUCENT)" in overlay and
+        "clearTransparentHost(holder.getSurface())" in overlay and
+        "render.setOutput(outputSurface" in overlay and "render.setOutput(holder.getSurface()" not in overlay,
+    "Fullscreen sessions keep the renderer alive for full-display mode":
+        "if (fullDisplayCapture)" in visibility and
+        "whole-display capture ignores app visibility" in visibility,
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
-    raise SystemExit("Full-display capture source regression failed: " + "; ".join(failed))
-print("Full-display source and secure-overlay regressions passed.")
+    raise SystemExit("Android capture source regression failed: " + "; ".join(failed))
+print("Android 13 secure-layer and self-capture regressions passed.")

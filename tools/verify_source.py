@@ -45,9 +45,9 @@ if manifest is not None:
         fail("The source manifest must not declare package; Gradle namespace owns it")
     if manifest.find("uses-sdk") is not None:
         fail("The source manifest must not declare SDK levels; Gradle owns them")
-    if not re.search(r'\bversionName\s*=\s*"1\.1\.5"', gradle_app):
+    if not re.search(r'\bversionName\s*=\s*"1\.1\.6"', gradle_app):
         fail("Unexpected app version in app/build.gradle.kts")
-    if not re.search(r"\bversionCode\s*=\s*32\b", gradle_app):
+    if not re.search(r"\bversionCode\s*=\s*33\b", gradle_app):
         fail("Unexpected app version code in app/build.gradle.kts")
     if not re.search(r"\bminSdk\s*=\s*33\b", gradle_app):
         fail("Motion FG must retain Android 13 (API 33) as its minimum supported version")
@@ -129,11 +129,22 @@ if "if (sdkInt < 34) return FULL_DISPLAY;" not in capture_scope \
         or "return USER_CHOICE;" not in capture_scope:
     fail("CaptureScope must force whole-display only on Android 13 and user-choice on API 34+")
 capture_overlay = (APP / "java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
-overlay_flags = capture_overlay.split("private static final int PASS_THROUGH", 1)[1].split(";", 1)[0]
-if "FLAG_SECURE" in overlay_flags or 'screenLayout = layout(-1, -1, false, false, "Motion FG presentation")' not in capture_overlay:
-    fail("The full-screen transparent accessibility host must not be FLAG_SECURE")
+capture_exclusion = (APP / "java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java").read_text(encoding="utf-8")
+if "flags |= WindowManager.LayoutParams.FLAG_SECURE" in capture_overlay or 'screenLayout = layout(-1, -1, false, "Motion FG presentation")' not in capture_overlay:
+    fail("No Motion FG accessibility overlay may use FLAG_SECURE during Android 13 full-display projection")
 if "surface.setSecure(false);" not in capture_overlay or "surface.setSecure(true);" in capture_overlay:
-    fail("The presentation SurfaceView must remain capturable; a secure full-screen surface becomes black in MediaProjection")
+    fail("The presentation SurfaceView must remain non-secure")
+if ".setParent(parent)" not in capture_exclusion or "new Surface(child)" not in capture_exclusion \
+        or "setSkipScreenshot.invoke(transaction, child, true)" not in capture_exclusion \
+        or "transaction.apply()" not in capture_exclusion:
+    fail("Android 13 output must use an app-owned child SurfaceControl excluded from screen mirroring")
+if "CaptureSurfaceExclusion.create(surface," not in capture_overlay \
+        or "outputSurface = excludedOutput == null ? null : excludedOutput.surface();" not in capture_overlay \
+        or "outputReady && captureSafe" not in capture_overlay:
+    fail("Android 13 EGL output must use the excluded child surface and stay collapsed if exclusion fails")
+if "clearTransparentHost(holder.getSurface())" not in capture_overlay \
+        or "render.setOutput(holder.getSurface()" in capture_overlay:
+    fail("Android 13 SurfaceView parent must stay transparent and must not receive EGL output")
 ui_rates = (APP / "java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8")
 if not re.search(r"OUTPUT_RATES\s*=\s*\{\s*15\s*,", ui_rates):
     fail("The live UI target-FPS presets must expose the 15 FPS floor")
@@ -181,8 +192,8 @@ if '"60", "90", "120"' not in overlay:
     fail("Quick settings do not expose the 90/120 FPS capture presets")
 if "new FrameLayout.LayoutParams(1, 1" not in overlay:
     fail("The output surface must start small so it can initialize without covering the game")
-if "int dimension = show && outputReady ? FrameLayout.LayoutParams.MATCH_PARENT : 1;" not in overlay or "surface.setVisibility(View.VISIBLE);" not in overlay:
-    fail("The output surface must stay alive at 1x1 while hidden or waiting")
+if "int dimension = show && outputReady && captureSafe" not in overlay or "surface.setVisibility(View.VISIBLE);" not in overlay or "surfaceParams.width = dimension;" not in overlay:
+    fail("The presentation host must stay attached and expand only after output is ready and capture-safe")
 if "windows.addView(screen, screenLayout);\n        // Initialize the 1x1 pass-through surface" not in overlay:
     fail("The initial waiting counter/SurfaceView visibility state is not applied when the overlay is shown")
 service = (APP / "java/dev/lsiwo/motionfg/CaptureService.java").read_text(encoding="utf-8")

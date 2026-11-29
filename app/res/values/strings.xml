@@ -187,4 +187,5 @@
     <string name="capture_profile" formatted="false">"Processing mode"</string>
     <string name="export_interrupted">Export was interrupted when Android reclaimed the process. Select Export MP4 to start again.</string>
     <string name="could_not_keep_access_to_selected_video">Could not keep access to the selected video. Please select it again.</string>
+    <string name="capture_output_exclusion_unavailable">This Android build blocks per-surface screen-capture exclusion. Motion FG keeps its output collapsed instead of feeding its own image back into capture.</string>
 </resources>
