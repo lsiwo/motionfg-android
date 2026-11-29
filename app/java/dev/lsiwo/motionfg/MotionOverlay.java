@@ -111,7 +111,11 @@ public final class MotionOverlay extends AccessibilityService {
         Context theme = new android.view.ContextThemeWrapper(this, R.style.MotionTheme);
         screen = new FrameLayout(theme);
         surface = new SurfaceView(theme);
-        surface.setSecure(true);
+        // A secure SurfaceView is intentionally omitted from screenshots and
+        // MediaProjection. This view expands to the display bounds, so FLAG_SECURE
+        // here hides the entire captured game image. Keep the presentation surface
+        // capturable; Android 14+ app-window capture separates it from the game window.
+        surface.setSecure(false);
         // The EGL surface must exist before the first frame can be rendered. Keeping
         // this view INVISIBLE creates a startup deadlock. Start with a 1x1 surface so
         // the game remains unobstructed, then expand it after the first successful swap.
