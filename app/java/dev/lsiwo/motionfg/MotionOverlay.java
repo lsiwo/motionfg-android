@@ -73,7 +73,6 @@ public final class MotionOverlay extends AccessibilityService {
             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
     private static final int CORNER = Gravity.TOP | Gravity.LEFT;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable inspectWindows = this::inspectSystemWindows;
     private WindowManager windows;
     private DisplayManager displays;
     private MotionEngine engine;
@@ -90,7 +89,7 @@ public final class MotionOverlay extends AccessibilityService {
     private String colorStatus = "";
     private ScrollView panel;
     private WindowManager.LayoutParams screenLayout, meterLayout, bubbleLayout, panelLayout;
-    private boolean comparing, systemCovered, shadeOpening, outputReady;
+    private boolean comparing, shadeOpening, outputReady;
     // Android 13 mirrors the complete display. Do not expand the presentation surface
     // until SurfaceFlinger confirms that its buffer is excluded from screen mirroring.
     private boolean outputExcludedFromCapture = Build.VERSION.SDK_INT >= 34;
@@ -386,7 +385,7 @@ public final class MotionOverlay extends AccessibilityService {
 
     private void updateMeter() {
         if (meter == null) return;
-        if (profile.counter && !comparing && !systemCovered) {
+        if (profile.counter && !comparing && !shadeOpening) {
             String fps = RenderSettings.meter(gameFps, outputFps);
             if (!fps.contentEquals(meter.getText())) meter.setText(fps);
         }
@@ -427,7 +426,7 @@ public final class MotionOverlay extends AccessibilityService {
     }
 
     private void togglePanel() {
-        if (systemCovered || shadeOpening) return;
+        if (shadeOpening) return;
         if (panel != null) closePanel(); else openPanel();
     }
 
@@ -693,8 +692,8 @@ public final class MotionOverlay extends AccessibilityService {
         // hide the EGL host, or resize its surface for a transient volume/shade window.
         // Only the optional quick controls yield while the notification shade opens.
         applyOutputVisibility();
-        if (bubble != null) bubble.setVisibility(systemCovered || shadeOpening ? View.GONE : View.VISIBLE);
-        if (systemCovered || shadeOpening) closePanel();
+        if (bubble != null) bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);
+        if (shadeOpening) closePanel();
         engine.setSuspended(comparing);
         updateMeter();
     }
@@ -735,15 +734,13 @@ public final class MotionOverlay extends AccessibilityService {
         // SurfaceView alpha changes compositor visibility without detaching EGL.
         surface.setVisibility(View.VISIBLE);
         surface.setAlpha(show ? 1f : 0f);
-        meter.setVisibility(show && !systemCovered && !shadeOpening && profile.counter
+        meter.setVisibility(show && !shadeOpening && profile.counter
                 ? View.VISIBLE : View.GONE);
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        // Do not query getWindows() for every system-window animation. On several
-        // OEM builds that Binder query runs on the main thread and causes visible
-        // jank exactly when volume controls and the notification shade animate.
-        // Android system surfaces already render above TYPE_ACCESSIBILITY_OVERLAY.
+        // System surfaces are left to Android's compositor; no window-tree query
+        // or rendering suspension is performed during volume/shade animations.
     }
 
     /**
@@ -791,60 +788,6 @@ public final class MotionOverlay extends AccessibilityService {
         }
     }
 
-    private void inspectSystemWindows() {
-        if (screen == null || windows == null) return;
-        List<AccessibilityWindowInfo> list = null;
-        try {
-            // Window metadata is enough; do not inspect the application's accessibility tree.
-            list = getWindows();
-            if (list == null) return;
-            Rect bounds = windows.getCurrentWindowMetrics().getBounds();
-            Rect rect = new Rect();
-            int appLayer = -1;
-            for (AccessibilityWindowInfo item : list) {
-                if (item.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
-                    appLayer = Math.max(appLayer, item.getLayer());
-                }
-            }
-            boolean covered = false;
-            // System UI is often compact: volume controls, heads-up notifications,
-            // permission prompts and toasts occupy far less than a quarter of the
-            // display. Hide our presentation layer whenever a meaningful system
-            // surface above the game is visible, while ignoring status/navigation bars.
-            int minSystemWidth = Ui.dp(this, 48);
-            int minSystemHeight = Ui.dp(this, 32);
-            float minScreenArea = Math.max(1f, bounds.width() * (float) bounds.height() * 0.0025f);
-            for (AccessibilityWindowInfo item : list) {
-                if (item.getType() != AccessibilityWindowInfo.TYPE_SYSTEM || item.getLayer() <= appLayer) continue;
-                item.getBoundsInScreen(rect);
-                if (!rect.intersect(bounds)) continue;
-                long area = (long) rect.width() * rect.height();
-                if (rect.width() >= minSystemWidth && rect.height() >= minSystemHeight
-                        && area >= minScreenArea) {
-                    covered = true;
-                    break;
-                }
-            }
-            if (systemCovered != covered) {
-                systemCovered = covered;
-                applyVisibility();
-            }
-        } catch (RuntimeException error) {
-            android.util.Log.w("MotionFG", "System window inspection skipped", error);
-        } finally {
-            if (list != null) {
-                for (AccessibilityWindowInfo item : list) {
-                    if (item != null) {
-                        try { item.recycle(); }
-                        catch (RuntimeException recycleError) {
-                            android.util.Log.w("MotionFG", "Window metadata release skipped", recycleError);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     void hide() {
         // Safe to call from onUnbind(), onDestroy(), and CaptureService.onDestroy().
         // Keep cleanup idempotent because these callbacks can arrive back-to-back.
@@ -886,7 +829,7 @@ public final class MotionOverlay extends AccessibilityService {
         engine = null;
         change = null;
         profile = null;
-        comparing = systemCovered = shadeOpening = outputReady = false;
+        comparing = shadeOpening = outputReady = false;
         gameFps = outputFps = 0;
         edgeTop = edgeBottom = 0;
         captureGeometry = null;
