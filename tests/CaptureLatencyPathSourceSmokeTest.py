@@ -34,7 +34,9 @@ assert inputs.index("long timestamp = gpu.latch();") < inputs.index("accept(slot
     "A frame must enter the scheduler immediately after it is latched")
 assert inputs.index("gpu.capture(slot, null, false);") < inputs.index("gpu.submitProbe();"), (
     "The change signature must be queued after the capture, never before it")
-assert "if (!probing && gpu.probeSupported())" in inputs, (
+assert "boolean canProbe = gpu.probeSupported();" in inputs, (
+    "Probe availability must be sampled once and shared with frame-readiness fallback")
+assert "if (!probing && canProbe)" in inputs, (
     "A second signature pass must not be queued while one is still in flight")
 assert inputs.index("accept(slot, candidateTime,") < inputs.index("gpu.prefetchLuma(slot);"), (
     "Luminance prefetch must follow the scheduler hand-off")
