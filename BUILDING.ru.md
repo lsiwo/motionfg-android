@@ -17,7 +17,7 @@
 ```powershell
 $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
-& "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" --install 'platforms;android-37' 'build-tools;36.0.0' 'platform-tools'
+& "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" --install 'platforms;android-37.0' 'build-tools;36.0.0' 'platform-tools'
 & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" --licenses
 ```
 
@@ -27,7 +27,7 @@ $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-  'platforms;android-37' 'build-tools;36.0.0' 'platform-tools'
+  'platforms;android-37.0' 'build-tools;36.0.0' 'platform-tools'
 yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
 ```
 
