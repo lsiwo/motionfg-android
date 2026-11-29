@@ -30,8 +30,13 @@ checks = {
         "if (fullDisplayCapture)" in visibility and "whole-display capture ignores app visibility" in visibility,
     "Fullscreen sessions keep the renderer and overlay alive":
         "engine.setSuspended(false)" in visibility and "visible = true;" in visibility,
-    "System app-selection mode still honors visibility callbacks":
-        "engine.setSuspended(!shown)" in visibility and "captured content hidden" in visibility,
+    "System app-selection mode keeps capture alive under Motion FG when selected app is still foreground":
+        "isSelectedAppStillForeground(capturedAppPackage, foregroundPackage)" in visibility and
+        "selected app remains foreground under Motion FG accessibility overlay" in visibility and
+        "engine.setSuspended(true)" in visibility and "captured content hidden" in visibility,
+    "Foreground package is read from the highest application window, not the overlay":
+        "item.getType() != AccessibilityWindowInfo.TYPE_APPLICATION" in overlay and
+        "item.getLayer()" in overlay and "item.getRoot()" in overlay and "root.getPackageName()" in overlay,
     "Whole-display source mode is read before projection callbacks":
         "CaptureScope.isFullDisplay(Build.VERSION.SDK_INT" in service,
 }
