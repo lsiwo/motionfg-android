@@ -30,6 +30,17 @@ def method_body(signature: str) -> str:
 
 detach = method_body("void detachOutput()")
 close = method_body("void close()")
+output_usable = method_body("boolean outputUsable()")
+restart = method_body("private void restartStream()")
+consume = method_body("private void consumeInput()")
+if "sourceFrameUsable" not in output_usable:
+    errors.append("fullscreen output can expand before a source frame is validated")
+if "sourceFrameUsable = false;" not in restart:
+    errors.append("stream reset does not clear captured-source readiness")
+if "sourceFrameUsable = false;" not in consume or "sourceFrameUsable = true;" not in consume:
+    errors.append("black/new-frame probe results do not gate source readiness")
+if "if (!canProbe) sourceFrameUsable = true;" not in consume:
+    errors.append("devices without the optional probe cannot mark a received frame ready")
 if "CountDownLatch" in source or "TimeUnit" in source or ".await(" in detach:
     errors.append("Surface detach still contains a blocking wait")
 if "surfaceActive = false;" not in detach:
@@ -49,4 +60,4 @@ if "sourceReady = null;" not in close:
 
 if errors:
     raise SystemExit("\n".join("FAIL: " + error for error in errors))
-print("MotionEngine non-blocking detach source checks passed")
+print("MotionEngine detach and verified-source readiness checks passed")

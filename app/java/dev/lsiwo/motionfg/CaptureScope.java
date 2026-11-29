@@ -13,8 +13,11 @@ final class CaptureScope {
     }
 
     static int resolve(int requested, int sdkInt) {
+        // Full-display projection includes Motion FG's own fullscreen presentation layer.
+        // On Android 14+ always use the system chooser; Android 17 additionally restricts
+        // that chooser to a single application in MainActivity.Api37.
         if (sdkInt < 34) return FULL_DISPLAY;
-        return requested == USER_CHOICE ? USER_CHOICE : FULL_DISPLAY;
+        return USER_CHOICE;
     }
 
     static boolean isFullDisplay(int sdkInt, int requested) {

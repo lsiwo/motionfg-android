@@ -321,7 +321,7 @@ internal fun MainScreen(
                 ) { onIntSetting(CaptureScope.PREFERENCE, it) }
                 Description(stringResource(R.string.capture_source_help))
             } else {
-                Description(stringResource(R.string.android_13_screen_capture_note))
+                Description(state.captureNote)
             }
         }
 

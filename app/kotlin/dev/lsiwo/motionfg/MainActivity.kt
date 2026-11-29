@@ -47,7 +47,8 @@ internal data class MainScreenState(
     val lastStatus: String = "",
     val language: String = "",
     val captureScope: Int = CaptureScope.USER_CHOICE,
-    val captureScopeSelectable: Boolean = false
+    val captureScopeSelectable: Boolean = false,
+    val captureNote: String = ""
 )
 
 class MainActivity : ComponentActivity() {
@@ -147,8 +148,8 @@ class MainActivity : ComponentActivity() {
         )
         val overlayMessage = when {
             running -> getString(R.string.capture_is_active_tap_fg_in_game_for_quick_settings)
+            overlayReady && Build.VERSION.SDK_INT >= 37 -> getString(R.string.capture_app_only_note)
             overlayReady && Build.VERSION.SDK_INT < 34 -> getString(R.string.android_13_screen_capture_note)
-            overlayReady && captureScope == CaptureScope.FULL_DISPLAY -> getString(R.string.full_display_capture_note)
             overlayReady -> getString(R.string.in_android_s_prompt_select_a_single_app_and_choose_the_game)
             else -> getString(R.string.enable_motion_fg_in_accessibility_to_display_processed_frames_ove)
         }
@@ -192,7 +193,12 @@ class MainActivity : ComponentActivity() {
             lastStatus = getSharedPreferences("session", MODE_PRIVATE).getString("status", "").orEmpty(),
             language = language,
             captureScope = captureScope,
-            captureScopeSelectable = Build.VERSION.SDK_INT >= 34
+            captureScopeSelectable = false,
+            captureNote = when {
+                Build.VERSION.SDK_INT >= 37 -> getString(R.string.capture_app_only_note)
+                Build.VERSION.SDK_INT >= 34 -> getString(R.string.capture_android_picker_note)
+                else -> getString(R.string.android_13_screen_capture_note)
+            }
         )
     }
 
@@ -265,8 +271,11 @@ class MainActivity : ComponentActivity() {
                 prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
                 Build.VERSION.SDK_INT
             )
-            val intent = if (Build.VERSION.SDK_INT >= 34) Api34.createCaptureIntent(manager, captureScope)
-                else manager.createScreenCaptureIntent()
+            val intent = when {
+                Build.VERSION.SDK_INT >= 37 -> Api37.createCaptureIntent(manager)
+                Build.VERSION.SDK_INT >= 34 -> Api34.createCaptureIntent(manager)
+                else -> manager.createScreenCaptureIntent()
+            }
             captureLauncher.launch(intent)
         } catch (error: RuntimeException) {
             Toast.makeText(this, R.string.capture_failed_to_start_select_the_game_again, Toast.LENGTH_LONG).show()
@@ -306,12 +315,31 @@ class MainActivity : ComponentActivity() {
 
     @androidx.annotation.RequiresApi(34)
     private object Api34 {
-        fun createCaptureIntent(manager: MediaProjectionManager, captureScope: Int): Intent {
-            val config = if (captureScope == CaptureScope.USER_CHOICE) {
+        fun createCaptureIntent(manager: MediaProjectionManager): Intent {
+            // App-window capture excludes Motion FG's own presentation overlay.
+            return manager.createScreenCaptureIntent(
                 android.media.projection.MediaProjectionConfig.createConfigForUserChoice()
-            } else {
-                android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay()
-            }
+            )
+        }
+    }
+
+    @androidx.annotation.RequiresApi(37)
+    private object Api37 {
+        fun createCaptureIntent(manager: MediaProjectionManager): Intent {
+            // Android 17 exposes a public source filter. Do not offer whole-display
+            // capture here: it includes our fullscreen output surface and feeds the
+            // processed result back into the capture input.
+            val appSource = android.media.projection.MediaProjectionConfig.PROJECTION_SOURCE_APP
+            val config = android.media.projection.MediaProjectionConfig.Builder()
+                .setSourceEnabled(
+                    android.media.projection.MediaProjectionConfig.PROJECTION_SOURCE_DISPLAY, false
+                )
+                .setSourceEnabled(appSource, true)
+                .setSourceEnabled(
+                    android.media.projection.MediaProjectionConfig.PROJECTION_SOURCE_APP_CONTENT, false
+                )
+                .setInitiallySelectedSource(appSource)
+                .build()
             return manager.createScreenCaptureIntent(config)
         }
     }

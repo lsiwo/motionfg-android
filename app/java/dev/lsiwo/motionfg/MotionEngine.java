@@ -37,7 +37,7 @@ final class MotionEngine {
     private long performanceHintTargetNs;
     private final Object liveSettingsLock = new Object();
     private RenderSettings pendingLiveSettings;
-    private volatile boolean closed, outputReady;
+    private volatile boolean closed, outputReady, sourceFrameUsable;
     private final Runnable applyPendingLiveSettings = () -> {
         RenderSettings changed;
         synchronized (liveSettingsLock) {
@@ -629,6 +629,7 @@ final class MotionEngine {
                 probing = false;
                 probeSince = 0;
                 if (outcome == GlVideo.BLACK) {
+                    sourceFrameUsable = false;
                     if (!blackInput) {
                         boolean next = inputQueued;
                         restartStream();
@@ -637,6 +638,7 @@ final class MotionEngine {
                     }
                 } else if (outcome == GlVideo.NEW_FRAME) {
                     blackInput = false;
+                    sourceFrameUsable = true;
                     gpu.acceptProbe();
                 }
             }
@@ -656,6 +658,8 @@ final class MotionEngine {
                 if (slot != FramePacer.NONE) {
                     long captureStartedNs = System.nanoTime();
                     gpu.capture(slot, null, false);
+                    boolean canProbe = gpu.probeSupported();
+                    if (!canProbe) sourceFrameUsable = true;
                     pipelineProfiler.recordNs(RenderPipelineProfiler.CAPTURE_SUBMIT,
                             System.nanoTime() - captureStartedNs);
                     ColorSignal signal = gpu.captureSignal();
@@ -667,7 +671,7 @@ final class MotionEngine {
                     // Queue the change signature after the frame already reached the
                     // scheduler. Its verdict is read on a later tick and can only
                     // restart an unusable stream, never delay a usable frame.
-                    if (!probing && gpu.probeSupported()) {
+                    if (!probing && canProbe) {
                         long probeStartedNs = System.nanoTime();
                         gpu.submitProbe();
                         pipelineProfiler.recordNs(RenderPipelineProfiler.PROBE_SUBMIT,
@@ -866,6 +870,9 @@ final class MotionEngine {
                 .append(",window=").append(window != null ? 1 : 0)
                 .append(",gpu=").append(gpu != null ? 1 : 0)
                 .append(",suspended=").append(suspended ? 1 : 0)
+                .append(",sourceFrame=").append(sourceFrameUsable ? 1 : 0)
+                .append(",black=").append(blackInput ? 1 : 0)
+                .append(",probing=").append(probing ? 1 : 0)
                 .append(",demo=").append(demo ? 1 : 0)
                 .append(",size=").append(outputWidth).append('x').append(outputHeight)
                 .append('}');
@@ -1051,7 +1058,9 @@ final class MotionEngine {
     boolean outputUsable() {
         if (!outputReady || !surfaceActive) return false;
         long now = SystemClock.uptimeMillis(), busy = gpuBusySince, probe = probeSince;
-        return (busy == 0 || now - busy < STALL_MILLIS) && (probe == 0 || now - probe < STALL_MILLIS);
+        return sourceFrameUsable
+                && (busy == 0 || now - busy < STALL_MILLIS)
+                && (probe == 0 || now - probe < STALL_MILLIS);
     }
 
     private void setOutputReady(boolean ready) {
@@ -1248,6 +1257,7 @@ final class MotionEngine {
         handler.removeCallbacks(meter);
         handler.removeCallbacks(probePoll);
         candidateTime = lastLatched = 0;
+        sourceFrameUsable = false;
         demoStart = demoNext = statsStart = 0;
         inputFrames = outputFrames = 0;
         renderRetryAt = 0;

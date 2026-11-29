@@ -45,9 +45,9 @@ if manifest is not None:
         fail("The source manifest must not declare package; Gradle namespace owns it")
     if manifest.find("uses-sdk") is not None:
         fail("The source manifest must not declare SDK levels; Gradle owns them")
-    if not re.search(r'\bversionName\s*=\s*"1\.1\.3"', gradle_app):
+    if not re.search(r'\bversionName\s*=\s*"1\.1\.4"', gradle_app):
         fail("Unexpected app version in app/build.gradle.kts")
-    if not re.search(r"\bversionCode\s*=\s*30\b", gradle_app):
+    if not re.search(r"\bversionCode\s*=\s*31\b", gradle_app):
         fail("Unexpected app version code in app/build.gradle.kts")
     if not re.search(r"\bminSdk\s*=\s*33\b", gradle_app):
         fail("Motion FG must retain Android 13 (API 33) as its minimum supported version")
@@ -113,17 +113,21 @@ if "Build.VERSION.SDK_INT >= 33 ? Api33.capture(space) : SRGB" not in colors:
 if "if (capabilities == null) return false;" not in colors:
     fail("HDR display capability lookup is missing its null guard")
 
-# Android 13 always uses the standard full-screen MediaProjection flow. API 34+
-# can explicitly capture the default display or opt into Android's user chooser.
+# Android 13 has only full-display MediaProjection. API 34+ always uses the
+# system chooser; API 37 can restrict its public source filter to an app window.
 capture_scope = (APP / "java/dev/lsiwo/motionfg/CaptureScope.java").read_text(encoding="utf-8")
-if "Build.VERSION.SDK_INT >= 34) Api34.createCaptureIntent(manager, captureScope)" not in activity \
-        or "else manager.createScreenCaptureIntent()" not in activity:
-    fail("Android 13 full-screen capture and API 34+ source selection must remain separated")
-if "createConfigForDefaultDisplay()" not in activity or "createConfigForUserChoice()" not in activity:
-    fail("API 34 must support both explicit full-display and user-choice capture intents")
-if "return sdkInt >= 34 ? USER_CHOICE : FULL_DISPLAY;" not in capture_scope \
-        or "if (sdkInt < 34) return FULL_DISPLAY;" not in capture_scope:
-    fail("CaptureScope must default to the Android 14+ system chooser and force full-display on Android 13")
+if "Build.VERSION.SDK_INT >= 37 -> Api37.createCaptureIntent(manager)" not in activity \
+        or "Build.VERSION.SDK_INT >= 34 -> Api34.createCaptureIntent(manager)" not in activity \
+        or "else -> manager.createScreenCaptureIntent()" not in activity:
+    fail("Capture intents must be isolated by API level")
+if "createConfigForUserChoice()" not in activity:
+    fail("API 34+ must use Android's source chooser")
+if "PROJECTION_SOURCE_DISPLAY, false" not in activity \
+        or "setSourceEnabled(appSource, true)" not in activity:
+    fail("API 37 must prevent full-display self-capture and enable app-window projection")
+if "if (sdkInt < 34) return FULL_DISPLAY;" not in capture_scope \
+        or "return USER_CHOICE;" not in capture_scope:
+    fail("CaptureScope must force whole-display only on Android 13 and user-choice on API 34+")
 capture_overlay = (APP / "java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
 overlay_flags = capture_overlay.split("private static final int PASS_THROUGH", 1)[1].split(";", 1)[0]
 if "FLAG_SECURE" in overlay_flags or 'screenLayout = layout(-1, -1, false, false, "Motion FG presentation")' not in capture_overlay:
