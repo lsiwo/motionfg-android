@@ -61,6 +61,15 @@ require("main.postDelayed(inspectSystemUi, 90L);" in OVERLAY,
         "System UI window inspection must be debounced instead of running for every event")
 require("hasBlockingSystemUiWindow()" in OVERLAY and "AccessibilityWindowInfo.TYPE_SYSTEM" in OVERLAY,
         "System UI overlays must be identified from system windows")
+window_probe_start = OVERLAY.index("private boolean hasBlockingSystemUiWindow()")
+window_probe_end = OVERLAY.index("\\n    void hide()", window_probe_start)
+window_probe = OVERLAY[window_probe_start:window_probe_end]
+require("item.isActive()" not in window_probe and "item.isFocused()" not in window_probe,
+        "Persistent focused status/navigation bars must not be mistaken for transient panels")
+require("bounds.height() >= displayHeight * 0.30f" in window_probe,
+        "Generic System UI windows must cover a substantial display area before hiding output")
+require("bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);" in OVERLAY,
+        "The in-game controls must remain visible when System UI detection is active")
 require("systemUiVisible = visible;" in OVERLAY,
         "Detected System UI visibility must be applied to the overlay state")
 visibility_start = OVERLAY.index("private void applyOutputVisibility()")
