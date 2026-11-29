@@ -39,7 +39,7 @@ checks = {
     "SurfaceFlinger output exclusion is applied to Motion FG's own child, not the read-only SurfaceView parent":
         ".setParent(parent)" in exclusion and "new Surface(child)" in exclusion and
         "setSkipScreenshot" in exclusion and "setSkipScreenshot.invoke(transaction, child, true)" in exclusion and
-        "transaction.show(child)" in exclusion and "transaction.apply()" in exclusion,
+        'invoke(transaction, "show", new Class<?>[] { SurfaceControl.class }, child)' in exclusion and "transaction.apply()" in exclusion,
     "Unavailable OEM exclusion fails closed instead of self-capturing":
         "outputExcludedFromCapture = outputSurface != null;" in overlay and
         "outputReady && captureSafe" in overlay and
