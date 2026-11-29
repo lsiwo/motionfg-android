@@ -23,6 +23,9 @@ public final class SwapBackpressurePolicySmokeTest {
             policy.observe(1_000_000L, DISPLAY_60_HZ_NS, 200L + i * 17L);
         }
         check(policy.requiresStaging(), "recovery requires the full sample window");
+        for (int i = 0; i < 5; i++) {
+            policy.observe(1_000_000L, DISPLAY_60_HZ_NS, 1_800L + i * 17L);
+        }
         policy.observe(1_000_000L, DISPLAY_60_HZ_NS, 3_300L);
         check(!policy.requiresStaging(), "stable recovery returns to direct mode");
 
