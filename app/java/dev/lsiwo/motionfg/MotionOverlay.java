@@ -703,8 +703,10 @@ public final class MotionOverlay extends AccessibilityService {
         // Keep MediaProjection and the GPU worker running: only compositor visibility
         // changes, so opening volume/shade never restarts the capture stream.
         applyOutputVisibility();
-        if (bubble != null) bubble.setVisibility(shadeOpening || systemUiVisible
-                ? View.GONE : View.VISIBLE);
+        // Keep the in-game controls available. Android System UI is already
+        // composited above accessibility overlays; only our own shade animation
+        // temporarily hides the bubble to avoid fighting the notification gesture.
+        if (bubble != null) bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);
         if (shadeOpening || systemUiVisible) closePanel();
         if (engine != null) engine.setSuspended(comparing);
         updateMeter();
@@ -818,15 +820,21 @@ public final class MotionOverlay extends AccessibilityService {
                     root = item.getRoot();
                     CharSequence packageName = root == null ? null : root.getPackageName();
                     if (!isSystemUiPackage(packageName)) continue;
+
+                    // Status/navigation bars are persistent system windows and may
+                    // remain focused on some OEM builds. Never classify focus/active
+                    // state alone as an open panel: require a transient panel class
+                    // or a substantial on-screen window area.
                     CharSequence className = root == null ? null : root.getClassName();
-                    if (isTransientSystemUiClass(className) || item.isActive() || item.isFocused()) {
-                        return true;
-                    }
+                    if (isTransientSystemUiClass(className)) return true;
+
                     Rect bounds = new Rect();
                     item.getBoundsInScreen(bounds);
-                    if (bounds.height() >= displayBounds.height() * 0.28f
-                            || (bounds.width() >= displayBounds.width() * 0.45f
-                                && bounds.height() >= displayBounds.height() * 0.16f)) {
+                    int displayHeight = Math.max(1, displayBounds.height());
+                    int displayWidth = Math.max(1, displayBounds.width());
+                    if (bounds.height() >= displayHeight * 0.30f
+                            || (bounds.width() >= displayWidth * 0.55f
+                                && bounds.height() >= displayHeight * 0.18f)) {
                         return true;
                     }
                 } finally {
@@ -836,7 +844,7 @@ public final class MotionOverlay extends AccessibilityService {
             return false;
         } catch (RuntimeException error) {
             android.util.Log.w("MotionFG", "Could not inspect transient System UI windows", error);
-            return systemUiEventHint;
+            return false;
         } finally {
             if (list != null) {
                 for (AccessibilityWindowInfo item : list) {
@@ -844,51 +852,6 @@ public final class MotionOverlay extends AccessibilityService {
                     try { item.recycle(); }
                     catch (RuntimeException error) {
                         android.util.Log.w("MotionFG", "System UI window metadata release skipped", error);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Returns the package belonging to the highest application window.
-     * Accessibility overlays, including Motion FG's presentation layer, are excluded.
-     */
-    String topApplicationPackage() {
-        List<AccessibilityWindowInfo> list = null;
-        try {
-            list = getWindows();
-            if (list == null) return null;
-            int topLayer = Integer.MIN_VALUE;
-            String topPackage = null;
-            for (AccessibilityWindowInfo item : list) {
-                if (item == null || item.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-                int layer = item.getLayer();
-                if (layer < topLayer) continue;
-                AccessibilityNodeInfo root = null;
-                try {
-                    root = item.getRoot();
-                    if (root == null) continue;
-                    CharSequence packageName = root.getPackageName();
-                    if (packageName != null && packageName.length() > 0) {
-                        topLayer = layer;
-                        topPackage = packageName.toString();
-                    }
-                } finally {
-                    if (root != null) root.recycle();
-                }
-            }
-            return topPackage;
-        } catch (RuntimeException error) {
-            android.util.Log.w("MotionFG", "Could not resolve foreground application window", error);
-            return null;
-        } finally {
-            if (list != null) {
-                for (AccessibilityWindowInfo item : list) {
-                    if (item == null) continue;
-                    try { item.recycle(); }
-                    catch (RuntimeException error) {
-                        android.util.Log.w("MotionFG", "Foreground window metadata release skipped", error);
                     }
                 }
             }
