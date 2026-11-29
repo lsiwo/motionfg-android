@@ -115,7 +115,7 @@ try {
         'link', '-I', $AndroidJar, '--manifest', $ManifestOutput,
         '--java', $GeneratedJava, '-A', (Join-Path $ProjectRoot 'app/assets'),
         '--min-sdk-version', '33', '--target-sdk-version', '35',
-        '--version-code', '28', '--version-name', '1.1.1',
+        '--version-code', '29', '--version-name', '1.1.2',
         '-o', $ResourcesApk, $Compiled
     )
 

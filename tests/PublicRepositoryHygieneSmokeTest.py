@@ -34,7 +34,7 @@ require(re.search(r'\bversionCode\s*=\s*28\b', GRADLE) is not None, "Gradle vers
 require('versionName = "1.1.1"' in GRADLE, "Gradle versionName must be 1.1.1")
 require('--version-code 28 --version-name "1.1.1"' in UNIX_BUILD, "Unix legacy build version must match")
 require("'--version-code', '28', '--version-name', '1.1.1'" in WINDOWS_BUILD, "Windows legacy build version must match")
-require('test "$GITHUB_REF_NAME" = "v1.1.1"' in ANDROID_WORKFLOW, "Release workflow must pin the matching tag")
+require('gh release create v1.1.2' in ANDROID_WORKFLOW and 'github.ref_name != \'v1.1.2\'' in ANDROID_WORKFLOW, "Main-branch release must publish v1.1.2 and avoid duplicate tag publication")
 
 # Check local website resource references and require a Pages workflow.
 class Assets(HTMLParser):
