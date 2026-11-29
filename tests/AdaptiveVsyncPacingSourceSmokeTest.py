@@ -43,7 +43,7 @@ require("long scheduledContentTime = contentTime;" in advance
         "Late VSync callbacks may skip output deadlines but must not jump source-content phases")
 require("pendingMissedDeadlines = skipped;" in advance,
         "Missed display periods must be retained until presentation succeeds")
-require(re.search(r"\\bnextOutputAt\\s*=(?!=)", advance) is None,
+require(re.search(r"\bnextOutputAt\s*=(?!=)", advance) is None,
         "A failed output submission must not consume the next output deadline")
 presented_start = PACER.index("void presented()")
 presented_end = PACER.index("private void commitPair()", presented_start)
