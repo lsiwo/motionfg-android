@@ -91,7 +91,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $url = 'https://raw.githubusercontent.com/gradle/gradle/v9.6.0/gradle/wrapper/gradle-wrapper.jar'
           Invoke-WebRequest -Uri $url -OutFile 'gradle/wrapper/gradle-wrapper.jar'
-          $actual = (Get-FileHash -Algorithm SHA256 'gradle/wrapper/gradle-wrapper.jar').Hash.ToLowerInvariant()
+          $sha256 = [System.Security.Cryptography.SHA256]::Create()
+          $stream = [System.IO.File]::OpenRead('gradle/wrapper/gradle-wrapper.jar')
+          try { $actual = [Convert]::ToHexString($sha256.ComputeHash($stream)).ToLowerInvariant() } finally { $stream.Dispose(); $sha256.Dispose() }
           $expected = '497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7'
           if ($actual -ne $expected) { throw "Gradle wrapper checksum mismatch: $actual" }
 
