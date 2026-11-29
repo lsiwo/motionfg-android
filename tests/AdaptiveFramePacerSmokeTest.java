@@ -13,6 +13,7 @@ public final class AdaptiveFramePacerSmokeTest {
         assertCadence(240, 120);
         assertCadence(60, 60);
         verifyStallHold();
+        verifyContentClockPausesWhileWaitingForSource();
         verifyLowLatencyPhaseOrder();
         verifyContinuousPhasePrecision();
         verifySixTimesCap();
@@ -121,6 +122,46 @@ public final class AdaptiveFramePacerSmokeTest {
             }
             pacer.presented();
         }
+    }
+
+    /** A slow source must not let idle output ticks consume future content phases. */
+    private static void verifyContentClockPausesWhileWaitingForSource() {
+        FramePacer pacer = new FramePacer(0);
+        pacer.setAdaptive(true, 60);
+        pacer.setLowLatency(false);
+        long start = 10_000_000_000L;
+        long sourcePeriod = SECOND / 15;
+        long outputPeriod = SECOND / 60;
+
+        pacer.submit(0, start, start);
+        if (!pacer.advanceFree(start, 6)) throw new AssertionError("Initial source frame missing");
+        pacer.presented();
+
+        // Three output refreshes arrive before the next 15 FPS source frame.
+        for (int i = 1; i < 4; i++) {
+            if (!pacer.advanceFree(start + i * outputPeriod, 6) || !pacer.holdFrame) {
+                throw new AssertionError("Expected a held source frame while waiting for input");
+            }
+            pacer.presented();
+        }
+
+        int nextSlot = pacer.captureSlot(3);
+        long nextSource = start + sourcePeriod;
+        pacer.submit(nextSlot, nextSource, nextSource);
+        if (!pacer.advanceFree(nextSource, 6)) {
+            throw new AssertionError("The first output after the next source frame was not emitted");
+        }
+        pacer.presented();
+
+        if (!pacer.advanceFree(nextSource + outputPeriod, 6)) {
+            throw new AssertionError("First interpolation phase was not emitted");
+        }
+        if (pacer.holdFrame || pacer.target != nextSlot
+                || Math.abs(pacer.time - 0.25f) > 0.03f) {
+            throw new AssertionError("Content clock ran ahead during source wait; expected phase 0.25, got "
+                    + pacer.time + " (hold=" + pacer.holdFrame + ")");
+        }
+        pacer.presented();
     }
 
     private static void verifyLowLatencyPhaseOrder() {
