@@ -10,6 +10,7 @@
 *.kt text eol=lf
 *.xml text eol=lf
 *.frag text eol=lf
+*.vert text eol=lf
 *.glsl text eol=lf
 *.properties text eol=lf
 *.yml text eol=lf
