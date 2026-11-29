@@ -30,10 +30,10 @@ for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
             f"Literal percent in profile_performance_hint must not be parsed as a format placeholder: {resource}")
 
 # Version metadata must agree across Gradle, legacy builders and release CI.
-require(re.search(r'\bversionCode\s*=\s*28\b', GRADLE) is not None, "Gradle versionCode must be 28")
-require('versionName = "1.1.1"' in GRADLE, "Gradle versionName must be 1.1.1")
-require('--version-code 28 --version-name "1.1.1"' in UNIX_BUILD, "Unix legacy build version must match")
-require("'--version-code', '28', '--version-name', '1.1.1'" in WINDOWS_BUILD, "Windows legacy build version must match")
+require(re.search(r'\bversionCode\s*=\s*29\b', GRADLE) is not None, "Gradle versionCode must be 29")
+require('versionName = "1.1.2"' in GRADLE, "Gradle versionName must be 1.1.2")
+require('--version-code 29 --version-name "1.1.2"' in UNIX_BUILD, "Unix legacy build version must match")
+require("'--version-code', '29', '--version-name', '1.1.2'" in WINDOWS_BUILD, "Windows legacy build version must match")
 require('gh release create v1.1.2' in ANDROID_WORKFLOW and 'github.ref_name != \'v1.1.2\'' in ANDROID_WORKFLOW, "Main-branch release must publish v1.1.2 and avoid duplicate tag publication")
 
 # Check local website resource references and require a Pages workflow.
