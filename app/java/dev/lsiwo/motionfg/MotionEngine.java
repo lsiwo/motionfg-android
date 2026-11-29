@@ -62,6 +62,7 @@ final class MotionEngine {
     private final GpuBudgetController gpuBudget = new GpuBudgetController();
     private final ThermalBudgetController thermalBudget = new ThermalBudgetController();
     private final RenderPipelineProfiler pipelineProfiler = new RenderPipelineProfiler();
+    private final SwapBackpressurePolicy swapBackpressure = new SwapBackpressurePolicy();
     private int appliedAdaptiveTier;
     private int pendingAdaptiveTier = -1;
     private final boolean demo;
@@ -385,6 +386,7 @@ final class MotionEngine {
         gpu.discardStage();
         // Never block eglSwapBuffers on a display refresh. SurfaceFlinger still
         // determines when a buffer is scanned out, but generation is timer-driven.
+        swapBackpressure.reset();
         swapIntervalFree = gpu.egl.swapInterval(0);
         stageFree = !swapIntervalFree;
         renderRetryAt = 0;
@@ -392,7 +394,8 @@ final class MotionEngine {
 
     private void updatePresentationMode(int multiplier) {
         if (gpu == null || window == null) return;
-        boolean required = !swapIntervalFree || pacer.outrunsDisplay(reportedPeriod, multiplier);
+        boolean required = !swapIntervalFree || swapBackpressure.requiresStaging()
+                || pacer.outrunsDisplay(reportedPeriod, multiplier);
         if (required == stageFree) return;
         cancelDisplayFrame();
         gpu.discardStage();
@@ -1009,10 +1012,12 @@ final class MotionEngine {
             // misclassified as GPU completion latency.
             long swapStartedNs = System.nanoTime();
             boolean swapped = swapWindow();
-            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, System.nanoTime() - swapStartedNs);
+            long swapDurationNs = System.nanoTime() - swapStartedNs;
+            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (!swapped) return false;
             gpu.frameDrawn();
             scheduleGpuFencePoll();
+            observeSwapBackpressure(swapDurationNs);
             return true;
         }
         stageDirty = true;
@@ -1035,17 +1040,37 @@ final class MotionEngine {
                     System.nanoTime() - copyStartedNs);
             long swapStartedNs = System.nanoTime();
             boolean swapped = swapWindow();
-            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, System.nanoTime() - swapStartedNs);
+            long swapDurationNs = System.nanoTime() - swapStartedNs;
+            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (swapped) {
                 // Include the staged presentation copy, but exclude eglSwapBuffers'
                 // possible vsync wait from the completion-latency signal.
                 gpu.frameDrawn();
                 scheduleGpuFencePoll();
+                observeSwapBackpressure(swapDurationNs);
             }
         } catch (RuntimeException e) {
             handleFailure(e);
         } finally {
             gpuBusySince = 0;
+        }
+    }
+
+    /**
+     * Switches to Choreographer-paced staging after sustained eglSwapBuffers
+     * backpressure. This prevents the timer-driven producer from repeatedly
+     * entering a blocked BufferQueue path when the compositor cannot consume
+     * buffers at the requested cadence.
+     */
+    private void observeSwapBackpressure(long swapDurationNs) {
+        boolean wasStaging = swapBackpressure.requiresStaging();
+        boolean requiresStaging = swapBackpressure.observe(
+                swapDurationNs, reportedPeriod, SystemClock.uptimeMillis());
+        if (requiresStaging != wasStaging) {
+            Log.i(TAG, requiresStaging
+                    ? "Swap backpressure detected; switching to display-paced staging"
+                    : "Swap backpressure cleared; returning to direct EGL presentation");
+            updatePresentationMode(Math.max(1, pacer.factor()));
         }
     }
 
