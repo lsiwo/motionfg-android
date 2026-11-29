@@ -177,7 +177,8 @@ public final class MotionOverlay extends AccessibilityService {
         screen.addView(surface, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
         meter = Ui.text(theme, "— / — FPS", 14, Ui.LIME, true);
         meter.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        meter.setBackground(Ui.bg(theme, 0xe6101723, 9));
+        meter.setBackground(Ui.surface(theme, 0xd91b2c3b, 0x775f8190, 12));
+        meter.setElevation(Ui.dp(theme, 5));
         int pad = Ui.dp(theme, 8);
         meter.setPadding(pad, pad / 2, pad, pad / 2);
         meter.setVisibility(View.GONE);
@@ -204,7 +205,7 @@ public final class MotionOverlay extends AccessibilityService {
         bubble.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x550d121c),
                 Ui.surface(theme, Ui.LIME, 0xffd1ffe9, 16), null));
-        bubble.setElevation(Ui.dp(this, 5));
+        bubble.setElevation(Ui.dp(this, 7));
         bubble.setContentDescription(AppText.get(R.string.motion_fg_quick_settings));
         bubble.setOnTouchListener(new DragButton());
         int bubbleSize = Ui.dp(this, 48);
@@ -438,7 +439,7 @@ public final class MotionOverlay extends AccessibilityService {
         Context c = bubble.getContext();
         panel = new ScrollView(c);
         panel.setClipToOutline(true);
-        panel.setBackground(Ui.surface(c, 0xfa171f2e, 0xff4c646d, 22));
+        panel.setBackground(Ui.surface(c, 0xe61b2c3b, 0x775f8190, 24));
         panel.setElevation(Ui.dp(c, 8));
         panel.setFillViewport(false);
         populatePanelContents(c);
