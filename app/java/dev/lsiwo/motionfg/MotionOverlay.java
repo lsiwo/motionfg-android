@@ -73,7 +73,6 @@ public final class MotionOverlay extends AccessibilityService {
             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
     private static final int CORNER = Gravity.TOP | Gravity.LEFT;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable inspectWindows = this::inspectSystemWindows;
     private WindowManager windows;
     private DisplayManager displays;
     private MotionEngine engine;
@@ -89,8 +88,9 @@ public final class MotionOverlay extends AccessibilityService {
     private TextView meter, bubble, quickStats, quickColor;
     private String colorStatus = "";
     private ScrollView panel;
-    private WindowManager.LayoutParams screenLayout, bubbleLayout, panelLayout;
-    private boolean comparing, systemCovered, shadeOpening, outputReady;
+    private WindowManager.LayoutParams screenLayout, meterLayout, bubbleLayout, panelLayout;
+    private boolean comparing, shadeOpening, outputReady, systemUiVisible, systemUiEventHint;
+    private final Runnable inspectSystemUi = this::refreshSystemUiVisibility;
     // Android 13 mirrors the complete display. Do not expand the presentation surface
     // until SurfaceFlinger confirms that its buffer is excluded from screen mirroring.
     private boolean outputExcludedFromCapture = Build.VERSION.SDK_INT >= 34;
@@ -117,6 +117,8 @@ public final class MotionOverlay extends AccessibilityService {
         setActive(this);
         meterX = getSharedPreferences("overlay_ui", MODE_PRIVATE).getInt("meter_x", -1);
         meterY = getSharedPreferences("overlay_ui", MODE_PRIVATE).getInt("meter_y", -1);
+        systemUiVisible = systemUiEventHint = false;
+        android.util.Log.i("MotionFG", "Accessibility overlay service connected");
     }
 
     void show(MotionEngine render, RenderSettings settings, ProfileChange changes) {
@@ -183,7 +185,6 @@ public final class MotionOverlay extends AccessibilityService {
         meter.setPadding(pad, pad / 2, pad, pad / 2);
         meter.setVisibility(View.GONE);
         meter.setOnTouchListener(new DragMeter());
-        screen.addView(meter, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT));
         screen.setOnApplyWindowInsetsListener((v, insets) -> {
             screen.post(this::applyInsets);
             return insets;
@@ -195,10 +196,22 @@ public final class MotionOverlay extends AccessibilityService {
         }
         applyInsets();
         windows.addView(screen, screenLayout);
-        // Initialize the 1x1 pass-through surface and the waiting FPS readout now;
-        // setOutputReady(false) may not be called because false is the initial state.
+        // The presentation host must stay FLAG_NOT_TOUCHABLE so game input passes
+        // through. Put the FPS counter in its own small touchable accessibility window;
+        // a child of the host can never receive touch events.
+        meterLayout = layout(-2, -2, true, "Motion FG FPS counter");
+        placeMeter();
+        try {
+            windows.addView(meter, meterLayout);
+            meter.post(this::placeMeter);
+        } catch (RuntimeException error) {
+            // The FPS window is optional. Its failure must not prevent the in-game
+            // controls bubble from being attached later in this method.
+            meterLayout = null;
+            android.util.Log.w("MotionFG", "FPS counter window unavailable; continuing without the meter", error);
+        }
+        // Initialize the pass-through surface and the FPS readout independently.
         applyOutputVisibility();
-        meter.post(this::placeMeter);
 
         bubble = Ui.button(theme, "FG", true, this::togglePanel);
         bubble.setGravity(Gravity.CENTER);
@@ -214,6 +227,7 @@ public final class MotionOverlay extends AccessibilityService {
         placeBubble();
         try {
             windows.addView(bubble, bubbleLayout);
+            android.util.Log.i("MotionFG", "In-game controls bubble attached");
         } catch (RuntimeException error) {
             // The presentation SurfaceView is essential; the draggable settings
             // bubble is optional and must not take down an otherwise valid session.
@@ -225,7 +239,6 @@ public final class MotionOverlay extends AccessibilityService {
         } catch (RuntimeException error) {
             android.util.Log.w("MotionFG", "Display listener unavailable; using the current display mode", error);
         }
-        inspectSystemWindows();
     }
 
     private WindowManager.LayoutParams layout(int width, int height, boolean touchable, String title) {
@@ -270,9 +283,13 @@ public final class MotionOverlay extends AccessibilityService {
 
     /** Place the FPS counter independently from the quick-settings bubble. */
     private void placeMeter() {
-        if (meter == null || screen == null) return;
+        if (meter == null || screen == null || windows == null || meterLayout == null) return;
         Rect bounds = windows.getCurrentWindowMetrics().getBounds();
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) meter.getLayoutParams();
+        if (meter.getMeasuredWidth() == 0 || meter.getMeasuredHeight() == 0) {
+            meter.measure(
+                    View.MeasureSpec.makeMeasureSpec(bounds.width(), View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(bounds.height(), View.MeasureSpec.AT_MOST));
+        }
         int margin = Ui.dp(this, 8);
         int minX = Math.max(safe.left, margin);
         int maxX = Math.max(minX, bounds.width() - safe.right - meter.getMeasuredWidth() - margin);
@@ -282,12 +299,12 @@ public final class MotionOverlay extends AccessibilityService {
             meterX = minX;
             meterY = minY;
         }
-        int x = clamp(meterX, minX, maxX);
-        int y = clamp(meterY, minY, maxY);
-        if (lp.leftMargin != x || lp.topMargin != y) {
-            lp.leftMargin = x;
-            lp.topMargin = y;
-            meter.setLayoutParams(lp);
+        meterX = clamp(meterX, minX, maxX);
+        meterY = clamp(meterY, minY, maxY);
+        if (meterLayout.x != meterX || meterLayout.y != meterY) {
+            meterLayout.x = meterX;
+            meterLayout.y = meterY;
+            safeUpdateWindow(meter, meterLayout, "FPS counter");
         }
     }
 
@@ -379,7 +396,7 @@ public final class MotionOverlay extends AccessibilityService {
 
     private void updateMeter() {
         if (meter == null) return;
-        if (profile.counter && !comparing && !systemCovered) {
+        if (profile.counter && !comparing && !shadeOpening && !systemUiVisible) {
             String fps = RenderSettings.meter(gameFps, outputFps);
             if (!fps.contentEquals(meter.getText())) meter.setText(fps);
         }
@@ -420,7 +437,7 @@ public final class MotionOverlay extends AccessibilityService {
     }
 
     private void togglePanel() {
-        if (systemCovered || shadeOpening) return;
+        if (shadeOpening) return;
         if (panel != null) closePanel(); else openPanel();
     }
 
@@ -482,73 +499,91 @@ public final class MotionOverlay extends AccessibilityService {
 
     private void populatePanelContents(Context c) {
         LinearLayout content = Ui.vertical(c);
-        int pad = Ui.dp(c, 13);
+        int pad = Ui.dp(c, 12);
         content.setPadding(pad, pad, pad, pad);
         panel.addView(content, new ScrollView.LayoutParams(-1, -2));
+
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(Ui.heading(c, AppText.get(R.string.in_game_settings)), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout identity = Ui.vertical(c);
+        Ui.add(identity, Ui.heading(c, "Motion FG"), 0);
+        Ui.add(identity, Ui.note(c, AppText.get(R.string.status_live)), 3);
+        top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         TextView shade = Ui.button(c, "↓", false, this::openShade);
         shade.setContentDescription(AppText.get(R.string.open_notification_shade));
-        LinearLayout.LayoutParams shadeSize = new LinearLayout.LayoutParams(Ui.dp(c, 48), -2);
+        LinearLayout.LayoutParams shadeSize = new LinearLayout.LayoutParams(Ui.dp(c, 44), -2);
         shadeSize.rightMargin = Ui.dp(c, 6);
         top.addView(shade, shadeSize);
         TextView close = Ui.button(c, "×", false, this::closePanel);
         close.setContentDescription(AppText.get(R.string.close_settings));
-        top.addView(close, new LinearLayout.LayoutParams(Ui.dp(c, 48), -2));
+        top.addView(close, new LinearLayout.LayoutParams(Ui.dp(c, 44), -2));
         Ui.add(content, top, 0);
-        LinearLayout readout = Ui.vertical(c);
-        readout.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 10), Ui.dp(c, 8));
-        readout.setBackground(Ui.surface(c, 0xff142e32, 0xff31534e, 13));
-        quickStats = Ui.text(c, "", 14, Ui.LIME, true);
+
+        LinearLayout readout = Ui.hero(c);
+        readout.setPadding(Ui.dp(c, 14), Ui.dp(c, 12), Ui.dp(c, 14), Ui.dp(c, 12));
+        quickStats = Ui.text(c, "", 15, Ui.LIME, true);
         quickColor = Ui.note(c, "");
         Ui.add(readout, quickStats, 0);
-        Ui.add(readout, quickColor, 4);
-        Ui.add(content, readout, 6);
+        Ui.add(readout, quickColor, 5);
+        Ui.add(content, readout, 10);
         updateMeter();
-        Ui.add(content, Ui.switchRow(c, AppText.get(R.string.show_original), AppText.get(R.string.compare_with_the_unprocessed_game),
+
+        LinearLayout generation = Ui.card(c);
+        int cardPad = Ui.dp(c, 13);
+        generation.setPadding(cardPad, cardPad, cardPad, cardPad);
+        Ui.add(generation, Ui.text(c, AppText.get(R.string.frame_generation), 14, Ui.INK, true), 0);
+        Ui.add(generation, Ui.switchRow(c, AppText.get(R.string.show_original),
+                AppText.get(R.string.compare_with_the_unprocessed_game),
                 Ui.switcher(c, AppText.get(R.string.show_original), comparing, original -> {
                     comparing = original;
                     applyVisibility();
-                })), 2);
-        Ui.divider(content, 0);
-
-        Ui.add(content, Ui.text(c, AppText.get(R.string.frame_generation), 14, Ui.INK, true), 10);
+                })), 5);
+        Ui.divider(generation, 5);
         multiplierControl = Ui.pills(c, Ui.factorLabels(), Ui.FACTOR_VALUES,
                 profile.factor, this::selectFactor);
         targetControl = Ui.choice(c, AppText.get(R.string.output_fps_target),
                 Ui.outputRateLabels(), Ui.OUTPUT_RATES, profile.targetFps, this::selectTargetFps);
-        Switch adaptiveControl = Ui.switcher(c, AppText.get(R.string.adaptive_generation), profile.adaptive,
-                this::selectAdaptive);
-        Ui.add(content, Ui.switchRow(c, AppText.get(R.string.adaptive_generation),
-                AppText.get(R.string.adaptive_generation_hint), adaptiveControl), 3);
+        Switch adaptiveControl = Ui.switcher(c, AppText.get(R.string.adaptive_generation),
+                profile.adaptive, this::selectAdaptive);
+        Ui.add(generation, Ui.switchRow(c, AppText.get(R.string.adaptive_generation),
+                AppText.get(R.string.adaptive_generation_hint), adaptiveControl), 7);
         updateGenerationControls();
-        Ui.add(content, multiplierControl, 4);
+        Ui.add(generation, multiplierControl, 5);
         multiplierWarning = Ui.note(c, AppText.get(R.string.high_multiplier_load_warning));
-        Ui.add(content, multiplierWarning, 2);
-        Ui.add(content, targetControl, 2);
-        Ui.add(content, Ui.switchRow(c, AppText.get(R.string.low_latency), null,
+        Ui.add(generation, multiplierWarning, 3);
+        Ui.add(generation, targetControl, 5);
+        Ui.add(generation, Ui.switchRow(c, AppText.get(R.string.low_latency), null,
                 Ui.switcher(c, AppText.get(R.string.low_latency), profile.lowLatency,
                         enabled -> apply(profile.profile, profile.fps, profile.factor,
-                                enabled, profile.sdrWhite))), 1);
-        Ui.add(content, Ui.text(c, AppText.get(R.string.image_processing), 14, Ui.INK, true), 9);
-        Ui.add(content, Ui.profiles(c, profile.profile, value -> apply(CaptureProfile.at(value),
-                profile.fps, profile.factor, profile.lowLatency, profile.sdrWhite)), 4);
-        Ui.add(content, Ui.note(c, AppText.get(R.string.profile_live_hint)), 2);
-        if (profile.canvasWidth > 0) {
-            Ui.add(content, Ui.note(c, AppText.get(R.string.custom_canvas) + profile.canvasWidth + " × " + profile.canvasHeight), 5);
-        }
-        Ui.add(content, Ui.text(c, AppText.get(R.string.capture_fps_limit), 14, Ui.INK, true), 9);
-        Ui.add(content, Ui.pills(c, new String[] { AppText.get(R.string.auto), "24", "30", "45", "60", "90", "120" }, Ui.INPUT_RATES, profile.fps,
-                value -> apply(profile.profile, value, profile.factor,
-                        profile.lowLatency, profile.sdrWhite)), 4);
-        if (profile.hdr == RenderSettings.HDR10) {
-            Ui.add(content, Ui.text(c, AppText.get(R.string.sdr_white_in_hdr), 14, Ui.INK, true), 9);
-            Ui.add(content, Ui.pills(c, Ui.sdrWhiteLabels(), Ui.SDR_WHITE_VALUES, profile.sdrWhite,
-                    white -> apply(profile.profile, profile.fps, profile.factor,
-                            profile.lowLatency, white)), 4);
-        }
+                                enabled, profile.sdrWhite))), 7);
+        Ui.add(content, generation, 10);
 
+        LinearLayout processing = Ui.card(c);
+        processing.setPadding(cardPad, cardPad, cardPad, cardPad);
+        Ui.add(processing, Ui.text(c, AppText.get(R.string.image_processing), 14, Ui.INK, true), 0);
+        Ui.add(processing, Ui.profiles(c, profile.profile, value -> apply(CaptureProfile.at(value),
+                profile.fps, profile.factor, profile.lowLatency, profile.sdrWhite)), 8);
+        Ui.add(processing, Ui.note(c, AppText.get(R.string.profile_live_hint)), 5);
+        if (profile.canvasWidth > 0) {
+            Ui.add(processing, Ui.note(c, AppText.get(R.string.custom_canvas) + profile.canvasWidth
+                    + " × " + profile.canvasHeight), 5);
+        }
+        Ui.add(content, processing, 10);
+
+        LinearLayout capture = Ui.card(c);
+        capture.setPadding(cardPad, cardPad, cardPad, cardPad);
+        Ui.add(capture, Ui.text(c, AppText.get(R.string.capture_fps_limit), 14, Ui.INK, true), 0);
+        Ui.add(capture, Ui.pills(c, new String[] { AppText.get(R.string.auto), "24", "30", "45", "60", "90", "120" },
+                Ui.INPUT_RATES, profile.fps, value -> apply(profile.profile, value, profile.factor,
+                        profile.lowLatency, profile.sdrWhite)), 6);
+        if (profile.hdr == RenderSettings.HDR10) {
+            Ui.divider(capture, 8);
+            Ui.add(capture, Ui.text(c, AppText.get(R.string.sdr_white_in_hdr), 14, Ui.INK, true), 8);
+            Ui.add(capture, Ui.pills(c, Ui.sdrWhiteLabels(), Ui.SDR_WHITE_VALUES, profile.sdrWhite,
+                    white -> apply(profile.profile, profile.fps, profile.factor,
+                            profile.lowLatency, white)), 5);
+        }
+        Ui.add(content, capture, 10);
     }
 
     private void selectFactor(int multiplier) {
@@ -658,18 +693,22 @@ public final class MotionOverlay extends AccessibilityService {
         }
         main.postDelayed(() -> {
             shadeOpening = false;
-            inspectSystemWindows();
             applyVisibility();
-        }, 650);
+        }, 900);
     }
 
     private void applyVisibility() {
         if (screen == null) return;
-        boolean hidden = comparing || systemCovered || shadeOpening;
+        // Yield the generated layer and controls to transient Android System UI.
+        // Keep MediaProjection and the GPU worker running: only compositor visibility
+        // changes, so opening volume/shade never restarts the capture stream.
         applyOutputVisibility();
-        bubble.setVisibility(systemCovered || shadeOpening ? View.GONE : View.VISIBLE);
-        if (systemCovered) closePanel();
-        engine.setSuspended(hidden);
+        // Keep the in-game controls available. Android System UI is already
+        // composited above accessibility overlays; only our own shade animation
+        // temporarily hides the bubble to avoid fighting the notification gesture.
+        if (bubble != null) bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);
+        if (shadeOpening || systemUiVisible) closePanel();
+        if (engine != null) engine.setSuspended(comparing);
         updateMeter();
     }
 
@@ -693,7 +732,7 @@ public final class MotionOverlay extends AccessibilityService {
         // control its visibility: that would destroy the EGL surface and prevent the
         // next swap. Use a 1x1 layout while waiting/stalled, exposing the game without
         // tearing down the surface; expand only after a successful swap.
-        boolean show = !comparing && !systemCovered && !shadeOpening;
+        boolean show = !comparing && !systemUiVisible;
         FrameLayout.LayoutParams surfaceParams = (FrameLayout.LayoutParams) surface.getLayoutParams();
         boolean captureSafe = Build.VERSION.SDK_INT >= 34 || outputExcludedFromCapture;
         int dimension = outputReady && captureSafe
@@ -709,18 +748,114 @@ public final class MotionOverlay extends AccessibilityService {
         // SurfaceView alpha changes compositor visibility without detaching EGL.
         surface.setVisibility(View.VISIBLE);
         surface.setAlpha(show ? 1f : 0f);
-        meter.setVisibility(show && profile.counter ? View.VISIBLE : View.GONE);
+        // Android 13 renders EGL into an app-owned child SurfaceControl, so the
+        // parent SurfaceView alpha alone is not sufficient on that API level.
+        if (excludedOutput != null) excludedOutput.setVisible(show);
+        if (meter != null) meter.setVisibility(show && !shadeOpening && profile.counter
+                ? View.VISIBLE : View.GONE);
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (screen == null) return;
+        if (event == null || screen == null) return;
         int type = event.getEventType();
-        if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
-        // Accessibility can emit bursts of window-change events while a shade,
-        // volume panel, or IME is animating. Coalesce them so getWindows() is not
-        // queried repeatedly on the UI thread during system-window transitions.
-        main.removeCallbacks(inspectWindows);
-        main.postDelayed(inspectWindows, 80L);
+        if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            boolean transientSystemUi = isSystemUiPackage(event.getPackageName())
+                    && isTransientSystemUiClass(event.getClassName());
+            // Window-state events bracket the system panel lifetime. The debounced
+            // window snapshot below verifies this hint and catches OEM volume dialogs
+            // whose accessibility class names are not stable across firmware builds.
+            systemUiEventHint = transientSystemUi;
+            if (transientSystemUi && !systemUiVisible) {
+                systemUiVisible = true;
+                applyVisibility();
+            }
+        }
+        main.removeCallbacks(inspectSystemUi);
+        main.postDelayed(inspectSystemUi, 90L);
+    }
+
+    private static boolean isSystemUiPackage(CharSequence packageName) {
+        if (packageName == null) return false;
+        String value = packageName.toString().toLowerCase(java.util.Locale.ROOT);
+        return value.contains("systemui") || value.equals("com.android.system");
+    }
+
+    private static boolean isTransientSystemUiClass(CharSequence className) {
+        if (className == null) return false;
+        String value = className.toString().toLowerCase(java.util.Locale.ROOT);
+        return value.contains("volume") || value.contains("notification")
+                || value.contains("shade") || value.contains("quicksettings")
+                || value.contains("qscontainer") || value.contains("globalactions")
+                || value.contains("powerdialog") || value.contains("keyguard");
+    }
+
+    private void refreshSystemUiVisibility() {
+        if (screen == null) return;
+        // The event hint is an immediate handoff only; the debounced window snapshot
+        // is authoritative and also clears the hint when a panel is dismissed.
+        boolean visible = hasBlockingSystemUiWindow();
+        systemUiEventHint = false;
+        if (visible == systemUiVisible) return;
+        systemUiVisible = visible;
+        if (visible) closePanel();
+        applyVisibility();
+        android.util.Log.d("MotionFG", "Transient Android System UI "
+                + (visible ? "visible; yielding EGL output" : "closed; restoring EGL output"));
+    }
+
+    private boolean hasBlockingSystemUiWindow() {
+        List<AccessibilityWindowInfo> list = null;
+        try {
+            list = getWindows();
+            if (list == null) return false;
+            Rect displayBounds = windows == null ? new Rect()
+                    : windows.getCurrentWindowMetrics().getBounds();
+            for (AccessibilityWindowInfo item : list) {
+                if (item == null || item.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = item.getRoot();
+                    CharSequence packageName = root == null ? null : root.getPackageName();
+                    if (!isSystemUiPackage(packageName)) continue;
+
+                    // Status/navigation bars are persistent system windows and may
+                    // remain focused on some OEM builds. Never classify focus/active
+                    // state alone as an open panel: require a transient panel class
+                    // or a substantial on-screen window area.
+                    CharSequence className = root == null ? null : root.getClassName();
+                    if (isTransientSystemUiClass(className)) return true;
+
+                    Rect bounds = new Rect();
+                    item.getBoundsInScreen(bounds);
+                    int displayHeight = Math.max(1, displayBounds.height());
+                    int displayWidth = Math.max(1, displayBounds.width());
+                    if (bounds.height() >= displayHeight * 0.30f
+                            || (bounds.width() >= displayWidth * 0.55f
+                                && bounds.height() >= displayHeight * 0.18f)) {
+                        return true;
+                    }
+                } finally {
+                    if (root != null) root.recycle();
+                }
+            }
+            return false;
+        } catch (RuntimeException error) {
+            android.util.Log.w("MotionFG", "Could not inspect transient System UI windows", error);
+            return false;
+        } finally {
+            if (list != null) {
+                for (AccessibilityWindowInfo item : list) {
+                    if (item == null) continue;
+                    try { item.recycle(); }
+                    catch (RuntimeException error) {
+                        android.util.Log.w("MotionFG", "System UI window metadata release skipped", error);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -768,66 +903,13 @@ public final class MotionOverlay extends AccessibilityService {
         }
     }
 
-    private void inspectSystemWindows() {
-        if (screen == null || windows == null) return;
-        List<AccessibilityWindowInfo> list = null;
-        try {
-            // Window metadata is enough; do not inspect the application's accessibility tree.
-            list = getWindows();
-            if (list == null) return;
-            Rect bounds = windows.getCurrentWindowMetrics().getBounds();
-            Rect rect = new Rect();
-            int appLayer = -1;
-            for (AccessibilityWindowInfo item : list) {
-                if (item.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
-                    appLayer = Math.max(appLayer, item.getLayer());
-                }
-            }
-            boolean covered = false;
-            // System UI is often compact: volume controls, heads-up notifications,
-            // permission prompts and toasts occupy far less than a quarter of the
-            // display. Hide our presentation layer whenever a meaningful system
-            // surface above the game is visible, while ignoring status/navigation bars.
-            int minSystemWidth = Ui.dp(this, 48);
-            int minSystemHeight = Ui.dp(this, 32);
-            float minScreenArea = Math.max(1f, bounds.width() * (float) bounds.height() * 0.0025f);
-            for (AccessibilityWindowInfo item : list) {
-                if (item.getType() != AccessibilityWindowInfo.TYPE_SYSTEM || item.getLayer() <= appLayer) continue;
-                item.getBoundsInScreen(rect);
-                if (!rect.intersect(bounds)) continue;
-                long area = (long) rect.width() * rect.height();
-                if (rect.width() >= minSystemWidth && rect.height() >= minSystemHeight
-                        && area >= minScreenArea) {
-                    covered = true;
-                    break;
-                }
-            }
-            if (systemCovered != covered) {
-                systemCovered = covered;
-                applyVisibility();
-            }
-        } catch (RuntimeException error) {
-            android.util.Log.w("MotionFG", "System window inspection skipped", error);
-        } finally {
-            if (list != null) {
-                for (AccessibilityWindowInfo item : list) {
-                    if (item != null) {
-                        try { item.recycle(); }
-                        catch (RuntimeException recycleError) {
-                            android.util.Log.w("MotionFG", "Window metadata release skipped", recycleError);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     void hide() {
         // Safe to call from onUnbind(), onDestroy(), and CaptureService.onDestroy().
         // Keep cleanup idempotent because these callbacks can arrive back-to-back.
-        if (screen == null && bubble == null && panel == null) return;
+        if (screen == null && bubble == null && meter == null && panel == null) return;
         closePanel();
         main.removeCallbacksAndMessages(null);
+        systemUiVisible = systemUiEventHint = false;
         if (displays != null) {
             try { displays.unregisterDisplayListener(displayChanges); }
             catch (RuntimeException error) { android.util.Log.w("MotionFG", "Display listener already detached", error); }
@@ -841,6 +923,10 @@ public final class MotionOverlay extends AccessibilityService {
             excludedOutput = null;
         }
         outputSurface = null;
+        if (windows != null && meter != null && meter.isAttachedToWindow()) {
+            try { windows.removeViewImmediate(meter); }
+            catch (RuntimeException error) { android.util.Log.w("MotionFG", "FPS counter detach failed", error); }
+        }
         if (windows != null && screen != null && screen.isAttachedToWindow()) {
             try { windows.removeViewImmediate(screen); }
             catch (RuntimeException error) { android.util.Log.w("MotionFG", "Surface window detach failed", error); }
@@ -849,7 +935,7 @@ public final class MotionOverlay extends AccessibilityService {
         bubble = meter = null;
         surface = null;
         panel = null;
-        screenLayout = bubbleLayout = panelLayout = null;
+        screenLayout = meterLayout = bubbleLayout = panelLayout = null;
         windows = null;
         displays = null;
         multiplierControl = null;
@@ -859,7 +945,7 @@ public final class MotionOverlay extends AccessibilityService {
         engine = null;
         change = null;
         profile = null;
-        comparing = systemCovered = shadeOpening = outputReady = false;
+        comparing = shadeOpening = outputReady = false;
         gameFps = outputFps = 0;
         edgeTop = edgeBottom = 0;
         captureGeometry = null;
@@ -898,13 +984,12 @@ public final class MotionOverlay extends AccessibilityService {
         private boolean moving;
 
         @Override public boolean onTouch(View view, MotionEvent event) {
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) meter.getLayoutParams();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     downX = event.getRawX();
                     downY = event.getRawY();
-                    startX = lp.leftMargin;
-                    startY = lp.topMargin;
+                    startX = meterLayout.x;
+                    startY = meterLayout.y;
                     moving = false;
                     view.setPressed(true);
                     return true;

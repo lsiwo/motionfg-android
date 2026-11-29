@@ -23,7 +23,8 @@ for token in (
 
 for token in (
     "private long missedOutputDeadlines, replacedPendingSourceFrames",
-    "missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, missed)",
+    "missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, desired - step - 1L)",
+    "missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, pendingMissedDeadlines)",
     "desired - step - 1L",
     "if (pending != NONE) replacedPendingSourceFrames = saturatingAdd(replacedPendingSourceFrames, 1L)",
     "long takeMissedOutputDeadlines()",

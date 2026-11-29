@@ -62,12 +62,20 @@ final class MotionEngine {
     private final GpuBudgetController gpuBudget = new GpuBudgetController();
     private final ThermalBudgetController thermalBudget = new ThermalBudgetController();
     private final RenderPipelineProfiler pipelineProfiler = new RenderPipelineProfiler();
+    private final SwapBackpressurePolicy swapBackpressure = new SwapBackpressurePolicy();
     private int appliedAdaptiveTier;
     private int pendingAdaptiveTier = -1;
     private final boolean demo;
     private boolean showFps, adaptive;
     private int targetFps;
     private final Choreographer.FrameCallback displayFrame = ignored -> presentLatest();
+    // Adaptive output is clocked from the display's vsync callbacks rather than
+    // Handler's millisecond timer, avoiding cadence jitter at 30->60 and 15->60.
+    private boolean adaptiveFrameQueued;
+    private final Choreographer.FrameCallback adaptiveFrame = frameTimeNanos -> {
+        adaptiveFrameQueued = false;
+        drawTick(frameTimeNanos);
+    };
     private final Runnable freeTick = () -> drawTick(System.nanoTime());
     private final Runnable probePoll = this::checkProbe;
     private final Runnable meter = this::reportRates;
@@ -385,6 +393,7 @@ final class MotionEngine {
         gpu.discardStage();
         // Never block eglSwapBuffers on a display refresh. SurfaceFlinger still
         // determines when a buffer is scanned out, but generation is timer-driven.
+        swapBackpressure.reset();
         swapIntervalFree = gpu.egl.swapInterval(0);
         stageFree = !swapIntervalFree;
         renderRetryAt = 0;
@@ -392,7 +401,8 @@ final class MotionEngine {
 
     private void updatePresentationMode(int multiplier) {
         if (gpu == null || window == null) return;
-        boolean required = !swapIntervalFree || pacer.outrunsDisplay(reportedPeriod, multiplier);
+        boolean required = !swapIntervalFree || swapBackpressure.requiresStaging()
+                || pacer.outrunsDisplay(reportedPeriod, multiplier);
         if (required == stageFree) return;
         cancelDisplayFrame();
         gpu.discardStage();
@@ -587,6 +597,20 @@ final class MotionEngine {
 
     private void requestDraw() {
         if (!surfaceActive || suspended || window == null || outputWidth <= 0 || outputHeight <= 0 || gpu.width() == 0) return;
+        if (adaptive && choreographer != null) {
+            if (requested) handler.removeCallbacks(freeTick);
+            requested = false;
+            timerDue = 0L;
+            if (!adaptiveFrameQueued) {
+                adaptiveFrameQueued = true;
+                choreographer.postFrameCallback(adaptiveFrame);
+            }
+            return;
+        }
+        if (adaptiveFrameQueued && choreographer != null) {
+            choreographer.removeFrameCallback(adaptiveFrame);
+            adaptiveFrameQueued = false;
+        }
         long now = System.nanoTime();
         long due = pacer.nextFreePhase(now);
         if (demo) due = Math.min(due, demoNext == 0 ? now : demoNext);
@@ -604,6 +628,10 @@ final class MotionEngine {
     private void cancelDraw() {
         if (requested) handler.removeCallbacks(freeTick);
         requested = false;
+        if (adaptiveFrameQueued && choreographer != null) {
+            choreographer.removeFrameCallback(adaptiveFrame);
+            adaptiveFrameQueued = false;
+        }
     }
 
     private void cancelDisplayFrame() {
@@ -816,7 +844,7 @@ final class MotionEngine {
                 return;
             }
             renderRetryAt = 0;
-            boolean draw = pacer.advanceFree(System.nanoTime(), factor);
+            boolean draw = pacer.advanceFree(now, factor);
             if (draw) applyPendingAdaptiveTierAtBoundary();
             if (draw || redraw && !pacer.hasWork()) {
                 int pacingFactor = Math.max(1, pacer.factor());
@@ -1009,10 +1037,12 @@ final class MotionEngine {
             // misclassified as GPU completion latency.
             long swapStartedNs = System.nanoTime();
             boolean swapped = swapWindow();
-            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, System.nanoTime() - swapStartedNs);
+            long swapDurationNs = System.nanoTime() - swapStartedNs;
+            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (!swapped) return false;
             gpu.frameDrawn();
             scheduleGpuFencePoll();
+            observeSwapBackpressure(swapDurationNs);
             return true;
         }
         stageDirty = true;
@@ -1035,17 +1065,37 @@ final class MotionEngine {
                     System.nanoTime() - copyStartedNs);
             long swapStartedNs = System.nanoTime();
             boolean swapped = swapWindow();
-            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, System.nanoTime() - swapStartedNs);
+            long swapDurationNs = System.nanoTime() - swapStartedNs;
+            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (swapped) {
                 // Include the staged presentation copy, but exclude eglSwapBuffers'
                 // possible vsync wait from the completion-latency signal.
                 gpu.frameDrawn();
                 scheduleGpuFencePoll();
+                observeSwapBackpressure(swapDurationNs);
             }
         } catch (RuntimeException e) {
             handleFailure(e);
         } finally {
             gpuBusySince = 0;
+        }
+    }
+
+    /**
+     * Switches to Choreographer-paced staging after sustained eglSwapBuffers
+     * backpressure. This prevents the timer-driven producer from repeatedly
+     * entering a blocked BufferQueue path when the compositor cannot consume
+     * buffers at the requested cadence.
+     */
+    private void observeSwapBackpressure(long swapDurationNs) {
+        boolean wasStaging = swapBackpressure.requiresStaging();
+        boolean requiresStaging = swapBackpressure.observe(
+                swapDurationNs, reportedPeriod, SystemClock.uptimeMillis());
+        if (requiresStaging != wasStaging) {
+            Log.i(TAG, requiresStaging
+                    ? "Swap backpressure detected; switching to display-paced staging"
+                    : "Swap backpressure cleared; returning to direct EGL presentation");
+            updatePresentationMode(Math.max(1, pacer.factor()));
         }
     }
 

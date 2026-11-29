@@ -92,6 +92,7 @@ final class CaptureSurfaceExclusion {
     static final class OutputSurface implements AutoCloseable {
         private SurfaceControl control;
         private Surface surface;
+        private boolean visible = true;
 
         OutputSurface(SurfaceControl control, Surface surface) {
             this.control = control;
@@ -100,6 +101,21 @@ final class CaptureSurfaceExclusion {
 
         Surface surface() {
             return surface;
+        }
+
+        /** Hide generated pixels behind Android System UI without detaching EGL. */
+        void setVisible(boolean show) {
+            SurfaceControl currentControl = control;
+            if (currentControl == null || visible == show || !currentControl.isValid()) return;
+            visible = show;
+            SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
+            try {
+                transaction.setAlpha(currentControl, show ? 1f : 0f).apply();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Could not update generated output visibility", error);
+            } finally {
+                transaction.close();
+            }
         }
 
         boolean resize(int width, int height) {

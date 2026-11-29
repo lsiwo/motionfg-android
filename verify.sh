@@ -19,6 +19,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/GenerationModePolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java" \
   "$project/app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java" \
+  "$project/app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/GlFramebufferState.java" \
   "$project/app/java/dev/lsiwo/motionfg/GlTextureState.java" \
   "$project/app/java/dev/lsiwo/motionfg/GlProgramState.java" \
@@ -29,6 +30,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/VideoTimelineSmokeTest.java" \
   "$project/tests/GpuBudgetControllerSmokeTest.java" \
   "$project/tests/RenderPipelineProfilerSmokeTest.java" \
+  "$project/tests/SwapBackpressurePolicySmokeTest.java" \
   "$project/tests/GlFramebufferStateSmokeTest.java" \
   "$project/tests/GlTextureStateSmokeTest.java" \
   "$project/tests/GlProgramStateSmokeTest.java" \
@@ -58,6 +60,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.AdaptiveBudgetPolicySmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.GenerationModePolicySmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.DeviceRenderBudgetSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.RenderPipelineProfilerSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.SwapBackpressurePolicySmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.GlFramebufferStateSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.GlTextureStateSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.GlProgramStateSmokeTest
@@ -84,6 +87,8 @@ python3 "$project/tests/ThermalStatusLifecycleSourceSmokeTest.py"
 python3 "$project/tests/PerformanceHintSessionSourceSmokeTest.py"
 python3 "$project/tests/AdaptiveBudgetIntegrationSourceSmokeTest.py"
 python3 "$project/tests/RenderPipelineProfilerSourceSmokeTest.py"
+python3 "$project/tests/SwapBackpressurePolicySourceSmokeTest.py"
+python3 "$project/tests/AdaptiveVsyncPacingSourceSmokeTest.py"
 python3 "$project/tests/M4_25ProfilerHeartbeatSourceSmokeTest.py"
 python3 "$project/tests/M4_25RuntimeDeltaSmokeTest.py"
 python3 "$project/tests/RenderProfileComparisonToolSmokeTest.py"

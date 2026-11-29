@@ -45,9 +45,9 @@ if manifest is not None:
         fail("The source manifest must not declare package; Gradle namespace owns it")
     if manifest.find("uses-sdk") is not None:
         fail("The source manifest must not declare SDK levels; Gradle owns them")
-    if not re.search(r'\bversionName\s*=\s*"1\.1\.7"', gradle_app):
+    if not re.search(r'\bversionName\s*=\s*"1\.2\.0"', gradle_app):
         fail("Unexpected app version in app/build.gradle.kts")
-    if not re.search(r"\bversionCode\s*=\s*34\b", gradle_app):
+    if not re.search(r"\bversionCode\s*=\s*35\b", gradle_app):
         fail("Unexpected app version code in app/build.gradle.kts")
     if not re.search(r"\bminSdk\s*=\s*33\b", gradle_app):
         fail("Motion FG must retain Android 13 (API 33) as its minimum supported version")
@@ -197,8 +197,18 @@ if "new FrameLayout.LayoutParams(1, 1" not in overlay:
     fail("The output surface must start small so it can initialize without covering the game")
 if "int dimension = outputReady && captureSafe" not in overlay or "surface.setVisibility(View.VISIBLE);" not in overlay or "surfaceParams.width = dimension;" not in overlay or "surface.setAlpha(show ? 1f : 0f);" not in overlay:
     fail("The presentation host must stay attached, remain EGL-sized across system UI transitions, and hide output through alpha")
-if "windows.addView(screen, screenLayout);\n        // Initialize the 1x1 pass-through surface" not in overlay:
-    fail("The initial waiting counter/SurfaceView visibility state is not applied when the overlay is shown")
+if "windows.addView(screen, screenLayout);" not in capture_overlay \
+        or 'meterLayout = layout(-2, -2, true, "Motion FG FPS counter");' not in capture_overlay \
+        or "windows.addView(meter, meterLayout);" not in capture_overlay:
+    fail("The presentation host and draggable FPS counter must use separate touchable/pass-through windows")
+if "engine.setSuspended(comparing);" not in capture_overlay \
+        or "boolean show = !comparing && !systemUiVisible;" not in capture_overlay \
+        or "main.postDelayed(inspectWindows, 80L);" in capture_overlay \
+        or "main.postDelayed(inspectSystemUi, 90L);" not in capture_overlay \
+        or "private boolean hasBlockingSystemUiWindow()" not in capture_overlay \
+        or "item.isActive()" in capture_overlay or "item.isFocused()" in capture_overlay \
+        or "bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);" not in capture_overlay:
+    fail("Transient System UI must be debounced, ignore persistent focused bars, and yield only generated output")
 service = (APP / "java/dev/lsiwo/motionfg/CaptureService.java").read_text(encoding="utf-8")
 if "COUNTER_CHANGED.equals(request.getAction())" not in service:
     fail("Live FPS-counter changes are not routed to the capture service")

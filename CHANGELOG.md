@@ -1,5 +1,18 @@
 # Motion FG changes
 
+## 1.2.0 — full interface refresh, overlay input and render stability
+
+- Rebuild the game and video dashboards with a clearer output-target hero, live/standby status, grouped settings and refreshed visual hierarchy.
+- Redesign the in-game quick panel into live-status, generation, image-processing and capture sections.
+- Move the draggable FPS counter into its own touchable accessibility window while keeping the full-screen presentation host non-touchable for game input pass-through. Persist and clamp its position.
+- Debounce accessibility window events and temporarily yield the generated EGL layer to Android System UI (including OEM volume/shade panels). Ignore persistent focused status/navigation windows; keep the in-game controls bubble visible and keep MediaProjection, EGL and the GPU worker running. Only explicit original-frame comparison suspends rendering.
+- Drive adaptive output from Choreographer display-vsync callbacks instead of Handler millisecond timers. Commit the content clock and output deadline together only after a successful frame submission, and account for expired output periods after late callbacks.
+- Add adaptive EGL swap-backpressure handling using EMA/hysteresis and Choreographer-paced staging; preserve the selected target FPS.
+- Preserve device-aware Native/Performance budgets, stall-safe cadence estimation and demand-driven luminance work.
+- Add regression coverage for touch routing, system UI coexistence, swap backpressure, runtime integrity and Linux/Windows builds.
+
+Validation: Linux and Windows CI pass. Physical Xiaomi testing remains required. No FPS uplift, latency reduction or thermal improvement is claimed until measured on-device.
+
 ## M5.18 — device memory budgets, stall-safe cadence and demand-driven motion work
 
 - Add a hard per-mode source-canvas pixel budget on top of the existing capture-scale and GLES max-texture constraints. Standard, low, constrained and extreme tiers receive progressively smaller Native/Performance budgets; software renderers are capped to 393,216/262,144 source pixels respectively.

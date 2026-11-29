@@ -23,13 +23,13 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 final class Ui {
-    static final int DARK = 0xff0d121c;
-    static final int CARD = 0xe61b2b3c;
-    static final int CONTROL = 0xc52b4054;
-    static final int INK = 0xfff2f6ff;
-    static final int SOFT = 0xffb0bfd4;
-    static final int LIME = 0xff83efc4;
-    private static final int BORDER = 0x665f8190;
+    static final int DARK = 0xff080e18;
+    static final int CARD = 0xe91a2a3b;
+    static final int CONTROL = 0xd0263d51;
+    static final int INK = 0xfff4f8ff;
+    static final int SOFT = 0xffafc0d3;
+    static final int LIME = 0xff8af0ca;
+    private static final int BORDER = 0x88618c91;
     static String[] factorLabels() {
         return new String[] { AppText.get(R.string.off), "×2", "×3", "×4", "×5", "×6" };
     }
@@ -139,7 +139,7 @@ final class Ui {
         activity.getWindow().setDecorFitsSystemWindows(false);
         LinearLayout root = vertical(activity);
         GradientDrawable pageBackdrop = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] { 0xff080e18, 0xff101a29, 0xff0c121d });
+                new int[] { 0xff070d17, 0xff122033, 0xff091421 });
         root.setBackground(pageBackdrop);
         FrameLayout box = new FrameLayout(activity);
         LinearLayout full = vertical(activity);
@@ -240,9 +240,9 @@ final class Ui {
         LinearLayout panel = vertical(c);
         GradientDrawable backdrop = highlight
                 ? new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        new int[] { 0xff214144, 0xff202e45, 0xff1a2336 })
+                        new int[] { 0xff1c4847, 0xff1b3447, 0xff17283b })
                 : new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        new int[] { 0xe62a3d50, 0xd91a2a3c, 0xe61a2a3a });
+                        new int[] { 0xe92a4052, 0xe01b2c40, 0xe8172939 });
         backdrop.setCornerRadius(dp(c, 23));
         backdrop.setStroke(dp(c, 1), highlight ? 0xff436269 : BORDER);
         panel.setBackground(backdrop);

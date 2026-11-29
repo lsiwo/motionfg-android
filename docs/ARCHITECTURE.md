@@ -50,7 +50,7 @@ The overlay `SurfaceView` must remain attached while capture is active. Hiding i
 
 The presentation window is a non-touchable `TYPE_ACCESSIBILITY_OVERLAY`; it is not intended to intercept game input. The draggable bubble and quick-settings panel are separate, compact touchable accessibility windows. They are non-focusable and non-touch-modal, so touches outside their bounds are left to the game or system UI. Bubble placement respects display cutout and system-bar insets.
 
-Android system UI remains owned by Android. The quick panel uses the accessibility global action to open notifications. Accessibility window-change events are coalesced before querying system-window metadata. Large system windows suspend rendering while they cover the game; small controls such as the volume panel are expected to remain above the app without being treated as a full-screen shade.
+Android system UI remains owned by Android. The quick panel uses the accessibility global action to open notifications. Window-state/window-change events are debounced before inspecting accessibility windows; active System UI panels (including OEM volume dialogs and notification shade) temporarily hide the generated EGL layer and compact Motion FG controls. On Android 13 the app-owned child SurfaceControl is alpha-hidden directly because it is not the SurfaceView's own buffer. This is compositor visibility only: MediaProjection, the EGL surface and the GPU worker stay active. Only explicit original-frame comparison suspends the renderer.
 
 ## Capture path and output cadence
 
@@ -72,18 +72,24 @@ cost a whole capture interval, so reconstructed output was built from content tw
 source frames old before it was presented. `BLACK` still restarts an unusable
 stream, and only one signature pass is in flight at a time.
 
-Adaptive mode is driven by a carried content clock (`FramePacer.contentTime`), not
-by the instant a capture happened to be consumed:
+Adaptive mode is driven by display-vsync callbacks through `Choreographer`, while
+fixed-multiplier mode retains its timer-driven scheduler. The target period gates
+which display callbacks produce output, so 30→60 and 15→60 targets are aligned to
+the active display refresh instead of depending on millisecond Handler wakeups.
 
-- the presented source instant advances by exactly one target period per frame that
-  actually reached the display (`presented()`); a dropped submission repeats its
-  instant instead of skipping content;
-- the clock selects the source interval, so a capture consumed one timer tick late
-  does not lose an output phase;
-- a fractional remainder carries into the next pair, which keeps awkward source and
-  target ratios free of accumulated duplicate or skipped phases;
-- when no newer capture exists the newest genuine frame is held and the clock pauses,
-  so a stalled source cannot accumulate unbounded presentation delay;
+The adaptive scheduler carries a content clock (`FramePacer.contentTime`) alongside
+the output deadline:
+
+- a late vsync may skip expired output deadlines, but it does not jump the source
+  content clock over interpolation phases; each accepted output advances content by
+  exactly one target period, while missed display slots remain separate pressure telemetry;
+- the content instant and next output deadline are staged together and committed only
+  after the renderer accepts the frame; a failed submission retries without consuming
+  the next output deadline;
+- the source interval selects the interpolation phase, so capture-arrival jitter does
+  not re-anchor the timeline on every frame;
+- when no newer capture exists the newest genuine frame is held and the content clock
+  pauses, while display-vsync pacing remains stable;
 - an interval with a non-positive span or a capture-clock discontinuity is shown as a
   genuine frame rather than synthesised across the gap.
 

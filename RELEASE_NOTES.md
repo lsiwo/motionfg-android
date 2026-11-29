@@ -1,3 +1,9 @@
+# Motion FG 1.2.0
+
+Liquid Glass-inspired interface refresh, draggable FPS counter, Android System UI coexistence, display-vsync adaptive pacing with drift-free timeline commits, adaptive EGL swap-backpressure scheduling, and expanded Native/Performance stability and regression coverage. No measured FPS uplift or latency reduction is claimed before target-device profiling. Adaptive scheduling is aligned to Choreographer frame callbacks; transient Android System UI hides only generated pixels and never pauses capture.
+
+---
+
 # Motion FG 1.1.7
 
 - Fix the Android 13 (API 33) output-resize path. The previous implementation reflected `Surface.setBuffersGeometry()`, which is not present in the Android 13 `android.view.Surface` API. The failed call caused the output surface to be marked unsafe and kept the presentation host at 1×1.

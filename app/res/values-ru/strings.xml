@@ -188,4 +188,24 @@
     <string name="export_interrupted">Экспорт прерван: Android завершил процесс приложения. Выберите «Экспорт MP4», чтобы запустить его снова.</string>
     <string name="could_not_keep_access_to_selected_video">Не удалось сохранить доступ к выбранному видео. Выберите его повторно.</string>
     <string name="capture_output_exclusion_unavailable">Эта сборка Android запрещает исключать отдельную поверхность из захвата. Motion FG оставляет слой вывода свёрнутым, чтобы не захватывать собственное изображение.</string>
+    <string name="engine_section_label">ДВИЖОК ОБРАБОТКИ ЭКРАНА</string>
+    <string name="session_active">Сеанс активен</string>
+    <string name="ready_when_you_are">Готов к запуску</string>
+    <string name="status_live">РАБОТАЕТ</string>
+    <string name="status_standby">ОЖИДАНИЕ</string>
+    <string name="output_target">ЦЕЛЕВАЯ ЧАСТОТА</string>
+    <string name="frame_rate_label">ЧАСТОТА КАДРОВ</string>
+    <string name="show_advanced_controls">Показать расширенные настройки</string>
+    <string name="hide_advanced_controls">Скрыть расширенные настройки</string>
+    <string name="app_section">ПРИЛОЖЕНИЕ</string>
+    <string name="offline_workflow">ОФЛАЙН-ОБРАБОТКА</string>
+    <string name="video_laboratory">Видеолаборатория</string>
+    <string name="source_selected">Источник выбран</string>
+    <string name="choose_source_video">Выберите исходное видео, чтобы начать</string>
+    <string name="change_source_video">Выбрать другое видео</string>
+    <string name="export_in_progress">Идёт экспорт</string>
+    <string name="render_queue">Экспорт</string>
+    <string name="source_ready_export">Источник готов • Настройте параметры и запустите экспорт</string>
+    <string name="select_video_first">Сначала выберите видео</string>
+    <string name="beta_label">БЕТА</string>
 </resources>
