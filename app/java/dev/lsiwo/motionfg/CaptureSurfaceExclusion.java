@@ -65,10 +65,13 @@ final class CaptureSurfaceExclusion {
             Log.e(TAG, "Could not create a mirrored-display-safe EGL output child", cause);
             if (output != null) output.release();
             if (child != null) {
+                SurfaceControl.Transaction cleanup = new SurfaceControl.Transaction();
                 try {
-                    new SurfaceControl.Transaction().remove(child).apply();
+                    cleanup.remove(child).apply();
                 } catch (RuntimeException cleanupError) {
                     Log.w(TAG, "Could not remove failed output child", cleanupError);
+                } finally {
+                    cleanup.close();
                 }
                 child.release();
             }
@@ -100,9 +103,12 @@ final class CaptureSurfaceExclusion {
                     Log.e(TAG, "Surface.setBuffersGeometry failed: " + result);
                     return false;
                 }
-                new SurfaceControl.Transaction()
-                        .setBufferSize(currentControl, width, height)
-                        .apply();
+                SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
+                try {
+                    transaction.setBufferSize(currentControl, width, height).apply();
+                } finally {
+                    transaction.close();
+                }
                 return true;
             } catch (RuntimeException error) {
                 Log.e(TAG, "Could not resize excluded output child", error);
@@ -117,10 +123,13 @@ final class CaptureSurfaceExclusion {
             control = null;
             if (oldSurface != null) oldSurface.release();
             if (oldControl != null) {
+                SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
                 try {
-                    new SurfaceControl.Transaction().remove(oldControl).apply();
+                    transaction.remove(oldControl).apply();
                 } catch (RuntimeException error) {
                     Log.w(TAG, "Output child was already detached", error);
+                } finally {
+                    transaction.close();
                 }
                 oldControl.release();
             }
