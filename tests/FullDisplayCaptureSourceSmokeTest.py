@@ -10,10 +10,14 @@ scope = (ROOT / "app/java/dev/lsiwo/motionfg/CaptureScope.java").read_text(encod
 pass_through = overlay.split("private static final int PASS_THROUGH", 1)[1].split(";", 1)[0]
 visibility = service.split("@Override public void onCapturedContentVisibilityChanged(boolean shown)", 1)[1].split("\n    };", 1)[0]
 checks = {
-    "Android 14+ defaults to the system app/display chooser":
-        "return sdkInt >= 34 ? USER_CHOICE : FULL_DISPLAY;" in scope,
+    "Android 14+ always uses the system user-choice flow":
+        "if (sdkInt < 34) return FULL_DISPLAY;" in scope and "return USER_CHOICE;" in scope,
     "Android 13 is normalized to full-display capture":
         "if (sdkInt < 34) return FULL_DISPLAY;" in scope,
+    "Android 17 disables display-wide projection and enables app capture":
+        "setSourceEnabled(" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
+        and "PROJECTION_SOURCE_DISPLAY, false" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
+        and "PROJECTION_SOURCE_APP, true" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8"),
     "Full-screen host window is not marked secure":
         "FLAG_SECURE" not in pass_through,
     "The transparent presentation host is non-secure":
