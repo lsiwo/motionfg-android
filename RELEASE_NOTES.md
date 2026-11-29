@@ -1,3 +1,14 @@
+# Motion FG 1.1.3 — full-screen capture black-frame hotfix
+
+- Removed `FLAG_SECURE` from the full-screen output SurfaceView. Android excludes secure surfaces from screenshots and MediaProjection; since this surface expands to the display bounds, the captured game could become a full-screen black frame.
+- The transparent presentation host and render surface remain capturable; secure flags remain only on independent quick-settings windows.
+- Android 14+ retains the app/display source chooser. Choose one app for the cleanest source/overlay separation.
+- Android 13 remains full-display capture via the standard MediaProjection consent flow.
+
+This correction has a regression guard and is subject to Linux/Windows CI. Physical-device image validation is not claimed.
+
+---
+
 # Motion FG 1.1.2 — capture-source and full-display patch
 
 - Android 14+ defaults to the system source chooser for one app or the entire display.
