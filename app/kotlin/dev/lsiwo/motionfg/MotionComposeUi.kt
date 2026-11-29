@@ -157,7 +157,7 @@ private fun HeaderBar() {
         }
         Surface(color = Color(0xFF172B36), shape = RoundedCornerShape(50),
             border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)) {
-            Text("1.2  •  BETA", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+            Text("1.2  •  " + stringResource(R.string.beta_label), modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                 color = MotionMint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
         }
     }
@@ -293,9 +293,9 @@ internal fun MainScreen(
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("REAL-TIME DISPLAY ENGINE", color = MotionSoft, fontSize = 9.sp,
+                    Text(stringResource(R.string.engine_section_label), color = MotionSoft, fontSize = 9.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = 1.35.sp)
-                    Text(if (state.running) "Session is active" else "Ready when you are",
+                    Text(stringResource(if (state.running) R.string.session_active else R.string.ready_when_you_are),
                         color = MotionInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Surface(color = if (state.running) Color(0xFF17483D) else Color(0xFF202C3B),
@@ -304,7 +304,7 @@ internal fun MainScreen(
                     Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(if (state.running) "●" else "○", color = if (state.running) MotionMint else MotionSoft, fontSize = 9.sp)
-                        Text(if (state.running) "LIVE" else "STANDBY", color = if (state.running) MotionMint else MotionSoft,
+                        Text(stringResource(if (state.running) R.string.status_live else R.string.status_standby), color = if (state.running) MotionMint else MotionSoft,
                             fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                     }
                 }
@@ -312,13 +312,13 @@ internal fun MainScreen(
 
             SectionCard(highlight = true) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("OUTPUT TARGET", color = MotionMint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(stringResource(R.string.output_target), color = MotionMint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Text(state.syncLabel.uppercase(), color = MotionSoft, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(state.goalText, fontSize = 42.sp, fontWeight = FontWeight.Bold, color = MotionInk,
                         fontFamily = FontFamily.Monospace, letterSpacing = (-1.5).sp)
-                    Text("FRAME RATE", color = MotionSoft, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                    Text(stringResource(R.string.frame_rate_label), color = MotionSoft, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(bottom = 8.dp))
                 }
                 Description(state.goalNote)
@@ -402,7 +402,7 @@ internal fun MainScreen(
                     Text(if (advancedExpanded) "−" else "+", color = MotionMint, fontSize = 20.sp)
                 }
                 OutlinedButton(onClick = { advancedExpanded = !advancedExpanded }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (advancedExpanded) "Hide advanced controls" else "Show advanced controls")
+                    Text(stringResource(if (advancedExpanded) R.string.hide_advanced_controls else R.string.show_advanced_controls))
                 }
                 if (advancedExpanded) {
                     ChoiceRow(stringResource(R.string.input_fps_limit), inputLabels(), Ui.INPUT_RATES.toList(), state.fps) {
@@ -416,7 +416,7 @@ internal fun MainScreen(
             }
 
             SectionCard {
-                SectionTitle("APP")
+                SectionTitle(stringResource(R.string.app_section))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { showLanguage = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.language)) }
                     OutlinedButton(onClick = { showAbout = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.about)) }
@@ -517,9 +517,9 @@ internal fun VideoScreen(
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("OFFLINE WORKFLOW", color = MotionSoft, fontSize = 9.sp,
+                    Text(stringResource(R.string.offline_workflow), color = MotionSoft, fontSize = 9.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = 1.35.sp)
-                    Text("Video laboratory", color = MotionInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.video_laboratory), color = MotionInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Surface(color = Color(0xFF202C3B), shape = RoundedCornerShape(50),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)) {
@@ -542,12 +542,12 @@ internal fun VideoScreen(
                             Text(state.inputName ?: stringResource(R.string.select_video),
                                 color = MotionInk, fontWeight = FontWeight.SemiBold, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                            Description(if (state.hasInput) "Source selected" else "Choose a source video to begin")
+                            Description(stringResource(if (state.hasInput) R.string.source_selected else R.string.choose_source_video))
                         }
                     }
                 }
                 Button(onClick = onPickVideo, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Text(if (state.hasInput) "Change source video" else stringResource(R.string.select_video), fontWeight = FontWeight.Bold)
+                    Text(stringResource(if (state.hasInput) R.string.change_source_video else R.string.select_video), fontWeight = FontWeight.Bold)
                 }
             }
             SectionCard {
@@ -578,7 +578,7 @@ internal fun VideoScreen(
             SectionCard {
                 if (state.running) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionTitle("Export in progress")
+                        SectionTitle(stringResource(R.string.export_in_progress))
                         Spacer(Modifier.weight(1f))
                         Text(if (state.progress < 0) "…" else "${state.progress}%",
                             color = MotionMint, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
@@ -588,8 +588,8 @@ internal fun VideoScreen(
                     Description(state.status)
                     OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel_export)) }
                 } else {
-                    SectionTitle("Render queue")
-                    Description(if (state.hasInput) "Source ready • Configure output and export when ready" else "Select a video first to enable export")
+                    SectionTitle(stringResource(R.string.render_queue))
+                    Description(stringResource(if (state.hasInput) R.string.source_ready_export else R.string.select_video_first))
                     Button(onClick = onExport, enabled = state.hasInput, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                         Text(stringResource(R.string.export_mp4), fontWeight = FontWeight.Bold)
                     }
