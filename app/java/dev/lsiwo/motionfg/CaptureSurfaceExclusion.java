@@ -27,8 +27,6 @@ final class CaptureSurfaceExclusion {
 
     static OutputSurface create(SurfaceView host, int width, int height) {
         if (Build.VERSION.SDK_INT >= 34 || Build.VERSION.SDK_INT < 29 || host == null) return null;
-        int targetSdk = host.getContext().getApplicationInfo().targetSdkVersion;
-        Log.i(TAG, "Android 13 output-exclusion backend; targetSdk=" + targetSdk);
         SurfaceControl parent = host.getSurfaceControl();
         if (parent == null || !parent.isValid()) return null;
 
@@ -66,8 +64,7 @@ final class CaptureSurfaceExclusion {
                     && ((InvocationTargetException) error).getCause() != null) {
                 cause = ((InvocationTargetException) error).getCause();
             }
-            Log.e(TAG, "Could not create a mirrored-display-safe EGL output child (targetSdk="
-                    + targetSdk + ")", cause);
+            Log.e(TAG, "Could not create a mirrored-display-safe EGL output child", cause);
             if (output != null) output.release();
             if (child != null) {
                 SurfaceControl.Transaction cleanup = new SurfaceControl.Transaction();
