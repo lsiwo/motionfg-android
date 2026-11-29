@@ -89,7 +89,8 @@ public final class MotionOverlay extends AccessibilityService {
     private String colorStatus = "";
     private ScrollView panel;
     private WindowManager.LayoutParams screenLayout, meterLayout, bubbleLayout, panelLayout;
-    private boolean comparing, shadeOpening, outputReady;
+    private boolean comparing, shadeOpening, outputReady, systemUiVisible, systemUiEventHint;
+    private final Runnable inspectSystemUi = this::refreshSystemUiVisibility;
     // Android 13 mirrors the complete display. Do not expand the presentation surface
     // until SurfaceFlinger confirms that its buffer is excluded from screen mirroring.
     private boolean outputExcludedFromCapture = Build.VERSION.SDK_INT >= 34;
@@ -116,6 +117,8 @@ public final class MotionOverlay extends AccessibilityService {
         setActive(this);
         meterX = getSharedPreferences("overlay_ui", MODE_PRIVATE).getInt("meter_x", -1);
         meterY = getSharedPreferences("overlay_ui", MODE_PRIVATE).getInt("meter_y", -1);
+        systemUiVisible = systemUiEventHint = false;
+        android.util.Log.i("MotionFG", "Accessibility overlay service connected");
     }
 
     void show(MotionEngine render, RenderSettings settings, ProfileChange changes) {
@@ -198,10 +201,17 @@ public final class MotionOverlay extends AccessibilityService {
         // a child of the host can never receive touch events.
         meterLayout = layout(-2, -2, true, "Motion FG FPS counter");
         placeMeter();
-        windows.addView(meter, meterLayout);
+        try {
+            windows.addView(meter, meterLayout);
+            meter.post(this::placeMeter);
+        } catch (RuntimeException error) {
+            // The FPS window is optional. Its failure must not prevent the in-game
+            // controls bubble from being attached later in this method.
+            meterLayout = null;
+            android.util.Log.w("MotionFG", "FPS counter window unavailable; continuing without the meter", error);
+        }
         // Initialize the pass-through surface and the FPS readout independently.
         applyOutputVisibility();
-        meter.post(this::placeMeter);
 
         bubble = Ui.button(theme, "FG", true, this::togglePanel);
         bubble.setGravity(Gravity.CENTER);
@@ -385,7 +395,7 @@ public final class MotionOverlay extends AccessibilityService {
 
     private void updateMeter() {
         if (meter == null) return;
-        if (profile.counter && !comparing && !shadeOpening) {
+        if (profile.counter && !comparing && !shadeOpening && !systemUiVisible) {
             String fps = RenderSettings.meter(gameFps, outputFps);
             if (!fps.contentEquals(meter.getText())) meter.setText(fps);
         }
@@ -688,13 +698,14 @@ public final class MotionOverlay extends AccessibilityService {
 
     private void applyVisibility() {
         if (screen == null) return;
-        // System UI is composited above accessibility overlays. Never pause capture,
-        // hide the EGL host, or resize its surface for a transient volume/shade window.
-        // Only the optional quick controls yield while the notification shade opens.
+        // Yield the generated layer and controls to transient Android System UI.
+        // Keep MediaProjection and the GPU worker running: only compositor visibility
+        // changes, so opening volume/shade never restarts the capture stream.
         applyOutputVisibility();
-        if (bubble != null) bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);
-        if (shadeOpening) closePanel();
-        engine.setSuspended(comparing);
+        if (bubble != null) bubble.setVisibility(shadeOpening || systemUiVisible
+                ? View.GONE : View.VISIBLE);
+        if (shadeOpening || systemUiVisible) closePanel();
+        if (engine != null) engine.setSuspended(comparing);
         updateMeter();
     }
 
@@ -718,7 +729,7 @@ public final class MotionOverlay extends AccessibilityService {
         // control its visibility: that would destroy the EGL surface and prevent the
         // next swap. Use a 1x1 layout while waiting/stalled, exposing the game without
         // tearing down the surface; expand only after a successful swap.
-        boolean show = !comparing;
+        boolean show = !comparing && !systemUiVisible;
         FrameLayout.LayoutParams surfaceParams = (FrameLayout.LayoutParams) surface.getLayoutParams();
         boolean captureSafe = Build.VERSION.SDK_INT >= 34 || outputExcludedFromCapture;
         int dimension = outputReady && captureSafe
@@ -734,13 +745,101 @@ public final class MotionOverlay extends AccessibilityService {
         // SurfaceView alpha changes compositor visibility without detaching EGL.
         surface.setVisibility(View.VISIBLE);
         surface.setAlpha(show ? 1f : 0f);
-        meter.setVisibility(show && !shadeOpening && profile.counter
+        // Android 13 renders EGL into an app-owned child SurfaceControl, so the
+        // parent SurfaceView alpha alone is not sufficient on that API level.
+        if (excludedOutput != null) excludedOutput.setVisible(show);
+        if (meter != null) meter.setVisibility(show && !shadeOpening && profile.counter
                 ? View.VISIBLE : View.GONE);
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        // System surfaces are left to Android's compositor; no window-tree query
-        // or rendering suspension is performed during volume/shade animations.
+        if (event == null || screen == null) return;
+        int type = event.getEventType();
+        if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            boolean transientSystemUi = isSystemUiPackage(event.getPackageName())
+                    && isTransientSystemUiClass(event.getClassName());
+            // Window-state events bracket the system panel lifetime. The debounced
+            // window snapshot below verifies this hint and catches OEM volume dialogs
+            // whose accessibility class names are not stable across firmware builds.
+            systemUiEventHint = transientSystemUi;
+        }
+        main.removeCallbacks(inspectSystemUi);
+        main.postDelayed(inspectSystemUi, 90L);
+    }
+
+    private static boolean isSystemUiPackage(CharSequence packageName) {
+        if (packageName == null) return false;
+        String value = packageName.toString().toLowerCase(java.util.Locale.ROOT);
+        return value.contains("systemui") || value.equals("com.android.system");
+    }
+
+    private static boolean isTransientSystemUiClass(CharSequence className) {
+        if (className == null) return false;
+        String value = className.toString().toLowerCase(java.util.Locale.ROOT);
+        return value.contains("volume") || value.contains("notification")
+                || value.contains("shade") || value.contains("quicksettings")
+                || value.contains("qscontainer") || value.contains("globalactions")
+                || value.contains("powerdialog") || value.contains("keyguard");
+    }
+
+    private void refreshSystemUiVisibility() {
+        if (screen == null) return;
+        boolean visible = systemUiEventHint || hasBlockingSystemUiWindow();
+        if (visible == systemUiVisible) return;
+        systemUiVisible = visible;
+        if (visible) closePanel();
+        applyVisibility();
+        android.util.Log.d("MotionFG", "Transient Android System UI "
+                + (visible ? "visible; yielding EGL output" : "closed; restoring EGL output"));
+    }
+
+    private boolean hasBlockingSystemUiWindow() {
+        List<AccessibilityWindowInfo> list = null;
+        try {
+            list = getWindows();
+            if (list == null) return false;
+            Rect displayBounds = windows == null ? new Rect()
+                    : windows.getCurrentWindowMetrics().getBounds();
+            for (AccessibilityWindowInfo item : list) {
+                if (item == null || item.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = item.getRoot();
+                    CharSequence packageName = root == null ? null : root.getPackageName();
+                    if (!isSystemUiPackage(packageName)) continue;
+                    CharSequence className = root == null ? null : root.getClassName();
+                    if (isTransientSystemUiClass(className) || item.isActive() || item.isFocused()) {
+                        return true;
+                    }
+                    Rect bounds = new Rect();
+                    item.getBoundsInScreen(bounds);
+                    if (bounds.height() >= displayBounds.height() * 0.28f
+                            || (bounds.width() >= displayBounds.width() * 0.45f
+                                && bounds.height() >= displayBounds.height() * 0.16f)) {
+                        return true;
+                    }
+                } finally {
+                    if (root != null) root.recycle();
+                }
+            }
+            return false;
+        } catch (RuntimeException error) {
+            android.util.Log.w("MotionFG", "Could not inspect transient System UI windows", error);
+            return systemUiEventHint;
+        } finally {
+            if (list != null) {
+                for (AccessibilityWindowInfo item : list) {
+                    if (item == null) continue;
+                    try { item.recycle(); }
+                    catch (RuntimeException error) {
+                        android.util.Log.w("MotionFG", "System UI window metadata release skipped", error);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -794,6 +893,7 @@ public final class MotionOverlay extends AccessibilityService {
         if (screen == null && bubble == null && meter == null && panel == null) return;
         closePanel();
         main.removeCallbacksAndMessages(null);
+        systemUiVisible = systemUiEventHint = false;
         if (displays != null) {
             try { displays.unregisterDisplayListener(displayChanges); }
             catch (RuntimeException error) { android.util.Log.w("MotionFG", "Display listener already detached", error); }
