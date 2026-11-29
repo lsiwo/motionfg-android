@@ -134,10 +134,17 @@ if "flags |= WindowManager.LayoutParams.FLAG_SECURE" in capture_overlay or 'scre
     fail("No Motion FG accessibility overlay may use FLAG_SECURE during Android 13 full-display projection")
 if "surface.setSecure(false);" not in capture_overlay or "surface.setSecure(true);" in capture_overlay:
     fail("The presentation SurfaceView must remain non-secure")
-if "setSkipScreenshot" not in capture_exclusion or "apply.invoke(transaction)" not in capture_exclusion:
-    fail("Android 13 output SurfaceView must be excluded from MediaProjection mirroring")
-if "refreshOutputCaptureExclusion();" not in capture_overlay or "outputReady && captureSafe" not in capture_overlay:
-    fail("Android 13 output must remain collapsed until per-surface capture exclusion is active")
+if ".setParent(parent)" not in capture_exclusion or "new Surface(child)" not in capture_exclusion \
+        or "setSkipScreenshot.invoke(transaction, child, true)" not in capture_exclusion \
+        or "transaction.apply()" not in capture_exclusion:
+    fail("Android 13 output must use an app-owned child SurfaceControl excluded from screen mirroring")
+if "CaptureSurfaceExclusion.create(surface," not in capture_overlay \
+        or "outputSurface = excludedOutput == null ? null : excludedOutput.surface();" not in capture_overlay \
+        or "outputReady && captureSafe" not in capture_overlay:
+    fail("Android 13 EGL output must use the excluded child surface and stay collapsed if exclusion fails")
+if "clearTransparentHost(holder.getSurface())" not in capture_overlay \
+        or "render.setOutput(holder.getSurface()" in capture_overlay:
+    fail("Android 13 SurfaceView parent must stay transparent and must not receive EGL output")
 ui_rates = (APP / "java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8")
 if not re.search(r"OUTPUT_RATES\s*=\s*\{\s*15\s*,", ui_rates):
     fail("The live UI target-FPS presets must expose the 15 FPS floor")
