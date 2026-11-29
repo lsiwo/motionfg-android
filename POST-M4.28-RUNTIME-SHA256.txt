@@ -1,4 +1,4 @@
-# M5.17 approved runtime delta relative to M4.28 baseline. Do not edit by hand.
+# M5.19 approved runtime delta relative to M4.28 baseline. Retains M5.17/M5.18 pins and records the API-34 capture helper's compile-time @RequiresApi(34) annotation.
 0f9acf9e0d3141ccca3572e01864be820cb16bc7ede6347c8bbf192cdbc22242  app/java/dev/lsiwo/motionfg/ThermalBudgetController.java
 214db3b0a9a4cb7cb30bdd859f9a4787ecce136504f3f8cd17d2dd03248e57a7  app/assets/shaders/scene.frag
 3c55b2a4f8e65acd22c16dc28daf0d74333f89d4a5a5404e5b8d85fa3b778110  app/java/dev/lsiwo/motionfg/GenerationModePolicy.java
@@ -15,7 +15,7 @@ aad76a5ec5fc57e6d27a6fc816a7990a768943e944e528ca937797f1f2afd90b  app/java/dev/l
 ba1c248bb44bd77f64f375cd91c3909c5e0359e7cd908135afdc7d22b01adbc1  app/java/dev/lsiwo/motionfg/MotionEngine.java
 c19f6f764e94d0cd707aa55463f0c78fa5f208c308217a7d46e0d2f77a7cfcda  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
-c924639664445ef5c5ff7b3d1653602dceae8ee82e309cac9f71845e99dea9f4  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
+541cc8855c604fc332f72aee4b1ed2bded8aa707fa374ee871afd66616d95ee4  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 e104850fd5f761b831192636ef694a67bac83375fabed96293521b98457b8b32  app/assets/shaders/flow.frag
 e12dc09b97cc204af8010ded8e96674ca1bf16674a9372844a318590e108c332  app/assets/shaders/present.frag
 e39e6f654c062803ec78346c1df51b784614867998f717c7089ed3d0cfc2bf13  app/java/dev/lsiwo/motionfg/RenderSettings.java
