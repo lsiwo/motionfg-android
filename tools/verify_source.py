@@ -192,8 +192,8 @@ if '"60", "90", "120"' not in overlay:
     fail("Quick settings do not expose the 90/120 FPS capture presets")
 if "new FrameLayout.LayoutParams(1, 1" not in overlay:
     fail("The output surface must start small so it can initialize without covering the game")
-if "int dimension = show && outputReady ? FrameLayout.LayoutParams.MATCH_PARENT : 1;" not in overlay or "surface.setVisibility(View.VISIBLE);" not in overlay:
-    fail("The output surface must stay alive at 1x1 while hidden or waiting")
+if "int dimension = show && outputReady && captureSafe" not in overlay or "surface.setVisibility(View.VISIBLE);" not in overlay or "surfaceParams.width = dimension;" not in overlay:
+    fail("The presentation host must stay attached and expand only after output is ready and capture-safe")
 if "windows.addView(screen, screenLayout);\n        // Initialize the 1x1 pass-through surface" not in overlay:
     fail("The initial waiting counter/SurfaceView visibility state is not applied when the overlay is shown")
 service = (APP / "java/dev/lsiwo/motionfg/CaptureService.java").read_text(encoding="utf-8")
