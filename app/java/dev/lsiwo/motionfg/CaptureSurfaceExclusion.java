@@ -69,7 +69,7 @@ final class CaptureSurfaceExclusion {
                 try {
                     invoke(cleanup, "remove", new Class<?>[] { SurfaceControl.class }, child);
                     cleanup.apply();
-                } catch (RuntimeException cleanupError) {
+                } catch (ReflectiveOperationException | RuntimeException cleanupError) {
                     Log.w(TAG, "Could not remove failed output child", cleanupError);
                 } finally {
                     cleanup.close();
@@ -120,7 +120,7 @@ final class CaptureSurfaceExclusion {
                     transaction.close();
                 }
                 return true;
-            } catch (RuntimeException error) {
+            } catch (ReflectiveOperationException | RuntimeException error) {
                 Log.e(TAG, "Could not resize excluded output child", error);
                 return false;
             }
@@ -137,7 +137,7 @@ final class CaptureSurfaceExclusion {
                 try {
                     invoke(transaction, "remove", new Class<?>[] { SurfaceControl.class }, oldControl);
                     transaction.apply();
-                } catch (RuntimeException error) {
+                } catch (ReflectiveOperationException | RuntimeException error) {
                     Log.w(TAG, "Output child was already detached", error);
                 } finally {
                     transaction.close();
