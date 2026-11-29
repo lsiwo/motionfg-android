@@ -45,7 +45,7 @@ Run the source and numerical regression suite with:
 ./verify.sh
 ```
 
-On Windows, run `tools/verify.ps1` or ` .\gradlew.bat :app:verifySource`. Build parity against the retained legacy Java UI is available through `:app:verifyBuildParity`; it requires the Android SDK and a working legacy toolchain. See [BUILD_MIGRATION.md](BUILD_MIGRATION.md) and [BUILD_TROUBLESHOOTING.md](BUILD_TROUBLESHOOTING.md).
+On Windows, run `tools/verify.ps1` or `.\gradlew.bat :app:verifySource`. Build parity against the retained legacy Java UI is available through `:app:verifyBuildParity`; it requires the Android SDK and a working legacy toolchain. See [BUILD_MIGRATION.md](BUILD_MIGRATION.md) and [BUILD_TROUBLESHOOTING.md](BUILD_TROUBLESHOOTING.md).
 
 For SDK setup and the full Windows workflow, see [BUILDING.ru.md](BUILDING.ru.md).
 
