@@ -31,7 +31,9 @@ for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
 
 # Version metadata must agree across Gradle, legacy builders and release CI.
 require(re.search(r'\bversionCode\s*=\s*34\b', GRADLE) is not None, "Gradle versionCode must be 34")
-require('versionName = "1.1.7"' in GRADLE, "Gradle versionName must be 1.1.7")
+require('val releaseVersionName = "1.1.7"' in GRADLE and
+        'versionName = if (android13CompatBuild) "$releaseVersionName-android13-test" else releaseVersionName' in GRADLE,
+        "Normal and Android 13 test build version names must derive from 1.1.7")
 require('--version-code 34 --version-name "1.1.7"' in UNIX_BUILD, "Unix legacy build version must match")
 require("'--version-code', '34', '--version-name', '1.1.7'" in WINDOWS_BUILD, "Windows legacy build version must match")
 require('gh release create v1.1.7' in ANDROID_WORKFLOW and 'github.ref_name != \'v1.1.7\'' in ANDROID_WORKFLOW, "Main-branch release must publish v1.1.7 and avoid duplicate tag publication")
