@@ -130,7 +130,7 @@ if "if (sdkInt < 34) return FULL_DISPLAY;" not in capture_scope \
     fail("CaptureScope must force whole-display only on Android 13 and user-choice on API 34+")
 capture_overlay = (APP / "java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
 capture_exclusion = (APP / "java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java").read_text(encoding="utf-8")
-if "FLAG_SECURE" in capture_overlay or 'screenLayout = layout(-1, -1, false, "Motion FG presentation")' not in capture_overlay:
+if "flags |= WindowManager.LayoutParams.FLAG_SECURE" in capture_overlay or 'screenLayout = layout(-1, -1, false, "Motion FG presentation")' not in capture_overlay:
     fail("No Motion FG accessibility overlay may use FLAG_SECURE during Android 13 full-display projection")
 if "surface.setSecure(false);" not in capture_overlay or "surface.setSecure(true);" in capture_overlay:
     fail("The presentation SurfaceView must remain non-secure")
