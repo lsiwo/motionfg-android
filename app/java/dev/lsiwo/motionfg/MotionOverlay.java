@@ -89,7 +89,7 @@ public final class MotionOverlay extends AccessibilityService {
     private TextView meter, bubble, quickStats, quickColor;
     private String colorStatus = "";
     private ScrollView panel;
-    private WindowManager.LayoutParams screenLayout, bubbleLayout, panelLayout;
+    private WindowManager.LayoutParams screenLayout, meterLayout, bubbleLayout, panelLayout;
     private boolean comparing, systemCovered, shadeOpening, outputReady;
     // Android 13 mirrors the complete display. Do not expand the presentation surface
     // until SurfaceFlinger confirms that its buffer is excluded from screen mirroring.
@@ -183,7 +183,6 @@ public final class MotionOverlay extends AccessibilityService {
         meter.setPadding(pad, pad / 2, pad, pad / 2);
         meter.setVisibility(View.GONE);
         meter.setOnTouchListener(new DragMeter());
-        screen.addView(meter, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT));
         screen.setOnApplyWindowInsetsListener((v, insets) -> {
             screen.post(this::applyInsets);
             return insets;
@@ -195,8 +194,13 @@ public final class MotionOverlay extends AccessibilityService {
         }
         applyInsets();
         windows.addView(screen, screenLayout);
-        // Initialize the 1x1 pass-through surface and the waiting FPS readout now;
-        // setOutputReady(false) may not be called because false is the initial state.
+        // The presentation host must stay FLAG_NOT_TOUCHABLE so game input passes
+        // through. Put the FPS counter in its own small touchable accessibility window;
+        // a child of the host can never receive touch events.
+        meterLayout = layout(-2, -2, true, "Motion FG FPS counter");
+        placeMeter();
+        windows.addView(meter, meterLayout);
+        // Initialize the pass-through surface and the FPS readout independently.
         applyOutputVisibility();
         meter.post(this::placeMeter);
 
@@ -225,7 +229,6 @@ public final class MotionOverlay extends AccessibilityService {
         } catch (RuntimeException error) {
             android.util.Log.w("MotionFG", "Display listener unavailable; using the current display mode", error);
         }
-        inspectSystemWindows();
     }
 
     private WindowManager.LayoutParams layout(int width, int height, boolean touchable, String title) {
@@ -270,9 +273,13 @@ public final class MotionOverlay extends AccessibilityService {
 
     /** Place the FPS counter independently from the quick-settings bubble. */
     private void placeMeter() {
-        if (meter == null || screen == null) return;
+        if (meter == null || screen == null || windows == null || meterLayout == null) return;
         Rect bounds = windows.getCurrentWindowMetrics().getBounds();
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) meter.getLayoutParams();
+        if (meter.getMeasuredWidth() == 0 || meter.getMeasuredHeight() == 0) {
+            meter.measure(
+                    View.MeasureSpec.makeMeasureSpec(bounds.width(), View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(bounds.height(), View.MeasureSpec.AT_MOST));
+        }
         int margin = Ui.dp(this, 8);
         int minX = Math.max(safe.left, margin);
         int maxX = Math.max(minX, bounds.width() - safe.right - meter.getMeasuredWidth() - margin);
@@ -282,12 +289,12 @@ public final class MotionOverlay extends AccessibilityService {
             meterX = minX;
             meterY = minY;
         }
-        int x = clamp(meterX, minX, maxX);
-        int y = clamp(meterY, minY, maxY);
-        if (lp.leftMargin != x || lp.topMargin != y) {
-            lp.leftMargin = x;
-            lp.topMargin = y;
-            meter.setLayoutParams(lp);
+        meterX = clamp(meterX, minX, maxX);
+        meterY = clamp(meterY, minY, maxY);
+        if (meterLayout.x != meterX || meterLayout.y != meterY) {
+            meterLayout.x = meterX;
+            meterLayout.y = meterY;
+            safeUpdateWindow(meter, meterLayout, "FPS counter");
         }
     }
 
@@ -658,18 +665,19 @@ public final class MotionOverlay extends AccessibilityService {
         }
         main.postDelayed(() -> {
             shadeOpening = false;
-            inspectSystemWindows();
             applyVisibility();
-        }, 650);
+        }, 900);
     }
 
     private void applyVisibility() {
         if (screen == null) return;
-        boolean hidden = comparing || systemCovered || shadeOpening;
+        // System UI is composited above accessibility overlays. Never pause capture,
+        // hide the EGL host, or resize its surface for a transient volume/shade window.
+        // Only the optional quick controls yield while the notification shade opens.
         applyOutputVisibility();
-        bubble.setVisibility(systemCovered || shadeOpening ? View.GONE : View.VISIBLE);
-        if (systemCovered) closePanel();
-        engine.setSuspended(hidden);
+        if (bubble != null) bubble.setVisibility(systemCovered || shadeOpening ? View.GONE : View.VISIBLE);
+        if (systemCovered || shadeOpening) closePanel();
+        engine.setSuspended(comparing);
         updateMeter();
     }
 
@@ -693,7 +701,7 @@ public final class MotionOverlay extends AccessibilityService {
         // control its visibility: that would destroy the EGL surface and prevent the
         // next swap. Use a 1x1 layout while waiting/stalled, exposing the game without
         // tearing down the surface; expand only after a successful swap.
-        boolean show = !comparing && !systemCovered && !shadeOpening;
+        boolean show = !comparing;
         FrameLayout.LayoutParams surfaceParams = (FrameLayout.LayoutParams) surface.getLayoutParams();
         boolean captureSafe = Build.VERSION.SDK_INT >= 34 || outputExcludedFromCapture;
         int dimension = outputReady && captureSafe
@@ -709,18 +717,15 @@ public final class MotionOverlay extends AccessibilityService {
         // SurfaceView alpha changes compositor visibility without detaching EGL.
         surface.setVisibility(View.VISIBLE);
         surface.setAlpha(show ? 1f : 0f);
-        meter.setVisibility(show && profile.counter ? View.VISIBLE : View.GONE);
+        meter.setVisibility(show && !systemCovered && !shadeOpening && profile.counter
+                ? View.VISIBLE : View.GONE);
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (screen == null) return;
-        int type = event.getEventType();
-        if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
-        // Accessibility can emit bursts of window-change events while a shade,
-        // volume panel, or IME is animating. Coalesce them so getWindows() is not
-        // queried repeatedly on the UI thread during system-window transitions.
-        main.removeCallbacks(inspectWindows);
-        main.postDelayed(inspectWindows, 80L);
+        // Do not query getWindows() for every system-window animation. On several
+        // OEM builds that Binder query runs on the main thread and causes visible
+        // jank exactly when volume controls and the notification shade animate.
+        // Android system surfaces already render above TYPE_ACCESSIBILITY_OVERLAY.
     }
 
     /**
@@ -825,7 +830,7 @@ public final class MotionOverlay extends AccessibilityService {
     void hide() {
         // Safe to call from onUnbind(), onDestroy(), and CaptureService.onDestroy().
         // Keep cleanup idempotent because these callbacks can arrive back-to-back.
-        if (screen == null && bubble == null && panel == null) return;
+        if (screen == null && bubble == null && meter == null && panel == null) return;
         closePanel();
         main.removeCallbacksAndMessages(null);
         if (displays != null) {
@@ -841,6 +846,10 @@ public final class MotionOverlay extends AccessibilityService {
             excludedOutput = null;
         }
         outputSurface = null;
+        if (windows != null && meter != null && meter.isAttachedToWindow()) {
+            try { windows.removeViewImmediate(meter); }
+            catch (RuntimeException error) { android.util.Log.w("MotionFG", "FPS counter detach failed", error); }
+        }
         if (windows != null && screen != null && screen.isAttachedToWindow()) {
             try { windows.removeViewImmediate(screen); }
             catch (RuntimeException error) { android.util.Log.w("MotionFG", "Surface window detach failed", error); }
@@ -849,7 +858,7 @@ public final class MotionOverlay extends AccessibilityService {
         bubble = meter = null;
         surface = null;
         panel = null;
-        screenLayout = bubbleLayout = panelLayout = null;
+        screenLayout = meterLayout = bubbleLayout = panelLayout = null;
         windows = null;
         displays = null;
         multiplierControl = null;
@@ -898,13 +907,12 @@ public final class MotionOverlay extends AccessibilityService {
         private boolean moving;
 
         @Override public boolean onTouch(View view, MotionEvent event) {
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) meter.getLayoutParams();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     downX = event.getRawX();
                     downY = event.getRawY();
-                    startX = lp.leftMargin;
-                    startY = lp.topMargin;
+                    startX = meterLayout.x;
+                    startY = meterLayout.y;
                     moving = false;
                     view.setPressed(true);
                     return true;
