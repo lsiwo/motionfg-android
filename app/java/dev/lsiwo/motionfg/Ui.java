@@ -13,6 +13,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.util.Log;
+import android.widget.Toast;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -29,29 +31,29 @@ final class Ui {
     static final int LIME = 0xff83efc4;
     private static final int BORDER = 0xff313e53;
     static String[] factorLabels() {
-        return new String[] { AppText.get(R.string.off), "×2", "×3", "×4" };
+        return new String[] { AppText.get(R.string.off), "×2", "×3", "×4", "×5", "×6" };
     }
-    static final int[] FACTOR_VALUES = { 1, 2, 3, 4 };
+    static final int[] FACTOR_VALUES = { 1, 2, 3, 4, 5, 6 };
     static String[] profileLabels() {
-        return new String[] { AppText.get(R.string.native_profile), AppText.get(R.string.quality), AppText.get(R.string.balanced), AppText.get(R.string.performance) };
+        return new String[] { AppText.get(R.string.native_profile), AppText.get(R.string.performance) };
     }
     static String[] sdrWhiteLabels() {
         return new String[] { AppText.get(R.string.label_120_nits), AppText.get(R.string.label_160_nits), AppText.get(R.string.label_203_nits), AppText.get(R.string.label_250_nits) };
     }
     static final int[] SDR_WHITE_VALUES = { 120, 160, 203, 250 };
-    static String[] filterLabels() {
-        return new String[] { AppText.get(R.string.performance_bilinear), AppText.get(R.string.balanced_fast_bicubic),
-            AppText.get(R.string.quality_precise_bicubic), AppText.get(R.string.best_quality_edges_and_history) };
-    }
-    static final int[] FILTER_VALUES = { 0, 1, 2, 3 };
     static String[] captureRateLabels() {
-        return new String[] { AppText.get(R.string.auto), "24 FPS", "30 FPS", "45 FPS", "60 FPS" };
+        return new String[] { AppText.get(R.string.auto), "24 FPS", "30 FPS", "45 FPS", "60 FPS", "90 FPS", "120 FPS" };
     }
-    static final int[] INPUT_RATES = { 0, 24, 30, 45, 60 };
-    static String[] motionLabels() {
-        return new String[] { AppText.get(R.string.fast), AppText.get(R.string.precise) };
+    static final int[] INPUT_RATES = { 0, 24, 30, 45, 60, 90, 120 };
+    static String[] outputRateLabels() {
+        // Derive the labels from the shared value table so the overlay, the Compose
+        // screen and the persisted setting can never drift out of sync.
+        String[] labels = new String[OUTPUT_RATES.length];
+        for (int i = 0; i < OUTPUT_RATES.length; i++) labels[i] = OUTPUT_RATES[i] + " FPS";
+        return labels;
     }
-    static final int[] MOTION_VALUES = { 0, 1 };
+    /** Preset adaptive targets; any integer 15-240 is also accepted from settings. */
+    static final int[] OUTPUT_RATES = { 15, 24, 30, 45, 48, 60, 72, 90, 120, 144, 165, 180, 200, 240 };
     static final int GAME = 0, VIDEO = 1;
 
     private Ui() {}
@@ -104,7 +106,14 @@ final class Ui {
     }
 
     private static void click(View view, Runnable action) {
-        view.setOnClickListener(v -> action.run());
+        view.setOnClickListener(v -> {
+            try {
+                action.run();
+            } catch (RuntimeException error) {
+                Log.e("MotionFG", "UI action failed", error);
+                Toast.makeText(view.getContext(), R.string.setting_could_not_be_applied, Toast.LENGTH_SHORT).show();
+            }
+        });
         view.setFocusable(true);
         view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host,
@@ -129,7 +138,9 @@ final class Ui {
     static LinearLayout page(Activity activity, int tab) {
         activity.getWindow().setDecorFitsSystemWindows(false);
         LinearLayout root = vertical(activity);
-        root.setBackgroundColor(DARK);
+        GradientDrawable pageBackdrop = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] { 0xff080e18, 0xff101a29, 0xff0c121d });
+        root.setBackground(pageBackdrop);
         FrameLayout box = new FrameLayout(activity);
         LinearLayout full = vertical(activity);
         FrameLayout.LayoutParams width = new FrameLayout.LayoutParams(dp(activity, 620), -1, Gravity.CENTER_HORIZONTAL);
@@ -158,10 +169,17 @@ final class Ui {
         brand.setImageResource(R.drawable.ic_motion);
         brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         top.addView(brand, new LinearLayout.LayoutParams(dp(activity, 33), dp(activity, 33)));
-        TextView name = text(activity, "Motion FG", 24, INK, true);
+        LinearLayout identity = vertical(activity);
+        TextView name = text(activity, "Motion FG", 23, INK, true);
+        TextView tagline = text(activity, AppText.get(R.string.real_time_frame_engine), 9, SOFT, true);
+        tagline.setLetterSpacing(0.09f);
         LinearLayout.LayoutParams wordmark = new LinearLayout.LayoutParams(0, -2, 1);
-        wordmark.leftMargin = dp(activity, 9);
-        top.addView(name, wordmark);
+        wordmark.leftMargin = dp(activity, 10);
+        identity.addView(name);
+        LinearLayout.LayoutParams taglineParams = new LinearLayout.LayoutParams(-2, -2);
+        taglineParams.topMargin = dp(activity, 3);
+        identity.addView(tagline, taglineParams);
+        top.addView(identity, wordmark);
         full.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView scroll = new ScrollView(activity);
@@ -227,7 +245,8 @@ final class Ui {
         backdrop.setCornerRadius(dp(c, 23));
         backdrop.setStroke(dp(c, 1), highlight ? 0xff436269 : BORDER);
         panel.setBackground(backdrop);
-        int pad = dp(c, 16);
+        panel.setElevation(dp(c, highlight ? 3 : 1));
+        int pad = dp(c, 17);
         panel.setPadding(pad, pad, pad, pad);
         return panel;
     }
@@ -255,39 +274,58 @@ final class Ui {
     interface Choose { void selected(int value); }
     interface Toggle { void selected(boolean on); }
 
-    static LinearLayout profiles(Context c, CaptureProfile initial, Choose choice) {
-        LinearLayout grid = vertical(c);
-        String[] names = profileLabels();
-        LinearLayout[] tiles = new LinearLayout[names.length];
-        for (int row = 0; row < 2; row++) {
-            LinearLayout group = new LinearLayout(c);
-            for (int col = 0; col < 2; col++) {
-                int index = row * 2 + col;
-                LinearLayout tile = vertical(c);
-                tiles[index] = tile;
-                tile.setGravity(Gravity.CENTER_VERTICAL);
-                tile.setPadding(dp(c, 11), dp(c, 10), dp(c, 9), dp(c, 10));
-                tile.setMinimumHeight(dp(c, 68));
-                String percent = CaptureProfile.at(index).percent + AppText.get(R.string.per_axis);
-                tile.setContentDescription(names[index] + ", " + percent);
-                TextView title = text(c, names[index], 13, INK, true);
-                TextView subtitle = text(c, percent, 11, SOFT, false);
-                title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                subtitle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                add(tile, title, 0);
-                add(tile, subtitle, 4);
-                filterStyle(tile, index == initial.ordinal());
-                click(tile, () -> {
-                    for (int i = 0; i < tiles.length; i++) filterStyle(tiles[i], i == index);
-                    choice.selected(index);
-                });
-                LinearLayout.LayoutParams area = new LinearLayout.LayoutParams(0, -1, 1);
-                if (col != 0) area.leftMargin = dp(c, 8);
-                group.addView(tile, area);
-            }
-            add(grid, group, row == 0 ? 0 : 8);
+    static LinearLayout pipeline(Context c, String[] labels) {
+        LinearLayout row = new LinearLayout(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < labels.length; i++) {
+            TextView chip = text(c, labels[i], 9, i == 1 ? LIME : SOFT, true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            chip.setLetterSpacing(0.045f);
+            chip.setPadding(dp(c, 7), dp(c, 8), dp(c, 7), dp(c, 8));
+            chip.setBackground(surface(c, i == 1 ? 0xff1a3437 : 0xff192333,
+                    i == 1 ? 0xff3d6660 : BORDER, 11));
+            chip.setContentDescription(labels[i]);
+            LinearLayout.LayoutParams item = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) item.leftMargin = dp(c, 6);
+            row.addView(chip, item);
         }
-        return grid;
+        return row;
+    }
+
+    static LinearLayout profiles(Context c, CaptureProfile initial, Choose choice) {
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        String[] names = profileLabels();
+        int[] ids = { CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID };
+        int[] hints = { R.string.profile_native_hint, R.string.profile_performance_hint };
+        LinearLayout[] tiles = new LinearLayout[names.length];
+        for (int index = 0; index < names.length; index++) {
+            final int selectedId = ids[index];
+            LinearLayout tile = vertical(c);
+            tiles[index] = tile;
+            tile.setGravity(Gravity.CENTER_VERTICAL);
+            tile.setPadding(dp(c, 11), dp(c, 10), dp(c, 9), dp(c, 10));
+            tile.setMinimumHeight(dp(c, 68));
+            String hint = AppText.get(hints[index]);
+            tile.setContentDescription(names[index] + ", " + hint);
+            TextView title = text(c, names[index], 13, INK, true);
+            TextView subtitle = text(c, hint, 11, SOFT, false);
+            title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            subtitle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            add(tile, title, 0);
+            add(tile, subtitle, 4);
+            filterStyle(tile, CaptureProfile.at(selectedId) == initial);
+            click(tile, () -> {
+                for (int i = 0; i < tiles.length; i++) filterStyle(tiles[i], i == (selectedId == CaptureProfile.NATIVE_ID ? 0 : 1));
+                choice.selected(selectedId);
+            });
+            LinearLayout.LayoutParams area = new LinearLayout.LayoutParams(0, -1, 1);
+            if (index != 0) area.leftMargin = dp(c, 8);
+            row.addView(tile, area);
+        }
+        return row;
     }
 
     private static void filterStyle(LinearLayout tile, boolean active) {
@@ -363,11 +401,22 @@ final class Ui {
     }
 
     private static void picker(Context c, String title, String[] choices, int current, Choose select) {
-        new AlertDialog.Builder(c).setTitle(title)
-                .setSingleChoiceItems(choices, current, (dialog, position) -> {
-                    select.selected(position);
-                    dialog.dismiss();
-                }).setNegativeButton(AppText.get(R.string.cancel), null).show();
+        try {
+            new AlertDialog.Builder(c).setTitle(title)
+                    .setSingleChoiceItems(choices, current, (dialog, position) -> {
+                        try {
+                            select.selected(position);
+                        } catch (RuntimeException error) {
+                            Log.e("MotionFG", "Choice action failed: " + title, error);
+                            Toast.makeText(c, R.string.setting_could_not_be_applied, Toast.LENGTH_SHORT).show();
+                        } finally {
+                            dialog.dismiss();
+                        }
+                    }).setNegativeButton(AppText.get(R.string.cancel), null).show();
+        } catch (RuntimeException error) {
+            Log.e("MotionFG", "Could not show choice dialog: " + title, error);
+            Toast.makeText(c, R.string.setting_could_not_be_applied, Toast.LENGTH_SHORT).show();
+        }
     }
 
     static Switch switcher(Context c, String title, boolean initial, Toggle change) {
@@ -380,7 +429,23 @@ final class Ui {
         s.setTrackTintList(new ColorStateList(new int[][] { { android.R.attr.state_checked }, {} },
                 new int[] { 0xff32685e, 0xff3b4657 }));
         s.setChecked(initial);
-        s.setOnCheckedChangeListener((button, checked) -> change.selected(checked));
+        s.setOnCheckedChangeListener((button, checked) -> {
+            try {
+                change.selected(checked);
+            } catch (RuntimeException error) {
+                Log.e("MotionFG", "Switch action failed: " + title, error);
+                Toast.makeText(c, R.string.setting_could_not_be_applied, Toast.LENGTH_SHORT).show();
+                s.setOnCheckedChangeListener(null);
+                s.setChecked(!checked);
+                s.setOnCheckedChangeListener((control, value) -> {
+                    try { change.selected(value); }
+                    catch (RuntimeException retryError) {
+                        Log.e("MotionFG", "Switch retry failed: " + title, retryError);
+                        Toast.makeText(c, R.string.setting_could_not_be_applied, Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        });
         return s;
     }
 

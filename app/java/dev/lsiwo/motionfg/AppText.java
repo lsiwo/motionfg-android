@@ -11,6 +11,6 @@ public final class AppText extends Application {
     }
 
     static String get(int id) {
-        return app.getString(id);
+        return AppLocale.wrap(app).getString(id);
     }
 }

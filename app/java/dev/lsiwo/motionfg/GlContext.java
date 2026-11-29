@@ -17,7 +17,27 @@ final class GlContext implements AutoCloseable {
     private static final int SCRGB_LINEAR = 0x3350;
     private static final int COMPONENT_TYPE = 0x3339;
     private static final int COMPONENT_FLOAT = 0x333b;
+    static final int GL_CONTEXT_LOST = 0x0507;
     private static int references;
+    private boolean contextLost;
+
+    /** EGL failures retain their numeric code so the render loop can distinguish
+     * a lost context from a destroyed window surface or a configuration error. */
+    static final class EglException extends IllegalStateException {
+        final int errorCode;
+
+        EglException(String message, int errorCode) {
+            super(message + " (EGL 0x" + Integer.toHexString(errorCode) + ")");
+            this.errorCode = errorCode;
+        }
+
+        boolean isContextLost() { return errorCode == EGL_CONTEXT_LOST; }
+
+        boolean isSurfaceLost() {
+            return errorCode == EGL_BAD_SURFACE || errorCode == EGL_BAD_NATIVE_WINDOW
+                    || errorCode == EGL_BAD_CURRENT_SURFACE;
+        }
+    }
 
     private EGLDisplay display = EGL_NO_DISPLAY;
     private EGLContext context = EGL_NO_CONTEXT;
@@ -46,6 +66,8 @@ final class GlContext implements AutoCloseable {
             if (config == null) throw error(AppText.get(R.string.egl_configuration_unavailable));
             minSwapInterval = attribute(config, EGL_MIN_SWAP_INTERVAL);
             maxSwapInterval = attribute(config, EGL_MAX_SWAP_INTERVAL);
+            // Keep the renderer on the broadly supported GLES 3.0 baseline.
+            // The frame-generation pipeline does not depend on optional shader extensions.
             context = eglCreateContext(display, config, EGL_NO_CONTEXT,
                     new int[] { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE }, 0);
             if (context == EGL_NO_CONTEXT) throw error(AppText.get(R.string.creating_gles_context));
@@ -59,10 +81,15 @@ final class GlContext implements AutoCloseable {
         }
     }
 
+
     private static synchronized EGLDisplay acquireDisplay() {
         EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-        if (d == EGL_NO_DISPLAY || (references == 0 && !eglInitialize(d, new int[2], 0, new int[2], 0))) {
+        if (d == EGL_NO_DISPLAY) {
             throw new IllegalStateException(AppText.get(R.string.could_not_initialize_egl));
+        }
+        if (references == 0 && !eglInitialize(d, new int[2], 0, new int[2], 0)) {
+            int error = eglGetError();
+            throw new EglException(AppText.get(R.string.could_not_initialize_egl), error);
         }
         references++;
         return d;
@@ -119,23 +146,49 @@ final class GlContext implements AutoCloseable {
             if (eglQuerySurface(display, target, COLORSPACE, actual, 0)) {
                 if (actual[0] != color) throw new IllegalStateException(AppText.get(R.string.egl_opened_a_different_color_space));
             } else {
-                eglGetError();
+                int queryError = eglGetError();
+                if (queryError == EGL_CONTEXT_LOST) {
+                    contextLost = true;
+                    throw new EglException(AppText.get(R.string.egl_opened_a_different_color_space), queryError);
+                }
             }
         }
         screen();
     }
 
+    boolean isContextLost() { return contextLost; }
+
+    void markContextLostFromGl() {
+        contextLost = true;
+    }
+
+    EglException contextLostFromGl() {
+        markContextLostFromGl();
+        return new EglException("OpenGL ES context lost", EGL_CONTEXT_LOST);
+    }
+
     void screen() { makeCurrent(target); }
     void offscreen() { makeCurrent(offscreen); }
     boolean swapInterval(int interval) {
-        return eglSwapInterval(display, interval) && interval >= minSwapInterval && interval <= maxSwapInterval;
+        if (!eglSwapInterval(display, interval)) {
+            int error = eglGetError();
+            if (error == EGL_CONTEXT_LOST) {
+                contextLost = true;
+                throw new EglException("Could not change EGL swap interval", error);
+            }
+            return false;
+        }
+        return interval >= minSwapInterval && interval <= maxSwapInterval;
     }
 
     boolean swap(long presentationNs) {
         if (presentationNs >= 0 && !android.opengl.EGLExt.eglPresentationTimeANDROID(display, target, presentationNs)) {
             throw error(AppText.get(R.string.video_timestamp));
         }
-        return eglSwapBuffers(display, target);
+        if (!eglSwapBuffers(display, target)) {
+            throw error(AppText.get(R.string.egl_could_not_present_the_frame));
+        }
+        return true;
     }
 
     private void makeCurrent(EGLSurface surface) {
@@ -146,25 +199,47 @@ final class GlContext implements AutoCloseable {
 
     void detach() {
         if (target == EGL_NO_SURFACE) return;
+        if (contextLost) {
+            target = EGL_NO_SURFACE;
+            current = EGL_NO_SURFACE;
+            return;
+        }
         offscreen();
-        eglDestroySurface(display, target);
+        if (!eglDestroySurface(display, target)) {
+            int error = eglGetError();
+            if (error == EGL_CONTEXT_LOST) {
+                contextLost = true;
+                throw new EglException("Could not destroy the EGL window surface", error);
+            }
+            if (error != EGL_BAD_SURFACE) {
+                throw new EglException("Could not destroy the EGL window surface", error);
+            }
+        }
         target = EGL_NO_SURFACE;
     }
 
-    private static IllegalStateException error(String message) {
-        return new IllegalStateException(message + " (EGL 0x" + Integer.toHexString(eglGetError()) + ")");
+    private EglException error(String message) {
+        int error = eglGetError();
+        if (error == EGL_CONTEXT_LOST) contextLost = true;
+        return new EglException(message, error);
     }
 
     @Override public void close() {
         if (display == EGL_NO_DISPLAY) return;
-        if (current != EGL_NO_SURFACE) eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-        if (target != EGL_NO_SURFACE) eglDestroySurface(display, target);
-        if (offscreen != EGL_NO_SURFACE) eglDestroySurface(display, offscreen);
-        if (context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
-        releaseDisplay(display);
-        display = EGL_NO_DISPLAY;
-        context = EGL_NO_CONTEXT;
-        target = offscreen = current = EGL_NO_SURFACE;
-        eglReleaseThread();
+        EGLDisplay closingDisplay = display;
+        try {
+            if (!contextLost && current != EGL_NO_SURFACE) {
+                eglMakeCurrent(closingDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+            }
+            if (target != EGL_NO_SURFACE) eglDestroySurface(closingDisplay, target);
+            if (offscreen != EGL_NO_SURFACE) eglDestroySurface(closingDisplay, offscreen);
+            if (context != EGL_NO_CONTEXT) eglDestroyContext(closingDisplay, context);
+        } finally {
+            display = EGL_NO_DISPLAY;
+            context = EGL_NO_CONTEXT;
+            target = offscreen = current = EGL_NO_SURFACE;
+            releaseDisplay(closingDisplay);
+            eglReleaseThread();
+        }
     }
 }

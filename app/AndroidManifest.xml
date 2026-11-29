@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.lsiwo.motionfg" android:versionCode="9" android:versionName="1.0.0-beta.2">
-    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
-    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:glEsVersion="0x00030000" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -16,10 +14,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".DemoActivity" android:exported="false"
-            android:screenOrientation="landscape" />
-        <activity android:name=".VideoActivity" android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".DemoActivity" android:exported="false" />
+        <activity android:name=".VideoActivity" android:exported="false" />
         <service android:name=".CaptureService" android:exported="false"
             android:foregroundServiceType="mediaProjection" />
         <service android:name=".MotionOverlay" android:label="@string/overlay_name"

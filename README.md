@@ -1,12 +1,12 @@
 # Motion FG for Android
 
-[Русский](README.ru.md) · [Release notes](RELEASE_NOTES.md)
+[Website](https://lsiwo.github.io/motionfg-android/) · [Русский](README.ru.md) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Frame-generation UI guard](M5.10-HUD-STRUCTURE-GUARD-RU.md) · [Publish source](GITHUB-PUBLISH-RU.md)
 
-Motion FG adds frames and upscales games and videos on Android. Game mode draws the processed image over the selected app. Video mode saves an MP4. OpenGL ES runs frame generation, scaling, and color conversion on the device GPU.
+Motion FG generates intermediate frames for Android games and videos. It does not ship an AI/spatial upscaler or sharpening stage. Game mode draws generated frames over the selected app; video mode exports an MP4. OpenGL ES runs motion estimation, frame reconstruction and color conversion on the device GPU.
 
 ## Install
 
-Download `MotionFG-Android.apk` from the repository's **Releases** page. Motion FG requires Android 14 or newer and OpenGL ES 3.0. If Android hides the accessibility switch after sideloading, open **App info → ⋮ → Allow restricted settings**.
+Download `MotionFG-Android-1.1.1.apk` from the repository's **Releases** page. Motion FG supports Android 13 (API 33) and newer. Real-time graphics processing uses OpenGL ES 3.0; there is no vendor/SoC whitelist or pre-capture hardware gate. Android 14+ provides the single-app capture picker. Android 13 uses the standard MediaProjection screen-capture consent flow, which may capture the full display depending on the OS build. Every capture session requires fresh user consent. If Android hides the accessibility switch after sideloading, open **App info → ⋮ → Allow restricted settings**.
 
 Use **Language** in the app to choose English, Russian, or the system language. **About** links to this project.
 

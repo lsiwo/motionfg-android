@@ -1,6 +1,7 @@
 package dev.lsiwo.motionfg;
 
 import android.hardware.DataSpace;
+import android.os.Build;
 import android.media.MediaFormat;
 import android.view.Display;
 
@@ -33,7 +34,9 @@ final class ColorSignal {
     }
     static boolean displayHdr10(Display display) {
         if (display == null) return false;
-        for (int type : display.getHdrCapabilities().getSupportedHdrTypes()) {
+        Display.HdrCapabilities capabilities = display.getHdrCapabilities();
+        if (capabilities == null) return false;
+        for (int type : capabilities.getSupportedHdrTypes()) {
             if (type == Display.HdrCapabilities.HDR_TYPE_HDR10
                     || type == Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS) return true;
         }
@@ -41,17 +44,27 @@ final class ColorSignal {
     }
 
     static ColorSignal capture(int space) {
-        if (space == DataSpace.DATASPACE_UNKNOWN) return SRGB;
-        if (space == DataSpace.DATASPACE_SCRGB_LINEAR) return new ColorSignal(SCRGB, REC709, false);
-        int transfer = DataSpace.getTransfer(space);
-        int standard = DataSpace.getStandard(space);
-        return new ColorSignal(transfer == DataSpace.TRANSFER_ST2084 ? PQ
-                : transfer == DataSpace.TRANSFER_HLG ? HLG
-                : transfer == DataSpace.TRANSFER_LINEAR ? LINEAR
-                : transfer == DataSpace.TRANSFER_SMPTE_170M ? VIDEO_SDR : SDR,
-                standard == DataSpace.STANDARD_BT2020 || standard == DataSpace.STANDARD_BT2020_CONSTANT_LUMINANCE
-                        ? BT2020 : standard == DataSpace.STANDARD_DCI_P3 ? P3 : REC709,
-                DataSpace.getRange(space) == DataSpace.RANGE_LIMITED);
+        // SurfaceTexture dataspace metadata and android.hardware.DataSpace were
+        // added in API 33. Older releases deliver SDR unless the producer's
+        // MediaFormat provides explicit color metadata (video export path).
+        return Build.VERSION.SDK_INT >= 33 ? Api33.capture(space) : SRGB;
+    }
+
+    // Keep API-33 framework references isolated from the API-30 class verifier.
+    private static final class Api33 {
+        static ColorSignal capture(int space) {
+            if (space == DataSpace.DATASPACE_UNKNOWN) return SRGB;
+            if (space == DataSpace.DATASPACE_SCRGB_LINEAR) return new ColorSignal(SCRGB, REC709, false);
+            int transfer = DataSpace.getTransfer(space);
+            int standard = DataSpace.getStandard(space);
+            return new ColorSignal(transfer == DataSpace.TRANSFER_ST2084 ? PQ
+                    : transfer == DataSpace.TRANSFER_HLG ? HLG
+                    : transfer == DataSpace.TRANSFER_LINEAR ? LINEAR
+                    : transfer == DataSpace.TRANSFER_SMPTE_170M ? VIDEO_SDR : SDR,
+                    standard == DataSpace.STANDARD_BT2020 || standard == DataSpace.STANDARD_BT2020_CONSTANT_LUMINANCE
+                            ? BT2020 : standard == DataSpace.STANDARD_DCI_P3 ? P3 : REC709,
+                    DataSpace.getRange(space) == DataSpace.RANGE_LIMITED);
+        }
     }
 
     static ColorSignal video(MediaFormat format) {

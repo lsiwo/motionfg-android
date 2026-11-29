@@ -3,14 +3,14 @@ package dev.lsiwo.motionfg;
 import android.content.res.AssetManager;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Build;
+import android.os.PerformanceHintManager;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Choreographer;
 import android.view.Surface;
 
 import java.io.IOException;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 final class MotionEngine {
     interface Listener {
@@ -19,6 +19,7 @@ final class MotionEngine {
         void colorMode(int mode);
         default void outputChanged() { }
         default void inputColor(ColorSignal signal) { }
+        default void degraded(String message) { }
     }
 
     interface InputReady {
@@ -31,63 +32,113 @@ final class MotionEngine {
     private static final String TAG = "MotionFG";
     private final HandlerThread worker = new HandlerThread("MotionFG GPU");
     private final Handler handler;
+    private final PerformanceHintManager performanceHintManager;
+    // Owned exclusively by the GPU HandlerThread. Null means unsupported/disabled.
+    private PerformanceHintManager.Session performanceHintSession;
+    private long performanceHintTargetNs;
+    private final Object liveSettingsLock = new Object();
+    private RenderSettings pendingLiveSettings;
+    private volatile boolean closed, outputReady;
+    private final Runnable applyPendingLiveSettings = () -> {
+        RenderSettings changed;
+        synchronized (liveSettingsLock) {
+            changed = pendingLiveSettings;
+            pendingLiveSettings = null;
+        }
+        if (changed == null || closed) return;
+        try {
+            applyLiveSettingsOnGpu(changed);
+        } catch (RuntimeException error) {
+            handleFailure(error);
+        }
+    };
     private final AssetManager assets;
     private final Listener listener;
-    private final int motionQuality;
+    private final int memoryClassMb;
+    private final boolean lowRamDevice;
+    private DeviceRenderBudget deviceBudget;
+    private int motionQuality;
     private final FramePacer pacer;
+    private final GpuBudgetController gpuBudget = new GpuBudgetController();
+    private final ThermalBudgetController thermalBudget = new ThermalBudgetController();
+    private final RenderPipelineProfiler pipelineProfiler = new RenderPipelineProfiler();
+    private int appliedAdaptiveTier;
+    private int pendingAdaptiveTier = -1;
     private final boolean demo;
-    private final boolean showFps;
-    private final Choreographer.FrameCallback tick = this::drawTick;
+    private boolean showFps, adaptive;
+    private int targetFps;
     private final Choreographer.FrameCallback displayFrame = ignored -> presentLatest();
     private final Runnable freeTick = () -> drawTick(System.nanoTime());
     private final Runnable probePoll = this::checkProbe;
     private final Runnable meter = this::reportRates;
+    private final Runnable fencePoll = this::pollGpuCompletion;
+    private final Runnable pipelineProfileHeartbeat = this::reportPipelineHeartbeat;
+    private final Runnable thermalRecovery = this::refreshThermalStatusRecovery;
     private Choreographer choreographer;
     private GlVideo gpu;
     private Surface window;
-    private int outputWidth, outputHeight, filter, factor, captureFps;
+    private int outputWidth, outputHeight, factor, captureFps;
     private int sourceWidth, sourceHeight, canvasWidth, canvasHeight, sdrWhite;
     private int outputMode;
     private CaptureProfile profile;
     private InputReady sourceReady;
     private int inputFrames, outputFrames;
     private long candidateTime, statsStart;
-    private long lastVsync, displayPeriod = SECOND / 60, reportedPeriod = SECOND / 60;
-    private int slowTicks;
+    private long reportedPeriod = SECOND / 60;
     private long demoStart, demoNext, lastLatched;
     private long timerDue, renderRetryAt;
     private float capacity;
-    private boolean requested, blackInput, pendingPoll, inputQueued, probing, suspended, repaint;
+    private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
     private boolean reportFps;
-    private boolean vsync, lowLatency, stageFree, displayQueued, stageDirty, inputResizing;
+    private boolean sourceOnlyFallback;
+    private boolean lowLatency, stageFree, swapIntervalFree, displayQueued, stageDirty, inputResizing;
     private int captureRevision;
     private ColorSignal lastColor;
-    private volatile boolean closed, outputReady;
     private volatile boolean surfaceActive;
+    private volatile Surface requestedOutput;
+    private volatile int requestedWidth, requestedHeight;
+    private volatile float requestedRefreshRate = 60f, requestedMaxRefreshRate = 120f;
+    private int contextRecoveryAttempts;
+    private static final int MAX_CONTEXT_RECOVERY_ATTEMPTS = 2;
     private volatile long gpuBusySince, probeSince;
 
     MotionEngine(AssetManager assets, RenderSettings settings, boolean demo, boolean hdrSupported,
-            Listener listener) {
+            Listener listener, PerformanceHintManager performanceHintManager) {
+        this(assets, settings, demo, hdrSupported, listener, performanceHintManager, 256, false);
+    }
+
+    MotionEngine(AssetManager assets, RenderSettings settings, boolean demo, boolean hdrSupported,
+            Listener listener, PerformanceHintManager performanceHintManager,
+            int memoryClassMb, boolean lowRamDevice) {
         this.assets = assets;
-        motionQuality = settings.motion;
+        this.memoryClassMb = Math.max(0, memoryClassMb);
+        this.lowRamDevice = lowRamDevice;
+        this.deviceBudget = DeviceRenderBudget.detect(this.memoryClassMb, this.lowRamDevice,
+                Runtime.getRuntime().availableProcessors(), 0, null);
+        this.performanceHintManager = performanceHintManager;
+        motionQuality = GenerationModePolicy.motionQuality(settings.profile);
         this.demo = demo;
         showFps = demo || settings.counter;
         outputMode = settings.hdr == RenderSettings.HDR10 && hdrSupported ? GlContext.PQ : GlContext.SDR;
         this.listener = listener;
         factor = settings.factor;
-        filter = settings.upscale;
         profile = settings.profile;
         canvasWidth = settings.canvasWidth;
         canvasHeight = settings.canvasHeight;
         sdrWhite = settings.sdrWhite;
         captureFps = settings.fps;
-        vsync = settings.vsync;
+        adaptive = settings.adaptive;
+        targetFps = settings.targetFps;
         lowLatency = settings.lowLatency;
         pacer = new FramePacer(demo ? 30 : settings.fps);
         pacer.setLowLatency(lowLatency);
+        pacer.setAdaptive(adaptive, targetFps);
         worker.start();
         handler = new Handler(worker.getLooper());
+        handler.post(this::initializePerformanceHintSession);
         configureMeter();
+        // Keep diagnostics observable even while the capture/output path is idle.
+        handler.postDelayed(pipelineProfileHeartbeat, 5_000L);
     }
 
     void setSourceSize(int sourceWidth, int sourceHeight, InputReady ready) {
@@ -95,6 +146,7 @@ final class MotionEngine {
             ensure();
             this.sourceWidth = sourceWidth;
             this.sourceHeight = sourceHeight;
+            sourceOnlyFallback = false;
             sourceReady = ready;
             configureSource();
             requestDraw();
@@ -103,9 +155,50 @@ final class MotionEngine {
 
     private void configureSource() {
         if (sourceWidth <= 0 || sourceHeight <= 0) return;
-        CaptureGeometry size = CaptureGeometry.source(sourceWidth, sourceHeight, profile.percent,
-                canvasWidth, canvasHeight, gpu.maxTextureSize());
-        boolean changed = gpu.setGeometry(size);
+        CaptureGeometry size = null;
+        boolean changed = false;
+        GlVideo.AllocationException lastAllocation = null;
+        int lastPercent = -1;
+        final int[] reductions = { 100, 86, 74, 62, 50, 40, 32, 25 };
+        int basePercent = deviceBudget.capturePercent(profile);
+        for (int attempt = 0; attempt < reductions.length; attempt++) {
+            // Device-class scale is applied to both the regular and custom-canvas paths.
+            // Subsequent attempts progressively lower memory/ALU cost without changing
+            // the selected public mode or the output surface size.
+            int percent = Math.max(20, Math.round(basePercent * reductions[attempt] / 100f));
+            if (percent == lastPercent) continue;
+            lastPercent = percent;
+            int fixedW = canvasWidth > 0 ? Math.max(96, Math.round(canvasWidth * percent / 100f)) : 0;
+            int fixedH = canvasHeight > 0 ? Math.max(96, Math.round(canvasHeight * percent / 100f)) : 0;
+            CaptureGeometry candidate = CaptureGeometry.source(sourceWidth, sourceHeight, percent,
+                    fixedW, fixedH, gpu.maxTextureSize());
+            try {
+                changed = gpu.setGeometry(candidate);
+                boolean motionReady = gpu.hasMotionAnalysis();
+                if (!motionReady && attempt < reductions.length - 1) {
+                    throw new GlVideo.AllocationException("Optical-flow buffers did not fit at "
+                            + candidate.width + " × " + candidate.height);
+                }
+                size = candidate;
+                if (!motionReady) {
+                    sourceOnlyFallback = true;
+                    Log.w(TAG, "Using source-frame-only safety mode at minimum capture scale; "
+                            + deviceBudget.summary());
+                    if (listener != null) listener.degraded(AppText.get(R.string.interpolation_fell_back_to_source_frames));
+                } else {
+                    sourceOnlyFallback = false;
+                }
+                break;
+            } catch (GlVideo.AllocationException allocation) {
+                lastAllocation = allocation;
+                Log.w(TAG, "GPU memory/flow budget exceeded at " + candidate.width + " × " + candidate.height
+                        + "; retrying at a lower capture scale", allocation);
+            }
+        }
+        if (size == null) {
+            if (lastAllocation != null) throw lastAllocation;
+            throw new IllegalStateException(AppText.get(R.string.gpu_error));
+        }
         if (changed) {
             restartStream();
             if (!demo) listenToInput();
@@ -120,6 +213,10 @@ final class MotionEngine {
     }
 
     void setOutput(Surface surface, float currentRate, float maxRate) {
+        requestedOutput = surface;
+        requestedWidth = requestedHeight = 0;
+        requestedRefreshRate = currentRate;
+        requestedMaxRefreshRate = maxRate;
         surfaceActive = surface != null;
         enqueue(() -> {
             ensure();
@@ -130,6 +227,7 @@ final class MotionEngine {
             window = surface;
             capacity = maxRate > 1f ? maxRate : 120f;
             updateDisplayPeriod(currentRate);
+            pacer.setAdaptive(adaptive, effectiveTargetFps());
             updateSwapMode();
             refreshHint();
             listener.colorMode(outputMode);
@@ -138,10 +236,20 @@ final class MotionEngine {
     }
 
     void resizeOutput(Surface surface, int w, int h, float refreshRate) {
+        if (requestedOutput != null && requestedOutput != surface) return;
+        requestedWidth = w;
+        requestedHeight = h;
+        if (refreshRate > 1f) requestedRefreshRate = refreshRate;
         enqueue(() -> {
             if (surface != window) return;
-            updateDisplayPeriod(refreshRate);
-            if (w == outputWidth && h == outputHeight) return;
+            boolean refreshChanged = updateDisplayPeriod(refreshRate);
+            if (refreshChanged && adaptive) pacer.setAdaptive(true, effectiveTargetFps());
+            updatePresentationMode(Math.max(1, pacer.factor()));
+            if (w == outputWidth && h == outputHeight) {
+                refreshHint();
+                requestDraw();
+                return;
+            }
             cancelDisplayFrame();
             outputWidth = w;
             outputHeight = h;
@@ -150,58 +258,90 @@ final class MotionEngine {
         });
     }
 
-    private void updateDisplayPeriod(float rate) {
-        if (rate <= 1f) return;
+    private boolean updateDisplayPeriod(float rate) {
+        if (!Float.isFinite(rate) || rate <= 1f) return false;
         long period = Math.round((double) SECOND / rate);
-        if (period == reportedPeriod) return;
-        displayPeriod = reportedPeriod = period;
-        lastVsync = 0;
-        slowTicks = 0;
-        if (vsync) pacer.reschedule();
+        if (period == reportedPeriod) return false;
+        reportedPeriod = period;
+        return true;
     }
 
-    void setDemoSettings(int multiplier, int upscale, boolean sync) {
-        enqueue(() -> updatePlayback(multiplier, upscale, sync));
+    void setDemoSettings(int multiplier) {
+        enqueue(() -> updatePlayback(multiplier));
     }
 
-    void setLiveSettings(RenderSettings changed) {
+    void setDemoOutputMode(boolean adaptiveMode, int requestedTargetFps) {
         enqueue(() -> {
-            profile = changed.profile;
-            canvasWidth = changed.canvasWidth;
-            canvasHeight = changed.canvasHeight;
-            if (sdrWhite != changed.sdrWhite) {
-                sdrWhite = changed.sdrWhite;
-                if (gpu != null) {
-                    gpu.setSdrWhite(sdrWhite);
-                    if (outputMode != GlContext.SDR) restartStream();
-                }
-            }
-            if (lowLatency != changed.lowLatency && gpu != null) gpu.discardHistory();
-            lowLatency = changed.lowLatency;
-            pacer.setLowLatency(lowLatency);
-            if (captureFps != changed.fps) {
-                captureFps = changed.fps;
-                pacer.setLimit(captureFps);
-            }
-            updatePlayback(changed.factor, changed.upscale, changed.vsync);
+            adaptive = adaptiveMode;
+            targetFps = Math.max(RenderSettings.MIN_TARGET_FPS,
+                    Math.min(RenderSettings.MAX_TARGET_FPS, requestedTargetFps));
+            pacer.setAdaptive(adaptive, effectiveTargetFps());
+            repaint = true;
+            refreshHint();
+            requestDraw();
         });
     }
 
-    private void updatePlayback(int multiplier, int upscale, boolean sync) {
-        if (factor != multiplier || vsync != sync) pacer.reschedule();
-        if (vsync != sync) {
-            cancelDraw();
-            vsync = sync;
-            lastVsync = 0;
-            displayPeriod = reportedPeriod;
-            slowTicks = 0;
-            updateSwapMode();
+    void setLiveSettings(RenderSettings changed) {
+        if (changed == null || closed) return;
+        synchronized (liveSettingsLock) {
+            pendingLiveSettings = changed;
         }
-        if (filter != upscale && gpu != null) {
-            gpu.discardHistory();
+        // Multiple taps in the game overlay often arrive in one UI frame. Coalesce
+        // them so the GPU rebuilds its analysis grid once using the latest settings.
+        handler.removeCallbacks(applyPendingLiveSettings);
+        handler.postDelayed(applyPendingLiveSettings, 16L);
+    }
+
+    private void applyLiveSettingsOnGpu(RenderSettings changed) {
+        boolean profileChanged = profile != changed.profile;
+        boolean canvasChanged = canvasWidth != changed.canvasWidth || canvasHeight != changed.canvasHeight;
+        profile = changed.profile;
+        canvasWidth = changed.canvasWidth;
+        canvasHeight = changed.canvasHeight;
+        showFps = demo || changed.counter;
+        motionQuality = GenerationModePolicy.motionQuality(profile);
+        if (profileChanged) {
+            // A direct user choice resets automatic load shedding to that profile's
+            // device-safe baseline. Defer motion-grid allocation until the selected
+            // capture canvas has been resized, avoiding duplicate full-grid allocation.
+            int deviceFloor = deviceBudget == null ? 0 : deviceBudget.initialTier(profile);
+            gpuBudget.resetToFloor(deviceFloor);
+            thermalBudget.resetToFloor(deviceFloor);
+            pacer.reschedule();
+            if (gpu != null) {
+                gpu.setProcessingMode(motionQuality, profile, sourceWidth <= 0);
+            }
         }
+        if (gpu != null && sourceWidth > 0 && (profileChanged || canvasChanged)) {
+            configureSource();
+        }
+        if (profileChanged && gpu != null) {
+            applyCombinedAdaptiveTier(true, "user profile changed");
+        }
+        if (sdrWhite != changed.sdrWhite) {
+            sdrWhite = changed.sdrWhite;
+            if (gpu != null) {
+                gpu.setSdrWhite(sdrWhite);
+                if (outputMode != GlContext.SDR) restartStream();
+            }
+        }
+        lowLatency = changed.lowLatency;
+        pacer.setLowLatency(lowLatency);
+        adaptive = changed.adaptive;
+        targetFps = changed.targetFps;
+        pacer.setAdaptive(adaptive, effectiveTargetFps());
+        refreshHint();
+        if (captureFps != changed.fps) {
+            captureFps = changed.fps;
+            pacer.setLimit(captureFps);
+        }
+        updatePlayback(changed.factor);
+    }
+
+    private void updatePlayback(int multiplier) {
+        if (!adaptive && factor != multiplier) pacer.reschedule();
         factor = multiplier;
-        filter = upscale;
         repaint = true;
         configureMeter();
         refreshHint();
@@ -225,43 +365,148 @@ final class MotionEngine {
         });
     }
 
+    private int currentDisplayRefreshFps() {
+        if (reportedPeriod <= 0L) return AdaptiveBudgetPolicy.FALLBACK_DISPLAY_MAX_FPS;
+        return Math.max(1, Math.round((float) SECOND / reportedPeriod));
+    }
+
+    private int effectiveTargetFps() {
+        // Ask SurfaceFlinger for the requested supported mode, but do not schedule
+        // more generated frames than the currently active mode can present. When
+        // the display changes modes, resizeOutput() re-anchors the pacer.
+        return AdaptiveBudgetPolicy.activeTargetFps(targetFps, currentDisplayRefreshFps(), capacity);
+    }
+
     private void updateSwapMode() {
         cancelDisplayFrame();
         if (gpu == null || window == null) return;
         gpu.discardStage();
-        boolean applied = gpu.egl.swapInterval(vsync ? 1 : 0);
-        stageFree = !vsync && !applied;
+        // Never block eglSwapBuffers on a display refresh. SurfaceFlinger still
+        // determines when a buffer is scanned out, but generation is timer-driven.
+        swapIntervalFree = gpu.egl.swapInterval(0);
+        stageFree = !swapIntervalFree;
         renderRetryAt = 0;
+    }
+
+    private void updatePresentationMode(int multiplier) {
+        if (gpu == null || window == null) return;
+        boolean required = !swapIntervalFree || pacer.outrunsDisplay(reportedPeriod, multiplier);
+        if (required == stageFree) return;
+        cancelDisplayFrame();
+        gpu.discardStage();
+        stageDirty = false;
+        stageFree = required;
+    }
+
+    private void initializePerformanceHintSession() {
+        if (closed || performanceHintManager == null || performanceHintSession != null) return;
+        int tid = worker.getThreadId();
+        if (tid <= 0) return;
+        long target = expectedWorkDurationNs();
+        try {
+            performanceHintSession = performanceHintManager.createHintSession(new int[] { tid }, target);
+            if (performanceHintSession != null) {
+                performanceHintTargetNs = target;
+                Log.i(TAG, "ADPF performance hint session attached to GPU worker");
+            } else {
+                Log.i(TAG, "ADPF hint sessions unsupported; continuing with frame-pacer/GPU feedback");
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not create ADPF hint session; continuing without it", error);
+            performanceHintSession = null;
+        }
+    }
+
+    private long expectedWorkDurationNs() {
+        int expected = adaptive ? AdaptiveBudgetPolicy.hintFps(targetFps, capacity)
+                : (demo || captureFps == 0 ? 30 : captureFps) * Math.max(1, factor);
+        float rate = Math.min(capacity > 1f ? capacity : 60f, Math.max(1, expected));
+        return Math.max(1L, Math.round((double) SECOND / rate));
+    }
+
+    private void updatePerformanceHintTarget(float rate) {
+        PerformanceHintManager.Session session = performanceHintSession;
+        if (session == null || !Float.isFinite(rate) || rate <= 0f) return;
+        long target = Math.max(1L, Math.round((double) SECOND / rate));
+        if (target == performanceHintTargetNs) return;
+        try {
+            session.updateTargetWorkDuration(target);
+            performanceHintTargetNs = target;
+        } catch (RuntimeException error) {
+            disablePerformanceHintSession("target update failed", error);
+        }
+    }
+
+    private void reportPerformanceHintDuration(long actualDurationNs) {
+        PerformanceHintManager.Session session = performanceHintSession;
+        if (session == null || actualDurationNs <= 0L) return;
+        try {
+            session.reportActualWorkDuration(actualDurationNs);
+        } catch (RuntimeException error) {
+            disablePerformanceHintSession("work-duration report failed", error);
+        }
+    }
+
+    private void disablePerformanceHintSession(String reason, RuntimeException failure) {
+        PerformanceHintManager.Session session = performanceHintSession;
+        performanceHintSession = null;
+        performanceHintTargetNs = 0L;
+        if (session != null) {
+            try { session.close(); }
+            catch (RuntimeException closeError) {
+                Log.w(TAG, "ADPF session cleanup failed after " + reason, closeError);
+            }
+        }
+        Log.w(TAG, "ADPF disabled after " + reason + "; renderer policy remains active", failure);
+    }
+
+    private void closePerformanceHintSession() {
+        PerformanceHintManager.Session session = performanceHintSession;
+        performanceHintSession = null;
+        performanceHintTargetNs = 0L;
+        if (session != null) {
+            try { session.close(); }
+            catch (RuntimeException error) { Log.w(TAG, "ADPF session close failed", error); }
+        }
     }
 
     private void refreshHint() {
         if (window == null) return;
         try {
-            int expected = demo || captureFps == 0 ? 30 : captureFps;
-            float rate = !vsync || suspended || factor == 1 ? 0f : Math.min(capacity, expected * factor);
-            window.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS);
+            int expected = adaptive ? AdaptiveBudgetPolicy.hintFps(targetFps, capacity)
+                    : (demo || captureFps == 0 ? 30 : captureFps) * Math.max(1, factor);
+            float rate = suspended ? 0f : Math.min(capacity, expected);
+            updatePerformanceHintTarget(rate);
+            if (Build.VERSION.SDK_INT >= 31) {
+                Api31.setFrameRate(window, rate);
+            } else {
+                // The 3-argument overload was added in API 31. API 30 has the 2-argument form.
+                window.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
         } catch (IllegalArgumentException | IllegalStateException ignored) {
             // A rotation can invalidate the window before the display hint is applied.
         }
     }
 
     void detachOutput() {
-        if (closed) return;
+        requestedOutput = null;
+        requestedWidth = requestedHeight = 0;
+        // SurfaceHolder callbacks run on the UI thread. Do not wait here for the
+        // GPU worker: a busy frame or driver stall must not block the main looper.
+        // surfaceActive is volatile, so drawTick()/presentLatest() stop submitting
+        // work immediately; EGL detachment remains serialized on the GPU thread.
         surfaceActive = false;
-        CountDownLatch done = new CountDownLatch(1);
-        handler.post(() -> {
+        if (closed) return;
+        boolean accepted = handler.post(() -> {
+            if (closed) return;
             try {
-                if (!closed) detach();
-            } catch (RuntimeException e) {
-                fail(e);
-            } finally {
-                done.countDown();
+                detach();
+            } catch (RuntimeException error) {
+                handleFailure(error);
             }
         });
-        try {
-            done.await(280, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+        if (!accepted) {
+            Log.w(TAG, "GPU worker rejected output detach because it is shutting down");
         }
     }
 
@@ -269,7 +514,18 @@ final class MotionEngine {
         if (gpu != null) return;
         while (gpu == null) {
             try {
-                gpu = new GlVideo(assets, outputMode, false, motionQuality, SLOT_COUNT, !demo, !demo);
+                boolean useProbe = !demo && !deviceBudget.skipFrameProbe(profile);
+                gpu = new GlVideo(assets, outputMode, false, motionQuality, SLOT_COUNT, !demo, useProbe);
+                deviceBudget = DeviceRenderBudget.detect(memoryClassMb, lowRamDevice,
+                        Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
+                gpu.setDeviceBudget(deviceBudget);
+                gpu.setProcessingMode(motionQuality, profile);
+                int floor = deviceBudget.initialTier(profile);
+                gpuBudget.resetToFloor(floor);
+                thermalBudget.resetToFloor(floor);
+                Log.i(TAG, "Selected renderer budget: " + deviceBudget.summary()
+                        + ", mode=" + profile);
+                applyCombinedAdaptiveTier(true, "GPU pipeline created");
             } catch (IllegalStateException e) {
                 useFallback(e);
             }
@@ -286,11 +542,27 @@ final class MotionEngine {
     }
 
     private boolean attachOutput(Surface surface) throws IOException {
+        if (!surface.isValid()) {
+            requestedOutput = null;
+            surfaceActive = false;
+            return false;
+        }
         while (surface.isValid()) {
             try {
                 gpu.egl.attach(surface);
                 return true;
             } catch (IllegalStateException e) {
+                if (e instanceof GlContext.EglException) {
+                    GlContext.EglException eglError = (GlContext.EglException) e;
+                    if (eglError.isContextLost()) throw e;
+                    if (eglError.isSurfaceLost()) {
+                        Log.w(TAG, "EGL rejected the current native output surface", e);
+                        requestedOutput = null;
+                        surfaceActive = false;
+                        gpu.egl.detach();
+                        return false;
+                    }
+                }
                 if (!surface.isValid()) {
                     gpu.egl.detach();
                     return false;
@@ -313,13 +585,6 @@ final class MotionEngine {
 
     private void requestDraw() {
         if (!surfaceActive || suspended || window == null || outputWidth <= 0 || outputHeight <= 0 || gpu.width() == 0) return;
-        if (vsync) {
-            if (!requested) {
-                requested = true;
-                choreographer.postFrameCallback(tick);
-            }
-            return;
-        }
         long now = System.nanoTime();
         long due = pacer.nextFreePhase(now);
         if (demo) due = Math.min(due, demoNext == 0 ? now : demoNext);
@@ -335,15 +600,12 @@ final class MotionEngine {
     }
 
     private void cancelDraw() {
-        if (requested) {
-            handler.removeCallbacks(freeTick);
-            if (choreographer != null) choreographer.removeFrameCallback(tick);
-        }
+        if (requested) handler.removeCallbacks(freeTick);
         requested = false;
     }
 
     private void cancelDisplayFrame() {
-        if (displayQueued) choreographer.removeFrameCallback(displayFrame);
+        if (displayQueued && choreographer != null) choreographer.removeFrameCallback(displayFrame);
         displayQueued = stageDirty = false;
     }
 
@@ -354,46 +616,72 @@ final class MotionEngine {
     }
 
     private void consumeInput() {
+        // A probe result is advisory: it only classifies the captured stream as black
+        // or unchanged. It must never gate the capture path. Waiting for the GPU to
+        // finish the signature pass delayed every source frame by a whole capture
+        // interval before it could enter the scheduler, so reconstructed frames were
+        // built from content that was already one source frame old.
         if (probing) {
             int outcome = gpu.pollProbe();
-            if (outcome == GlVideo.NO_RESULT) return;
-            probing = false;
-            probeSince = 0;
-            long now = System.nanoTime();
-            if (outcome == GlVideo.BLACK) {
-                if (!blackInput) {
-                    boolean next = inputQueued;
-                    restartStream();
-                    inputQueued = next;
-                    blackInput = true;
-                }
-            } else if (outcome == GlVideo.NEW_FRAME) {
-                blackInput = false;
-                int slot = pacer.captureSlot(SLOT_COUNT);
-                if (slot != FramePacer.NONE) {
-                    gpu.capture(slot, null, false);
-                    ColorSignal signal = gpu.captureSignal();
-                    if (signal != lastColor) {
-                        lastColor = signal;
-                        listener.inputColor(signal);
+            if (outcome != GlVideo.NO_RESULT) {
+                probing = false;
+                probeSince = 0;
+                if (outcome == GlVideo.BLACK) {
+                    if (!blackInput) {
+                        boolean next = inputQueued;
+                        restartStream();
+                        inputQueued = next;
+                        blackInput = true;
                     }
+                } else if (outcome == GlVideo.NEW_FRAME) {
+                    blackInput = false;
                     gpu.acceptProbe();
-                    accept(slot, candidateTime, now);
                 }
             }
         }
 
         if (inputQueued) {
             inputQueued = false;
+            long latchStartedNs = System.nanoTime();
             long timestamp = gpu.latch();
+            pipelineProfiler.recordNs(RenderPipelineProfiler.CAPTURE_LATCH,
+                    System.nanoTime() - latchStartedNs);
             if (timestamp <= 0) timestamp = System.nanoTime();
             if (!suspended && !inputResizing && window != null && gpu.width() > 0
                     && timestamp != lastLatched && pacer.accepts(timestamp)) {
                 candidateTime = timestamp;
-                gpu.submitProbe();
-                probing = true;
-                probeSince = SystemClock.uptimeMillis();
-                scheduleProbePoll(lowLatency);
+                int slot = pacer.captureSlot(SLOT_COUNT);
+                if (slot != FramePacer.NONE) {
+                    long captureStartedNs = System.nanoTime();
+                    gpu.capture(slot, null, false);
+                    pipelineProfiler.recordNs(RenderPipelineProfiler.CAPTURE_SUBMIT,
+                            System.nanoTime() - captureStartedNs);
+                    ColorSignal signal = gpu.captureSignal();
+                    if (signal != lastColor) {
+                        lastColor = signal;
+                        listener.inputColor(signal);
+                    }
+                    accept(slot, candidateTime, System.nanoTime());
+                    // Queue the change signature after the frame already reached the
+                    // scheduler. Its verdict is read on a later tick and can only
+                    // restart an unusable stream, never delay a usable frame.
+                    if (!probing && gpu.probeSupported()) {
+                        long probeStartedNs = System.nanoTime();
+                        gpu.submitProbe();
+                        pipelineProfiler.recordNs(RenderPipelineProfiler.PROBE_SUBMIT,
+                                System.nanoTime() - probeStartedNs);
+                        probing = true;
+                        probeSince = SystemClock.uptimeMillis();
+                        scheduleProbePoll(lowLatency);
+                    }
+                    // Build the luminance pyramid now, while the output timer waits.
+                    // It depends only on this slot's capture, so the motion field used
+                    // by the frame on screen is untouched.
+                    long motionStartedNs = System.nanoTime();
+                    gpu.prefetchLuma(slot);
+                    pipelineProfiler.recordNs(RenderPipelineProfiler.MOTION_SUBMIT,
+                            System.nanoTime() - motionStartedNs);
+                }
             }
             lastLatched = timestamp;
         }
@@ -410,23 +698,23 @@ final class MotionEngine {
         pendingPoll = false;
         if (closed || !probing) return;
         checkInput();
-        if (!closed && !vsync) scheduleProbePoll(false);
+        if (!closed) scheduleProbePoll(false);
     }
 
     private void checkInput() {
         boolean wasBusy = markGpuBusy();
         try {
             consumeInput();
-            if (pacer.hasWork() || (vsync && probing)) requestDraw();
+            if (pacer.hasWork()) requestDraw();
         } catch (RuntimeException e) {
-            fail(e);
+            handleFailure(e);
         } finally {
             if (!wasBusy) gpuBusySince = 0;
         }
     }
 
     private void accept(int slot, long sourceNs, long now) {
-        pacer.submit(slot, sourceNs);
+        pacer.submit(slot, sourceNs, now);
         if (reportFps) {
             beginMeter(now);
             inputFrames++;
@@ -440,72 +728,278 @@ final class MotionEngine {
     }
 
     private void configureMeter() {
-        reportFps = showFps || vsync && captureFps == 0 && factor >= 3;
+        reportFps = showFps;
         if (!reportFps && statsStart != 0) {
             handler.removeCallbacks(meter);
             statsStart = 0;
             inputFrames = outputFrames = 0;
+            if (gpu != null) gpu.takeCompletedRenderFrames();
         }
     }
 
     private void reportRates() {
         if (closed || suspended || window == null || statsStart == 0) return;
+        if (gpu != null) {
+            gpu.pollCompletedRenderFrames();
+            if (reportFps) outputFrames += gpu.takeCompletedRenderFrames();
+            else gpu.takeCompletedRenderFrames();
+        }
         long now = System.nanoTime();
         long elapsed = Math.max(1, now - statsStart);
-        listener.rates(Math.round(inputFrames * (float) SECOND / elapsed),
-                Math.round(outputFrames * (float) SECOND / elapsed));
         boolean active = inputFrames != 0 || outputFrames != 0;
+        if (active) {
+            listener.rates(Math.round(inputFrames * (float) SECOND / elapsed),
+                    Math.round(outputFrames * (float) SECOND / elapsed));
+        } else {
+            // Do not leave an old FPS value on screen after the captured app stops
+            // producing frames or capture loses its source.
+            listener.rates(0, 0);
+        }
         inputFrames = outputFrames = 0;
         statsStart = active ? now : 0;
         if (active) handler.postDelayed(meter, 1000);
     }
 
     private void drawTick(long now) {
+        long adpfStartedNs = System.nanoTime();
+        long tickStartedNs = System.nanoTime();
+        if (timerDue > 0L && tickStartedNs > timerDue) {
+            pipelineProfiler.recordNs(RenderPipelineProfiler.SCHEDULER_LATENESS,
+                    tickStartedNs - timerDue);
+        }
         requested = false;
         if (closed || !surfaceActive || suspended || window == null || gpu.width() == 0
                 || outputWidth <= 0 || outputHeight <= 0) return;
         markGpuBusy();
         boolean waiting = false;
         try {
-            if (vsync) measureVsync(now);
             if (demo) offerDemo(now); else consumeInput();
             boolean redraw = repaint && pacer.front != FramePacer.NONE;
-            if ((pacer.hasWork() || redraw) && !gpu.renderAvailable()) {
+            long fencePollStartedNs = System.nanoTime();
+            gpu.pollCompletedRenderFrames();
+            pipelineProfiler.recordNs(RenderPipelineProfiler.FENCE_POLL,
+                    System.nanoTime() - fencePollStartedNs);
+            // Poll both slots before checking the write slot. The old order called
+            // glClientWaitSync() once in renderAvailable() and then polled the same
+            // fence again immediately below. Besides duplicating a driver call, it
+            // could preserve a stale "not ready" result even if the second poll
+            // observed completion. renderAvailable() is now a pure state check.
+            boolean renderReady = !(pacer.hasWork() || redraw) || gpu.renderAvailable();
+            float completionLatencyMs = gpu.takeRenderCompletionLatencyMs();
+            pipelineProfiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, completionLatencyMs);
+            pipelineProfiler.recordPendingFences(gpu.pendingRenderFenceCount());
+            long missedDeadlines = pacer.takeMissedOutputDeadlines();
+            long replacedSourceFrames = pacer.takeReplacedPendingSourceFrames();
+            pipelineProfiler.recordPressure(missedDeadlines, replacedSourceFrames);
+            if (!sourceOnlyFallback && (completionLatencyMs > 0f || missedDeadlines > 0L
+                    || replacedSourceFrames > 0L)) {
+                updateAdaptiveMotionDensity(completionLatencyMs, missedDeadlines, replacedSourceFrames);
+            }
+            int completedRenders = gpu.takeCompletedRenderFrames();
+            if (reportFps && completedRenders > 0) outputFrames += completedRenders;
+            if (!renderReady) {
                 waiting = true;
                 renderRetryAt = System.nanoTime() + (pacer.hasFreshSource() ? 1_000_000L : 2_000_000L);
                 requestDraw();
                 return;
             }
             renderRetryAt = 0;
-            boolean draw = vsync ? pacer.advance(now, displayPeriod, factor) : pacer.advanceFree(System.nanoTime(), factor);
+            boolean draw = pacer.advanceFree(System.nanoTime(), factor);
+            if (draw) applyPendingAdaptiveTierAtBoundary();
             if (draw || redraw && !pacer.hasWork()) {
-                if (!vsync && !stageFree && pacer.outrunsDisplay(reportedPeriod, factor)) stageFree = true;
-                boolean staged = !vsync && stageFree && gpu.ensureStage(outputWidth, outputHeight);
-                if (pacer.startPair) gpu.estimate(pacer.front, pacer.target);
+                int pacingFactor = Math.max(1, pacer.factor());
+                updatePresentationMode(pacingFactor);
+                boolean staged = stageFree && gpu.ensureStage(outputWidth, outputHeight);
+                if (pacer.startPair) {
+                    long motionStartedNs = System.nanoTime();
+                    gpu.estimate(pacer.front, pacer.target);
+                    pipelineProfiler.recordNs(RenderPipelineProfiler.MOTION_SUBMIT,
+                            System.nanoTime() - motionStartedNs);
+                }
                 if (draw) {
-                    if (!present(pacer.front, pacer.target, pacer.time, staged)) return;
+                    int previous = pacer.holdFrame ? FramePacer.NONE : pacer.front;
+                    if (!present(previous, pacer.target, pacer.time, staged)) return;
                     pacer.presented();
-                    if (reportFps) {
-                        beginMeter(System.nanoTime());
-                        outputFrames++;
-                    }
+                    // The output counter is advanced only after a GPU fence confirms
+                    // completion; a successful command submission alone is not a frame.
+                    if (reportFps) beginMeter(System.nanoTime());
                 } else if (!present(FramePacer.NONE, pacer.front, 1f, staged)) return;
                 repaint = false;
             }
-            if (demo || pacer.hasWork() || (vsync && probing)) requestDraw();
-            else lastVsync = 0;
+            if (demo || pacer.hasWork()) requestDraw();
         } catch (IOException | RuntimeException e) {
-            fail(e);
+            handleFailure(e);
         } finally {
+            pipelineProfiler.recordNs(RenderPipelineProfiler.DRAW_TICK, System.nanoTime() - tickStartedNs);
+            reportPerformanceHintDuration(System.nanoTime() - adpfStartedNs);
             if (!waiting) gpuBusySince = 0;
         }
     }
 
+    /**
+     * Emits bounded pipeline telemetry on a fixed cadence, including an explicit
+     * heartbeat when no rendering samples exist. This distinguishes an idle or
+     * unattached engine from a missing logcat stream without forcing GL work.
+     */
+    private void reportPipelineHeartbeat() {
+        if (closed) return;
+        String summary = pipelineProfiler.drainSummary();
+        String textureSummary = gpu != null ? gpu.drainTextureStateSummary() : null;
+        StringBuilder line;
+        if (summary != null) {
+            line = new StringBuilder("Pipeline profile (5s, CPU call times except gpuComplete): ");
+            line.append(summary);
+            if (textureSummary != null) line.append(' ').append(textureSummary);
+        } else {
+            line = new StringBuilder("Pipeline heartbeat (5s): ");
+            if (textureSummary != null) line.append("texture{").append(textureSummary).append("} ");
+        }
+        line.append(" engine{surface=").append(surfaceActive ? 1 : 0)
+                .append(",window=").append(window != null ? 1 : 0)
+                .append(",gpu=").append(gpu != null ? 1 : 0)
+                .append(",suspended=").append(suspended ? 1 : 0)
+                .append(",demo=").append(demo ? 1 : 0)
+                .append(",size=").append(outputWidth).append('x').append(outputHeight)
+                .append('}');
+        Log.i(TAG, line.toString());
+        if (!closed) handler.postDelayed(pipelineProfileHeartbeat, 5_000L);
+    }
+
+    private void updateAdaptiveMotionDensity(float completionLatencyMs, long missedDeadlines,
+            long replacedSourceFrames) {
+        int inputRate = demo ? 30 : captureFps > 0 ? captureFps : 60;
+        int budgetFps = AdaptiveBudgetPolicy.budgetFps(adaptive, targetFps, inputRate, factor,
+                currentDisplayRefreshFps(), capacity);
+        float budgetMs = AdaptiveBudgetPolicy.frameBudgetMs(budgetFps);
+        int nextTier = gpuBudget.observe(completionLatencyMs, budgetMs, missedDeadlines,
+                replacedSourceFrames, SystemClock.uptimeMillis());
+        if (nextTier == GpuBudgetController.NO_CHANGE || gpu == null) return;
+        Log.i(TAG, "Adaptive pressure: completion="
+                + String.format(java.util.Locale.US, "%.2f", completionLatencyMs)
+                + " ms, budget=" + String.format(java.util.Locale.US, "%.2f", budgetMs)
+                + " ms @ " + budgetFps + " Hz, missed deadlines=" + missedDeadlines
+                + ", replaced source frames=" + replacedSourceFrames);
+        applyCombinedAdaptiveTier(false, "combined GPU completion/deadline pressure");
+    }
+
+    /** Called from the service's main-thread ThermalStatusListener; GL changes stay on the GPU worker. */
+    void setThermalStatus(int status) {
+        if (closed) return;
+        enqueue(() -> {
+            int changed = thermalBudget.observeStatus(status, SystemClock.uptimeMillis());
+            if (changed != ThermalBudgetController.NO_CHANGE) {
+                applyCombinedAdaptiveTier(false, "Android thermal status=" + status + ", thermal tier=" + changed);
+            }
+            scheduleThermalRecovery();
+        });
+    }
+
+    private void refreshThermalStatusRecovery() {
+        if (closed) return;
+        int changed = thermalBudget.refresh(SystemClock.uptimeMillis());
+        if (changed != ThermalBudgetController.NO_CHANGE) {
+            applyCombinedAdaptiveTier(false, "thermal recovery, tier=" + changed);
+        }
+        scheduleThermalRecovery();
+    }
+
+    private void scheduleThermalRecovery() {
+        handler.removeCallbacks(thermalRecovery);
+        long delayMs = thermalBudget.millisUntilNextRecovery(SystemClock.uptimeMillis());
+        if (delayMs > 0L && !closed) handler.postDelayed(thermalRecovery, delayMs);
+    }
+
+    private void applyCombinedAdaptiveTier(boolean force, String reason) {
+        int combined = Math.max(gpuBudget.tier(), thermalBudget.tier());
+        if (gpu != null) combined = Math.max(gpu.minPreparedAdaptiveTier(),
+                Math.min(combined, gpu.maxPreparedAdaptiveTier()));
+        if (!force && combined == appliedAdaptiveTier && pendingAdaptiveTier < 0) return;
+        if (!force && gpu != null && pacer.hasActivePair()) {
+            pendingAdaptiveTier = combined;
+            Log.i(TAG, "Adaptive quality tier=" + combined
+                    + " queued for the next source-pair boundary: " + reason);
+            return;
+        }
+        pendingAdaptiveTier = -1;
+        int selected = gpu != null ? gpu.setAdaptiveTier(combined) : combined;
+        appliedAdaptiveTier = selected;
+        Log.i(TAG, "Adaptive quality tier=" + selected + " (requested=" + combined
+                + ", GPU=" + gpuBudget.tier() + ", thermal=" + thermalBudget.tier()
+                + "): " + reason);
+    }
+
+    /** Applies a queued density change before the next pair's flow estimate starts. */
+    private void applyPendingAdaptiveTierAtBoundary() {
+        if (pendingAdaptiveTier < 0 || gpu == null) return;
+        if (pacer.hasActivePair() && !pacer.startPair) return;
+        int requested = pendingAdaptiveTier;
+        pendingAdaptiveTier = -1;
+        int selected = gpu.setAdaptiveTier(requested);
+        appliedAdaptiveTier = selected;
+        Log.i(TAG, "Applied queued motion grid tier=" + selected + " (requested=" + requested + ")");
+    }
+
+    private void scheduleGpuFencePoll() {
+        if (fencePollPending || closed || gpu == null || !gpu.hasPendingRenderFences()) return;
+        fencePollPending = true;
+        handler.postDelayed(fencePoll, 2L);
+    }
+
+    private void pollGpuCompletion() {
+        fencePollPending = false;
+        if (closed || gpu == null) return;
+        try {
+            long fencePollStartedNs = System.nanoTime();
+            gpu.pollCompletedRenderFrames();
+            pipelineProfiler.recordNs(RenderPipelineProfiler.FENCE_POLL,
+                    System.nanoTime() - fencePollStartedNs);
+            float completionLatencyMs = gpu.takeRenderCompletionLatencyMs();
+            pipelineProfiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, completionLatencyMs);
+            pipelineProfiler.recordPendingFences(gpu.pendingRenderFenceCount());
+            long missedDeadlines = pacer.takeMissedOutputDeadlines();
+            long replacedSourceFrames = pacer.takeReplacedPendingSourceFrames();
+            pipelineProfiler.recordPressure(missedDeadlines, replacedSourceFrames);
+            if (!sourceOnlyFallback && (completionLatencyMs > 0f || missedDeadlines > 0L
+                    || replacedSourceFrames > 0L)) {
+                updateAdaptiveMotionDensity(completionLatencyMs, missedDeadlines, replacedSourceFrames);
+            }
+            scheduleGpuFencePoll();
+        } catch (RuntimeException error) {
+            handleFailure(error);
+        }
+    }
+
     private boolean present(int previous, int current, float phase, boolean staged) {
-        gpu.output(previous, current, phase, outputWidth, outputHeight, filter, staged,
-                lowLatency, lowLatency && factor > 1);
-        gpu.frameDrawn(staged);
-        if (!staged) return swapWindow();
+        long renderStartedNs = System.nanoTime();
+        if (sourceOnlyFallback) {
+            gpu.outputSourceOnly(current, outputWidth, outputHeight, staged);
+        } else {
+            try {
+                // Predicting beyond the newest captured frame creates large silhouette
+                // ghosts on camera pans, particles and occlusions. Low-latency mode now
+                // changes scheduling only; reconstruction always stays between two real frames.
+                gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false);
+            } catch (RuntimeException generationFailure) {
+                sourceOnlyFallback = true;
+                gpu.disableMotionForSession();
+                Log.e(TAG, "Interpolation pass failed; switching to safe source-frame output", generationFailure);
+                listener.degraded(AppText.get(R.string.interpolation_fell_back_to_source_frames));
+                gpu.outputSourceOnly(current, outputWidth, outputHeight, staged);
+            }
+        }
+        pipelineProfiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT,
+                System.nanoTime() - renderStartedNs);
+        if (!staged) {
+            // Put the fence after eglSwapBuffers so a blocking vsync wait is not
+            // misclassified as GPU completion latency.
+            long swapStartedNs = System.nanoTime();
+            boolean swapped = swapWindow();
+            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, System.nanoTime() - swapStartedNs);
+            if (!swapped) return false;
+            gpu.frameDrawn();
+            scheduleGpuFencePoll();
+            return true;
+        }
         stageDirty = true;
         if (!displayQueued) {
             displayQueued = true;
@@ -520,10 +1014,21 @@ final class MotionEngine {
         stageDirty = false;
         markGpuBusy();
         try {
+            long copyStartedNs = System.nanoTime();
             gpu.copyStage();
-            swapWindow();
+            pipelineProfiler.recordNs(RenderPipelineProfiler.STAGE_COPY_SUBMIT,
+                    System.nanoTime() - copyStartedNs);
+            long swapStartedNs = System.nanoTime();
+            boolean swapped = swapWindow();
+            pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, System.nanoTime() - swapStartedNs);
+            if (swapped) {
+                // Include the staged presentation copy, but exclude eglSwapBuffers'
+                // possible vsync wait from the completion-latency signal.
+                gpu.frameDrawn();
+                scheduleGpuFencePoll();
+            }
         } catch (RuntimeException e) {
-            fail(e);
+            handleFailure(e);
         } finally {
             gpuBusySince = 0;
         }
@@ -548,32 +1053,166 @@ final class MotionEngine {
     }
 
     private boolean swapWindow() {
-        if (!surfaceActive) return false;
-        if (gpu.egl.swap(-1)) {
-            setOutputReady(true);
-            return true;
+        if (!surfaceActive || window == null) return false;
+        try {
+            if (gpu.egl.swap(-1)) {
+                contextRecoveryAttempts = 0;
+                setOutputReady(true);
+                return true;
+            }
+        } catch (GlContext.EglException error) {
+            if (error.isContextLost()) {
+                if (recoverEglContext(error)) return false;
+                throw error;
+            }
+            if (!error.isSurfaceLost()) throw error;
+            Log.w(TAG, "EGL output surface was lost; waiting for SurfaceHolder recreation", error);
+            requestedOutput = null;
+            surfaceActive = false;
+            detach();
+            return false;
         }
-        if (window.isValid()) throw new IllegalStateException(AppText.get(R.string.egl_could_not_present_the_frame));
+        if (window != null && window.isValid()) {
+            throw new IllegalStateException(AppText.get(R.string.egl_could_not_present_the_frame));
+        }
+        requestedOutput = null;
+        surfaceActive = false;
         detach();
         return false;
     }
 
-    private void measureVsync(long now) {
-        long delta = now - lastVsync;
-        lastVsync = now;
-        if (delta < 4_000_000L || delta > 27_000_000L) {
-            slowTicks = 0;
-            return;
+    /**
+     * Rebuilds the complete EGL/GL graph after EGL_CONTEXT_LOST. GL object names,
+     * SurfaceTexture external textures, shader programs, FBOs and temporal history
+     * are context-owned and must not be reused. This method runs only on the GPU
+     * HandlerThread, the sole owner of GlVideo and GlContext.
+     */
+    private boolean recoverEglContext(GlContext.EglException cause) {
+        if (!cause.isContextLost() || closed) return false;
+        if (++contextRecoveryAttempts > MAX_CONTEXT_RECOVERY_ATTEMPTS) {
+            Log.e(TAG, "EGL context recovery limit reached", cause);
+            return false;
         }
-        if (delta * 5 < displayPeriod * 7) {
-            displayPeriod = (displayPeriod * 3 + delta) / 4;
-            slowTicks = 0;
-        } else if (++slowTicks >= 6) {
-            // A system rate limit or missed vsyncs may persist even at 120 Hz.
-            displayPeriod = delta;
-            slowTicks = 0;
-            pacer.reschedule();
+
+        Surface desired = requestedOutput;
+        if (desired == null && surfaceActive && window != null && window.isValid()) desired = window;
+        if (desired != null && !desired.isValid()) desired = null;
+        final boolean restoreOutput = surfaceActive && desired != null;
+        final int restoreWidth = requestedWidth > 0 ? requestedWidth : outputWidth;
+        final int restoreHeight = requestedHeight > 0 ? requestedHeight : outputHeight;
+        final float restoreCapacity = requestedMaxRefreshRate > 1f ? requestedMaxRefreshRate : 120f;
+
+        Log.w(TAG, "EGL_CONTEXT_LOST; recreating the complete GPU pipeline (attempt "
+                + contextRecoveryAttempts + "/" + MAX_CONTEXT_RECOVERY_ATTEMPTS + ")", cause);
+        cancelDraw();
+        cancelDisplayFrame();
+        handler.removeCallbacks(probePoll);
+        handler.removeCallbacks(meter);
+        GlVideo lost = gpu;
+        gpu = null;
+        window = null;
+        setOutputReady(false);
+        if (lost != null) {
+            try {
+                lost.close();
+            } catch (RuntimeException cleanupError) {
+                // EGL_CONTEXT_LOST invalidates the old GL objects; do not use them
+                // as a reason to abandon creation of a fresh context.
+                Log.w(TAG, "Old context cleanup reported an error after context loss", cleanupError);
+            }
         }
+
+        try {
+            while (gpu == null) {
+                try {
+                    boolean useProbe = !demo && !deviceBudget.skipFrameProbe(profile);
+                    gpu = new GlVideo(assets, outputMode, false, motionQuality, SLOT_COUNT, !demo, useProbe);
+                    deviceBudget = DeviceRenderBudget.detect(memoryClassMb, lowRamDevice,
+                            Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
+                    gpu.setDeviceBudget(deviceBudget);
+                    gpu.setProcessingMode(motionQuality, profile);
+                    int floor = deviceBudget.initialTier(profile);
+                    gpuBudget.resetToFloor(floor);
+                    thermalBudget.resetToFloor(floor);
+                    applyCombinedAdaptiveTier(true, "GPU context recovered");
+                } catch (IllegalStateException createError) {
+                    if (createError instanceof GlContext.EglException
+                            && ((GlContext.EglException) createError).isContextLost()) throw createError;
+                    useFallback(createError);
+                }
+            }
+            gpu.setSdrWhite(sdrWhite);
+
+            // A new GlVideo owns a new SurfaceTexture and input Surface. Re-submit
+            // that Surface to MediaProjection so the VirtualDisplay never writes to
+            // the external texture from the destroyed context.
+            if (sourceWidth > 0 && sourceHeight > 0) {
+                configureSource();
+            } else if (!demo) {
+                listenToInput();
+            }
+
+            if (restoreOutput && desired.isValid()) {
+                try {
+                    gpu.egl.attach(desired);
+                    window = desired;
+                    outputWidth = restoreWidth;
+                    outputHeight = restoreHeight;
+                    capacity = restoreCapacity;
+                    updateDisplayPeriod(requestedRefreshRate);
+                    pacer.setAdaptive(adaptive, effectiveTargetFps());
+                    swapIntervalFree = gpu.egl.swapInterval(0);
+                    stageFree = !swapIntervalFree;
+                    refreshHint();
+                } catch (GlContext.EglException surfaceError) {
+                    if (!surfaceError.isSurfaceLost()) throw surfaceError;
+                    Log.w(TAG, "Output Surface was lost during EGL recovery; waiting for a new holder callback", surfaceError);
+                    try {
+                        gpu.egl.detach();
+                    } catch (GlContext.EglException detachError) {
+                        if (!detachError.isSurfaceLost()) throw detachError;
+                    }
+                    requestedOutput = null;
+                    surfaceActive = false;
+                    window = null;
+                    outputWidth = outputHeight = 0;
+                    capacity = 0f;
+                    swapIntervalFree = stageFree = false;
+                }
+            } else {
+                requestedOutput = null;
+                surfaceActive = false;
+                window = null;
+                outputWidth = outputHeight = 0;
+                capacity = 0f;
+                swapIntervalFree = stageFree = false;
+            }
+
+            restartStream();
+            listener.rates(0, 0);
+            if (surfaceActive && window != null && outputWidth > 0 && outputHeight > 0) requestDraw();
+            Log.i(TAG, "EGL context and GL resources recreated; temporal history was reset");
+            return true;
+        } catch (IOException | RuntimeException recoveryError) {
+            Log.e(TAG, "Could not recover the EGL context", recoveryError);
+            if (gpu != null) {
+                try {
+                    gpu.close();
+                } catch (RuntimeException cleanupError) {
+                    recoveryError.addSuppressed(cleanupError);
+                }
+            }
+            gpu = null;
+            window = null;
+            outputWidth = outputHeight = 0;
+            return false;
+        }
+    }
+
+    private void handleFailure(Exception error) {
+        if (error instanceof GlContext.EglException
+                && recoverEglContext((GlContext.EglException) error)) return;
+        fail(error);
     }
 
     private void offerDemo(long now) throws IOException {
@@ -588,6 +1227,7 @@ final class MotionEngine {
     }
 
     private void restartStream() {
+        if (statsStart != 0 || inputFrames != 0 || outputFrames != 0) listener.rates(0, 0);
         cancelDraw();
         cancelDisplayFrame();
         pacer.reset();
@@ -596,12 +1236,11 @@ final class MotionEngine {
         lastColor = null;
         if (gpu != null) {
             gpu.discardProbe();
-            gpu.resetHistory();
         }
         handler.removeCallbacks(meter);
         handler.removeCallbacks(probePoll);
         candidateTime = lastLatched = 0;
-        demoStart = demoNext = statsStart = lastVsync = 0;
+        demoStart = demoNext = statsStart = 0;
         inputFrames = outputFrames = 0;
         renderRetryAt = 0;
         blackInput = false;
@@ -619,6 +1258,14 @@ final class MotionEngine {
         restartStream();
     }
 
+    // Isolate the API-31-only Surface overload from the API-30 runtime verifier.
+    private static final class Api31 {
+        static void setFrameRate(Surface surface, float rate) {
+            surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS);
+        }
+    }
+
     private interface Task {
         void run() throws IOException;
     }
@@ -630,7 +1277,7 @@ final class MotionEngine {
             try {
                 task.run();
             } catch (IOException | RuntimeException e) {
-                fail(e);
+                handleFailure(e);
             }
         });
     }
@@ -643,13 +1290,32 @@ final class MotionEngine {
 
     void close() {
         if (closed) return;
+        surfaceActive = false;
+        requestedOutput = null;
         closed = true;
-        handler.post(() -> {
-            handler.removeCallbacksAndMessages(null);
-            cancelDraw();
-            cancelDisplayFrame();
-            if (gpu != null) gpu.close();
-            worker.quitSafely();
+        boolean accepted = handler.post(() -> {
+            try {
+                handler.removeCallbacksAndMessages(null);
+                cancelDraw();
+                cancelDisplayFrame();
+                closePerformanceHintSession();
+                if (gpu != null) gpu.close();
+            } catch (RuntimeException error) {
+                // A lost EGL context can make individual GL deletes fail. Still
+                // terminate the worker so the app cannot retain a dead GPU thread.
+                Log.e(TAG, "GPU cleanup failed while closing MotionEngine", error);
+            } finally {
+                gpu = null;
+                window = null;
+                sourceReady = null;
+                worker.quitSafely();
+            }
         });
+        if (!accepted) {
+            // The worker normally remains alive until this cleanup runnable runs.
+            // Rejection means its looper has already stopped; there is no safe
+            // caller-thread fallback for EGL/GL destruction.
+            Log.w(TAG, "GPU worker already stopped before MotionEngine cleanup was queued");
+        }
     }
 }

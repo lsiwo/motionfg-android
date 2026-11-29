@@ -1,0 +1,130 @@
+package dev.lsiwo.motionfg;
+
+/**
+ * Bounded, allocation-free per-sample pipeline telemetry.
+ *
+ * All methods are called from MotionEngine's GPU HandlerThread. Durations are
+ * CPU wall-time around a call/submission unless the stage is GPU_COMPLETION,
+ * which is the existing submit-to-fence interval. This class never waits for
+ * GL and never changes scheduling or quality policy.
+ */
+final class RenderPipelineProfiler {
+    static final int CAPTURE_LATCH = 0;
+    static final int PROBE_SUBMIT = 1;
+    static final int CAPTURE_SUBMIT = 2;
+    static final int MOTION_SUBMIT = 3;
+    static final int RENDER_SUBMIT = 4;
+    static final int STAGE_COPY_SUBMIT = 5;
+    static final int SWAP_CALL = 6;
+    static final int FENCE_POLL = 7;
+    static final int DRAW_TICK = 8;
+    static final int SCHEDULER_LATENESS = 9;
+    static final int GPU_COMPLETION = 10;
+    private static final int STAGE_COUNT = 11;
+
+    private static final long[] BUCKET_LIMITS_NS = {
+            250_000L, 500_000L, 1_000_000L, 2_000_000L,
+            4_000_000L, 8_000_000L, 16_000_000L
+    };
+    private static final String[] STAGE_NAMES = {
+            "latch", "probe", "capture", "motion", "render",
+            "stageCopy", "swap", "fencePoll", "tick", "late", "gpuComplete"
+    };
+    private static final String[] P95_LIMITS = {
+            "<=0.25", "<=0.5", "<=1", "<=2", "<=4", "<=8", "<=16", ">16"
+    };
+
+    private final long[] counts = new long[STAGE_COUNT];
+    private final long[] totalNs = new long[STAGE_COUNT];
+    private final long[] maxNs = new long[STAGE_COUNT];
+    private final long[][] histogram = new long[STAGE_COUNT][BUCKET_LIMITS_NS.length + 1];
+    private long missedDeadlines;
+    private long replacedSourceFrames;
+    private int maxPendingFences;
+
+    /** Records a CPU-side wall-time sample; invalid or zero values are ignored. */
+    void recordNs(int stage, long durationNs) {
+        if (stage < 0 || stage >= STAGE_COUNT || durationNs <= 0L) return;
+        counts[stage] = saturatingAdd(counts[stage], 1L);
+        totalNs[stage] = saturatingAdd(totalNs[stage], durationNs);
+        if (durationNs > maxNs[stage]) maxNs[stage] = durationNs;
+        int bucket = 0;
+        while (bucket < BUCKET_LIMITS_NS.length && durationNs > BUCKET_LIMITS_NS[bucket]) bucket++;
+        histogram[stage][bucket] = saturatingAdd(histogram[stage][bucket], 1L);
+    }
+
+    void recordMillis(int stage, float durationMs) {
+        if (!Float.isFinite(durationMs) || durationMs <= 0f) return;
+        double ns = durationMs * 1_000_000d;
+        if (ns <= Long.MAX_VALUE) recordNs(stage, Math.round(ns));
+    }
+
+    void recordPressure(long missed, long replaced) {
+        if (missed > 0L) missedDeadlines = saturatingAdd(missedDeadlines, missed);
+        if (replaced > 0L) replacedSourceFrames = saturatingAdd(replacedSourceFrames, replaced);
+    }
+
+    void recordPendingFences(int pending) {
+        if (pending > maxPendingFences) maxPendingFences = pending;
+    }
+
+    /** Builds one compact interval summary and resets the bounded counters. */
+    String drainSummary() {
+        StringBuilder out = new StringBuilder(320);
+        boolean hasStage = false;
+        for (int stage = 0; stage < STAGE_COUNT; stage++) {
+            if (counts[stage] == 0L) continue;
+            if (hasStage) out.append(' ');
+            appendStage(out, stage);
+            hasStage = true;
+        }
+        if (missedDeadlines != 0L || replacedSourceFrames != 0L || maxPendingFences != 0) {
+            if (hasStage) out.append(' ');
+            out.append("pressure{missed=").append(missedDeadlines)
+                    .append(",replaced=").append(replacedSourceFrames)
+                    .append(",fencesMax=").append(maxPendingFences).append('}');
+            hasStage = true;
+        }
+        reset();
+        return hasStage ? out.toString() : null;
+    }
+
+    private void appendStage(StringBuilder out, int stage) {
+        long count = counts[stage];
+        out.append(STAGE_NAMES[stage]).append("{n=").append(count)
+                .append(",avg=");
+        appendMs(out, totalNs[stage] / count);
+        out.append(",p95=").append(p95Limit(stage)).append("ms,max=");
+        appendMs(out, maxNs[stage]);
+        out.append("ms}");
+    }
+
+    private String p95Limit(int stage) {
+        long target = Math.max(1L, (counts[stage] * 95L + 99L) / 100L);
+        long cumulative = 0L;
+        for (int i = 0; i < histogram[stage].length; i++) {
+            cumulative = saturatingAdd(cumulative, histogram[stage][i]);
+            if (cumulative >= target) return P95_LIMITS[i];
+        }
+        return P95_LIMITS[P95_LIMITS.length - 1];
+    }
+
+    private static void appendMs(StringBuilder out, long ns) {
+        long tenths = ns / 100_000L;
+        out.append(tenths / 10L).append('.').append(tenths % 10L);
+    }
+
+    private void reset() {
+        for (int i = 0; i < STAGE_COUNT; i++) {
+            counts[i] = totalNs[i] = maxNs[i] = 0L;
+            for (int bucket = 0; bucket < histogram[i].length; bucket++) histogram[i][bucket] = 0L;
+        }
+        missedDeadlines = replacedSourceFrames = 0L;
+        maxPendingFences = 0;
+    }
+
+    private static long saturatingAdd(long a, long b) {
+        if (b > 0L && a > Long.MAX_VALUE - b) return Long.MAX_VALUE;
+        return a + b;
+    }
+}

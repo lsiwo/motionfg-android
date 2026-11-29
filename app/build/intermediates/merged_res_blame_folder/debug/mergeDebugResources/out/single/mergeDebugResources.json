@@ -1,0 +1,14 @@
+[
+    {
+        "merged": "dev.lsiwo.motionfg.app-debug-3:/xml_overlay_service.xml.flat",
+        "source": "dev.lsiwo.motionfg.app-app-4:/xml/overlay_service.xml"
+    },
+    {
+        "merged": "dev.lsiwo.motionfg.app-debug-3:/drawable_ic_motion.xml.flat",
+        "source": "dev.lsiwo.motionfg.app-app-4:/drawable/ic_motion.xml"
+    },
+    {
+        "merged": "dev.lsiwo.motionfg.app-debug-3:/xml_app_languages.xml.flat",
+        "source": "dev.lsiwo.motionfg.app-app-4:/xml/app_languages.xml"
+    }
+]

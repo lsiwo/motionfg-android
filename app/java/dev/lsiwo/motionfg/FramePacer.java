@@ -1,16 +1,29 @@
 package dev.lsiwo.motionfg;
 
-/** Schedules phases of the current pair and keeps at most one pending source frame. */
+/** Schedules source-pair phases and, in adaptive mode, keeps a stable output cadence. */
 final class FramePacer {
     private static final long SECOND = 1_000_000_000L;
     private static final long TIMER_TOLERANCE = 500_000L;
+    // Bound adaptive synthesis to the same six-frame ceiling as the Apex profile.
+    // Bound per-pair synthesis work even when the presentation target is much higher than the source.
+    private static final int MAX_ADAPTIVE_PHASES = GenerationLimits.MAX_FACTOR;
+    // Below this progress the reconstructed picture is the front capture itself.
+    private static final double PHASE_EPSILON = 1.0e-4;
     static final int NONE = -1;
-    private long rateLimit, capturePeriod, lastCapture, captureDue, start, pairVsync, lastDraw, phasePeriod;
-    private long pairDuration;
-    private int pending, pair, factor, slots, step;
-    private boolean periodMeasured, lowLatency;
-    private double slotRemainder;
+
+    private long rateLimit, capturePeriod, lastCapture, captureDue, start;
+    private long phasePeriod, pairDuration;
+    private long targetPeriod, nextOutputAt, pendingArrival, pairStartedAt;
+    private int pending, pair, factor, step;
+    private boolean periodMeasured, lowLatency, adaptive;
+    boolean holdFrame;
     private long frontTime, pendingTime, pairTime;
+    // Adaptive mode displays a source-timeline instant that advances by exactly one
+    // target period per emitted frame. Carrying that clock (instead of re-anchoring
+    // it on every capture) keeps the output cadence drift-free for any input rate.
+    private long contentTime;
+    private long missedOutputDeadlines, replacedPendingSourceFrames;
+
     int front, target;
     float time;
     boolean startPair;
@@ -22,12 +35,16 @@ final class FramePacer {
 
     void reset() {
         front = pending = pair = target = NONE;
-        frontTime = pairTime = pendingTime = 0;
-        lastCapture = captureDue = start = lastDraw = 0;
+        frontTime = pairTime = pendingTime = pendingArrival = pairStartedAt = 0;
+        lastCapture = captureDue = start = 0;
+        nextOutputAt = 0;
+        contentTime = 0;
+        phasePeriod = pairDuration = 0;
         periodMeasured = false;
-        slotRemainder = 0;
         capturePeriod = rateLimit == 0 ? SECOND / 30 : rateLimit;
         factor = step = 0;
+        holdFrame = startPair = false;
+        missedOutputDeadlines = replacedPendingSourceFrames = 0L;
     }
 
     void setLimit(int baseFps) {
@@ -35,9 +52,52 @@ final class FramePacer {
         if (rateLimit == limit) return;
         rateLimit = limit;
         captureDue = 0;
-        capturePeriod = rateLimit == 0 ? SECOND / 30 : rateLimit;
+        capturePeriod = effectiveInputPeriod() == 0 ? SECOND / 30 : effectiveInputPeriod();
         periodMeasured = false;
-        reschedule();
+        if (!adaptive) reschedule();
+    }
+
+    void setAdaptive(boolean enabled, int requestedFps) {
+        int normalized = Math.max(AdaptiveBudgetPolicy.MIN_FPS,
+                Math.min(AdaptiveBudgetPolicy.MAX_FPS, requestedFps));
+        long period = SECOND / normalized;
+        if (adaptive == enabled && targetPeriod == period) return;
+
+        // Re-anchor the adaptive clock on the newest available source frame.
+        // This avoids carrying an interpolation phase calculated for the old target.
+        if (pair != NONE) {
+            front = pair;
+            frontTime = pairTime;
+        }
+        if (pending != NONE) {
+            front = pending;
+            frontTime = pendingTime;
+        }
+        pair = pending = NONE;
+        pairDuration = pairStartedAt = pendingArrival = 0;
+        contentTime = front == NONE ? 0L : frontTime;
+        step = 0;
+        holdFrame = startPair = false;
+        nextOutputAt = 0;
+        adaptive = enabled;
+        targetPeriod = period;
+        captureDue = 0;
+    }
+
+    int factor() { return factor; }
+
+    /** Number of scheduled output phases skipped since the previous drain. */
+    long takeMissedOutputDeadlines() {
+        long value = missedOutputDeadlines;
+        missedOutputDeadlines = 0L;
+        return value;
+    }
+
+    /** Source frames replaced while a previously captured frame was still pending. */
+    long takeReplacedPendingSourceFrames() {
+        long value = replacedPendingSourceFrames;
+        replacedPendingSourceFrames = 0L;
+        return value;
     }
 
     void reschedule() {
@@ -49,18 +109,27 @@ final class FramePacer {
             pendingTime = pairTime;
         }
         pair = NONE;
-        slotRemainder = 0;
+        phasePeriod = pairDuration = pairStartedAt = 0;
+        step = 0;
+        holdFrame = startPair = false;
     }
 
     void setLowLatency(boolean enabled) {
         if (lowLatency == enabled) return;
-        reschedule();
+        // Adaptive mode uses a continuously increasing phase. Changing the
+        // reconstruction policy must not disturb its output clock.
+        if (!adaptive) reschedule();
         lowLatency = enabled;
     }
 
+    private long effectiveInputPeriod() {
+        return Math.max(rateLimit, adaptive ? targetPeriod : 0L);
+    }
+
     boolean accepts(long captureTime) {
-        return captureTime > lastCapture && (rateLimit == 0 || captureDue == 0
-                || captureTime >= captureDue - Math.min(5_000_000L, rateLimit / 4));
+        long minimum = effectiveInputPeriod();
+        return captureTime > lastCapture && (minimum == 0 || captureDue == 0
+                || captureTime >= captureDue - Math.min(5_000_000L, minimum / 4));
     }
 
     int captureSlot(int count) {
@@ -72,63 +141,189 @@ final class FramePacer {
     }
 
     void submit(int slot, long timestamp) {
+        submit(slot, timestamp, timestamp);
+    }
+
+    void submit(int slot, long timestamp, long arrivalTime) {
+        if (pending != NONE) replacedPendingSourceFrames = saturatingAdd(replacedPendingSourceFrames, 1L);
         if (lastCapture != 0) {
             long separation = timestamp - lastCapture;
-            if (separation >= 2_000_000 && separation <= 125_000_000) {
-                capturePeriod = periodMeasured ? (capturePeriod * 7 + separation) / 8 : separation;
+            if (separation >= 2_000_000 && separation <= 250_000_000) {
+                // Track large real cadence changes quickly (e.g. 30 -> 90 FPS),
+                // while smoothing ordinary frame-time jitter.
+                if (!periodMeasured || separation > capturePeriod * 2
+                        || separation * 2 < capturePeriod) {
+                    capturePeriod = separation;
+                } else {
+                    capturePeriod = (capturePeriod * 3 + separation) / 4;
+                }
                 periodMeasured = true;
             }
         }
-        if (rateLimit != 0) {
-            captureDue = captureDue == 0 || timestamp - captureDue >= rateLimit
-                    ? timestamp + rateLimit : captureDue + rateLimit;
+        long minimum = effectiveInputPeriod();
+        if (minimum != 0) {
+            captureDue = captureDue == 0 || timestamp - captureDue >= minimum
+                    ? timestamp + minimum : captureDue + minimum;
         }
         lastCapture = timestamp;
         pending = slot;
         pendingTime = timestamp;
+        pendingArrival = arrivalTime;
     }
 
     boolean hasWork() {
-        return pair != NONE || pending != NONE;
+        return pair != NONE || pending != NONE || adaptive && front != NONE;
     }
 
     boolean hasFreshSource() { return pending != NONE; }
 
-    boolean advance(long now, long displayPeriod, int requested) {
-        startPair = false;
-        if (lastDraw != 0 && now - lastDraw < displayPeriod / 2) return false;
-        if (!beginPair(now, displayPeriod, requested)) return false;
-        if (expireForecasts(now)) return false;
-        long elapsedSlots = Math.max(0, (now - start + pairVsync / 2) / pairVsync);
-        int desired = 0;
-        while (desired < factor && (desired * slots + factor / 2) / factor <= elapsedSlots) {
-            ++desired;
-        }
-        if (desired <= step) return false;
-        return phase(now, desired);
-    }
+    /** True while an input pair is being used for interpolation. */
+    boolean hasActivePair() { return pair != NONE; }
 
     boolean advanceFree(long now, int requested) {
+        if (adaptive) return advanceAdaptive(now);
         startPair = false;
-        if (!beginPair(now, 0, requested) || now + TIMER_TOLERANCE < nextFreePhase(now)) return false;
+        holdFrame = false;
+        if (pair == NONE && pending == NONE) return false;
+        if (!beginPair(now, requested) || now + TIMER_TOLERANCE < nextFreePhase(now)) return false;
         if (expireForecasts(now)) return false;
         int desired = phasePeriod == 0 ? factor
-                : (int) Math.min(factor, 1 + (now + TIMER_TOLERANCE - start) / phasePeriod);
+                : (int) Math.min(factor, 1 + Math.max(0, now + TIMER_TOLERANCE - start) / phasePeriod);
+        if (desired > step + 1) {
+            missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, desired - step - 1L);
+        }
         return desired > step && phase(now, desired);
     }
 
     long nextFreePhase(long now) {
-        if (lowLatency && pending != NONE) return now;
-        return pair == NONE ? (pending == NONE ? Long.MAX_VALUE : now) : start + (long) step * phasePeriod;
+        if (adaptive) {
+            if (pending == NONE && pair == NONE && front == NONE) return Long.MAX_VALUE;
+            return nextOutputAt == 0 ? now : nextOutputAt;
+        }
+        if (pending != NONE && (pair == NONE || lowLatency)) return now;
+        if (pair != NONE) return start + (long) step * phasePeriod;
+        if (pending != NONE) return now;
+        return Long.MAX_VALUE;
     }
 
-    boolean outrunsDisplay(long vsync, int multiplier) {
-        return Math.max(capturePeriod, rateLimit) + TIMER_TOLERANCE < vsync * multiplier;
+    boolean outrunsDisplay(long displayPeriod, int multiplier) {
+        if (adaptive) return targetPeriod + TIMER_TOLERANCE < displayPeriod;
+        return Math.max(capturePeriod, effectiveInputPeriod()) + TIMER_TOLERANCE
+                < displayPeriod * Math.max(1, multiplier);
     }
 
-    private boolean beginPair(long now, long displayPeriod, int requested) {
+    /** Emits exactly one frame per target interval; source pairs only control phase. */
+    private boolean advanceAdaptive(long now) {
+        startPair = false;
+        holdFrame = false;
+        long due = nextOutputAt == 0 ? now : nextOutputAt;
+        if (now + TIMER_TOLERANCE < due) return false;
+
+        if (front == NONE) {
+            if (pending == NONE) return false;
+            front = pending;
+            frontTime = pendingTime;
+            pending = NONE;
+            pendingArrival = 0;
+            pair = NONE;
+            pairDuration = 0;
+            contentTime = frontTime;
+        }
+
+        // Promote every interval the content clock has already passed. A capture that
+        // is consumed one timer tick late therefore costs no output phase: the clock,
+        // not the arrival instant, decides which pair is on screen.
+        while (pair != NONE && contentTime + TIMER_TOLERANCE >= pairTime) {
+            front = pair;
+            frontTime = pairTime;
+            pair = NONE;
+            pairDuration = 0;
+            if (pending != NONE) beginAdaptivePair();
+        }
+        if (pair == NONE && pending != NONE) beginAdaptivePair();
+
+        if (pair == NONE) {
+            // No live interval. Hold the newest genuine capture and pause the content
+            // clock so a slow source cannot accumulate unbounded presentation delay.
+            target = front;
+            time = 1f;
+            factor = 1;
+            step = 0;
+            holdFrame = true;
+            contentTime = frontTime;
+        } else {
+            long span = pairTime - frontTime;
+            double progress = span > 0
+                    ? (contentTime - (double) frontTime) / span : 0.0;
+            if (progress < 0.0) progress = 0.0;
+            if (progress >= 1.0) progress = 1.0 - 1.0e-6;
+            step = Math.min(factor, (int) Math.floor(progress * factor + 1.0e-6));
+            if (progress <= PHASE_EPSILON) {
+                // The requested instant is the front capture; skip a redundant warp.
+                target = front;
+                time = 1f;
+                holdFrame = true;
+            } else {
+                target = pair;
+                time = (float) progress;
+            }
+        }
+
+        if (nextOutputAt == 0) nextOutputAt = now + targetPeriod;
+        else {
+            long next = nextOutputAt + targetPeriod;
+            if (next <= now) {
+                long missed = (now - next) / targetPeriod + 1;
+                missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, missed);
+                next += missed * targetPeriod;
+            }
+            nextOutputAt = next;
+        }
+        return true;
+    }
+
+    /**
+     * Starts an interval between the front capture and the newest one. Only an interval
+     * with a non-positive span or a capture-clock discontinuity is shown as a genuine
+     * frame instead of being synthesised; every other span has a well-defined phase for
+     * the content clock, including spans shorter than one target period.
+     */
+    private void beginAdaptivePair() {
+        pair = pending;
+        pairTime = pendingTime;
+        pending = NONE;
+        pendingArrival = 0;
+
+        long span = pairTime - frontTime;
+        long cadence = Math.max(capturePeriod, effectiveInputPeriod());
+        double ratio = span > 0 ? span / (double) Math.max(1L, targetPeriod) : 0.0;
+        // Any span is interpolatable. A pair shorter than one target period still gives
+        // a well-defined phase for a content clock that lands inside it, which is what
+        // happens when the source runs faster than the target. Only a zero-length or
+        // discontinuous interval must be shown as a genuine frame instead.
+        boolean interpolatable = span > 0 && span <= 3L * Math.max(1L, cadence);
+        if (!interpolatable) {
+            // After a discontinuity, use the actual source frame rather than
+            // manufacturing an intermediate across the gap.
+            front = pair;
+            frontTime = pairTime;
+            pair = NONE;
+            pairDuration = 0;
+            factor = 1;
+            step = 0;
+            return;
+        }
+
+        pairDuration = span;
+        factor = Math.max(1, Math.min(MAX_ADAPTIVE_PHASES, (int) Math.ceil(ratio - 1.0e-7)));
+        step = 0;
+        // Motion vectors must exist before the first interpolated output of the pair.
+        startPair = true;
+    }
+
+    private boolean beginPair(long now, int requested) {
         if (lowLatency && pending != NONE && pair != NONE) {
-            // The current source was already shown, so a fresher capture supersedes its forecasts.
+            // A fresher source supersedes forecasts that have not yet been displayed.
             if (step > 0) {
                 front = pair;
                 frontTime = pairTime;
@@ -137,24 +332,22 @@ final class FramePacer {
         }
         if (pair != NONE) return true;
         if (pending == NONE) return false;
+
         pair = pending;
         pairTime = pendingTime;
         pending = NONE;
         long pairSpan = pairTime - frontTime;
-        long cadence = Math.max(capturePeriod, rateLimit);
-        boolean continuous = front != NONE && pairSpan > 0 && pairSpan <= 3 * cadence;
+        long cadence = Math.max(capturePeriod, effectiveInputPeriod());
+        boolean continuous = front != NONE && pairSpan > 0
+                && pairSpan <= 3 * Math.max(1L, cadence);
         pairDuration = continuous ? Math.min(cadence, pairSpan) : cadence;
-        pairVsync = displayPeriod;
-        if (displayPeriod > 0) {
-            slots = allocateSlots(displayPeriod);
-            factor = continuous ? Math.min(requested, slots) : 1;
-        } else {
-            factor = continuous ? requested : 1;
-            phasePeriod = continuous ? Math.max(1L, pairDuration / factor) : 0L;
-        }
+        factor = continuous ? requested : 1;
+        phasePeriod = continuous ? Math.max(1L, pairDuration / factor) : 0L;
         start = now;
         step = 0;
-        startPair = !lowLatency && factor > 1;
+        holdFrame = false;
+        // Motion vectors must exist before the first predictive/interpolated output.
+        startPair = factor > 1;
         return true;
     }
 
@@ -165,27 +358,27 @@ final class FramePacer {
     }
 
     private boolean phase(long now, int desired) {
-        if (lowLatency && step == 1 && desired > 1) startPair = true;
         step = desired;
         target = pair;
-        time = lowLatency ? (step == 1 ? 1f : (float) (step - 1) / factor) : (float) step / factor;
-        lastDraw = now;
+        // Predictive low-latency reconstruction must also advance monotonically:
+        // 0 -> 1, never jump to the future and then rewind through the interval.
+        time = (float) step / factor;
         return true;
     }
 
-    private int allocateSlots(long vsync) {
-        double perPair = (double) Math.max(rateLimit, capturePeriod) / vsync;
-        long rounded = Math.round(perPair);
-        if (Math.abs(perPair - rounded) < 0.10) perPair = rounded;
-        double budget = Math.max(1.0, perPair) + slotRemainder;
-        int available = (int) budget;
-        // Distribute fractional slot counts across pairs, for example 2, 3, 3
-        // when 45 input FPS is displayed at 120 Hz.
-        slotRemainder = budget - available;
-        return available;
-    }
-
     void presented() {
+        if (adaptive) {
+            holdFrame = false;
+            startPair = false;
+            // Advance the content clock only for frames that actually reached the
+            // display, so a dropped submission repeats its instant instead of skipping.
+            contentTime = saturatingAdd(contentTime, targetPeriod);
+            return;
+        }
+        if (holdFrame) {
+            holdFrame = false;
+            return;
+        }
         if (step == factor) commitPair();
     }
 
@@ -193,5 +386,12 @@ final class FramePacer {
         front = pair;
         frontTime = pairTime;
         pair = NONE;
+        startPair = false;
     }
+
+    private static long saturatingAdd(long left, long right) {
+        if (right <= 0L) return left;
+        return left > Long.MAX_VALUE - right ? Long.MAX_VALUE : left + right;
+    }
+
 }

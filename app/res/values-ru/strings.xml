@@ -1,3 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="display" formatted="false">"  ·  экран "</string>
     <string name="fps_reduce_the_resolution_or_frame_multiplier" formatted="false">" FPS. Уменьши разрешение или множитель."</string>
@@ -25,12 +26,9 @@
     <string name="mp4_does_not_support_the_audio_track" formatted="false">"MP4 не принимает звуковую дорожку "</string>
     <string name="motion_fg_is_running" formatted="false">"Motion FG запущен"</string>
     <string name="motionfg_decoder" formatted="false">"MotionFG декодер"</string>
-    <string name="v_sync_on" formatted="false">"V‑Sync вкл."</string>
-    <string name="v_sync_off" formatted="false">"V‑Sync выкл."</string>
     <string name="auto" formatted="false">"Авто"</string>
     <string name="automatic" formatted="false">"Автоматически"</string>
-    <string name="upscaling" formatted="false">"Апскейлинг"</string>
-    <string name="balanced_fast_bicubic" formatted="false">"Баланс (быстрый бикубический)"</string>
+    <string name="image_processing" formatted="false">"Разрешение захвата"</string>
     <string name="balanced" formatted="false">"Баланс"</string>
     <string name="sdr_white_in_hdr" formatted="false">"Белый SDR в HDR"</string>
     <string name="motion_fg_quick_settings" formatted="false">"Быстрые настройки Motion FG"</string>
@@ -63,12 +61,11 @@
     <string name="capture_failed_to_start_select_the_game_again" formatted="false">"Захват не запустился. Выбери игру ещё раз."</string>
     <string name="game" formatted="false">"Игра"</string>
     <string name="game_profile" formatted="false">"Игровой профиль"</string>
-    <string name="game_output_frames" formatted="false">"Игровые / итоговые кадры"</string>
+    <string name="game_output_frames" formatted="false">"Принятые входные / сгенерированные выходные FPS"</string>
     <string name="original" formatted="false">"Исходное"</string>
     <string name="original_fps" formatted="false">"Исходный FPS"</string>
     <string name="shows_original_frames_immediately" formatted="false">"Исходный кадр выводится сразу"</string>
     <string name="frames_are_processed_on_this_device" formatted="false">"Кадры обрабатываются на устройстве"</string>
-    <string name="quality_precise_bicubic" formatted="false">"Качество (точный бикубический)"</string>
     <string name="quality" formatted="false">"Качество"</string>
     <string name="codec" formatted="false">"Кодек "</string>
     <string name="the_encoder_did_not_return_mp4_data" formatted="false">"Кодек не вернул данные MP4"</string>
@@ -98,9 +95,10 @@
     <string name="video_processing" formatted="false">"Обработка видео"</string>
     <string name="processing_started" formatted="false">"Обработка запущена"</string>
     <string name="original_game" formatted="false">"Оригинал игры"</string>
+    <string name="waiting_for_first_frame" formatted="false">"Ожидание первого кадра захвата"</string>
     <string name="stop_processing" formatted="false">"Остановить обработку"</string>
     <string name="stop" formatted="false">"Остановить"</string>
-    <string name="label_160_to_4096_pixels" formatted="false">"От 160 до 4096 пикселей"</string>
+    <string name="label_160_to_4096_pixels" formatted="false">От 160 до 16384 пикселей</string>
     <string name="open_test_scene" formatted="false">"Открыть тестовую сцену"</string>
     <string name="open_notification_shade" formatted="false">"Открыть шторку Android"</string>
     <string name="cancel" formatted="false">"Отмена"</string>
@@ -114,11 +112,9 @@
     <string name="egl_output_surface_unavailable" formatted="false">"Поверхность вывода EGL недоступна"</string>
     <string name="preparing_gpu_and_codecs" formatted="false">"Подготовка GPU и кодеков…"</string>
     <string name="show_original" formatted="false">"Показать оригинал"</string>
-    <string name="sync_frame_generation_to_the_display" formatted="false">"Привязать генерацию к экрану"</string>
     <string name="apply" formatted="false">"Применить"</string>
     <string name="performance_bilinear" formatted="false">"Производительность (билинейный)"</string>
     <string name="performance" formatted="false">"Производительность"</string>
-    <string name="motion_profile" formatted="false">"Профиль движения"</string>
     <string name="the_system_did_not_allow_the_overlay" formatted="false">"Прошивка не разрешила создать слой вывода."</string>
     <string name="resolution_exceeds_the_gpu_limit" formatted="false">"Разрешение превышает лимит GPU"</string>
     <string name="resolution" formatted="false">"Разрешение"</string>
@@ -127,6 +123,7 @@
     <string name="custom_canvas" formatted="false">"Ручной холст · "</string>
     <string name="sync_rendering_to_the_display" formatted="false">"Синхронизация рендера с дисплеем"</string>
     <string name="audio_packet_is_too_large" formatted="false">"Слишком большой звуковой пакет"</string>
+    <string name="not_enough_memory_to_buffer_audio_packet" formatted="false">"Недостаточно памяти для буферизации звукового пакета"</string>
     <string name="the_overlay_service_has_been_disabled" formatted="false">"Служба слоя вывода отключена."</string>
     <string name="creating_gles_buffer" formatted="false">"Создание буфера GLES"</string>
     <string name="creating_gles_context" formatted="false">"Создание контекста GLES"</string>
@@ -135,10 +132,10 @@
     <string name="compare_with_the_unprocessed_game" formatted="false">"Сравнение без обработки"</string>
     <string name="fps_counter_is_off" formatted="false">"Счётчик FPS выключен"</string>
     <string name="fps_counter" formatted="false">"Счётчик FPS"</string>
-    <string name="hardware_decoding_is_unavailable_for" formatted="false">"Телефон не поддерживает аппаратное декодирование "</string>
+    <string name="no_usable_video_decoder" formatted="false">"Нет подходящего декодера для "</string>
+    <string name="no_usable_video_encoder" formatted="false">"Нет подходящего видеокодировщика для выбранных параметров"</string>
     <string name="precise" formatted="false">"Точный"</string>
     <string name="increase_the_frame_rate_or_resolution_and_export_to_mp4" formatted="false">"Увеличь частоту кадров или разрешение и сохрани результат в MP4."</string>
-    <string name="filter" formatted="false">"Фильтр"</string>
     <string name="canvas" formatted="false">"Холст · "</string>
     <string name="canvas_use_profile" formatted="false">"Холст · по профилю"</string>
     <string name="capture_canvas" formatted="false">"Холст захвата"</string>
@@ -151,9 +148,35 @@
     <string name="language" formatted="false">"Язык"</string>
     <string name="system_default" formatted="false">"Язык системы"</string>
     <string name="about" formatted="false">"О приложении"</string>
-    <string name="about_description" formatted="false">"Генерация кадров ×2–×4 и апскейлинг игр и видео на GPU. Экспорт MP4 с HDR10 на совместимых устройствах."</string>
+    <string name="about_description" formatted="false">"Генерация кадров ×2–×6 для игр и видео на GPU. Экспорт MP4 с HDR10 на совместимых устройствах."</string>
     <string name="open_github" formatted="false">"Открыть GitHub"</string>
     <string name="no_app_can_open_this_link" formatted="false">"Нет приложения для открытия ссылки."</string>
     <string name="overlay_name" formatted="false">"Motion FG — слой вывода"</string>
     <string name="overlay_description" formatted="false">"Показывает обработанные кадры и быстрые настройки поверх игры. Использует расположение системных окон, чтобы скрыть картинку, когда открыта шторка."</string>
+    <string name="language_setting_compatibility">На Android 11–12 Motion FG применяет выбранный язык самостоятельно; Android 13+ использует системные настройки языка приложения.</string>
+    <string name="real_time_frame_engine" formatted="false">ОБРАБОТКА КАДРОВ В РЕАЛЬНОМ ВРЕМЕНИ</string>
+    <string name="stage_capture" formatted="false">ЗАХВАТ</string>
+    <string name="stage_motion" formatted="false">ОЦЕНКА ДВИЖЕНИЯ</string>
+    <string name="stage_reconstruction" formatted="false">РЕКОНСТРУКЦИЯ</string>
+    <string name="stage_decode" formatted="false">ДЕКОДИРОВАНИЕ</string>
+    <string name="stage_process" formatted="false">ОБРАБОТКА</string>
+    <string name="stage_export" formatted="false">ЭКСПОРТ</string>
+    <string name="high_multiplier_load_warning" formatted="false">"×5 и ×6 сильно нагружают мобильный GPU. При перегреве, пропусках кадров или росте задержки снизь множитель."</string>
+    <string name="adaptive_generation" formatted="false">"Адаптивная генерация"</string>
+    <string name="adaptive_generation_hint" formatted="false">"Подстраивать частоту создаваемых кадров под заданный FPS"</string>
+    <string name="adaptive_generation_note" formatted="false">"Целевой FPS, а не гарантия: влияют GPU и исходное движение. При остановке игры последний кадр удерживается."</string>
+    <string name="display_limit_note" formatted="false">" · режимы экрана до "</string>
+    <string name="output_fps_target" formatted="false">"Целевой FPS вывода"</string>
+    <string name="fixed_multiplier" formatted="false">"Фиксированный множитель"</string>
+    <string name="fixed_output_note" formatted="false">"EGL не ждёт VSync; фактический показ кадров всё равно выполняет системный композитор Android."</string>
+    <string name="motion_and_hdr_settings_apply_next_session" formatted="false">"Изменения режима обработки и HDR применятся после перезапуска захвата."</string>
+    <string name="quality_resolution_changes_apply_next_session" formatted="false">"HDR-вывод, масштаб режима обработки и пользовательский холст применятся при следующем запуске. Сложность анализа движения автоматически выбирается по режиму."</string>
+    <string name="setting_could_not_be_applied" formatted="false">"Не удалось применить настройку. Текущий сеанс захвата продолжает работать."</string>
+    <string name="interpolation_fell_back_to_source_frames" formatted="false">"Ошибка генерации промежуточного кадра. Для стабильности включён вывод исходных кадров до перезапуска."</string>
+    <string name="profile_native_hint">Полное разрешение, точный поиск движения и контурно-зависимая реконструкция</string>
+    <string name="profile_performance_hint">Захват 85%, быстрый анализ движения и адаптивная нагрузка GPU</string>
+    <string name="profile_live_hint">Режимы Нативный и Производительность сразу меняют алгоритм анализа; масштаб захвата применяется при следующем запуске.</string>
+    <string name="capture_profile" formatted="false">"Режим обработки"</string>
+    <string name="export_interrupted">Экспорт прерван: Android завершил процесс приложения. Выберите «Экспорт MP4», чтобы запустить его снова.</string>
+    <string name="could_not_keep_access_to_selected_video">Не удалось сохранить доступ к выбранному видео. Выберите его повторно.</string>
 </resources>

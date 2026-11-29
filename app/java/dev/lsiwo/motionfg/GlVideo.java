@@ -6,15 +6,42 @@ import static android.opengl.GLES30.*;
 import android.content.res.AssetManager;
 import android.graphics.SurfaceTexture;
 import android.os.Handler;
+import android.os.Build;
 import android.view.Surface;
 
 import java.io.IOException;
 
 final class GlVideo implements AutoCloseable {
+    // GL resource handles and render-fence state.
+    private int queryTexture;
+    private int fineVectors;
+    private int coarseVectors;
+    private int confidence;
+    private int cut;
+    private static final class MotionGrid {
+        int coarseVectors, fineVectors, confidence, cut;
+        int coarseGridW, coarseGridH, fineGridW, fineGridH;
+        boolean allocated() {
+            return coarseVectors != 0 && fineVectors != 0 && confidence != 0 && cut != 0;
+        }
+        int[] textures() { return new int[] { coarseVectors, fineVectors, confidence, cut }; }
+        void clear() {
+            coarseVectors = fineVectors = confidence = cut = 0;
+            coarseGridW = coarseGridH = fineGridW = fineGridH = 0;
+        }
+    }
+    private final MotionGrid[] motionGrids = { new MotionGrid(), new MotionGrid(), new MotionGrid(), new MotionGrid() };
+    private int minAvailableAdaptiveTier = -1;
+    private int maxAvailableAdaptiveTier = -1;
+    private int renderFenceIndex;
     static final int NO_RESULT = -1, BLACK = 0, REPEAT = 1, NEW_FRAME = 2;
+
+    static final class AllocationException extends IllegalStateException {
+        AllocationException(String message) { super(message); }
+    }
     private static final int SPAN = 120;
+    private static final int SCENE_CUT_GRID_WIDTH = 8, SCENE_CUT_GRID_HEIGHT = 4;
     private static final int SIGNATURE_WIDTH = 64, SIGNATURE_HEIGHT = 36;
-    private static final long MAX_HISTORY_PIXELS = 8_294_400L;
 
     final GlContext egl;
     private final boolean hdr;
@@ -26,35 +53,46 @@ final class GlVideo implements AutoCloseable {
     private final int vertex;
     private final String colorFunctions;
     private final int[] signatures = new int[2];
-    private final int quality;
+    private int quality;
+    private int adaptiveTier;
+    private CaptureProfile processingProfile = CaptureProfile.NATIVE;
+    private DeviceRenderBudget deviceBudget = DeviceRenderBudget.detect(256, false, 4, 0, null);
+    private int initialAdaptiveTier;
+    private String rendererName = "unknown";
     private final int[] scratch = new int[1], queries = new int[2];
+    private final GlFramebufferState framebufferState = new GlFramebufferState();
+    private final GlTextureMemoryStats textureMemoryStats = new GlTextureMemoryStats();
+    private final GlTextureState textureState;
+    private final GlProgramState programState;
+    private final GlUniformState.Counters uniformCounters;
     private final int colorStorage, framebuffer;
     private final int[] colors, fineLuma, coarseLuma;
     private final boolean[] lumaCurrent;
     private final long[] frameIds;
-    private final int[] history = new int[2];
-    private final long[] reconstructedFrames = new long[2];
     private final long[] renderFences = new long[2];
+    private long completedRenderFrames;
+    private final long[] renderFenceSubmittedNs = new long[2];
+    private float completedFenceLatencyMs = -1f;
+    private int completedFenceLatencySamples;
     private final int[] stage = new int[1];
     private long sequence;
     private long motionA, motionB;
-    private int historyWidth, historyHeight, historyIndex;
-    private int stageWidth, stageHeight, renderFenceIndex;
-    private boolean halfFlow;
+    private final GlTextureSizeState stageSize = new GlTextureSizeState();
+    private boolean halfFlow, motionUnavailable, motionAnalysisDirty;
     private int signatureIndex;
     private boolean signatureReady;
     private final float[] matrix = new float[16];
     private GlProgram demoProgram;
     private int width, height;
     private CaptureGeometry geometry;
+    private int motionWidth, motionHeight;
     private int fineW, fineH, coarseW, coarseH, fineGridW, fineGridH, coarseGridW, coarseGridH;
-    private int fineVectors, coarseVectors, confidence, cut, tween, queryTexture;
     private int externalTexture;
     private SurfaceTexture stream;
     private Surface input;
     private int lastDataspace = -1;
     private ColorSignal lastSignal = ColorSignal.SRGB;
-    private boolean probeHasReference, probePending;
+    private boolean probeHasReference, probePending, probeAvailable;
 
     GlVideo(AssetManager assets, boolean hdrRequested, boolean encoder, int quality, int count,
             boolean external, boolean useProbe) throws IOException {
@@ -75,6 +113,13 @@ final class GlVideo implements AutoCloseable {
         colorStorage = hdr ? GL_RGB10_A2 : GL_RGBA8;
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, scratch, 0);
         textureLimit = scratch[0];
+        String detectedRenderer = glGetString(GL_RENDERER);
+        rendererName = detectedRenderer == null ? "unknown" : detectedRenderer;
+        glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, scratch, 0);
+        if (scratch[0] <= 0) throw new IllegalStateException("No combined texture image units are available");
+        textureState = new GlTextureState(scratch[0]);
+        programState = new GlProgramState();
+        uniformCounters = new GlUniformState.Counters();
         try {
             vertex = GlProgram.compile(GL_VERTEX_SHADER, GlProgram.load(assets, "triangle.vert"), "triangle.vert");
             colorFunctions = GlProgram.load(assets, "color.glsl");
@@ -101,15 +146,46 @@ final class GlVideo implements AutoCloseable {
             validateMotion = program("reliability.frag");
             warp = program("interpolate.frag");
             present = program("present.frag");
-            probe = useProbe ? program("probe.frag") : null;
-            signature = useProbe ? program("signature.frag") : null;
+            GlProgram probeProgram = null, signatureProgram = null;
+            // Black/repeat detection is advisory. On a software renderer or a driver
+            // with a very small texture limit, avoid two additional shader passes for
+            // every captured frame; accepting the frame is safer than adding latency.
+            DeviceRenderBudget rendererBudget = DeviceRenderBudget.detect(
+                    256, false, 4, textureLimit, rendererName);
+            boolean createProbe = useProbe && !rendererBudget.skipFrameProbe(CaptureProfile.NATIVE);
+            if (createProbe) {
+                try {
+                    probeProgram = program("probe.frag");
+                    signatureProgram = program("signature.frag");
+                } catch (IOException | RuntimeException optionalProbeFailure) {
+                    if (egl.isContextLost()) throw optionalProbeFailure;
+                    android.util.Log.w("MotionFG", "Optional frame-change probe unavailable; frames will be accepted directly",
+                            optionalProbeFailure);
+                }
+            }
+            probe = probeProgram;
+            signature = signatureProgram;
+            scratch[0] = 0;
             glGenFramebuffers(1, scratch, 0);
             framebuffer = scratch[0];
-            if (useProbe) {
+            if (framebuffer == 0) throw new IllegalStateException("Could not create the GPU framebuffer");
+            if (createProbe && probe != null && signature != null) {
+                queries[0] = queries[1] = 0;
                 glGenQueries(2, queries, 0);
-                signatures[0] = texture(GL_RGBA8, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
-                signatures[1] = texture(GL_RGBA8, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
-                queryTexture = texture(GL_R8, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
+                signatures[0] = targetTexture(GL_RGBA8, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
+                signatures[1] = targetTexture(GL_RGBA8, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
+                queryTexture = targetTexture(GL_R8, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
+                probeAvailable = queries[0] != 0 && queries[1] != 0
+                        && signatures[0] != 0 && signatures[1] != 0 && queryTexture != 0;
+                if (!probeAvailable) {
+                    deleteTextures(signatures);
+                    deleteTextures(new int[] { queryTexture });
+                    signatures[0] = signatures[1] = queryTexture = 0;
+                    glDeleteQueries(2, queries, 0);
+                    queries[0] = queries[1] = 0;
+                    clearGlErrors();
+                    android.util.Log.w("MotionFG", "Optional frame-change probe buffers unavailable; accepting frames directly");
+                }
             }
             if (external) {
                 openInput();
@@ -121,25 +197,260 @@ final class GlVideo implements AutoCloseable {
     }
 
     private GlProgram program(String fragment) throws IOException {
-        return new GlProgram(assets, vertex, colorFunctions, fragment);
+        return new GlProgram(assets, vertex, colorFunctions, fragment, textureState, programState, uniformCounters);
     }
 
     int width() { return width; }
     int height() { return height; }
     int maxTextureSize() { return textureLimit; }
+    String rendererName() { return rendererName; }
+    boolean hasMotionAnalysis() { return !motionUnavailable && maxAvailableAdaptiveTier >= 0; }
+    int minPreparedAdaptiveTier() { return Math.max(0, minAvailableAdaptiveTier); }
     ColorSignal captureSignal() { return lastSignal; }
 
     void setSdrWhite(int nits) { sdrWhite = nits; }
 
+    /** Configure device-derived capture/analysis limits before the first source size is allocated. */
+    void setDeviceBudget(DeviceRenderBudget budget) {
+        if (budget == null) return;
+        deviceBudget = budget;
+        initialAdaptiveTier = budget.initialTier(processingProfile);
+        if (width > 0) rebuildMotionAnalysis();
+    }
+
+    /** Switch processing mode in one GPU-thread transaction, without replacing MediaProjection. */
+    void setProcessingMode(int nextQuality, CaptureProfile nextProfile) {
+        setProcessingMode(nextQuality, nextProfile, true);
+    }
+
+    /**
+     * When the capture canvas will be resized in the same transaction, defer rebuilding
+     * the optical-flow grids until setGeometry() has allocated the new canvas. This
+     * avoids allocating and immediately discarding a complete grid at the old size.
+     */
+    void setProcessingMode(int nextQuality, CaptureProfile nextProfile, boolean rebuildNow) {
+        CaptureProfile normalizedProfile = nextProfile == null ? CaptureProfile.NATIVE : nextProfile;
+        int normalizedQuality = GenerationModePolicy.motionQuality(normalizedProfile);
+        if (quality == normalizedQuality && processingProfile == normalizedProfile) {
+            // Re-selecting the active mode must not tear down and recreate every
+            // motion texture. If adaptive load shedding is active, reuse the
+            // already prepared device-safe baseline grid.
+            if (motionAnalysisDirty && width > 0 && rebuildNow) {
+                rebuildMotionAnalysis();
+            } else if (adaptiveTier != minPreparedAdaptiveTier()) {
+                activateMotionGrid(minPreparedAdaptiveTier());
+            }
+            return;
+        }
+        quality = normalizedQuality;
+        processingProfile = normalizedProfile;
+        adaptiveTier = minPreparedAdaptiveTier();
+        initialAdaptiveTier = deviceBudget.initialTier(processingProfile);
+        motionAnalysisDirty = true;
+        if (rebuildNow && width > 0) rebuildMotionAnalysis();
+    }
+
+    /**
+     * Change internal motion-vector density after sustained GPU overload/headroom.
+     * Must be called on the GL-owning thread; no input Surface is recreated.
+     */
+    int maxPreparedAdaptiveTier() { return Math.max(0, maxAvailableAdaptiveTier); }
+
+    int setAdaptiveTier(int nextTier) {
+        int highestPrepared = maxPreparedAdaptiveTier();
+        int normalized = Math.max(minPreparedAdaptiveTier(), Math.min(highestPrepared, nextTier));
+        activateMotionGrid(normalized);
+        return adaptiveTier;
+    }
+
+    /**
+     * Returns averaged submit-to-GPU-fence completion latency since the last
+     * drain. It includes command queueing and polling latency, not isolated shader time.
+     */
+    float takeRenderCompletionLatencyMs() {
+        if (completedFenceLatencySamples == 0) return -1f;
+        float result = completedFenceLatencyMs;
+        completedFenceLatencyMs = -1f;
+        completedFenceLatencySamples = 0;
+        return result;
+    }
+
+    boolean hasPendingRenderFences() {
+        return renderFences[0] != 0L || renderFences[1] != 0L;
+    }
+
+    /** Current bounded number of submitted render fences awaiting completion. */
+    String drainTextureStateSummary() {
+        String textureSummary = textureState.drainSummary();
+        String programSummary = programState.drainSummary();
+        String uniformSummary = uniformCounters.drainSummary();
+        String framebufferSummary = framebufferState.drainSummary();
+        String memorySummary = textureMemoryStats.drainSummary();
+        StringBuilder summary = new StringBuilder();
+        appendSummary(summary, textureSummary);
+        appendSummary(summary, programSummary);
+        appendSummary(summary, uniformSummary);
+        appendSummary(summary, framebufferSummary);
+        appendSummary(summary, memorySummary);
+        return summary.length() == 0 ? null : summary.toString();
+    }
+
+    private static void appendSummary(StringBuilder summary, String value) {
+        if (value == null) return;
+        if (summary.length() > 0) summary.append(' ');
+        summary.append(value);
+    }
+
+    int pendingRenderFenceCount() {
+        return (renderFences[0] != 0L ? 1 : 0) + (renderFences[1] != 0L ? 1 : 0);
+    }
+
+    private void rebuildMotionAnalysis() {
+        if (width <= 0 || height <= 0) return;
+        motionAnalysisDirty = false;
+        // Luma is derived only from captured source frames; it does not depend on
+        // vector-grid density. Keep that pyramid alive across motion-quality changes.
+        releaseMotionGrids();
+        motionA = motionB = 0;
+        motionUnavailable = false;
+        configureMotionGrid();
+
+        int maxTier = GenerationModePolicy.maxAdaptiveTier(processingProfile);
+        int startTier = Math.max(0, Math.min(maxTier, initialAdaptiveTier));
+        minAvailableAdaptiveTier = -1;
+        maxAvailableAdaptiveTier = -1;
+        // On constrained hardware, start with a sparse grid instead of first trying
+        // to allocate the expensive Native/Performance baseline and failing outright.
+        // If a prepared tier cannot fit, continue toward cheaper (higher-numbered) tiers.
+        for (int tier = startTier; tier <= maxTier; tier++) {
+            MotionGrid grid = new MotionGrid();
+            try {
+                configureMotionGrid(grid, tier);
+                grid.coarseVectors = motionTexture(grid.coarseGridW, grid.coarseGridH);
+                grid.fineVectors = motionTexture(grid.fineGridW, grid.fineGridH);
+                grid.cut = targetTexture(GL_R8, SCENE_CUT_GRID_WIDTH, SCENE_CUT_GRID_HEIGHT);
+                grid.confidence = targetTexture(GL_RG8, grid.fineGridW * 2, grid.fineGridH * 2);
+                if (!grid.allocated() || !noGlError()) {
+                    throw new AllocationException("Could not preallocate optical-flow grid tier " + tier);
+                }
+                MotionGrid prepared = motionGrids[tier];
+                prepared.coarseVectors = grid.coarseVectors;
+                prepared.fineVectors = grid.fineVectors;
+                prepared.confidence = grid.confidence;
+                prepared.cut = grid.cut;
+                prepared.coarseGridW = grid.coarseGridW;
+                prepared.coarseGridH = grid.coarseGridH;
+                prepared.fineGridW = grid.fineGridW;
+                prepared.fineGridH = grid.fineGridH;
+                grid.clear(); // Ownership has moved to motionGrids[tier].
+                if (minAvailableAdaptiveTier < 0) minAvailableAdaptiveTier = tier;
+                maxAvailableAdaptiveTier = tier;
+            } catch (RuntimeException allocationFailure) {
+                rethrowIfContextLost(allocationFailure);
+                deleteTextures(grid.textures());
+                grid.clear();
+                clearGlErrors();
+                android.util.Log.w("MotionFG", "Adaptive motion grid tier " + tier
+                        + " unavailable; trying a cheaper tier, prepared range="
+                        + minAvailableAdaptiveTier + ".." + maxAvailableAdaptiveTier, allocationFailure);
+            }
+        }
+        if (maxAvailableAdaptiveTier < 0) {
+            motionUnavailable = true;
+            fineVectors = coarseVectors = confidence = cut = 0;
+            fineGridW = fineGridH = coarseGridW = coarseGridH = 0;
+            minAvailableAdaptiveTier = -1;
+            android.util.Log.w("MotionFG", "Motion analysis unavailable; source-frame presentation remains enabled");
+        } else {
+            activateMotionGrid(minAvailableAdaptiveTier);
+        }
+        clearGlErrors();
+    }
+
+    private void releaseMotionGrids() {
+        for (MotionGrid grid : motionGrids) {
+            deleteTextures(grid.textures());
+            grid.clear();
+        }
+        fineVectors = coarseVectors = confidence = cut = 0;
+        fineGridW = fineGridH = coarseGridW = coarseGridH = 0;
+        minAvailableAdaptiveTier = -1;
+        maxAvailableAdaptiveTier = -1;
+    }
+
+    private void activateMotionGrid(int requestedTier) {
+        if (maxAvailableAdaptiveTier < 0 || minAvailableAdaptiveTier < 0) {
+            adaptiveTier = 0;
+            fineVectors = coarseVectors = confidence = cut = 0;
+            fineGridW = fineGridH = coarseGridW = coarseGridH = 0;
+            return;
+        }
+        int selected = Math.max(minAvailableAdaptiveTier,
+                Math.min(maxAvailableAdaptiveTier, requestedTier));
+        if (!motionGrids[selected].allocated()) {
+            int replacement = -1;
+            for (int tier = selected + 1; tier <= maxAvailableAdaptiveTier; tier++) {
+                if (motionGrids[tier].allocated()) { replacement = tier; break; }
+            }
+            if (replacement < 0) {
+                for (int tier = selected - 1; tier >= minAvailableAdaptiveTier; tier--) {
+                    if (motionGrids[tier].allocated()) { replacement = tier; break; }
+                }
+            }
+            if (replacement < 0) {
+                motionUnavailable = true;
+                return;
+            }
+            selected = replacement;
+        }
+        MotionGrid grid = motionGrids[selected];
+        adaptiveTier = selected;
+        coarseVectors = grid.coarseVectors;
+        fineVectors = grid.fineVectors;
+        confidence = grid.confidence;
+        cut = grid.cut;
+        coarseGridW = grid.coarseGridW;
+        coarseGridH = grid.coarseGridH;
+        fineGridW = grid.fineGridW;
+        fineGridH = grid.fineGridH;
+    }
+
+    private void configureMotionGrid() {
+        // Bound the analysis pyramid separately from the captured output canvas.
+        // Native uses a denser grid and a 1080-pixel short-axis cap. Performance
+        // uses a sparse grid at 900px. Adaptive tiers thin only preallocated motion
+        // grids; they never rescale the source image or allocate resources mid-pair.
+        float analysisCap = deviceBudget.analysisShortSideCap(processingProfile);
+        float analysisScale = Math.min(1f, analysisCap / Math.min(width, height));
+        motionWidth = Math.max(2, Math.round(width * analysisScale));
+        motionHeight = Math.max(2, Math.round(height * analysisScale));
+        fineW = ceil(motionWidth, 4);
+        fineH = ceil(motionHeight, 4);
+        coarseW = ceil(motionWidth, 8);
+        coarseH = ceil(motionHeight, 8);
+    }
+
+    private void configureMotionGrid(MotionGrid grid, int tier) {
+        int coarseStep = GenerationModePolicy.coarseStep(processingProfile, quality, tier);
+        int fineStep = GenerationModePolicy.fineStep(processingProfile, quality, tier);
+        grid.coarseGridW = ceil(motionWidth, coarseStep);
+        grid.coarseGridH = ceil(motionHeight, coarseStep);
+        grid.fineGridW = ceil(motionWidth, fineStep);
+        grid.fineGridH = ceil(motionHeight, fineStep);
+    }
+
     boolean setGeometry(CaptureGeometry next) {
-        if (next.matches(geometry)) return false;
+        if (next.matches(geometry)) {
+            if (motionAnalysisDirty) rebuildMotionAnalysis();
+            return false;
+        }
         if (geometry != null && stream != null) {
             // Use a fresh queue so a buffer from the old rotation cannot use the new crop.
             releaseInput();
             openInput();
         }
-        geometry = next;
         size(next.width, next.height);
+        geometry = next;
         if (stream != null) stream.setDefaultBufferSize(next.bufferWidth, next.bufferHeight);
         return true;
     }
@@ -154,8 +465,11 @@ final class GlVideo implements AutoCloseable {
     }
 
     private void openInput() {
+        scratch[0] = 0;
         glGenTextures(1, scratch, 0);
         externalTexture = scratch[0];
+        if (externalTexture == 0) throw new IllegalStateException("Could not create the camera/external texture");
+        textureMemoryStats.allocatedExternal(externalTexture);
         parameters(GL_TEXTURE_EXTERNAL_OES, externalTexture);
         stream = new SurfaceTexture(externalTexture);
         input = new Surface(stream);
@@ -178,38 +492,84 @@ final class GlVideo implements AutoCloseable {
         if (w < 2 || h < 2) throw new IllegalArgumentException(AppText.get(R.string.invalid_resolution));
         if (w > textureLimit || h > textureLimit) throw new IllegalArgumentException(AppText.get(R.string.resolution_exceeds_the_gpu_limit));
 
+        clearGlErrors();
+        releaseSizeResources();
+        width = w;
+        height = h;
+        try {
+            for (int i = 0; i < colors.length; i++) {
+                colors[i] = texture(colorStorage, w, h);
+                if (colors[i] == 0) {
+                    throw new AllocationException(AppText.get(R.string.gpu_could_not_allocate_buffers_for)
+                            + w + " × " + h);
+                }
+                fineLuma[i] = coarseLuma[i] = 0;
+                lumaCurrent[i] = false;
+            }
+            target(colors[0], w, h);
+            if (!noGlError() || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                throw new AllocationException(AppText.get(R.string.gpu_could_not_allocate_buffers_for) + w + " × " + h);
+            }
+        } catch (RuntimeException failure) {
+            if (egl.isContextLost()) throw failure;
+            releaseSizeResources();
+            width = height = 0;
+            clearGlErrors();
+            if (failure instanceof AllocationException) throw failure;
+            throw new AllocationException(AppText.get(R.string.gpu_could_not_allocate_buffers_for)
+                    + w + " × " + h + ": " + failure.getMessage());
+        }
+        if (stream != null && geometry == null) stream.setDefaultBufferSize(w, h);
+        rebuildMotionAnalysis();
+    }
+
+    private void releaseSizeResources() {
         deleteTextures(colors);
         deleteTextures(fineLuma);
         deleteTextures(coarseLuma);
-        deleteTextures(new int[] { fineVectors, coarseVectors, confidence, cut, tween });
-        discardHistory();
-        motionA = motionB = 0;
-        width = w;
-        height = h;
-        float analysisScale = Math.min(1f, 720f / Math.min(w, h));
-        int motionW = Math.max(2, Math.round(w * analysisScale));
-        int motionH = Math.max(2, Math.round(h * analysisScale));
-        fineW = ceil(motionW, 4);
-        fineH = ceil(motionH, 4);
-        coarseW = ceil(motionW, 8);
-        coarseH = ceil(motionH, 8);
-        int grid = quality == RenderSettings.FAST ? 42 : 40;
-        coarseGridW = ceil(motionW, grid);
-        coarseGridH = ceil(motionH, grid);
-        int fineGrid = quality == RenderSettings.FAST ? 27 : 16;
-        fineGridW = ceil(motionW, fineGrid);
-        fineGridH = ceil(motionH, fineGrid);
         for (int i = 0; i < colors.length; i++) {
-            colors[i] = texture(colorStorage, w, h);
-            fineLuma[i] = coarseLuma[i] = 0;
+            colors[i] = fineLuma[i] = coarseLuma[i] = 0;
             lumaCurrent[i] = false;
+            frameIds[i] = 0;
         }
-        coarseVectors = fineVectors = confidence = cut = tween = 0;
-        target(colors[0], w, h);
-        if (glGetError() != GL_NO_ERROR || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-            throw new IllegalStateException(AppText.get(R.string.gpu_could_not_allocate_buffers_for) + w + " × " + h);
+        releaseMotionGrids();
+        motionUnavailable = false;
+        discardProbe();
+        for (int i = 0; i < renderFences.length; i++) {
+            if (renderFences[i] != 0L) glDeleteSync(renderFences[i]);
+            renderFences[i] = 0L;
+            renderFenceSubmittedNs[i] = 0L;
         }
-        if (stream != null && geometry == null) stream.setDefaultBufferSize(w, h);
+        renderFenceIndex = 0;
+        completedRenderFrames = 0L;
+        completedFenceLatencyMs = -1f;
+        completedFenceLatencySamples = 0;
+        motionA = motionB = 0;
+        motionWidth = motionHeight = 0;
+        fineW = fineH = coarseW = coarseH = fineGridW = fineGridH = coarseGridW = coarseGridH = 0;
+        sequence = 0;
+    }
+
+    private void clearGlErrors() {
+        for (int i = 0; i < 16; i++) {
+            int error = glGetError();
+            if (error == GL_NO_ERROR) return;
+            if (error == GlContext.GL_CONTEXT_LOST) throw egl.contextLostFromGl();
+        }
+    }
+
+    private boolean noGlError() {
+        int error = glGetError();
+        if (error == GlContext.GL_CONTEXT_LOST) throw egl.contextLostFromGl();
+        return error == GL_NO_ERROR;
+    }
+
+    private void throwIfContextLost(int error) {
+        if (error == GlContext.GL_CONTEXT_LOST) throw egl.contextLostFromGl();
+    }
+
+    private void rethrowIfContextLost(RuntimeException error) {
+        if (egl.isContextLost()) throw error;
     }
 
     long latch() {
@@ -220,7 +580,7 @@ final class GlVideo implements AutoCloseable {
     }
 
     int capture(int slot, ColorSignal supplied, boolean decoder) {
-        int space = stream.getDataSpace();
+        int space = Build.VERSION.SDK_INT >= 33 ? Api33.getDataSpace(stream) : 0;
         if (space != lastDataspace) {
             lastDataspace = space;
             lastSignal = ColorSignal.capture(space);
@@ -230,7 +590,7 @@ final class GlVideo implements AutoCloseable {
         target(colors[slot], width, height);
         p.use();
         p.texture("source", 0, GL_TEXTURE_EXTERNAL_OES, externalTexture);
-        glUniformMatrix4fv(p.location("transform"), 1, false, matrix, 0);
+        p.matrix4("transform", matrix, 0);
         p.integer("transfer", signal.transfer);
         p.integer("gamut", signal.gamut);
         p.integer("hdr", hdr ? 1 : 0);
@@ -255,11 +615,12 @@ final class GlVideo implements AutoCloseable {
     }
 
     void submitProbe() {
+        if (!probeAvailable) return;
         int current = signatures[signatureIndex];
         target(current, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
         signature.use();
         signature.texture("source", 0, GL_TEXTURE_EXTERNAL_OES, externalTexture);
-        glUniformMatrix4fv(signature.location("transform"), 1, false, matrix, 0);
+        signature.matrix4("transform", matrix, 0);
         draw();
 
         target(queryTexture, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
@@ -267,25 +628,34 @@ final class GlVideo implements AutoCloseable {
         probe.texture("currentFrame", 0, GL_TEXTURE_2D, current);
         probe.texture("previousFrame", 1, GL_TEXTURE_2D, signatures[1 - signatureIndex]);
         glColorMask(false, false, false, false);
-        probe.integer("testBlack", 1);
-        probe.scalar("level", 0.0079f);
-        glBeginQuery(GL_ANY_SAMPLES_PASSED, queries[0]);
-        draw();
-        glEndQuery(GL_ANY_SAMPLES_PASSED);
-        probeHasReference = signatureReady;
-        if (probeHasReference) {
-            probe.integer("testBlack", 0);
-            probe.scalar("level", 0.0039f);
-            glBeginQuery(GL_ANY_SAMPLES_PASSED, queries[1]);
-            draw();
-            glEndQuery(GL_ANY_SAMPLES_PASSED);
+        try {
+            drawProbeQuery(queries[0], 1, 0.0079f);
+            probeHasReference = signatureReady;
+            if (probeHasReference) {
+                drawProbeQuery(queries[1], 0, 0.0039f);
+            }
+        } finally {
+            // A failed query draw must never leave color writes disabled for later passes.
+            glColorMask(true, true, true, true);
         }
-        glColorMask(true, true, true, true);
         probePending = true;
         glFlush();
     }
 
+    /** Always closes the active query, including when a uniform update or draw fails. */
+    private void drawProbeQuery(int query, int testBlack, float level) {
+        probe.integer("testBlack", testBlack);
+        probe.scalar("level", level);
+        glBeginQuery(GL_ANY_SAMPLES_PASSED, query);
+        try {
+            draw();
+        } finally {
+            glEndQuery(GL_ANY_SAMPLES_PASSED);
+        }
+    }
+
     int pollProbe() {
+        if (!probeAvailable) return NEW_FRAME;
         if (!probePending) return NO_RESULT;
         int last = probeHasReference ? 1 : 0;
         glGetQueryObjectuiv(queries[last], GL_QUERY_RESULT_AVAILABLE, scratch, 0);
@@ -299,6 +669,7 @@ final class GlVideo implements AutoCloseable {
     }
 
     void acceptProbe() {
+        if (!probeAvailable) return;
         signatureReady = true;
         signatureIndex = 1 - signatureIndex;
     }
@@ -309,13 +680,42 @@ final class GlVideo implements AutoCloseable {
 
     private void storeLuma(int slot) {
         if (lumaCurrent[slot]) return;
-        if (fineLuma[slot] == 0) {
-            fineLuma[slot] = texture(GL_R8, fineW, fineH);
-            coarseLuma[slot] = texture(GL_R8, coarseW, coarseH);
+        if (fineLuma[slot] == 0 || coarseLuma[slot] == 0) {
+            if (fineLuma[slot] != 0) deleteTextures(new int[] { fineLuma[slot] });
+            if (coarseLuma[slot] != 0) deleteTextures(new int[] { coarseLuma[slot] });
+            fineLuma[slot] = targetTexture(GL_R8, fineW, fineH);
+            coarseLuma[slot] = targetTexture(GL_R8, coarseW, coarseH);
+            if (fineLuma[slot] == 0 || coarseLuma[slot] == 0) {
+                if (fineLuma[slot] != 0) deleteTextures(new int[] { fineLuma[slot] });
+                if (coarseLuma[slot] != 0) deleteTextures(new int[] { coarseLuma[slot] });
+                fineLuma[slot] = coarseLuma[slot] = 0;
+                throw new AllocationException("Could not allocate motion-analysis luminance textures");
+            }
         }
         downsample(colors[slot], fineLuma[slot], fineW, fineH, false);
         downsample(fineLuma[slot], coarseLuma[slot], coarseW, coarseH, true);
         lumaCurrent[slot] = true;
+    }
+
+    private int targetTexture(int format, int w, int h) {
+        clearGlErrors();
+        int candidate = 0;
+        try {
+            candidate = texture(format, w, h);
+            if (candidate == 0) return 0;
+            target(candidate, w, h);
+            if (noGlError()
+                    && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+                return candidate;
+            }
+        } catch (RuntimeException allocationFailure) {
+            rethrowIfContextLost(allocationFailure);
+            android.util.Log.w("MotionFG", "GPU texture allocation failed for " + w + " × " + h,
+                    allocationFailure);
+        }
+        if (candidate != 0) deleteTextures(new int[] { candidate });
+        clearGlErrors();
+        return 0;
     }
 
     private void downsample(int source, int output, int w, int h, boolean monochrome) {
@@ -327,61 +727,100 @@ final class GlVideo implements AutoCloseable {
         draw();
     }
 
-    void estimate(int a, int b) {
-        if (motionA != 0 && motionA == frameIds[a] && motionB == frameIds[b]) return;
-        if (fineVectors == 0) {
-            coarseVectors = motionTexture(coarseGridW, coarseGridH);
-            fineVectors = motionTexture(fineGridW, fineGridH);
-            cut = texture(GL_R8, 1, 1);
-            confidence = texture(GL_RG8, fineGridW * 2, fineGridH * 2);
+    /** True when the optional change-signature probe can run on this driver. */
+    boolean probeSupported() { return probeAvailable; }
+
+    /**
+     * Builds the luminance pyramid of a freshly captured slot while the output timer
+     * is still waiting. The pyramid depends only on that slot's own capture, so this
+     * cannot disturb the motion field used by the frame currently on screen; it only
+     * moves two full-resolution downsample passes off the first reconstructed phase
+     * of a pair. Any allocation failure is left for {@link #estimate} to handle, which
+     * owns the session-level motion fallback.
+     */
+    void prefetchLuma(int slot) {
+        if (slot < 0 || slot >= fineLuma.length || width <= 0 || height <= 0) return;
+        if (lumaCurrent[slot]) return;
+        try {
+            storeLuma(slot);
+            if (!noGlError()) {
+                lumaCurrent[slot] = false;
+                clearGlErrorsAndInvalidateState();
+            }
+        } catch (RuntimeException prefetchFailure) {
+            rethrowIfContextLost(prefetchFailure);
+            lumaCurrent[slot] = false;
+            clearGlErrorsAndInvalidateState();
+            android.util.Log.w("MotionFG",
+                    "Luminance prefetch unavailable; motion estimation will build it on demand",
+                    prefetchFailure);
         }
-        storeLuma(a);
-        storeLuma(b);
-        float motionRange = motionRange();
-        target(coarseVectors, coarseGridW, coarseGridH);
-        flow.use();
-        flow.vector("span", motionRange / width, motionRange / height);
-        flow.integer("quality", quality);
-        bindFlow(coarseLuma[a], coarseLuma[b], colors[a], colors[a], 0);
-        draw();
+    }
 
-        target(cut, 1, 1);
-        scene.use();
-        scene.texture("before", 0, GL_TEXTURE_2D, coarseLuma[a]);
-        scene.texture("after", 1, GL_TEXTURE_2D, coarseLuma[b]);
-        scene.texture("coarseMotion", 2, GL_TEXTURE_2D, coarseVectors);
-        scene.vector("span", motionRange / width, motionRange / height);
-        draw();
+    void estimate(int a, int b) {
+        if (motionUnavailable || motionA != 0 && motionA == frameIds[a] && motionB == frameIds[b]) return;
+        try {
+            if (fineVectors == 0 || coarseVectors == 0 || cut == 0 || confidence == 0) {
+                throw new AllocationException("No preallocated optical-flow grid is available");
+            }
+            storeLuma(a);
+            storeLuma(b);
+            float motionRange = motionRange();
+            target(coarseVectors, coarseGridW, coarseGridH);
+            flow.use();
+            flow.vector("span", motionRange / width, motionRange / height);
+            flow.integer("quality", quality);
+            bindFlow(coarseLuma[a], coarseLuma[b], colors[a], colors[a], 0);
+            draw();
 
-        target(fineVectors, fineGridW, fineGridH);
-        flow.use();
-        bindFlow(fineLuma[a], fineLuma[b], coarseVectors, cut, 1);
-        draw();
+            target(cut, SCENE_CUT_GRID_WIDTH, SCENE_CUT_GRID_HEIGHT);
+            scene.use();
+            scene.texture("before", 0, GL_TEXTURE_2D, coarseLuma[a]);
+            scene.texture("after", 1, GL_TEXTURE_2D, coarseLuma[b]);
+            scene.texture("coarseMotion", 2, GL_TEXTURE_2D, coarseVectors);
+            scene.vector("span", motionRange / width, motionRange / height);
+            scene.integer("compactFlow", compactFlowEncoding());
+            draw();
 
-        target(confidence, fineGridW * 2, fineGridH * 2);
-        validateMotion.use();
-        validateMotion.texture("before", 0, GL_TEXTURE_2D, fineLuma[a]);
-        validateMotion.texture("after", 1, GL_TEXTURE_2D, fineLuma[b]);
-        validateMotion.texture("motion", 2, GL_TEXTURE_2D, fineVectors);
-        validateMotion.texture("scene", 3, GL_TEXTURE_2D, cut);
-        validateMotion.vector("span", motionRange / width, motionRange / height);
-        validateMotion.vector("pixel", 1f / fineW, 1f / fineH);
-        draw();
-        motionA = frameIds[a];
-        motionB = frameIds[b];
+            target(fineVectors, fineGridW, fineGridH);
+            flow.use();
+            bindFlow(fineLuma[a], fineLuma[b], coarseVectors, cut, 1);
+            draw();
+
+            target(confidence, fineGridW * 2, fineGridH * 2);
+            validateMotion.use();
+            validateMotion.texture("before", 0, GL_TEXTURE_2D, fineLuma[a]);
+            validateMotion.texture("after", 1, GL_TEXTURE_2D, fineLuma[b]);
+            validateMotion.texture("motion", 2, GL_TEXTURE_2D, fineVectors);
+            validateMotion.texture("scene", 3, GL_TEXTURE_2D, cut);
+            validateMotion.vector("span", motionRange / width, motionRange / height);
+            validateMotion.integer("compactFlow", compactFlowEncoding());
+            validateMotion.vector("pixel", 1f / fineW, 1f / fineH);
+            draw();
+            if (!noGlError()) throw new AllocationException("Optical-flow GPU pass failed");
+            motionA = frameIds[a];
+            motionB = frameIds[b];
+        } catch (RuntimeException motionFailure) {
+            rethrowIfContextLost(motionFailure);
+            deleteTextures(new int[] { fineLuma[a], coarseLuma[a], fineLuma[b], coarseLuma[b] });
+            releaseMotionGrids();
+            fineLuma[a] = coarseLuma[a] = fineLuma[b] = coarseLuma[b] = 0;
+            lumaCurrent[a] = lumaCurrent[b] = false;
+            motionA = motionB = 0;
+            motionUnavailable = true;
+            clearGlErrorsAndInvalidateState();
+            android.util.Log.w("MotionFG", "Motion estimation unavailable at this capture size; "
+                    + "showing the nearest source frame instead of invalid interpolation", motionFailure);
+        }
     }
 
     private int motionTexture(int w, int h) {
         if (halfFlow) {
-            int candidate = texture(GL_RGBA16F, w, h);
-            target(candidate, w, h);
-            if (glGetError() == GL_NO_ERROR && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
-                return candidate;
-            }
-            deleteTextures(new int[] { candidate });
+            int candidate = targetTexture(GL_RGBA16F, w, h);
+            if (candidate != 0) return candidate;
             halfFlow = false;
         }
-        return texture(GL_RGBA8, w, h);
+        return targetTexture(GL_RGBA8, w, h);
     }
 
     private float motionRange() {
@@ -394,24 +833,85 @@ final class GlVideo implements AutoCloseable {
         flow.texture("prior", 2, GL_TEXTURE_2D, previous);
         flow.texture("scene", 3, GL_TEXTURE_2D, cutMap);
         flow.integer("refine", refine);
+        flow.integer("compactFlow", compactFlowEncoding());
     }
 
-    private int interpolate(int a, int b, float t) {
-        if (tween == 0) tween = texture(colorStorage, width, height);
-        target(tween, width, height);
-        drawWarp(colors[a], colors[b], t, hdr ? GlContext.PQ : GlContext.SDR, false);
-        return tween;
+    /**
+     * RGBA16F stores motion vectors directly. On drivers where renderable
+     * half-float targets are unavailable, RGBA8 uses a reversible companded
+     * encoding in the shaders to preserve more precision around small motion.
+     */
+    private int compactFlowEncoding() { return halfFlow ? 0 : 1; }
+
+    /** Isolates a failed reconstruction pass from the source-frame presenter. */
+    private boolean drawWarpSafely(int first, int second, float phase, int outputMode, boolean prediction) {
+        try {
+            drawWarp(first, second, phase, outputMode, prediction);
+            int error = glGetError();
+            throwIfContextLost(error);
+            if (error != GL_NO_ERROR) {
+                throw new IllegalStateException("Interpolation pass failed (GL 0x"
+                        + Integer.toHexString(error) + ")");
+            }
+            return true;
+        } catch (RuntimeException failure) {
+            rethrowIfContextLost(failure);
+            handleWarpFailure(failure);
+            return false;
+        }
     }
 
+    private void handleWarpFailure(RuntimeException failure) {
+        clearGlErrorsAndInvalidateState();
+        disableMotionForReconstruction();
+        android.util.Log.w("MotionFG", "Motion reconstruction failed; "
+                + "continuing with the latest genuine source frame", failure);
+    }
+
+    /**
+     * A failed GLES command can leave the renderer's command caches ahead of the
+     * actual driver state. Force the next fallback pass to bind every dependency again.
+     */
+    private void clearGlErrorsAndInvalidateState() {
+        clearGlErrors();
+        invalidateGlStateCaches();
+    }
+
+    private void invalidateGlStateCaches() {
+        framebufferState.invalidateAll();
+        textureState.invalidateAll();
+        programState.invalidateAll();
+        invalidateUniformState(externalProgram);
+        invalidateUniformState(externalYuv);
+        invalidateUniformState(luma);
+        invalidateUniformState(flow);
+        invalidateUniformState(scene);
+        invalidateUniformState(validateMotion);
+        invalidateUniformState(warp);
+        invalidateUniformState(present);
+        invalidateUniformState(probe);
+        invalidateUniformState(signature);
+        invalidateUniformState(demoProgram);
+    }
+
+    private static void invalidateUniformState(GlProgram program) {
+        if (program != null) program.invalidateUniformState();
+    }
+
+    /** Draw the bidirectionally reconstructed frame directly to the active target. */
     private void drawWarp(int first, int second, float t, int outputMode, boolean prediction) {
         warp.use();
         warp.texture("before", 0, GL_TEXTURE_2D, first);
         warp.texture("after", 1, GL_TEXTURE_2D, second);
-        warp.texture("motion", 2, GL_TEXTURE_2D, fineVectors);
-        warp.texture("scene", 3, GL_TEXTURE_2D, cut);
-        warp.texture("reliability", 4, GL_TEXTURE_2D, confidence);
-        float motionRange = motionRange();
-        warp.vector("span", motionRange / width, motionRange / height);
+        warp.integer("motionAvailable", motionUnavailable ? 0 : 1);
+        if (!motionUnavailable) {
+            warp.texture("motion", 2, GL_TEXTURE_2D, fineVectors);
+            warp.texture("scene", 3, GL_TEXTURE_2D, cut);
+            warp.texture("reliability", 4, GL_TEXTURE_2D, confidence);
+            float motionRange = motionRange();
+            warp.vector("span", motionRange / width, motionRange / height);
+            warp.integer("compactFlow", compactFlowEncoding());
+        }
         warp.vector("sourceSize", width, height);
         warp.scalar("phase", t);
         warp.integer("quality", quality);
@@ -421,183 +921,319 @@ final class GlVideo implements AutoCloseable {
         draw();
     }
 
-    void output(int prior, int slot, float phase, int w, int h, int filter, boolean staged,
-            boolean immediate, boolean reuseScale) {
-        boolean enlarging = w > width || h > height;
-        if (!enlarging) filter = RenderSettings.LINEAR;
-        boolean generated = phase < 1f;
-        int first = 0, second;
-        if (enlarging && (filter == RenderSettings.TEMPORAL || reuseScale && filter != RenderSettings.LINEAR)
-                && ensureHistory(w, h)) {
-            if (generated && !immediate) {
-                first = reconstructSource(w, h, prior, FramePacer.NONE, filter, true);
-            }
-            second = reconstructSource(w, h, slot, prior, filter, !immediate);
-            filter = RenderSettings.LINEAR;
-        } else {
-            if (generated && !immediate && filter == RenderSettings.LINEAR) first = colors[prior];
-            second = generated && !immediate && first == 0 ? interpolate(prior, slot, phase) : colors[slot];
-        }
+    private void disableMotionForReconstruction() {
+        motionUnavailable = true;
+        motionA = motionB = 0;
+    }
+
+    void disableMotionForSession() {
+        motionUnavailable = true;
+    }
+
+    /** Draw the newest genuine captured frame if an interpolation shader/pass fails. */
+    void outputSourceOnly(int slot, int w, int h, boolean staged) {
+        clearGlErrors();
         if (staged) {
+            if (stage[0] == 0) throw new IllegalStateException("Presentation stage is unavailable");
             target(stage[0], w, h);
         } else {
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            glViewport(0, 0, w, h);
+            bindDefaultFramebuffer(w, h);
         }
-        if (generated && immediate) {
-            drawWarp(colors[prior], second, phase, egl.mode, true);
-        } else if (first != 0) {
-            drawWarp(first, second, phase, egl.mode, false);
+        prepareImage(colors[slot], egl.mode);
+        draw();
+        int error = glGetError();
+        throwIfContextLost(error);
+        if (error != GL_NO_ERROR) {
+            throw new IllegalStateException("Safe source-frame output failed (GL 0x"
+                    + Integer.toHexString(error) + ")");
+        }
+    }
+
+    void output(int prior, int slot, float phase, int w, int h, boolean staged,
+            boolean immediate) {
+        clearGlErrors();
+        outputInternal(prior, slot, phase, w, h, staged, immediate);
+        int error = glGetError();
+        throwIfContextLost(error);
+        if (error != GL_NO_ERROR) {
+            throw new IllegalStateException("Frame reconstruction GPU pass failed (GL 0x"
+                    + Integer.toHexString(error) + ")");
+        }
+    }
+
+    private void outputInternal(int prior, int slot, float phase, int w, int h,
+            boolean staged, boolean immediate) {
+        if (staged) {
+            if (stage[0] == 0) throw new IllegalStateException("Presentation stage is unavailable");
+            target(stage[0], w, h);
         } else {
-            prepareImage(second, filter, egl.mode);
-            present.integer("historyEnabled", 0);
+            bindDefaultFramebuffer(w, h);
+        }
+
+        boolean generated = phase < 1f && prior >= 0 && prior < colors.length;
+        if (generated) {
+            if (!drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)) {
+                // A failed warp never poisons the session: show the latest real
+                // capture with the fixed-function linear sampler instead.
+                prepareImage(colors[slot], egl.mode);
+                draw();
+            }
+        } else {
+            prepareImage(colors[slot], egl.mode);
             draw();
         }
     }
 
     boolean ensureStage(int w, int h) {
-        if (stageWidth == w && stageHeight == h) return stage[0] != 0;
+        if (stageSize.matches(w, h)) return stage[0] != 0;
         discardStage();
-        stageWidth = w;
-        stageHeight = h;
         int format = egl.mode == GlContext.SCRGB ? GL_RGBA16F : colorStorage;
-        stage[0] = texture(format, w, h);
-        target(stage[0], w, h);
-        if (glGetError() == GL_NO_ERROR && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
-            return true;
+        clearGlErrors();
+        try {
+            stage[0] = texture(format, w, h);
+            if (stage[0] != 0) target(stage[0], w, h);
+            if (stage[0] != 0 && noGlError()
+                    && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+                stageSize.commit(w, h);
+                return true;
+            }
+        } catch (RuntimeException allocationFailure) {
+            rethrowIfContextLost(allocationFailure);
+            android.util.Log.w("MotionFG", "Could not allocate presentation stage; using direct output",
+                    allocationFailure);
         }
         deleteTextures(stage);
         stage[0] = 0;
+        stageSize.invalidate();
+        clearGlErrorsAndInvalidateState();
         return false;
     }
 
-    boolean renderAvailable() {
-        long fence = renderFences[renderFenceIndex];
-        if (fence == 0) return true;
-        if (glClientWaitSync(fence, 0, 0L) == GL_TIMEOUT_EXPIRED) return false;
+    private boolean pollRenderFence(int index) {
+        long fence = renderFences[index];
+        if (fence == 0L) return true;
+
+        int result = glClientWaitSync(fence, 0, 0L);
+        if (result == GL_TIMEOUT_EXPIRED) return false;
+        boolean trustworthyCompletionSample = true;
+        if (result == GL_WAIT_FAILED) {
+            trustworthyCompletionSample = false;
+            int error = glGetError();
+            throwIfContextLost(error);
+            android.util.Log.w("MotionFG", "GPU fence wait failed (GL 0x"
+                    + Integer.toHexString(error) + "); forcing completion for safe buffer reuse");
+            // This path is exceptional. A blocking completion is safer than reusing
+            // textures while the driver may still be writing them.
+            glFinish();
+        } else if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED) {
+            trustworthyCompletionSample = false;
+            android.util.Log.w("MotionFG", "Unexpected GPU fence status 0x"
+                    + Integer.toHexString(result) + "; forcing completion");
+            glFinish();
+        }
+
         glDeleteSync(fence);
-        renderFences[renderFenceIndex] = 0;
+        renderFences[index] = 0L;
+        completedRenderFrames++;
+        long submittedNs = renderFenceSubmittedNs[index];
+        renderFenceSubmittedNs[index] = 0L;
+        if (trustworthyCompletionSample && submittedNs > 0L) {
+            long elapsedNs = System.nanoTime() - submittedNs;
+            // Long stalls are handled by the renderer watchdog; ignore them here
+            // rather than letting one context-loss/recovery event poison the EMA.
+            if (elapsedNs > 0L && elapsedNs <= 500_000_000L) {
+                float sampleMs = elapsedNs / 1_000_000f;
+                if (completedFenceLatencySamples == 0) {
+                    completedFenceLatencyMs = sampleMs;
+                } else {
+                    completedFenceLatencyMs += (sampleMs - completedFenceLatencyMs)
+                            / (completedFenceLatencySamples + 1f);
+                }
+                completedFenceLatencySamples++;
+            }
+        }
         return true;
     }
 
-    void frameDrawn(boolean staged) {
-        renderFences[renderFenceIndex] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    /**
+     * Checks whether the next render-fence slot is reusable. Call after
+     * pollCompletedRenderFrames() on the owning GL thread; this method must not
+     * issue a second driver wait for a fence already polled in the current tick.
+     */
+    boolean renderAvailable() {
+        return renderFences[renderFenceIndex] == 0L;
+    }
+
+    /** Poll both in-flight slots so the FPS meter does not depend on another draw. */
+    void pollCompletedRenderFrames() {
+        pollRenderFence(0);
+        pollRenderFence(1);
+    }
+
+    /** Number of render submissions whose GPU work has completed since the last drain. */
+    int takeCompletedRenderFrames() {
+        int completed = (int) Math.min(Integer.MAX_VALUE, completedRenderFrames);
+        completedRenderFrames = 0L;
+        return completed;
+    }
+
+    void frameDrawn() {
+        long fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (fence == 0L) {
+            int error = glGetError();
+            throwIfContextLost(error);
+            android.util.Log.w("MotionFG", "Could not create GPU completion fence (GL 0x"
+                    + Integer.toHexString(error) + "); using a synchronous fallback");
+            glFinish();
+            renderFenceSubmittedNs[renderFenceIndex] = 0L;
+            completedRenderFrames++;
+        } else {
+            renderFences[renderFenceIndex] = fence;
+            renderFenceSubmittedNs[renderFenceIndex] = System.nanoTime();
+        }
         renderFenceIndex ^= 1;
-        if (staged) glFlush();
+        // Make the fence visible to the driver without waiting for a future swap.
+        glFlush();
     }
 
     void copyStage() {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, stageWidth, stageHeight);
-        prepareImage(stage[0], RenderSettings.LINEAR, GlContext.RAW);
-        present.integer("historyEnabled", 0);
+        bindDefaultFramebuffer(stageSize.width(), stageSize.height());
+        prepareImage(stage[0], GlContext.RAW);
         draw();
     }
 
     void discardStage() {
         if (stage[0] != 0) deleteTextures(stage);
-        stage[0] = stageWidth = stageHeight = 0;
+        stage[0] = 0;
+        stageSize.invalidate();
     }
 
-    private boolean ensureHistory(int w, int h) {
-        if (w > textureLimit || h > textureLimit || (long) w * h > MAX_HISTORY_PIXELS) return false;
-        if (historyWidth == w && historyHeight == h) return history[0] != 0;
-        discardHistory();
-        historyWidth = w;
-        historyHeight = h;
-        history[0] = texture(colorStorage, w, h);
-        history[1] = texture(colorStorage, w, h);
-        target(history[1], w, h);
-        if (glGetError() != GL_NO_ERROR || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-            deleteTextures(history);
-            history[0] = history[1] = 0;
-            return false;
-        }
-        return true;
-    }
-
-    void resetHistory() { reconstructedFrames[0] = reconstructedFrames[1] = 0; }
-
-    void discardHistory() {
-        deleteTextures(history);
-        history[0] = history[1] = 0;
-        historyWidth = historyHeight = 0;
-        resetHistory();
-    }
-
-    private int reconstructSource(int w, int h, int slot, int priorSlot, int filter, boolean temporal) {
-        long id = frameIds[slot];
-        int cached = historySlot(id);
-        if (cached >= 0) return history[cached];
-        long previousId = priorSlot < 0 ? 0 : frameIds[priorSlot];
-        int previousBuffer = historySlot(previousId);
-        boolean reusable = filter == RenderSettings.TEMPORAL && previousBuffer >= 0;
-        if (reusable && temporal) estimate(priorSlot, slot);
-        int next = 1 - (previousBuffer >= 0 ? previousBuffer : historyIndex);
-        target(history[next], w, h);
-        prepareImage(colors[slot], filter, hdr ? GlContext.PQ : GlContext.SDR);
-        present.integer("historyEnabled", reusable ? (temporal ? 1 : 2) : 0);
-        present.texture("historyImage", 1, GL_TEXTURE_2D, reusable ? history[previousBuffer] : colors[slot]);
-        present.texture("previousImage", 2, GL_TEXTURE_2D, reusable ? colors[priorSlot] : colors[slot]);
-        present.texture("field", 3, GL_TEXTURE_2D, reusable && temporal ? fineVectors : colors[slot]);
-        present.texture("reliability", 4, GL_TEXTURE_2D, reusable && temporal ? confidence : colors[slot]);
-        present.texture("scene", 5, GL_TEXTURE_2D, reusable && temporal ? cut : colors[slot]);
-        if (reusable && temporal) {
-            float range = motionRange();
-            present.vector("span", range / width, range / height);
-        }
-        draw();
-        historyIndex = next;
-        reconstructedFrames[next] = id;
-        return history[next];
-    }
-
-    private int historySlot(long id) {
-        if (id == 0) return FramePacer.NONE;
-        if (reconstructedFrames[0] == id) return 0;
-        return reconstructedFrames[1] == id ? 1 : FramePacer.NONE;
-    }
-
-    private void prepareImage(int tex, int filter, int outputMode) {
+    private void prepareImage(int tex, int outputMode) {
         present.use();
         present.texture("image", 0, GL_TEXTURE_2D, tex);
-        present.integer("filterMode", filter);
         present.integer("hdr", hdr ? 1 : 0);
         present.integer("hdrWindow", outputMode);
     }
 
+    /** Bind/attach/resize only when the GL state actually changes. GL-thread only. */
     void target(int texture, int w, int h) {
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-        glViewport(0, 0, w, h);
+        if (framebufferState.needsFramebufferBind(framebuffer)) {
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            framebufferState.markFramebufferBound(framebuffer);
+        }
+        if (framebufferState.needsColorAttachment(texture)) {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+            framebufferState.markColorAttached(texture);
+        }
+        if (framebufferState.needsViewport(w, h)) {
+            glViewport(0, 0, w, h);
+            framebufferState.markViewport(w, h);
+        }
+    }
+
+    /** Return to the EGL window/default framebuffer without redundant state changes. */
+    private void bindDefaultFramebuffer(int w, int h) {
+        if (framebufferState.needsFramebufferBind(0)) {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            framebufferState.markFramebufferBound(0);
+        }
+        if (framebufferState.needsViewport(w, h)) {
+            glViewport(0, 0, w, h);
+            framebufferState.markViewport(w, h);
+        }
     }
 
     int texture(int format, int w, int h) {
+        scratch[0] = 0;
         glGenTextures(1, scratch, 0);
         int id = scratch[0];
+        if (id == 0) return 0;
         parameters(GL_TEXTURE_2D, id);
         glTexStorage2D(GL_TEXTURE_2D, 1, format, w, h);
+        int bytesPerPixel = textureBytesPerPixel(format);
+        if (bytesPerPixel > 0) textureMemoryStats.allocated2d(id, w, h, bytesPerPixel);
+        else textureMemoryStats.unknownFormatAllocation(id);
         return id;
     }
 
-    private static void parameters(int type, int id) {
-        glBindTexture(type, id);
+    private static int textureBytesPerPixel(int format) {
+        switch (format) {
+            case GL_R8: return 1;
+            case GL_RG8: return 2;
+            case GL_RGBA8:
+            case GL_RGB10_A2: return 4;
+            case GL_RGBA16F: return 8;
+            default: return 0;
+        }
+    }
+
+    private void parameters(int type, int id) {
+        if (textureState.needsActivate(0)) {
+            glActiveTexture(GL_TEXTURE0);
+            textureState.markActivated(0);
+        }
+        if (textureState.needsBind(0, type, id)) {
+            glBindTexture(type, id);
+            textureState.markBound(0, type, id);
+        }
         glTexParameteri(type, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(type, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(type, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(type, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
 
-    private static void deleteTextures(int[] ids) {
+    private void deleteTextures(int[] ids) {
+        if (ids == null || ids.length == 0) return;
+        for (int id : ids) {
+            if (id != 0) {
+                framebufferState.invalidateTexture(id);
+                textureState.invalidateTexture(id);
+            }
+        }
         glDeleteTextures(ids.length, ids, 0);
+        for (int id : ids) {
+            if (id != 0) textureMemoryStats.deleted(id);
+        }
     }
 
     private static int ceil(int value, int grid) { return (value + grid - 1) / grid; }
     static void draw() { glDrawArrays(GL_TRIANGLES, 0, 3); }
 
+    // SurfaceTexture.getDataSpace() is API 33; isolate it so API 30-32 can load this class.
+    private static final class Api33 {
+        static int getDataSpace(SurfaceTexture texture) { return texture.getDataSpace(); }
+    }
+
     @Override public void close() {
-        releaseInput();
-        discardStage();
-        egl.close();
+        try {
+            // A context can be lost asynchronously between the last render checkpoint
+            // and teardown. Consume one pending error before deciding whether GL deletes
+            // are still legal; never issue resource deletion commands to a lost context.
+            if (!egl.isContextLost() && glGetError() == GlContext.GL_CONTEXT_LOST) {
+                egl.markContextLostFromGl();
+            }
+            if (egl.isContextLost()) {
+                // EGL_CONTEXT_LOST invalidates all GL objects owned by this context.
+                // Release Java/native Surface wrappers, but do not issue more GL commands.
+                if (stream != null) stream.setOnFrameAvailableListener(null);
+                if (input != null) input.release();
+                if (stream != null) stream.release();
+                input = null;
+                stream = null;
+                externalTexture = 0;
+                stage[0] = 0;
+                stageSize.invalidate();
+            } else {
+                releaseInput();
+                releaseSizeResources();
+                discardStage();
+            }
+        } finally {
+            textureState.invalidateAll();
+            framebufferState.invalidateAll();
+            textureMemoryStats.invalidateAll();
+            programState.invalidateAll();
+            egl.close();
+        }
     }
 }

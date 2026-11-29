@@ -5,15 +5,27 @@ import static android.opengl.GLES30.*;
 import android.content.res.AssetManager;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
 final class GlProgram {
     private final int program;
+    private final GlTextureState textureState;
+    private final GlProgramState programState;
+    private final GlUniformState uniformState;
     private final Map<String, Integer> locations = new HashMap<>();
 
-    GlProgram(AssetManager assets, int vertex, String colorFunctions, String fragmentFile) throws IOException {
+    GlProgram(AssetManager assets, int vertex, String colorFunctions, String fragmentFile,
+            GlTextureState textureState, GlProgramState programState,
+            GlUniformState.Counters uniformCounters) throws IOException {
+        if (textureState == null) throw new IllegalArgumentException("Texture state cache is required");
+        if (programState == null) throw new IllegalArgumentException("Program state cache is required");
+        if (uniformCounters == null) throw new IllegalArgumentException("Uniform counters are required");
+        this.textureState = textureState;
+        this.programState = programState;
+        this.uniformState = new GlUniformState(uniformCounters);
         String fragment = load(assets, fragmentFile);
         if (fragment.contains("/* COLOR_FUNCTIONS */")) {
             fragment = fragment.replace("/* COLOR_FUNCTIONS */", colorFunctions);
@@ -30,14 +42,21 @@ final class GlProgram {
         glGetProgramiv(program, GL_LINK_STATUS, linked, 0);
         if (linked[0] == 0) {
             String log = glGetProgramInfoLog(program);
+            programState.invalidateProgram(program);
             glDeleteProgram(program);
             throw new IllegalStateException(fragmentFile + ": " + log);
         }
     }
 
     static String load(AssetManager assets, String file) throws IOException {
-        try (InputStream input = assets.open("shaders/" + file)) {
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        try (InputStream input = assets.open("shaders/" + file);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
         }
     }
 
@@ -56,7 +75,15 @@ final class GlProgram {
     }
 
     void use() {
-        glUseProgram(program);
+        if (programState.needsUse(program)) {
+            glUseProgram(program);
+            programState.markUsed(program);
+        }
+    }
+
+    /** Clear cached uniform values after a failed GL pass may have left driver state uncertain. */
+    void invalidateUniformState() {
+        uniformState.invalidateAll();
     }
 
     int location(String name) {
@@ -64,12 +91,46 @@ final class GlProgram {
     }
 
     void texture(String name, int unit, int target, int id) {
-        glActiveTexture(GL_TEXTURE0 + unit);
-        glBindTexture(target, id);
-        glUniform1i(location(name), unit);
+        if (textureState.needsActivate(unit)) {
+            glActiveTexture(GL_TEXTURE0 + unit);
+            textureState.markActivated(unit);
+        }
+        if (textureState.needsBind(unit, target, id)) {
+            glBindTexture(target, id);
+            textureState.markBound(unit, target, id);
+        }
+        integer(name, unit);
     }
 
-    void integer(String name, int value) { glUniform1i(location(name), value); }
-    void scalar(String name, float value) { glUniform1f(location(name), value); }
-    void vector(String name, float x, float y) { glUniform2f(location(name), x, y); }
+    void integer(String name, int value) {
+        int uniformLocation = location(name);
+        if (uniformState.needsIntWrite(uniformLocation, value)) {
+            glUniform1i(uniformLocation, value);
+            uniformState.markIntWritten(uniformLocation, value);
+        }
+    }
+
+    void scalar(String name, float value) {
+        int uniformLocation = location(name);
+        if (uniformState.needsFloatWrite(uniformLocation, value)) {
+            glUniform1f(uniformLocation, value);
+            uniformState.markFloatWritten(uniformLocation, value);
+        }
+    }
+
+    void vector(String name, float x, float y) {
+        int uniformLocation = location(name);
+        if (uniformState.needsVec2Write(uniformLocation, x, y)) {
+            glUniform2f(uniformLocation, x, y);
+            uniformState.markVec2Written(uniformLocation, x, y);
+        }
+    }
+
+    void matrix4(String name, float[] values, int offset) {
+        int uniformLocation = location(name);
+        if (uniformState.needsMat4Write(uniformLocation, values, offset)) {
+            glUniformMatrix4fv(uniformLocation, 1, false, values, offset);
+            uniformState.markMat4Written(uniformLocation, values, offset);
+        }
+    }
 }

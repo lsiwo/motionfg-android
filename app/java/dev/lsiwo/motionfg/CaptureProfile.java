@@ -1,20 +1,29 @@
 package dev.lsiwo.motionfg;
 
+/** User-facing processing modes. IDs deliberately preserve the old persisted PERFORMANCE value. */
 enum CaptureProfile {
-    NATIVE(100, RenderSettings.LINEAR),
-    QUALITY(67, RenderSettings.TEMPORAL),
-    BALANCED(58, RenderSettings.BICUBIC),
-    PERFORMANCE(50, RenderSettings.SHARP);
+    NATIVE(0, 100),
+    PERFORMANCE(3, 85);
 
-    private static final CaptureProfile[] OPTIONS = values();
-    final int percent, filter;
+    static final int NATIVE_ID = 0;
+    static final int PERFORMANCE_ID = 3;
 
-    CaptureProfile(int percent, int filter) {
+    private final int persistedId;
+    final int percent;
+
+    CaptureProfile(int persistedId, int percent) {
+        this.persistedId = persistedId;
         this.percent = percent;
-        this.filter = filter;
     }
 
-    static CaptureProfile at(int index) {
-        return index >= 0 && index < OPTIONS.length ? OPTIONS[index] : QUALITY;
+    int persistedId() { return persistedId; }
+    boolean isPerformance() { return this == PERFORMANCE; }
+
+    /**
+     * Reads both the new stable IDs and legacy ordinal preferences:
+     * old QUALITY (1) and BALANCED (2) map to Native; old PERFORMANCE (3) stays Performance.
+     */
+    static CaptureProfile at(int storedValue) {
+        return storedValue == PERFORMANCE_ID ? PERFORMANCE : NATIVE;
     }
 }

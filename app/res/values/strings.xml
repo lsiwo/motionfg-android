@@ -1,3 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="display" formatted="false">"  ·  display "</string>
     <string name="fps_reduce_the_resolution_or_frame_multiplier" formatted="false">" FPS. Reduce the resolution or frame multiplier."</string>
@@ -25,12 +26,9 @@
     <string name="mp4_does_not_support_the_audio_track" formatted="false">"MP4 does not support the audio track "</string>
     <string name="motion_fg_is_running" formatted="false">"Motion FG is running"</string>
     <string name="motionfg_decoder" formatted="false">"MotionFG decoder"</string>
-    <string name="v_sync_on" formatted="false">"V-Sync on"</string>
-    <string name="v_sync_off" formatted="false">"V-Sync off"</string>
     <string name="auto" formatted="false">"Auto"</string>
     <string name="automatic" formatted="false">"Automatic"</string>
-    <string name="upscaling" formatted="false">"Upscaling"</string>
-    <string name="balanced_fast_bicubic" formatted="false">"Balanced (fast bicubic)"</string>
+    <string name="image_processing" formatted="false">"Capture resolution"</string>
     <string name="balanced" formatted="false">"Balanced"</string>
     <string name="sdr_white_in_hdr" formatted="false">"SDR white in HDR"</string>
     <string name="motion_fg_quick_settings" formatted="false">"Motion FG quick settings"</string>
@@ -63,12 +61,11 @@
     <string name="capture_failed_to_start_select_the_game_again" formatted="false">"Capture failed to start. Select the game again."</string>
     <string name="game" formatted="false">"Game"</string>
     <string name="game_profile" formatted="false">"Game profile"</string>
-    <string name="game_output_frames" formatted="false">"Game / output frames"</string>
+    <string name="game_output_frames" formatted="false">"Accepted input / generated output FPS"</string>
     <string name="original" formatted="false">"Original"</string>
     <string name="original_fps" formatted="false">"Original FPS"</string>
     <string name="shows_original_frames_immediately" formatted="false">"Shows original frames immediately"</string>
     <string name="frames_are_processed_on_this_device" formatted="false">"Frames are processed on this device"</string>
-    <string name="quality_precise_bicubic" formatted="false">"Quality (precise bicubic)"</string>
     <string name="quality" formatted="false">"Quality"</string>
     <string name="codec" formatted="false">"Codec "</string>
     <string name="the_encoder_did_not_return_mp4_data" formatted="false">"The encoder did not return MP4 data"</string>
@@ -98,9 +95,10 @@
     <string name="video_processing" formatted="false">"Video processing"</string>
     <string name="processing_started" formatted="false">"Processing started"</string>
     <string name="original_game" formatted="false">"Original game"</string>
+    <string name="waiting_for_first_frame" formatted="false">"Waiting for the first captured frame"</string>
     <string name="stop_processing" formatted="false">"Stop processing"</string>
     <string name="stop" formatted="false">"Stop"</string>
-    <string name="label_160_to_4096_pixels" formatted="false">"160 to 4096 pixels"</string>
+    <string name="label_160_to_4096_pixels" formatted="false">160 to 16384 pixels</string>
     <string name="open_test_scene" formatted="false">"Open test scene"</string>
     <string name="open_notification_shade" formatted="false">"Open notification shade"</string>
     <string name="cancel" formatted="false">"Cancel"</string>
@@ -114,11 +112,9 @@
     <string name="egl_output_surface_unavailable" formatted="false">"EGL output surface unavailable"</string>
     <string name="preparing_gpu_and_codecs" formatted="false">"Preparing GPU and codecs…"</string>
     <string name="show_original" formatted="false">"Show original"</string>
-    <string name="sync_frame_generation_to_the_display" formatted="false">"Sync frame generation to the display"</string>
     <string name="apply" formatted="false">"Apply"</string>
     <string name="performance_bilinear" formatted="false">"Performance (bilinear)"</string>
     <string name="performance" formatted="false">"Performance"</string>
-    <string name="motion_profile" formatted="false">"Motion profile"</string>
     <string name="the_system_did_not_allow_the_overlay" formatted="false">"The system did not allow the overlay."</string>
     <string name="resolution_exceeds_the_gpu_limit" formatted="false">"Resolution exceeds the GPU limit"</string>
     <string name="resolution" formatted="false">"Resolution"</string>
@@ -127,6 +123,7 @@
     <string name="custom_canvas" formatted="false">"Custom canvas · "</string>
     <string name="sync_rendering_to_the_display" formatted="false">"Sync rendering to the display"</string>
     <string name="audio_packet_is_too_large" formatted="false">"Audio packet is too large"</string>
+    <string name="not_enough_memory_to_buffer_audio_packet" formatted="false">"Not enough memory to buffer an audio packet"</string>
     <string name="the_overlay_service_has_been_disabled" formatted="false">"The overlay service has been disabled."</string>
     <string name="creating_gles_buffer" formatted="false">"Creating GLES buffer"</string>
     <string name="creating_gles_context" formatted="false">"Creating GLES context"</string>
@@ -135,10 +132,10 @@
     <string name="compare_with_the_unprocessed_game" formatted="false">"Compare with the unprocessed game"</string>
     <string name="fps_counter_is_off" formatted="false">"FPS counter is off"</string>
     <string name="fps_counter" formatted="false">"FPS counter"</string>
-    <string name="hardware_decoding_is_unavailable_for" formatted="false">"Hardware decoding is unavailable for "</string>
+    <string name="no_usable_video_decoder" formatted="false">"No usable decoder for "</string>
+    <string name="no_usable_video_encoder" formatted="false">"No usable video encoder supports the selected output settings"</string>
     <string name="precise" formatted="false">"Precise"</string>
-    <string name="increase_the_frame_rate_or_resolution_and_export_to_mp4" formatted="false">"Increase the frame rate or resolution and export to MP4."</string>
-    <string name="filter" formatted="false">"Filter"</string>
+    <string name="increase_the_frame_rate_or_resolution_and_export_to_mp4" formatted="false">"Increase the frame rate and export to MP4 without enlarging the source resolution."</string>
     <string name="canvas" formatted="false">"Canvas · "</string>
     <string name="canvas_use_profile" formatted="false">"Canvas · use profile"</string>
     <string name="capture_canvas" formatted="false">"Capture canvas"</string>
@@ -151,9 +148,35 @@
     <string name="language" formatted="false">"Language"</string>
     <string name="system_default" formatted="false">"System default"</string>
     <string name="about" formatted="false">"About"</string>
-    <string name="about_description" formatted="false">"GPU frame generation (×2–×4) and upscaling for games and videos. MP4 export with HDR10 on compatible devices."</string>
+    <string name="about_description" formatted="false">"GPU frame generation (×2–×6) for games and videos. MP4 export with HDR10 on compatible devices."</string>
     <string name="open_github" formatted="false">"Open GitHub"</string>
     <string name="no_app_can_open_this_link" formatted="false">"No app can open this link."</string>
     <string name="overlay_name" formatted="false">"Motion FG overlay"</string>
     <string name="overlay_description" formatted="false">"Shows processed frames and quick settings over a game. Uses system window bounds to hide the overlay when the notification shade opens."</string>
+    <string name="language_setting_compatibility">On Android 11–12, Motion FG applies the selected language locally; Android 13+ uses system per-app language settings.</string>
+    <string name="real_time_frame_engine" formatted="false">REAL-TIME FRAME ENGINE</string>
+    <string name="stage_capture" formatted="false">CAPTURE</string>
+    <string name="stage_motion" formatted="false">MOTION FLOW</string>
+    <string name="stage_reconstruction" formatted="false">RECONSTRUCT</string>
+    <string name="stage_decode" formatted="false">DECODE</string>
+    <string name="stage_process" formatted="false">PROCESS</string>
+    <string name="stage_export" formatted="false">EXPORT</string>
+    <string name="high_multiplier_load_warning" formatted="false">"×5 and ×6 can heavily load a mobile GPU. Watch for heat, dropped frames, and latency; reduce the multiplier if performance degrades."</string>
+    <string name="adaptive_generation" formatted="false">"Adaptive generation"</string>
+    <string name="adaptive_generation_hint" formatted="false">"Adjust generated output cadence to the selected FPS target"</string>
+    <string name="adaptive_generation_note" formatted="false">"Output target · GPU and source motion limit achievable quality. When the game stalls, the last frame is held."</string>
+    <string name="display_limit_note" formatted="false">" · display modes up to "</string>
+    <string name="output_fps_target" formatted="false">"Output FPS target"</string>
+    <string name="fixed_multiplier" formatted="false">"Fixed multiplier"</string>
+    <string name="fixed_output_note" formatted="false">"EGL swaps do not wait for VSync; Android compositor still controls physical presentation."</string>
+    <string name="motion_and_hdr_settings_apply_next_session" formatted="false">"Processing mode and HDR changes apply after restarting capture."</string>
+    <string name="quality_resolution_changes_apply_next_session" formatted="false">"HDR output, processing mode resolution and custom capture-canvas changes apply next session. Motion-analysis complexity is derived from the selected mode."</string>
+    <string name="setting_could_not_be_applied" formatted="false">"This setting could not be applied. The current capture session is still running."</string>
+    <string name="interpolation_fell_back_to_source_frames" formatted="false">"The interpolation pass failed. Safe source-frame output is active for this session."</string>
+    <string name="profile_native_hint">Full-resolution capture, precise motion search and edge-aware reconstruction</string>
+    <string name="profile_performance_hint">85% capture scale, fast motion analysis and adaptive GPU load shedding</string>
+    <string name="profile_live_hint">Native and Performance change the motion-analysis pipeline immediately; capture scale changes at the next session.</string>
+    <string name="capture_profile" formatted="false">"Processing mode"</string>
+    <string name="export_interrupted">Export was interrupted when Android reclaimed the process. Select Export MP4 to start again.</string>
+    <string name="could_not_keep_access_to_selected_video">Could not keep access to the selected video. Please select it again.</string>
 </resources>

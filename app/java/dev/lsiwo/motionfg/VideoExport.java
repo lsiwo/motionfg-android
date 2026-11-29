@@ -17,7 +17,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -31,6 +32,11 @@ final class VideoExport implements AutoCloseable {
     static final int AUTO_COLOR = 2;
     static final String H264 = MediaFormat.MIMETYPE_VIDEO_AVC;
     static final String HEVC = MediaFormat.MIMETYPE_VIDEO_HEVC;
+    private static final int INITIAL_AUDIO_BUFFER_BYTES = 65_536;
+    // Compressed audio access units are normally far smaller; cap provider/codec
+    // metadata before allocating native memory so a malformed packet cannot
+    // request an unbounded direct buffer during export.
+    private static final int MAX_AUDIO_PACKET_BYTES = 4 * 1024 * 1024;
 
     private final Context context;
     private final AtomicBoolean cancelled;
@@ -46,13 +52,13 @@ final class VideoExport implements AutoCloseable {
     private Surface encoderSurface;
     private GlVideo gpu;
     private HandlerThread decoderEvents;
-    private boolean muxerStarted, encoderEnded;
+    private boolean muxerStarted, encoderEnded, closed;
     private int videoTrack = -1, audioTrack = -1;
     private int outputWidth, outputHeight, count;
-    private long firstPts, lastSource, lastSpan, lastWritten = -1, progressAt;
+    private long firstPts, lastSource, lastSpan, lastWritten = -1, lastSubmittedPts = -1, lastAudioWritten = -1, progressAt;
     private int previous = -1;
     private boolean exportingHdr;
-    private ByteBuffer audioBuffer = ByteBuffer.allocateDirect(65_536);
+    private ByteBuffer audioBuffer;
 
     VideoExport(Context context, AtomicBoolean cancelled, Progress progress) {
         this.context = context;
@@ -79,41 +85,16 @@ final class VideoExport implements AutoCloseable {
         int factor = settings.factor;
         int outputRate = sourceRate * factor;
         String outputMime = hdr ? HEVC : H264;
-        double scale = exportEdge == 0 ? 1.0 : (double) exportEdge / Math.min(width, height);
+        double requestedScale = exportEdge == 0 ? 1.0 : (double) exportEdge / Math.min(width, height);
+        double scale = Math.min(1.0, requestedScale);
         outputWidth = alignEven(width * scale);
         outputHeight = alignEven(height * scale);
-
-        MediaFormat toEncode = MediaFormat.createVideoFormat(outputMime, outputWidth, outputHeight);
-        toEncode.setInteger(MediaFormat.KEY_COLOR_FORMAT,
-                MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-        toEncode.setInteger(MediaFormat.KEY_COLOR_STANDARD,
-                hdr ? MediaFormat.COLOR_STANDARD_BT2020 : MediaFormat.COLOR_STANDARD_BT709);
-        toEncode.setInteger(MediaFormat.KEY_COLOR_TRANSFER,
-                hdr ? MediaFormat.COLOR_TRANSFER_ST2084 : MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
-        toEncode.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
-        toEncode.setInteger(MediaFormat.KEY_FRAME_RATE, outputRate);
-        toEncode.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
-        toEncode.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
-        if (hdr) {
-            toEncode.setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, hdrMetadata(format, localColor));
-        }
-        MediaCodecInfo encodeInfo = findEncoder(outputMime, outputWidth, outputHeight, outputRate, hdr);
-        if (encodeInfo == null) {
-            String type = hdr ? "HEVC Main10 HDR10" : "H.264";
-            throw new IOException(AppText.get(R.string.codec) + type + AppText.get(R.string.does_not_support) + outputWidth + " × "
-                    + outputHeight + AppText.get(R.string.at) + outputRate + AppText.get(R.string.fps_reduce_the_resolution_or_frame_multiplier));
-        }
-        MediaCodecInfo.VideoCapabilities capabilities = encodeInfo.getCapabilitiesForType(outputMime)
-                .getVideoCapabilities();
-        if (hdr) toEncode.setInteger(MediaFormat.KEY_PROFILE, hdrProfile(encodeInfo));
-        int requestedBitrate = (int) Math.max(900_000, Math.min(90_000_000L,
-                Math.round(outputWidth * (long) outputHeight * outputRate * (hdr ? 0.107 : 0.130))));
-        toEncode.setInteger(MediaFormat.KEY_BIT_RATE, capabilities.getBitrateRange().clamp(requestedBitrate));
 
         String type = hdr ? "HDR10" : "SDR";
         progress.update(-1, outputWidth + " × " + outputHeight + " · " + outputRate + " FPS · " + type);
         check();
         gpu = new GlVideo(context.getAssets(), hdr, true, settings.motion, 2, true, false);
+        gpu.setProcessingMode(settings.motion, settings.profile);
         if (localColor.hdr() && !gpu.supportsHdrVideoInput()) {
             if (hdr) throw new IOException(AppText.get(R.string.the_gpu_driver_could_not_open_a_10_bit_yuv_surface_for_hdr));
             format.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
@@ -126,25 +107,18 @@ final class VideoExport implements AutoCloseable {
         muxer = new MediaMuxer(destination.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
         if (rotation == 90 || rotation == 180 || rotation == 270) muxer.setOrientationHint(rotation);
         if (keepAudio) configureAudio(input);
-        encoder = MediaCodec.createByCodecName(encodeInfo.getName());
-        encoder.configure(toEncode, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-        encoderSurface = encoder.createInputSurface();
+        encoder = createEncoder(outputMime, outputWidth, outputHeight, outputRate, hdr, format, localColor);
         gpu.egl.attach(encoderSurface);
         gpu.egl.swapInterval(0);
-        encoder.start();
 
         format.setInteger(MediaFormat.KEY_ROTATION, 0);
-        String decoderName = findDecoder(inputMime, format);
-        if (decoderName == null) throw new IOException(AppText.get(R.string.hardware_decoding_is_unavailable_for) + inputMime);
-        decoder = MediaCodec.createByCodecName(decoderName);
-        decoder.configure(format, gpu.input(), null, 0);
+        decoder = createDecoder(inputMime, format, gpu.input());
         boolean codecToneMaps = localColor.hdr() && !gpu.supportsHdrVideoInput()
                 && decoder.getInputFormat().getInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, 0)
                 == MediaFormat.COLOR_TRANSFER_SDR_VIDEO;
         if (localColor.hdr() && !gpu.supportsHdrVideoInput() && !codecToneMaps) {
             throw new IOException(AppText.get(R.string.the_decoder_does_not_support_hdr_to_sdr_conversion));
         }
-        decoder.start();
 
         boolean inputEnded = false;
         boolean decodedEnded = false;
@@ -193,29 +167,31 @@ final class VideoExport implements AutoCloseable {
     }
 
     private static int sourceRate(MediaFormat input, MediaExtractor samples) {
+        int metadataRate = 0;
         if (input.containsKey(MediaFormat.KEY_FRAME_RATE)) {
             float rate;
             try { rate = input.getFloat(MediaFormat.KEY_FRAME_RATE); }
             catch (ClassCastException e) { rate = input.getInteger(MediaFormat.KEY_FRAME_RATE); }
-            if (rate >= 1 && rate <= 1000) return Math.round(rate);
+            if (rate >= 1 && rate <= 480) metadataRate = Math.round(rate);
         }
-        long[] times = new long[48];
+
+        // KEY_FRAME_RATE is nominal and can be misleading for variable-frame-rate media.
+        // Estimate the typical cadence from actual selected-track PTS, then restore the
+        // extractor to the beginning before queuing samples into MediaCodec.
+        long[] times = new long[96];
         int count = 0;
-        for (; count < times.length && samples.getSampleTime() >= 0; count++) {
+        boolean hadInitialSample = samples.getSampleTrackIndex() >= 0;
+        long firstSamplePts = hadInitialSample ? samples.getSampleTime() : 0L;
+        for (; count < times.length && samples.getSampleTrackIndex() >= 0; count++) {
+            // A negative PTS can be a valid preroll timestamp; trackIndex, not PTS sign,
+            // is the extractor's end-of-stream indicator.
             times[count] = samples.getSampleTime();
-            samples.advance();
+            if (!samples.advance()) { count++; break; }
         }
-        samples.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-        if (count < 2) return 30;
-        Arrays.sort(times, 0, count);
-        long[] differences = new long[count - 1];
-        int occupied = 0;
-        for (int i = 1; i < count; i++) if (times[i] > times[i - 1]) {
-            differences[occupied++] = times[i] - times[i - 1];
+        if (hadInitialSample) {
+            samples.seekTo(firstSamplePts, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
         }
-        if (occupied == 0) return 30;
-        Arrays.sort(differences, 0, occupied);
-        return (int) Math.max(1, Math.min(480, Math.round(1_000_000.0 / differences[occupied / 2])));
+        return VideoTimeline.estimateFrameRate(times, count, metadataRate);
     }
 
     private static int alignEven(double n) {
@@ -230,23 +206,114 @@ final class VideoExport implements AutoCloseable {
         return -1;
     }
 
-    private static MediaCodecInfo findEncoder(String mime, int width, int height, int fps, boolean hdr) {
+    private static List<MediaCodecInfo> encoderCandidates(String mime, int width, int height, int fps,
+            boolean hdr) {
+        List<MediaCodecInfo> candidates = new ArrayList<>();
         for (MediaCodecInfo codec : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
-            if (!codec.isEncoder() || !codec.isHardwareAccelerated()) continue;
+            if (!codec.isEncoder()) continue;
             try {
                 MediaCodecInfo.CodecCapabilities cap = codec.getCapabilitiesForType(mime);
                 if (!cap.getVideoCapabilities().areSizeAndRateSupported(width, height, fps)) continue;
                 if (hdr && !cap.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)) continue;
                 boolean surface = false;
-                for (int f : cap.colorFormats) surface |= f == MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface;
-                if (!surface) continue;
-                if (hdr && hdrProfile(codec) == 0) continue;
-                return codec;
+                for (int f : cap.colorFormats) {
+                    surface |= f == MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface;
+                }
+                if (!surface || hdr && hdrProfile(codec) == 0) continue;
+                candidates.add(codec);
             } catch (IllegalArgumentException ignored) {
                 // This component does not advertise the requested MIME type.
             }
         }
-        return null;
+        candidates.sort((a, b) -> Boolean.compare(b.isHardwareAccelerated(), a.isHardwareAccelerated()));
+        return candidates;
+    }
+
+    private MediaCodec createEncoder(String mime, int width, int height, int fps, boolean hdr,
+            MediaFormat sourceFormat, ColorSignal sourceColor) throws IOException {
+        List<MediaCodecInfo> candidates = encoderCandidates(mime, width, height, fps, hdr);
+        int requestedBitrate = (int) Math.max(900_000, Math.min(90_000_000L,
+                Math.round(width * (long) height * fps * (hdr ? 0.107 : 0.130))));
+        IOException lastFailure = null;
+        for (MediaCodecInfo info : candidates) {
+            MediaCodec candidate = null;
+            Surface surface = null;
+            try {
+                MediaCodecInfo.CodecCapabilities cap = info.getCapabilitiesForType(mime);
+                MediaFormat output = MediaFormat.createVideoFormat(mime, width, height);
+                output.setInteger(MediaFormat.KEY_COLOR_FORMAT,
+                        MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+                output.setInteger(MediaFormat.KEY_COLOR_STANDARD,
+                        hdr ? MediaFormat.COLOR_STANDARD_BT2020 : MediaFormat.COLOR_STANDARD_BT709);
+                output.setInteger(MediaFormat.KEY_COLOR_TRANSFER,
+                        hdr ? MediaFormat.COLOR_TRANSFER_ST2084 : MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
+                output.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
+                output.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+                output.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
+                output.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
+                if (hdr) {
+                    output.setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, hdrMetadata(sourceFormat, sourceColor));
+                    output.setInteger(MediaFormat.KEY_PROFILE, hdrProfile(info));
+                }
+                output.setInteger(MediaFormat.KEY_BIT_RATE,
+                        cap.getVideoCapabilities().getBitrateRange().clamp(requestedBitrate));
+                candidate = MediaCodec.createByCodecName(info.getName());
+                candidate.configure(output, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                surface = candidate.createInputSurface();
+                candidate.start();
+                encoderSurface = surface;
+                return candidate;
+            } catch (IOException | RuntimeException failure) {
+                lastFailure = new IOException("Encoder " + info.getName() + " could not be started", failure);
+                if (surface != null) surface.release();
+                releaseCodec(candidate);
+                android.util.Log.w("MotionFG", "Encoder candidate failed; trying the next codec: "
+                        + info.getName(), failure);
+            }
+        }
+        if (lastFailure != null) throw new IOException(AppText.get(R.string.no_usable_video_encoder), lastFailure);
+        throw new IOException(AppText.get(R.string.no_usable_video_encoder));
+    }
+
+    private static List<MediaCodecInfo> decoderCandidates(String mime, MediaFormat input) {
+        List<MediaCodecInfo> candidates = new ArrayList<>();
+        for (MediaCodecInfo codec : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+            if (codec.isEncoder()) continue;
+            try {
+                if (codec.getCapabilitiesForType(mime).isFormatSupported(input)) candidates.add(codec);
+            } catch (IllegalArgumentException ignored) {
+                // This component does not advertise the requested MIME type.
+            }
+        }
+        candidates.sort((a, b) -> Boolean.compare(b.isHardwareAccelerated(), a.isHardwareAccelerated()));
+        return candidates;
+    }
+
+    private MediaCodec createDecoder(String mime, MediaFormat input, Surface output) throws IOException {
+        List<MediaCodecInfo> candidates = decoderCandidates(mime, input);
+        IOException lastFailure = null;
+        for (MediaCodecInfo info : candidates) {
+            MediaCodec candidate = null;
+            try {
+                candidate = MediaCodec.createByCodecName(info.getName());
+                candidate.configure(input, output, null, 0);
+                candidate.start();
+                return candidate;
+            } catch (IOException | RuntimeException failure) {
+                lastFailure = new IOException("Decoder " + info.getName() + " could not be started", failure);
+                releaseCodec(candidate);
+                android.util.Log.w("MotionFG", "Decoder candidate failed; trying the next codec: "
+                        + info.getName(), failure);
+            }
+        }
+        if (lastFailure != null) throw new IOException(AppText.get(R.string.no_usable_video_decoder) + mime, lastFailure);
+        throw new IOException(AppText.get(R.string.no_usable_video_decoder) + mime);
+    }
+
+    private static void releaseCodec(MediaCodec codec) {
+        if (codec == null) return;
+        try { codec.stop(); } catch (RuntimeException ignored) { }
+        try { codec.release(); } catch (RuntimeException ignored) { }
     }
 
     private static int hdrProfile(MediaCodecInfo codec) {
@@ -256,18 +323,6 @@ final class VideoExport implements AutoCloseable {
             if (p.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) main10 = p.profile;
         }
         return main10;
-    }
-
-    private static String findDecoder(String mime, MediaFormat input) {
-        for (MediaCodecInfo codec : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
-            if (codec.isEncoder() || !codec.isHardwareAccelerated()) continue;
-            try {
-                if (codec.getCapabilitiesForType(mime).isFormatSupported(input)) return codec.getName();
-            } catch (IllegalArgumentException ignored) {
-                // This component does not advertise the requested MIME type.
-            }
-        }
-        return null;
     }
 
     private static ByteBuffer hdrMetadata(MediaFormat source, ColorSignal color) {
@@ -329,18 +384,20 @@ final class VideoExport implements AutoCloseable {
             firstPts = pts;
         } else {
             long span = pts - lastSource;
+            if (span <= 0) return;
             lastSpan = span;
-            int factor = (int) Math.min(settings.factor, span);
-            if (factor > 1) {
+            int segments = VideoTimeline.interpolationSegments(span, settings.factor);
+            if (segments > 1) {
                 gpu.estimate(previous, slot);
-                for (int step = 1; step < factor; step++) {
+                for (int step = 1; step < segments; step++) {
                     check();
-                    long t = lastSource + span * step / factor;
-                    emit(previous, slot, (float) step / factor, t - firstPts, settings.upscale);
+                    long t = VideoTimeline.interpolatePts(lastSource, pts, step, segments);
+                    emit(previous, slot, (float) step / segments,
+                            VideoTimeline.relativePts(t, firstPts));
                 }
             }
         }
-        emit(previous, slot, 1f, pts - firstPts, settings.upscale);
+        emit(previous, slot, 1f, VideoTimeline.relativePts(pts, firstPts));
         previous = slot;
         lastSource = pts;
         long now = SystemClock.elapsedRealtime();
@@ -352,21 +409,31 @@ final class VideoExport implements AutoCloseable {
     }
 
     private long finishTimeline(long duration, int fps, RenderSettings settings) throws IOException {
-        long tail = lastSpan > 0 ? lastSpan : Math.max(1, 1_000_000 / fps);
-        long relative = lastSource - firstPts;
-        long explicit = duration - relative;
-        if (explicit > 0 && explicit <= tail * 3) tail = explicit;
-        int steps = (int) Math.min(settings.factor, tail);
-        for (int i = 1; i < steps; i++) {
+        long clipEnd = VideoTimeline.clipEndPts(duration, firstPts, lastSource, lastSpan, fps);
+        long relativeLast = VideoTimeline.relativePts(lastSource, firstPts);
+        long tail = clipEnd - relativeLast;
+        int segments = VideoTimeline.interpolationSegments(tail, settings.factor);
+        for (int step = 1; step < segments; step++) {
             check();
-            emit(FramePacer.NONE, previous, 1f, relative + tail * i / steps, settings.upscale);
+            long pts = VideoTimeline.interpolatePts(relativeLast, clipEnd, step, segments);
+            emit(FramePacer.NONE, previous, 1f, pts);
         }
-        return relative + tail;
+        return clipEnd;
     }
 
-    private void emit(int previous, int current, float phase, long pts, int mode) throws IOException {
-        gpu.output(previous, current, phase, outputWidth, outputHeight, mode, false, false, false);
-        if (!gpu.egl.swap(pts * 1000)) throw new IOException(AppText.get(R.string.gpu_could_not_send_the_frame_to_the_encoder));
+    private void emit(int previous, int current, float phase, long pts) throws IOException {
+        if (pts < 0 || pts <= lastSubmittedPts) {
+            throw new IOException("Non-monotonic output video PTS: " + pts + " after " + lastSubmittedPts);
+        }
+        long presentationTimeNs;
+        try {
+            presentationTimeNs = VideoTimeline.toPresentationTimeNs(pts);
+        } catch (IllegalArgumentException invalidTimestamp) {
+            throw new IOException("Output video timestamp exceeds EGL range", invalidTimestamp);
+        }
+        gpu.output(previous, current, phase, outputWidth, outputHeight, false, false);
+        if (!gpu.egl.swap(presentationTimeNs)) throw new IOException(AppText.get(R.string.gpu_could_not_send_the_frame_to_the_encoder));
+        lastSubmittedPts = pts;
         count++;
         drain(false);
     }
@@ -390,13 +457,18 @@ final class VideoExport implements AutoCloseable {
                 try {
                     if (encoded.size > 0 && (encoded.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                         if (!muxerStarted) throw new IOException(AppText.get(R.string.the_encoder_did_not_report_an_output_format));
+                        long encodedPts = encoded.presentationTimeUs;
+                        if (encodedPts < 0 || encodedPts <= lastWritten) {
+                            throw new IOException("Encoder produced non-monotonic video PTS: "
+                                    + encodedPts + " after " + lastWritten);
+                        }
                         ByteBuffer data = encoder.getOutputBuffer(index);
                         if (data == null) throw new IOException(AppText.get(R.string.the_encoder_did_not_return_mp4_data));
                         data.position(encoded.offset);
                         data.limit(encoded.offset + encoded.size);
-                        copyAudio(encoded.presentationTimeUs);
+                        copyAudio(encodedPts);
                         muxer.writeSampleData(videoTrack, data, encoded);
-                        lastWritten = encoded.presentationTimeUs;
+                        lastWritten = encodedPts;
                     }
                     encoderEnded = (encoded.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
                 } finally {
@@ -414,23 +486,46 @@ final class VideoExport implements AutoCloseable {
     private void copyAudio(long until) throws IOException {
         if (audioTrack < 0) return;
         long time;
-        while ((time = audio.getSampleTime()) >= 0) {
-            long pts = time - firstPts;
-            if (pts > until) return;
-            if (pts >= 0) {
-                check();
-                long size = audio.getSampleSize();
-                if (size > 16 * 1024 * 1024L) throw new IOException(AppText.get(R.string.audio_packet_is_too_large));
-                if (size > audioBuffer.capacity()) audioBuffer = ByteBuffer.allocateDirect((int) size);
-                audioBuffer.clear();
-                int bytes = audio.readSampleData(audioBuffer, 0);
-                if (bytes < 0) return;
-                audioBuffer.limit(bytes);
-                audioSample.set(0, bytes, pts, (audio.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0
-                        ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
-                muxer.writeSampleData(audioTrack, audioBuffer, audioSample);
+        while (audio.getSampleTrackIndex() >= 0) {
+            time = audio.getSampleTime();
+            // Audio and video use the same origin: the first frame actually submitted
+            // to the output timeline. Trim leading audio before that origin.
+            if (time < firstPts) {
+                audio.advance();
+                continue;
             }
+            long pts = VideoTimeline.relativePts(time, firstPts);
+            if (pts > until) return;
+            if (pts <= lastAudioWritten) {
+                throw new IOException("Audio track produced non-monotonic PTS: "
+                        + pts + " after " + lastAudioWritten);
+            }
+            check();
+            long size = audio.getSampleSize();
+            ensureAudioBufferCapacity(size);
+            audioBuffer.clear();
+            int bytes = audio.readSampleData(audioBuffer, 0);
+            if (bytes < 0) return;
+            audioBuffer.limit(bytes);
+            audioSample.set(0, bytes, pts, (audio.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                    ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+            muxer.writeSampleData(audioTrack, audioBuffer, audioSample);
+            lastAudioWritten = pts;
             audio.advance();
+        }
+    }
+
+    private void ensureAudioBufferCapacity(long sampleBytes) throws IOException {
+        if (sampleBytes <= 0L || sampleBytes > MAX_AUDIO_PACKET_BYTES) {
+            throw new IOException(AppText.get(R.string.audio_packet_is_too_large));
+        }
+        int required = (int) sampleBytes;
+        if (audioBuffer != null && required <= audioBuffer.capacity()) return;
+        int capacity = Math.max(INITIAL_AUDIO_BUFFER_BYTES, required);
+        try {
+            audioBuffer = ByteBuffer.allocateDirect(capacity);
+        } catch (OutOfMemoryError exhausted) {
+            throw new IOException(AppText.get(R.string.not_enough_memory_to_buffer_audio_packet), exhausted);
         }
     }
 
@@ -439,18 +534,41 @@ final class VideoExport implements AutoCloseable {
     }
 
     @Override public void close() {
-        if (decoder != null) decoder.release();
-        if (gpu != null) gpu.close();
-        if (encoderSurface != null) encoderSurface.release();
-        if (encoder != null) encoder.release();
-        if (decoderEvents != null) decoderEvents.quitSafely();
-        if (audio != null) audio.release();
-        source.release();
-        if (muxer != null) {
-            if (muxerStarted) {
-                try { muxer.stop(); } catch (IllegalStateException ignored) { }
+        if (closed) return;
+        closed = true;
+
+        // Cleanup is deliberately best-effort and independent. A failed release
+        // of one vendor codec/driver object must not leak the remaining resources.
+        cleanup("decoder", () -> releaseCodec(decoder));
+        decoder = null;
+        cleanup("GPU/EGL", () -> { if (gpu != null) gpu.close(); });
+        gpu = null;
+        cleanup("encoder surface", () -> { if (encoderSurface != null) encoderSurface.release(); });
+        encoderSurface = null;
+        cleanup("encoder", () -> releaseCodec(encoder));
+        encoder = null;
+        cleanup("decoder callback thread", () -> { if (decoderEvents != null) decoderEvents.quitSafely(); });
+        decoderEvents = null;
+        cleanup("audio extractor", () -> { if (audio != null) audio.release(); });
+        audio = null;
+        cleanup("source extractor", source::release);
+        cleanup("muxer", () -> {
+            if (muxer != null) {
+                if (muxerStarted) {
+                    try { muxer.stop(); } catch (RuntimeException ignored) { }
+                    muxerStarted = false;
+                }
+                muxer.release();
             }
-            muxer.release();
+        });
+        muxer = null;
+    }
+
+    private static void cleanup(String resource, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException failure) {
+            android.util.Log.w("MotionFG", "Video export cleanup failed for " + resource, failure);
         }
     }
 }
