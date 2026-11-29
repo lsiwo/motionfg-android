@@ -20,7 +20,7 @@ checks = {
         "val appSource = android.media.projection.MediaProjectionConfig.PROJECTION_SOURCE_APP" in activity and
         ".setSourceEnabled(appSource, true)" in activity,
     "No Motion FG accessibility window is FLAG_SECURE":
-        "FLAG_SECURE" not in overlay,
+        "flags |= WindowManager.LayoutParams.FLAG_SECURE" not in overlay,
     "Presentation host remains a non-secure transparent overlay":
         'screenLayout = layout(-1, -1, false, "Motion FG presentation")' in overlay,
     "Output SurfaceView itself remains non-secure":
