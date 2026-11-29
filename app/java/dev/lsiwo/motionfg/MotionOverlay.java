@@ -696,16 +696,19 @@ public final class MotionOverlay extends AccessibilityService {
         boolean show = !comparing && !systemCovered && !shadeOpening;
         FrameLayout.LayoutParams surfaceParams = (FrameLayout.LayoutParams) surface.getLayoutParams();
         boolean captureSafe = Build.VERSION.SDK_INT >= 34 || outputExcludedFromCapture;
-        int dimension = show && outputReady && captureSafe
+        int dimension = outputReady && captureSafe
                 ? FrameLayout.LayoutParams.MATCH_PARENT : 1;
         if (surfaceParams.width != dimension || surfaceParams.height != dimension) {
             surfaceParams.width = dimension;
             surfaceParams.height = dimension;
             surface.setLayoutParams(surfaceParams);
         }
-        // Keep the SurfaceView attached even while comparison hides the output.
-        // INVISIBLE can destroy its Surface/EGL window on some Android versions.
+        // Do not resize the host when a system panel, notification or comparison
+        // temporarily hides generated output. Resizing invokes surfaceChanged(),
+        // which resizes the EGL child and can stall/recreate the render target.
+        // SurfaceView alpha changes compositor visibility without detaching EGL.
         surface.setVisibility(View.VISIBLE);
+        surface.setAlpha(show ? 1f : 0f);
         meter.setVisibility(show && profile.counter ? View.VISIBLE : View.GONE);
     }
 
