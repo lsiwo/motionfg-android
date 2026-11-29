@@ -64,8 +64,9 @@ if "sourceCompatibility = JavaVersion.VERSION_11" not in GRADLE or "targetCompat
     raise SystemExit("Compose dependencies require Java and AGP built-in Kotlin bytecode targets aligned to JVM 11")
 if "VERSION_1_8" in GRADLE:
     raise SystemExit("Obsolete JVM 1.8 target causes Compose inline bytecode compilation failures")
-if not re.search(r"(?m)^\s*targetSdk\s*=\s*35\s*$", GRADLE):
-    raise SystemExit("M2.5.1 must keep targetSdk 35 while raising compileSdk")
+if "targetSdk = if (android13CompatBuild) 31 else 35" not in GRADLE \
+        or "maxSdk = if (android13CompatBuild) 33 else null" not in GRADLE:
+    raise SystemExit("M2.5.1 must keep targetSdk 35 for normal builds and isolate API 33 compatibility to targetSdk 31")
 if 'id("org.jetbrains.kotlin.plugin.compose")' not in GRADLE or "compose = true" not in GRADLE:
     raise SystemExit("Compose compiler plugin/build feature configuration is missing")
 if 'lintConfig = rootProject.file("lint.xml")' not in GRADLE:
