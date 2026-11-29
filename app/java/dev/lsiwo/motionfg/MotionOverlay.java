@@ -122,14 +122,12 @@ public final class MotionOverlay extends AccessibilityService {
         Context theme = new android.view.ContextThemeWrapper(this, R.style.MotionTheme);
         screen = new FrameLayout(theme);
         surface = new SurfaceView(theme);
-        // A secure SurfaceView is intentionally omitted from screenshots and
-        // MediaProjection. This view expands to the display bounds, so FLAG_SECURE
-        // here hides the entire captured game image. Keep the presentation surface
-        // capturable; Android 14+ app-window capture separates it from the game window.
+        // Do not secure this host: Android 13 mirrors the full display, and a secure
+        // overlay surface can be replaced by black in the MediaProjection stream.
         surface.setSecure(false);
-        // On Android 13 this SurfaceView is only a parent/container. EGL renders to
-        // an app-owned child SurfaceControl with SKIP_SCREENSHOT, so MediaProjection
-        // mirrors the game but never mirrors Motion FG's generated output.
+        // On Android 13 this SurfaceView is a transparent parent/container. EGL
+        // renders to an app-owned child SurfaceControl with SKIP_SCREENSHOT, so
+        // MediaProjection mirrors the game but not Motion FG's generated output.
         if (Build.VERSION.SDK_INT < 34) surface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
         surface.setVisibility(View.VISIBLE);
         surface.getHolder().addCallback(new SurfaceHolder.Callback() {
