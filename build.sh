@@ -108,7 +108,7 @@ PYMANIFEST
 "$tools/aapt2" link -I "$android_jar" --manifest "$build/AndroidManifest.xml" \
     --java "$build/gen" -A "$project/app/assets" \
     --min-sdk-version 33 --target-sdk-version 35 \
-    --version-code 32 --version-name "1.1.5" \
+    --version-code 33 --version-name "1.1.6" \
     -o "$build/resources.apk" "$build/compiled.zip"
 
 {
