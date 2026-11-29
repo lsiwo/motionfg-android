@@ -145,43 +145,39 @@ private fun AppFrame(
 @Composable
 private fun HeaderBar() {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 620.dp)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().widthIn(max = 620.dp).padding(horizontal = 20.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_motion),
-            contentDescription = null,
-            modifier = Modifier.size(36.dp)
-        )
-        Spacer(Modifier.width(11.dp))
-        Column {
-            Text("Motion FG", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MotionInk)
-            Text(
-                stringResource(R.string.real_time_frame_engine),
-                fontSize = 9.sp,
-                letterSpacing = 1.2.sp,
-                fontWeight = FontWeight.Bold,
-                color = MotionSoft
-            )
+        Image(painter = painterResource(R.drawable.ic_motion), contentDescription = null, modifier = Modifier.size(42.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Motion FG", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = MotionInk)
+            Text(stringResource(R.string.real_time_frame_engine).uppercase(), fontSize = 9.sp,
+                letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, color = MotionSoft)
+        }
+        Surface(color = Color(0xFF172B36), shape = RoundedCornerShape(50),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)) {
+            Text("1.2  •  BETA", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                color = MotionMint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
         }
     }
 }
 
 @Composable
-private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
+private fun SectionCard(
+    highlight: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = MotionCard),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 7.dp, pressedElevation = 3.dp)
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = if (highlight) Color(0xFF17383A) else MotionCard),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (highlight) Color(0x8865B9A2) else MotionBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content
         )
     }
@@ -294,104 +290,138 @@ internal fun MainScreen(
     var showAbout by rememberSaveable { mutableStateOf(false) }
 
     AppFrame(selectedTab = 0, onGame = {}, onVideo = onOpenVideo) {
-        SectionCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                SectionTitle(stringResource(R.string.game_profile))
-                Surface(color = Color(0xFF1A3538), shape = RoundedCornerShape(10.dp)) {
-                    Text(state.syncLabel, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp), color = MotionMint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("REAL-TIME DISPLAY ENGINE", color = MotionSoft, fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.35.sp)
+                    Text(if (state.running) "Session is active" else "Ready when you are",
+                        color = MotionInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Surface(color = if (state.running) Color(0xFF17483D) else Color(0xFF202C3B),
+                    shape = RoundedCornerShape(50),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (state.running) Color(0xFF438B73) else MotionBorder)) {
+                    Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (state.running) "●" else "○", color = if (state.running) MotionMint else MotionSoft, fontSize = 9.sp)
+                        Text(if (state.running) "LIVE" else "STANDBY", color = if (state.running) MotionMint else MotionSoft,
+                            fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    }
                 }
             }
-            Text(state.goalText, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = MotionInk, fontFamily = FontFamily.Monospace)
-            Description(state.goalNote)
-            Pipeline(listOf(stringResource(R.string.stage_capture), stringResource(R.string.stage_motion), stringResource(R.string.stage_reconstruction)))
-            Description(state.overlayMessage)
-            Button(onClick = onCaptureAction, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Text(state.launchLabel, fontWeight = FontWeight.Bold)
-            }
-            if (state.lastStatus.isNotBlank()) Description(state.lastStatus)
-        }
 
-        SectionCard {
-            SectionTitle(stringResource(R.string.capture_source))
-            if (state.captureScopeSelectable) {
-                ChoiceRow(
-                    stringResource(R.string.capture_source),
-                    listOf(stringResource(R.string.capture_full_display), stringResource(R.string.capture_android_choice)),
-                    listOf(CaptureScope.FULL_DISPLAY, CaptureScope.USER_CHOICE),
-                    state.captureScope
-                ) { onIntSetting(CaptureScope.PREFERENCE, it) }
-                Description(stringResource(R.string.capture_source_help))
-            } else {
-                Description(state.captureNote)
-            }
-        }
-
-        SectionCard {
-            SectionTitle(stringResource(R.string.frame_generation))
-            ChoiceRow(stringResource(R.string.frame_generation), factorLabels(), Ui.FACTOR_VALUES.toList(), state.factor) {
-                onIntSetting(RenderSettings.FACTOR, it)
-            }
-            Description(stringResource(R.string.high_multiplier_load_warning))
-            SwitchRow(
-                stringResource(R.string.adaptive_generation),
-                stringResource(R.string.adaptive_generation_hint),
-                state.adaptive
-            ) { onBooleanSetting(RenderSettings.ADAPTIVE, it) }
-            if (state.adaptive) {
-                ChoiceRow(stringResource(R.string.output_fps_target), outputLabels(), Ui.OUTPUT_RATES.toList(), state.targetFps) {
-                    onIntSetting(RenderSettings.TARGET_FPS, it)
+            SectionCard(highlight = true) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("OUTPUT TARGET", color = MotionMint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(state.syncLabel.uppercase(), color = MotionSoft, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(state.goalText, fontSize = 42.sp, fontWeight = FontWeight.Bold, color = MotionInk,
+                        fontFamily = FontFamily.Monospace, letterSpacing = (-1.5).sp)
+                    Text("FRAME RATE", color = MotionSoft, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 8.dp))
+                }
+                Description(state.goalNote)
+                Pipeline(listOf(stringResource(R.string.stage_capture), stringResource(R.string.stage_motion), stringResource(R.string.stage_reconstruction)))
+                Description(state.overlayMessage)
+                Button(onClick = onCaptureAction, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                    Text(state.launchLabel, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
+                }
+                if (state.lastStatus.isNotBlank()) {
+                    Surface(color = Color(0xFF152A35), shape = RoundedCornerShape(12.dp)) {
+                        Text(state.lastStatus, modifier = Modifier.padding(11.dp), color = MotionSoft, fontSize = 11.sp)
+                    }
                 }
             }
-            HorizontalDivider(color = MotionBorder)
-            SwitchRow(
-                stringResource(R.string.low_latency),
-                stringResource(R.string.shows_original_frames_immediately),
-                state.lowLatency
-            ) { onBooleanSetting(RenderSettings.LOW_LATENCY, it) }
-        }
 
-        SectionCard {
-            SectionTitle(stringResource(R.string.image_processing))
-            val profileLabels = listOf(
-                stringResource(R.string.native_profile), stringResource(R.string.performance)
-            )
-            ChoiceRow(stringResource(R.string.capture_profile), profileLabels,
-                listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID), state.profile) {
-                onIntSetting(RenderSettings.PROFILE, it)
-            }
-            OutlinedButton(onClick = { showCanvas = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(state.canvasLabel)
-            }
-            SwitchRow("HDR", stringResource(R.string.hdr10_or_scrgb_output), state.hdr == RenderSettings.HDR10) {
-                onIntSetting(RenderSettings.HDR, if (it) RenderSettings.HDR10 else RenderSettings.SDR)
-            }
-            if (state.hdr == RenderSettings.HDR10) {
-                ChoiceRow(stringResource(R.string.sdr_white_in_hdr), Ui.sdrWhiteLabels().toList(), Ui.SDR_WHITE_VALUES.toList(), state.sdrWhite) {
-                    onIntSetting(RenderSettings.SDR_WHITE, it)
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SectionTitle(stringResource(R.string.capture_source))
+                        Description(state.captureNote)
+                    }
+                    Text("01", color = MotionMint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                if (state.captureScopeSelectable) {
+                    ChoiceRow(stringResource(R.string.capture_source),
+                        listOf(stringResource(R.string.capture_full_display), stringResource(R.string.capture_android_choice)),
+                        listOf(CaptureScope.FULL_DISPLAY, CaptureScope.USER_CHOICE), state.captureScope) {
+                        onIntSetting(CaptureScope.PREFERENCE, it)
+                    }
+                    Description(stringResource(R.string.capture_source_help))
                 }
             }
-        }
 
-        SectionCard {
-            OutlinedButton(onClick = { advancedExpanded = !advancedExpanded }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (advancedExpanded) stringResource(R.string.performance_settings) else stringResource(R.string.performance_settings_suffix))
-            }
-            if (advancedExpanded) {
-                ChoiceRow(stringResource(R.string.input_fps_limit), inputLabels(), Ui.INPUT_RATES.toList(), state.fps) {
-                    onIntSetting(CaptureService.FPS, it)
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(stringResource(R.string.frame_generation))
+                    Spacer(Modifier.weight(1f))
+                    Text("02", color = MotionMint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
-                SwitchRow(stringResource(R.string.fps_counter), stringResource(R.string.game_output_frames), state.counter) {
-                    onBooleanSetting(CaptureService.COUNTER, it)
+                ChoiceRow(stringResource(R.string.frame_generation), factorLabels(), Ui.FACTOR_VALUES.toList(), state.factor) {
+                    onIntSetting(RenderSettings.FACTOR, it)
                 }
+                SwitchRow(stringResource(R.string.adaptive_generation), stringResource(R.string.adaptive_generation_hint), state.adaptive) {
+                    onBooleanSetting(RenderSettings.ADAPTIVE, it)
+                }
+                if (state.adaptive) {
+                    ChoiceRow(stringResource(R.string.output_fps_target), outputLabels(), Ui.OUTPUT_RATES.toList(), state.targetFps) {
+                        onIntSetting(RenderSettings.TARGET_FPS, it)
+                    }
+                } else Description(stringResource(R.string.high_multiplier_load_warning))
+                HorizontalDivider(color = MotionBorder)
+                SwitchRow(stringResource(R.string.low_latency), stringResource(R.string.shows_original_frames_immediately),
+                    state.lowLatency) { onBooleanSetting(RenderSettings.LOW_LATENCY, it) }
             }
-        }
 
-        OutlinedButton(onClick = onOpenDemo, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.open_test_scene))
-        }
-        SectionCard {
-            OutlinedButton(onClick = { showLanguage = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.language)) }
-            OutlinedButton(onClick = { showAbout = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.about)) }
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(stringResource(R.string.image_processing))
+                    Spacer(Modifier.weight(1f))
+                    Text("03", color = MotionMint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                ChoiceRow(stringResource(R.string.capture_profile),
+                    listOf(stringResource(R.string.native_profile), stringResource(R.string.performance)),
+                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID), state.profile) {
+                    onIntSetting(RenderSettings.PROFILE, it)
+                }
+                OutlinedButton(onClick = { showCanvas = true }, modifier = Modifier.fillMaxWidth()) { Text(state.canvasLabel) }
+                SwitchRow("HDR", stringResource(R.string.hdr10_or_scrgb_output), state.hdr == RenderSettings.HDR10) {
+                    onIntSetting(RenderSettings.HDR, if (it) RenderSettings.HDR10 else RenderSettings.SDR)
+                }
+                if (state.hdr == RenderSettings.HDR10) {
+                    ChoiceRow(stringResource(R.string.sdr_white_in_hdr), Ui.sdrWhiteLabels().toList(),
+                        Ui.SDR_WHITE_VALUES.toList(), state.sdrWhite) { onIntSetting(RenderSettings.SDR_WHITE, it) }
+                }
+            }
+
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(stringResource(R.string.performance_settings))
+                    Spacer(Modifier.weight(1f))
+                    Text(if (advancedExpanded) "−" else "+", color = MotionMint, fontSize = 20.sp)
+                }
+                OutlinedButton(onClick = { advancedExpanded = !advancedExpanded }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (advancedExpanded) "Hide advanced controls" else "Show advanced controls")
+                }
+                if (advancedExpanded) {
+                    ChoiceRow(stringResource(R.string.input_fps_limit), inputLabels(), Ui.INPUT_RATES.toList(), state.fps) {
+                        onIntSetting(CaptureService.FPS, it)
+                    }
+                    SwitchRow(stringResource(R.string.fps_counter), stringResource(R.string.game_output_frames), state.counter) {
+                        onBooleanSetting(CaptureService.COUNTER, it)
+                    }
+                }
+                OutlinedButton(onClick = onOpenDemo, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_test_scene)) }
+            }
+
+            SectionCard {
+                SectionTitle("APP")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showLanguage = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.language)) }
+                    OutlinedButton(onClick = { showAbout = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.about)) }
+                }
+            }
         }
     }
 
@@ -402,22 +432,15 @@ internal fun MainScreen(
         onApply = { width, height -> onCanvas(width, height); showCanvas = false },
         onUseProfile = { onCanvas(0, 0); showCanvas = false }
     )
-    if (showLanguage) {
-        LanguageDialog(
-            current = state.language,
-            onDismiss = { showLanguage = false },
-            onSelect = { onLanguage(it); showLanguage = false }
-        )
-    }
-    if (showAbout) {
-        AlertDialog(
-            onDismissRequest = { showAbout = false },
-            title = { Text(stringResource(R.string.about)) },
-            text = { Text(stringResource(R.string.about_description) + "\n\n" + "https://github.com/lsiwo/motionfg-android/tree/main") },
-            confirmButton = { TextButton(onClick = { showAbout = false; onOpenProject() }) { Text(stringResource(R.string.open_github)) } },
-            dismissButton = { TextButton(onClick = { showAbout = false }) { Text(stringResource(android.R.string.ok)) } }
-        )
-    }
+    if (showLanguage) LanguageDialog(current = state.language, onDismiss = { showLanguage = false },
+        onSelect = { onLanguage(it); showLanguage = false })
+    if (showAbout) AlertDialog(
+        onDismissRequest = { showAbout = false },
+        title = { Text(stringResource(R.string.about)) },
+        text = { Text(stringResource(R.string.about_description) + "\n\n" + "https://github.com/lsiwo/motionfg-android/tree/main") },
+        confirmButton = { TextButton(onClick = { showAbout = false; onOpenProject() }) { Text(stringResource(R.string.open_github)) } },
+        dismissButton = { TextButton(onClick = { showAbout = false }) { Text(stringResource(android.R.string.ok)) } }
+    )
 }
 
 @Composable
@@ -491,58 +514,89 @@ internal fun VideoScreen(
     onGame: () -> Unit
 ) {
     AppFrame(selectedTab = 1, onGame = onGame, onVideo = {}) {
-        SectionCard {
-            SectionTitle(stringResource(R.string.video_processing))
-            Description(stringResource(R.string.increase_the_frame_rate_or_resolution_and_export_to_mp4))
-            Pipeline(listOf(stringResource(R.string.stage_decode), stringResource(R.string.stage_process), stringResource(R.string.stage_export)))
-            OutlinedButton(onClick = onPickVideo, modifier = Modifier.fillMaxWidth()) {
-                Text(state.inputName ?: stringResource(R.string.select_video), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("OFFLINE WORKFLOW", color = MotionSoft, fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.35.sp)
+                    Text("Video laboratory", color = MotionInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Surface(color = Color(0xFF202C3B), shape = RoundedCornerShape(50),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)) {
+                    Text("MP4", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        color = MotionMint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+            }
+            SectionCard(highlight = true) {
+                Text(stringResource(R.string.video_processing).uppercase(), color = MotionMint,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text(stringResource(R.string.increase_the_frame_rate_or_resolution_and_export_to_mp4),
+                    color = MotionSoft, fontSize = 12.sp, lineHeight = 18.sp)
+                Pipeline(listOf(stringResource(R.string.stage_decode), stringResource(R.string.stage_process), stringResource(R.string.stage_export)))
+                Surface(color = Color(0xFF12232F), shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("▣", color = MotionMint, fontSize = 22.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(state.inputName ?: stringResource(R.string.select_video),
+                                color = MotionInk, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                            Description(if (state.hasInput) "Source selected" else "Choose a source video to begin")
+                        }
+                    }
+                }
+                Button(onClick = onPickVideo, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text(if (state.hasInput) "Change source video" else stringResource(R.string.select_video), fontWeight = FontWeight.Bold)
+                }
+            }
+            SectionCard {
+                SectionTitle(stringResource(R.string.frame_rate))
+                ChoiceRow(stringResource(R.string.frame_rate), videoFactorLabels(), Ui.FACTOR_VALUES.toList(), state.factor) {
+                    onIntSetting(RenderSettings.FACTOR, it)
+                }
+                HorizontalDivider(color = MotionBorder)
+                ChoiceRow(stringResource(R.string.capture_profile),
+                    listOf(stringResource(R.string.native_profile), stringResource(R.string.performance)),
+                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID), state.profile) {
+                    onIntSetting(RenderSettings.PROFILE, it)
+                }
+            }
+            SectionCard {
+                SectionTitle(stringResource(R.string.mp4_settings))
+                ChoiceRow(stringResource(R.string.resolution),
+                    listOf(stringResource(R.string.original), "720p", "1080p", "1440p", "2160p"),
+                    listOf(0, 720, 1080, 1440, 2160), state.size) { onIntSetting("size", it) }
+                HorizontalDivider(color = MotionBorder)
+                ChoiceRow(stringResource(R.string.color),
+                    listOf(stringResource(R.string.automatic), "SDR", "HDR10"),
+                    listOf(VideoExport.AUTO_COLOR, RenderSettings.SDR, RenderSettings.HDR10), state.color) {
+                    onIntSetting(RenderSettings.HDR, it)
+                }
+                SwitchRow(stringResource(R.string.keep_audio), null, state.audio, onAudio)
+            }
+            SectionCard {
+                if (state.running) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionTitle("Export in progress")
+                        Spacer(Modifier.weight(1f))
+                        Text(if (state.progress < 0) "…" else "${state.progress}%",
+                            color = MotionMint, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+                    if (state.progress < 0) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(progress = { state.progress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
+                    Description(state.status)
+                    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel_export)) }
+                } else {
+                    SectionTitle("Render queue")
+                    Description(if (state.hasInput) "Source ready • Configure output and export when ready" else "Select a video first to enable export")
+                    Button(onClick = onExport, enabled = state.hasInput, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Text(stringResource(R.string.export_mp4), fontWeight = FontWeight.Bold)
+                    }
+                    if (state.status.isNotBlank()) Description(state.status)
+                }
             }
         }
-        SectionCard {
-            SectionTitle(stringResource(R.string.frame_rate))
-            ChoiceRow(stringResource(R.string.frame_rate), videoFactorLabels(), Ui.FACTOR_VALUES.toList(), state.factor) {
-                onIntSetting(RenderSettings.FACTOR, it)
-            }
-            Description(stringResource(R.string.high_multiplier_load_warning))
-            HorizontalDivider(color = MotionBorder)
-            ChoiceRow(
-                stringResource(R.string.capture_profile),
-                listOf(stringResource(R.string.native_profile), stringResource(R.string.performance)),
-                listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID), state.profile
-            ) { onIntSetting(RenderSettings.PROFILE, it) }
-        }
-        SectionCard {
-            SectionTitle(stringResource(R.string.mp4_settings))
-            ChoiceRow(
-                stringResource(R.string.resolution),
-                listOf(stringResource(R.string.original), "720p", "1080p", "1440p", "2160p"),
-                listOf(0, 720, 1080, 1440, 2160), state.size
-            ) { onIntSetting("size", it) }
-            HorizontalDivider(color = MotionBorder)
-            ChoiceRow(
-                stringResource(R.string.color),
-                listOf(stringResource(R.string.automatic), "SDR", "HDR10"),
-                listOf(VideoExport.AUTO_COLOR, RenderSettings.SDR, RenderSettings.HDR10), state.color
-            ) { onIntSetting(RenderSettings.HDR, it) }
-            SwitchRow(stringResource(R.string.keep_audio), null, state.audio, onAudio)
-        }
-        if (state.running) {
-            if (state.progress < 0) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            } else {
-                LinearProgressIndicator(
-                    progress = { state.progress.coerceIn(0, 100) / 100f },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel_export)) }
-        } else {
-            Button(onClick = onExport, enabled = state.hasInput, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Text(stringResource(R.string.export_mp4), fontWeight = FontWeight.Bold)
-            }
-        }
-        if (state.status.isNotBlank()) Description(state.status)
     }
 }
 
