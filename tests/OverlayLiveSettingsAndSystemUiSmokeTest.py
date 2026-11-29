@@ -51,21 +51,27 @@ require("WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY" in OVERLAY,
 require("bubbleLayout.y = clamp(bubbleY < 0 ? top + Ui.dp(this, 54) : bubbleY, top, bottom);" in OVERLAY,
         "The draggable bubble must be constrained below system-bar insets")
 
-# System UI is handled by compositor z-order; don't inspect the window tree or
-# suspend the GPU engine for volume/shade animations.
+# System UI visibility is checked only after a debounced accessibility event.
+# The renderer must yield its pixels without suspending capture or the GPU worker.
 require("performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)" in OVERLAY,
         "The quick panel must preserve an explicit notification-shade action")
 require("engine.setSuspended(comparing);" in OVERLAY,
         "Only explicit original-frame comparison may suspend rendering")
-require("main.postDelayed(inspectWindows, 80L);" not in OVERLAY,
-        "Window-change bursts must not trigger synchronous accessibility window scans")
+require("main.postDelayed(inspectSystemUi, 90L);" in OVERLAY,
+        "System UI window inspection must be debounced instead of running for every event")
+require("hasBlockingSystemUiWindow()" in OVERLAY and "AccessibilityWindowInfo.TYPE_SYSTEM" in OVERLAY,
+        "System UI overlays must be identified from system windows")
+require("systemUiVisible = visible;" in OVERLAY,
+        "Detected System UI visibility must be applied to the overlay state")
 visibility_start = OVERLAY.index("private void applyOutputVisibility()")
 visibility_end = OVERLAY.index("@Override public void onAccessibilityEvent", visibility_start)
 visibility = OVERLAY[visibility_start:visibility_end]
 require("int dimension = outputReady && captureSafe" in visibility,
         "The EGL host must keep its existing readiness-based size policy")
-require("boolean show = !comparing;" in visibility,
-        "Transient system UI must not hide the generated frame surface")
+require("boolean show = !comparing && !systemUiVisible;" in visibility,
+        "Generated output must yield while Android System UI is visible")
+require("excludedOutput.setVisible(show);" in visibility,
+        "Android 13 child SurfaceControl must also yield to System UI")
 require("surface.setAlpha(show ? 1f : 0f);" in visibility,
         "Explicit comparison must hide generated output through compositor alpha without detaching EGL")
 
