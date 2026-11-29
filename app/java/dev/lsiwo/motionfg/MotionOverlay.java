@@ -195,6 +195,7 @@ public final class MotionOverlay extends AccessibilityService {
         }
         applyInsets();
         windows.addView(screen, screenLayout);
+        meter.post(this::placeMeter);
         // Initialize the 1x1 pass-through surface and the waiting FPS readout now;
         // setOutputReady(false) may not be called because false is the initial state.
         applyOutputVisibility();
