@@ -174,7 +174,7 @@
     <string name="setting_could_not_be_applied" formatted="false">"This setting could not be applied. The current capture session is still running."</string>
     <string name="interpolation_fell_back_to_source_frames" formatted="false">"The interpolation pass failed. Safe source-frame output is active for this session."</string>
     <string name="profile_native_hint">Full-resolution capture, precise motion search and edge-aware reconstruction</string>
-    <string name="profile_performance_hint">85% capture scale, fast motion analysis and adaptive GPU load shedding</string>
+    <string name="profile_performance_hint" formatted="false">85% capture scale, fast motion analysis and adaptive GPU load shedding</string>
     <string name="profile_live_hint">Native and Performance change the motion-analysis pipeline immediately; capture scale changes at the next session.</string>
     <string name="capture_profile" formatted="false">"Processing mode"</string>
     <string name="export_interrupted">Export was interrupted when Android reclaimed the process. Select Export MP4 to start again.</string>

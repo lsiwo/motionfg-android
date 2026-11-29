@@ -174,7 +174,7 @@
     <string name="setting_could_not_be_applied" formatted="false">"Не удалось применить настройку. Текущий сеанс захвата продолжает работать."</string>
     <string name="interpolation_fell_back_to_source_frames" formatted="false">"Ошибка генерации промежуточного кадра. Для стабильности включён вывод исходных кадров до перезапуска."</string>
     <string name="profile_native_hint">Полное разрешение, точный поиск движения и контурно-зависимая реконструкция</string>
-    <string name="profile_performance_hint">Захват 85%, быстрый анализ движения и адаптивная нагрузка GPU</string>
+    <string name="profile_performance_hint" formatted="false">Захват 85%, быстрый анализ движения и адаптивная нагрузка GPU</string>
     <string name="profile_live_hint">Режимы Нативный и Производительность сразу меняют алгоритм анализа; масштаб захвата применяется при следующем запуске.</string>
     <string name="capture_profile" formatted="false">"Режим обработки"</string>
     <string name="export_interrupted">Экспорт прерван: Android завершил процесс приложения. Выберите «Экспорт MP4», чтобы запустить его снова.</string>

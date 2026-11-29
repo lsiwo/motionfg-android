@@ -3,6 +3,7 @@
 from html.parser import HTMLParser
 from pathlib import Path
 import re
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 IGNORE = (ROOT / ".gitignore").read_text(encoding="utf-8")
@@ -22,6 +23,11 @@ for pattern in (".gradle/", ".idea/", ".kotlin/", "**/build/", "local.properties
 require((ROOT / "profile-captures/README.md").is_file(), "Keep the privacy guidance while excluding raw device captures")
 require(not list((ROOT / "app/java").rglob("tests/*.java")),
         "Java smoke tests must stay under /tests and must not be compiled into the production APK")
+for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
+    root = ET.parse(ROOT / resource).getroot()
+    hint = root.find("string[@name='profile_performance_hint']")
+    require(hint is not None and hint.attrib.get("formatted") == "false" and "%" in (hint.text or ""),
+            f"Literal percent in profile_performance_hint must not be parsed as a format placeholder: {resource}")
 
 # Version metadata must agree across Gradle, legacy builders and release CI.
 require(re.search(r'\bversionCode\s*=\s*28\b', GRADLE) is not None, "Gradle versionCode must be 28")
