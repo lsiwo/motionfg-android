@@ -1,74 +1,128 @@
 package dev.lsiwo.motionfg;
 
+import android.graphics.PixelFormat;
 import android.os.Build;
 import android.util.Log;
+import android.view.Surface;
 import android.view.SurfaceControl;
 import android.view.SurfaceView;
 
-import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 /**
- * Excludes Motion FG's own output buffer from Android 13 full-display mirroring.
+ * Creates an app-owned child layer beneath a SurfaceView and excludes only that
+ * child layer from Android 13 screen mirroring.
  *
- * Android 13 does not expose the MediaProjection single-app source chooser. The
- * SurfaceControl SKIP_SCREENSHOT flag is the only per-layer mechanism that tells
- * SurfaceFlinger to omit an app's own rendered surface from mirroring/recording
- * without making the surface secure (which can blank the capture).
- *
- * The transaction method is @hide, therefore this adapter uses guarded reflection.
- * Callers must fail closed and keep the output surface collapsed if it is unavailable.
+ * SurfaceView.getSurfaceControl() is used solely as a parent, which is its documented
+ * public use. The child SurfaceControl is owned by Motion FG, so the hidden
+ * setSkipScreenshot transaction does not mutate the read-only SurfaceView control.
  */
 final class CaptureSurfaceExclusion {
     private static final String TAG = "MotionFG";
 
     private CaptureSurfaceExclusion() { }
 
-    static boolean exclude(SurfaceView view) {
-        if (view == null) return false;
-        if (Build.VERSION.SDK_INT >= 34) return true;
-        if (Build.VERSION.SDK_INT < 29 || !view.isAttachedToWindow()) return false;
+    static OutputSurface create(SurfaceView host, int width, int height) {
+        if (Build.VERSION.SDK_INT >= 34 || Build.VERSION.SDK_INT < 29 || host == null) return null;
+        SurfaceControl parent = host.getSurfaceControl();
+        if (parent == null || !parent.isValid()) return null;
 
-        SurfaceControl control;
+        SurfaceControl child = null;
+        Surface output = null;
         try {
-            control = view.getSurfaceControl();
-        } catch (RuntimeException error) {
-            Log.e(TAG, "Could not obtain Motion FG output SurfaceControl", error);
-            return false;
-        }
-        if (control == null) return false;
+            child = new SurfaceControl.Builder()
+                    .setName("Motion FG generated output (excluded from capture)")
+                    .setParent(parent)
+                    .setBufferSize(Math.max(1, width), Math.max(1, height))
+                    .setFormat(PixelFormat.RGBA_8888)
+                    .setOpaque(true)
+                    .build();
 
-        Object transaction = null;
-        try {
-            Class<?> transactionClass = Class.forName("android.view.SurfaceControl$Transaction");
-            Constructor<?> constructor = transactionClass.getConstructor();
-            transaction = constructor.newInstance();
+            // The transaction changes only the SurfaceControl created above.
+            SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
+            try {
+                Method setSkipScreenshot = SurfaceControl.Transaction.class.getDeclaredMethod(
+                        "setSkipScreenshot", SurfaceControl.class, boolean.class);
+                setSkipScreenshot.setAccessible(true);
+                setSkipScreenshot.invoke(transaction, child, true);
+                transaction.show(child);
+                transaction.apply();
+            } finally {
+                transaction.close();
+            }
 
-            Method setSkipScreenshot = transactionClass.getDeclaredMethod(
-                    "setSkipScreenshot", SurfaceControl.class, boolean.class);
-            setSkipScreenshot.setAccessible(true);
-            setSkipScreenshot.invoke(transaction, control, true);
-
-            Method apply = transactionClass.getMethod("apply");
-            apply.invoke(transaction);
-            Log.i(TAG, "SurfaceFlinger SKIP_SCREENSHOT enabled for Motion FG output surface");
-            return true;
+            output = new Surface(child);
+            if (!output.isValid()) throw new IllegalStateException("Excluded EGL output surface is invalid");
+            Log.i(TAG, "Created app-owned EGL output child with SKIP_SCREENSHOT");
+            return new OutputSurface(child, output);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             Throwable cause = error;
-            if (error instanceof java.lang.reflect.InvocationTargetException
-                    && ((java.lang.reflect.InvocationTargetException) error).getCause() != null) {
-                cause = ((java.lang.reflect.InvocationTargetException) error).getCause();
+            if (error instanceof InvocationTargetException
+                    && ((InvocationTargetException) error).getCause() != null) {
+                cause = ((InvocationTargetException) error).getCause();
             }
-            Log.e(TAG, "This Android build does not allow per-surface capture exclusion; "
-                    + "keeping Motion FG output at 1x1 to avoid self-capture feedback", cause);
-            return false;
-        } finally {
-            if (transaction != null) {
+            Log.e(TAG, "Could not create a mirrored-display-safe EGL output child", cause);
+            if (output != null) output.release();
+            if (child != null) {
                 try {
-                    transaction.getClass().getMethod("close").invoke(transaction);
-                } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // The transaction has already been applied; some OEM builds do not expose close().
+                    new SurfaceControl.Transaction().remove(child).apply();
+                } catch (RuntimeException cleanupError) {
+                    Log.w(TAG, "Could not remove failed output child", cleanupError);
                 }
+                child.release();
+            }
+            return null;
+        }
+    }
+
+    static final class OutputSurface implements AutoCloseable {
+        private SurfaceControl control;
+        private Surface surface;
+
+        OutputSurface(SurfaceControl control, Surface surface) {
+            this.control = control;
+            this.surface = surface;
+        }
+
+        Surface surface() {
+            return surface;
+        }
+
+        boolean resize(int width, int height) {
+            Surface currentSurface = surface;
+            SurfaceControl currentControl = control;
+            if (currentSurface == null || currentControl == null || !currentSurface.isValid()
+                    || width < 1 || height < 1) return false;
+            try {
+                int result = currentSurface.setBuffersGeometry(width, height, PixelFormat.RGBA_8888);
+                if (result != 0) {
+                    Log.e(TAG, "Surface.setBuffersGeometry failed: " + result);
+                    return false;
+                }
+                new SurfaceControl.Transaction()
+                        .setBufferSize(currentControl, width, height)
+                        .apply();
+                return true;
+            } catch (RuntimeException error) {
+                Log.e(TAG, "Could not resize excluded output child", error);
+                return false;
+            }
+        }
+
+        @Override public void close() {
+            Surface oldSurface = surface;
+            SurfaceControl oldControl = control;
+            surface = null;
+            control = null;
+            if (oldSurface != null) oldSurface.release();
+            if (oldControl != null) {
+                try {
+                    new SurfaceControl.Transaction().remove(oldControl).apply();
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "Output child was already detached", error);
+                }
+                oldControl.release();
             }
         }
     }
