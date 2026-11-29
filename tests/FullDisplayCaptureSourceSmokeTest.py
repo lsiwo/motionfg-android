@@ -29,19 +29,25 @@ checks = {
         'layout(bubbleSize, bubbleSize, true, "Motion FG controls")' in overlay and
         'layout(0, 0, true, "Motion FG quick settings")' in overlay and
         "if (secure) flags |= WindowManager.LayoutParams.FLAG_SECURE;" not in overlay,
-    "Android 13 applies SurfaceFlinger screenshot exclusion before attaching EGL output":
-        "refreshOutputCaptureExclusion();" in overlay and
-        overlay.index("refreshOutputCaptureExclusion();") < overlay.index("render.setOutput("),
+    "Android 13 creates an excluded child layer before attaching EGL output":
+        "CaptureSurfaceExclusion.create(surface," in overlay and
+        "outputSurface = excludedOutput == null ? null : excludedOutput.surface();" in overlay and
+        overlay.index("CaptureSurfaceExclusion.create(surface,") < overlay.index("render.setOutput(outputSurface,"),
     "The output is expanded only after capture exclusion succeeds":
         "outputReady && captureSafe" in overlay and
         "Build.VERSION.SDK_INT >= 34 || outputExcludedFromCapture" in overlay,
-    "SurfaceFlinger output exclusion uses SKIP_SCREENSHOT, not FLAG_SECURE":
-        '"setSkipScreenshot"' in exclusion and "setSkipScreenshot" in exclusion and
-        "apply.invoke(transaction)" in exclusion,
+    "SurfaceFlinger output exclusion is applied to Motion FG's own child, not the read-only SurfaceView parent":
+        ".setParent(parent)" in exclusion and "new Surface(child)" in exclusion and
+        "setSkipScreenshot" in exclusion and "setSkipScreenshot.invoke(transaction, child, true)" in exclusion and
+        "transaction.show(child)" in exclusion and "transaction.apply()" in exclusion,
     "Unavailable OEM exclusion fails closed instead of self-capturing":
-        "return false;" in exclusion and
-        "keeping Motion FG output at 1x1" in exclusion and
+        "outputExcludedFromCapture = outputSurface != null;" in overlay and
+        "outputReady && captureSafe" in overlay and
         "capture_output_exclusion_unavailable" in overlay,
+    "The API 33 SurfaceView parent is transparent and is not the EGL target":
+        "setFormat(PixelFormat.TRANSLUCENT)" in overlay and
+        "clearTransparentHost(holder.getSurface())" in overlay and
+        "render.setOutput(outputSurface" in overlay and "render.setOutput(holder.getSurface()" not in overlay,
     "Fullscreen sessions keep the renderer alive for full-display mode":
         "if (fullDisplayCapture)" in visibility and
         "whole-display capture ignores app visibility" in visibility,
