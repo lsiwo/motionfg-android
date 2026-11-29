@@ -45,7 +45,7 @@ Motion FG — Android-проект генерации промежуточных
 ./verify.sh
 ```
 
-В Windows используй `tools/verify.ps1` или ` .\gradlew.bat :app:verifySource`. Проверка совместимости Gradle и старой Java-сборки доступна через `:app:verifyBuildParity`; ей нужны Android SDK и legacy toolchain. Подробности: [BUILD_MIGRATION.md](BUILD_MIGRATION.md) и [BUILD_TROUBLESHOOTING.md](BUILD_TROUBLESHOOTING.md).
+В Windows используй `tools/verify.ps1` или `.\gradlew.bat :app:verifySource`. Проверка совместимости Gradle и старой Java-сборки доступна через `:app:verifyBuildParity`; ей нужны Android SDK и legacy toolchain. Подробности: [BUILD_MIGRATION.md](BUILD_MIGRATION.md) и [BUILD_TROUBLESHOOTING.md](BUILD_TROUBLESHOOTING.md).
 
 Пошаговая настройка Android SDK и Windows-сборки: [BUILDING.ru.md](BUILDING.ru.md).
 
