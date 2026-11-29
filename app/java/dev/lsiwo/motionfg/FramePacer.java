@@ -284,16 +284,19 @@ final class FramePacer {
         long due = nextOutputAt == 0 ? now : nextOutputAt;
         if (now + TIMER_TOLERANCE < due) return false;
 
-        // A late display callback must not leave the content clock behind the
-        // presentation clock. Skip expired output instants once, then synthesize the
-        // newest phase. The skip is committed only when present() succeeds.
+        // A late display callback may skip expired *output deadlines*, but it must
+        // not jump the source-content clock by the same amount. Doing both caused a
+        // slow source (15-30 FPS) to leap over several interpolation phases after a
+        // delayed callback, which looked like a visible hitch. Keep content advancing
+        // by one target period per successfully presented frame; re-anchor only the
+        // output deadline and retain the missed count for adaptive pressure telemetry.
         long late = Math.max(0L, now - due);
         long skipped = late <= TIMER_TOLERANCE ? 0L
                 : (late + TIMER_TOLERANCE) / Math.max(1L, targetPeriod);
         skipped = Math.min(skipped, Long.MAX_VALUE / Math.max(1L, targetPeriod));
         long skippedNs = skipped * targetPeriod;
         long outputAt = saturatingAdd(due, skippedNs);
-        long scheduledContentTime = saturatingAdd(contentTime, skippedNs);
+        long scheduledContentTime = contentTime;
 
         if (front == NONE) {
             if (pending == NONE) return false;
