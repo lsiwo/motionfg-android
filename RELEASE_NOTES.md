@@ -1,6 +1,6 @@
 # Motion FG 1.2.0
 
-Liquid Glass-inspired interface refresh, draggable FPS counter, safer overlay behavior around Android system windows, adaptive EGL swap-backpressure scheduling, and expanded Native/Performance stability and regression coverage. No measured FPS uplift or latency reduction is claimed before target-device profiling.
+Liquid Glass-inspired interface refresh, draggable FPS counter, Android System UI coexistence, display-vsync adaptive pacing with drift-free timeline commits, adaptive EGL swap-backpressure scheduling, and expanded Native/Performance stability and regression coverage. No measured FPS uplift or latency reduction is claimed before target-device profiling.
 
 ---
 
