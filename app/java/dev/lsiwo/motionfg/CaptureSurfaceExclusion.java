@@ -46,7 +46,7 @@ final class CaptureSurfaceExclusion {
                         "setSkipScreenshot", SurfaceControl.class, boolean.class);
                 setSkipScreenshot.setAccessible(true);
                 setSkipScreenshot.invoke(transaction, child, true);
-                transaction.show(child);
+                invoke(transaction, "show", new Class<?>[] { SurfaceControl.class }, child);
                 transaction.apply();
             } finally {
                 transaction.close();
@@ -67,7 +67,8 @@ final class CaptureSurfaceExclusion {
             if (child != null) {
                 SurfaceControl.Transaction cleanup = new SurfaceControl.Transaction();
                 try {
-                    cleanup.remove(child).apply();
+                    invoke(cleanup, "remove", new Class<?>[] { SurfaceControl.class }, child);
+                    cleanup.apply();
                 } catch (RuntimeException cleanupError) {
                     Log.w(TAG, "Could not remove failed output child", cleanupError);
                 } finally {
@@ -77,6 +78,13 @@ final class CaptureSurfaceExclusion {
             }
             return null;
         }
+    }
+
+    private static Object invoke(Object target, String name, Class<?>[] parameterTypes, Object... args)
+            throws ReflectiveOperationException {
+        Method method = target.getClass().getDeclaredMethod(name, parameterTypes);
+        method.setAccessible(true);
+        return method.invoke(target, args);
     }
 
     static final class OutputSurface implements AutoCloseable {
@@ -98,8 +106,10 @@ final class CaptureSurfaceExclusion {
             if (currentSurface == null || currentControl == null || !currentSurface.isValid()
                     || width < 1 || height < 1) return false;
             try {
-                int result = currentSurface.setBuffersGeometry(width, height, PixelFormat.RGBA_8888);
-                if (result != 0) {
+                Object result = invoke(currentSurface, "setBuffersGeometry",
+                        new Class<?>[] { int.class, int.class, int.class },
+                        width, height, PixelFormat.RGBA_8888);
+                if (result instanceof Integer && ((Integer) result) != 0) {
                     Log.e(TAG, "Surface.setBuffersGeometry failed: " + result);
                     return false;
                 }
@@ -125,7 +135,8 @@ final class CaptureSurfaceExclusion {
             if (oldControl != null) {
                 SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
                 try {
-                    transaction.remove(oldControl).apply();
+                    invoke(transaction, "remove", new Class<?>[] { SurfaceControl.class }, oldControl);
+                    transaction.apply();
                 } catch (RuntimeException error) {
                     Log.w(TAG, "Output child was already detached", error);
                 } finally {
