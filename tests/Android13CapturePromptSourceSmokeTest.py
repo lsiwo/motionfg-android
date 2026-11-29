@@ -18,7 +18,7 @@ checks = {
         "PROJECTION_SOURCE_APP_CONTENT, false" in main and
         "setInitiallySelectedSource(appSource)" in main,
     "Android 13 always uses the standard full-screen consent intent":
-        "else manager.createScreenCaptureIntent()" in main and "sdkInt < 34" in scope,
+        "else -> manager.createScreenCaptureIntent()" in main and "sdkInt < 34" in scope,
     "Android 14+ resolves to user-choice, not full-display":
         "if (sdkInt < 34) return FULL_DISPLAY;" in scope and "return USER_CHOICE;" in scope,
     "Consent result retains the effective capture-scope contract":
