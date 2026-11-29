@@ -149,14 +149,21 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          .\gradlew.bat --no-daemon --stacktrace -Pmotionfg.android13Compat=true :app:assembleDebug
+          .\gradlew.bat --no-daemon --stacktrace "-Pmotionfg.android13Compat=true" :app:assembleDebug
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $Apk = 'app/build/outputs/apk/debug/app-debug.apk'
-          $Badging = & "$env:ANDROID_HOME\build-tools\36.0.0\aapt.exe" dump badging $Apk
-          if ($LASTEXITCODE -ne 0) { throw 'aapt could not inspect the Android 13 compatibility APK.' }
+          $Aapt = "$env:ANDROID_HOME\build-tools\36.0.0\aapt.exe"
+          $Badging = & $Aapt dump badging $Apk
+          if ($LASTEXITCODE -ne 0) { throw 'aapt badging could not inspect the Android 13 compatibility APK.' }
+          $ManifestTree = & $Aapt dump xmltree $Apk AndroidManifest.xml
+          if ($LASTEXITCODE -ne 0) { throw 'aapt xmltree could not inspect the Android 13 compatibility manifest.' }
           $BadgingText = $Badging -join "`n"
-          foreach ($Required in @("sdkVersion:'33'", "targetSdkVersion:'31'", "maxSdkVersion:'33'")) {
+          $ManifestText = $ManifestTree -join "`n"
+          foreach ($Required in @("sdkVersion:'33'", "targetSdkVersion:'31'")) {
             if (-not $BadgingText.Contains($Required)) { throw "Android 13 compatibility APK metadata is missing: $Required" }
+          }
+          if ($ManifestText -notmatch 'android:maxSdkVersion.*0x21') {
+            throw 'Android 13 compatibility APK must be capped at API 33.'
           }
           Copy-Item $Apk 'MotionFG-Android13-compat-test.apk' -Force
 
