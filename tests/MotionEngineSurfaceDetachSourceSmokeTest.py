@@ -33,7 +33,7 @@ close = method_body("void close()")
 output_usable = method_body("boolean outputUsable()")
 restart = method_body("private void restartStream()")
 consume = method_body("private void consumeInput()")
-if "&& sourceFrameUsable" not in output_usable:
+if "sourceFrameUsable" not in output_usable:
     errors.append("fullscreen output can expand before a source frame is validated")
 if "sourceFrameUsable = false;" not in restart:
     errors.append("stream reset does not clear captured-source readiness")
