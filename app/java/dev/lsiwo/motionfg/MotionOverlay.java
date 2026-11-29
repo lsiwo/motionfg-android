@@ -155,6 +155,7 @@ public final class MotionOverlay extends AccessibilityService {
             }
 
             @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+                if (Build.VERSION.SDK_INT < 34) clearTransparentHost(holder.getSurface());
                 publishOutput();
             }
 
