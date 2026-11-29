@@ -18,8 +18,8 @@ checks = {
         "FLAG_SECURE" not in pass_through,
     "The transparent presentation host is non-secure":
         'screenLayout = layout(-1, -1, false, false, "Motion FG presentation")' in overlay,
-    "Output surface remains secure to avoid recapturing processed frames":
-        "surface.setSecure(true);" in overlay,
+    "Output SurfaceView is capturable and cannot black out the full-display source":
+        "surface.setSecure(false);" in overlay and "surface.setSecure(true);" not in overlay,
     "Quick settings retain their independent secure-window option":
         "if (secure) flags |= WindowManager.LayoutParams.FLAG_SECURE;" in overlay,
     "Explicit full-display sessions ignore app visibility callbacks":
