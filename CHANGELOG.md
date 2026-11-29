@@ -5,7 +5,8 @@
 - Rebuild the game and video dashboards with a clearer output-target hero, live/standby status, grouped settings and refreshed visual hierarchy.
 - Redesign the in-game quick panel into live-status, generation, image-processing and capture sections.
 - Move the draggable FPS counter into its own touchable accessibility window while keeping the full-screen presentation host non-touchable for game input pass-through. Persist and clamp its position.
-- Remove synchronous accessibility-window scans from volume/shade animation callbacks. System surfaces are left to compositor z-order; transient panels no longer hide the EGL host or suspend/restart the GPU pipeline.
+- Debounce accessibility window events and temporarily yield the generated EGL layer plus compact FG controls to Android System UI (including OEM volume/shade panels). Keep MediaProjection, EGL and the GPU worker running; only explicit original-frame comparison suspends rendering.
+- Drive adaptive output from Choreographer display-vsync callbacks instead of Handler millisecond timers. Commit the content clock and output deadline together only after a successful frame submission, and account for expired output periods after late callbacks.
 - Add adaptive EGL swap-backpressure handling using EMA/hysteresis and Choreographer-paced staging; preserve the selected target FPS.
 - Preserve device-aware Native/Performance budgets, stall-safe cadence estimation and demand-driven luminance work.
 - Add regression coverage for touch routing, system UI coexistence, swap backpressure, runtime integrity and Linux/Windows builds.
