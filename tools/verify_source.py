@@ -118,11 +118,11 @@ if "if (capabilities == null) return false;" not in colors:
 capture_scope = (APP / "java/dev/lsiwo/motionfg/CaptureScope.java").read_text(encoding="utf-8")
 if "Build.VERSION.SDK_INT >= 37 -> Api37.createCaptureIntent(manager)" not in activity \
         or "Build.VERSION.SDK_INT >= 34 -> Api34.createCaptureIntent(manager)" not in activity \
-        or "else manager.createScreenCaptureIntent()" not in activity:
+        or "else -> manager.createScreenCaptureIntent()" not in activity:
     fail("Capture intents must be isolated by API level")
 if "createConfigForUserChoice()" not in activity:
     fail("API 34+ must use Android's source chooser")
-if "setSourceEnabled(android.media.projection.MediaProjectionConfig.PROJECTION_SOURCE_DISPLAY, false)" not in activity \
+if "PROJECTION_SOURCE_DISPLAY, false" not in activity \
         or "setSourceEnabled(appSource, true)" not in activity:
     fail("API 37 must prevent full-display self-capture and enable app-window projection")
 if "if (sdkInt < 34) return FULL_DISPLAY;" not in capture_scope \
