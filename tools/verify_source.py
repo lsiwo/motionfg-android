@@ -202,9 +202,13 @@ if "windows.addView(screen, screenLayout);" not in capture_overlay \
         or "windows.addView(meter, meterLayout);" not in capture_overlay:
     fail("The presentation host and draggable FPS counter must use separate touchable/pass-through windows")
 if "engine.setSuspended(comparing);" not in capture_overlay \
-        or "boolean show = !comparing;" not in capture_overlay \
-        or "main.postDelayed(inspectWindows, 80L);" in capture_overlay:
-    fail("Transient system UI must not poll accessibility windows or suspend/hide the EGL renderer")
+        or "boolean show = !comparing && !systemUiVisible;" not in capture_overlay \
+        or "main.postDelayed(inspectWindows, 80L);" in capture_overlay \
+        or "main.postDelayed(inspectSystemUi, 90L);" not in capture_overlay \
+        or "private boolean hasBlockingSystemUiWindow()" not in capture_overlay \
+        or "item.isActive()" in capture_overlay or "item.isFocused()" in capture_overlay \
+        or "bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);" not in capture_overlay:
+    fail("Transient System UI must be debounced, ignore persistent focused bars, and yield only generated output")
 service = (APP / "java/dev/lsiwo/motionfg/CaptureService.java").read_text(encoding="utf-8")
 if "COUNTER_CHANGED.equals(request.getAction())" not in service:
     fail("Live FPS-counter changes are not routed to the capture service")
