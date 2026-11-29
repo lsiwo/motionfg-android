@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "release-notes/v1.1.1.ru.md"
+      - "release-notes/v1.1.1.en.md"
   workflow_dispatch:
 
 permissions:
@@ -18,17 +19,28 @@ jobs:
       - name: Check out release notes
         uses: actions/checkout@v7
 
+      - name: Compose bilingual release description
+        run: |
+          {
+            printf '# Motion FG 1.1.1\n\n'
+            cat release-notes/v1.1.1.en.md
+            printf '\n---\n\n'
+            cat release-notes/v1.1.1.ru.md
+          } > /tmp/release-notes-v1.1.1.md
+
       - name: Update GitHub Release description
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release edit v1.1.1 --notes-file release-notes/v1.1.1.ru.md
+          gh release edit v1.1.1 --notes-file /tmp/release-notes-v1.1.1.md
 
       - name: Verify published description
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view v1.1.1 --json body --jq .body > /tmp/release-body.md
-          grep -Fq "Генерация промежуточных кадров для Android-игр и видео" /tmp/release-body.md
-          grep -Fq "Известные ограничения" /tmp/release-body.md
-          echo "Release v1.1.1 description updated and verified."
+          grep -Fq 'Intermediate frame generation for Android games and videos' /tmp/release-body.md
+          grep -Fq 'Known limitations' /tmp/release-body.md
+          grep -Fq 'Генерация промежуточных кадров для Android-игр и видео' /tmp/release-body.md
+          grep -Fq 'Известные ограничения' /tmp/release-body.md
+          echo 'Bilingual release v1.1.1 description updated and verified.'
