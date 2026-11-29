@@ -68,7 +68,7 @@ if ! command -v javac >/dev/null; then
     exit 1
 fi
 
-signing_key=${MOTION_FG_KEYSTORE:-"$project/motionfg-local.p12"}
+signing_key=${MOTION_FG_KEYSTORE:-"$project/out/signing/motionfg-local.p12"}
 key_alias=${MOTION_FG_KEY_ALIAS:-motionfg}
 if [[ -n ${MOTION_FG_KEYSTORE:-} && ! -f "$signing_key" ]]; then
     printf '%s\n' 'MOTION_FG_KEYSTORE does not point to an existing signing key.' >&2
@@ -141,6 +141,7 @@ fi
 "$tools/zipalign" 4 "$build/resources.apk" "$build/aligned.apk"
 
 if [[ ! -f "$signing_key" ]]; then
+    if [[ -z ${MOTION_FG_KEYSTORE:-} ]]; then mkdir -p "$(dirname -- "$signing_key")"; fi
     (
         umask 077
         keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$signing_key" \

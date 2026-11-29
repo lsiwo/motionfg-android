@@ -20,6 +20,8 @@ def require(condition: bool, message: str) -> None:
 for pattern in (".gradle/", ".idea/", ".kotlin/", "**/build/", "local.properties", "*.apk", "*.aab", "*.p12", "*.jks", "*.keystore", ".env", "/profile-captures/**", "!/profile-captures/README.md", "/out/"):
     require(pattern in IGNORE, f"Missing public-repository ignore rule: {pattern}")
 require((ROOT / "profile-captures/README.md").is_file(), "Keep the privacy guidance while excluding raw device captures")
+require(not list((ROOT / "app/java").rglob("tests/*.java")),
+        "Java smoke tests must stay under /tests and must not be compiled into the production APK")
 
 # Version metadata must agree across Gradle, legacy builders and release CI.
 require(re.search(r'\bversionCode\s*=\s*28\b', GRADLE) is not None, "Gradle versionCode must be 28")

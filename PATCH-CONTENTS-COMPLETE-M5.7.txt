@@ -1,2 +1,0 @@
-Superseded by PATCH-CONTENTS-COMPLETE-M5.8.txt.
-Use PATCH-INSTRUCTIONS-COMPLETE-M5.8-RU.md for the current accumulated patch.

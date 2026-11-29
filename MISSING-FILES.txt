@@ -1,3 +1,0 @@
-﻿gradle\libs.versions.toml
-app\proguard-rules.pro
-app\lint-baseline.xml

@@ -77,7 +77,7 @@ try {
 
     $env:MOTION_FG_STORE_PASS = if ($env:MOTION_FG_STORE_PASS) { $env:MOTION_FG_STORE_PASS } else { 'android' }
     $env:MOTION_FG_KEY_PASS = if ($env:MOTION_FG_KEY_PASS) { $env:MOTION_FG_KEY_PASS } else { $env:MOTION_FG_STORE_PASS }
-    $KeyStore = if ($env:MOTION_FG_KEYSTORE) { $env:MOTION_FG_KEYSTORE } else { Join-Path $ProjectRoot 'motionfg-local.p12' }
+    $KeyStore = if ($env:MOTION_FG_KEYSTORE) { $env:MOTION_FG_KEYSTORE } else { Join-Path $ProjectRoot 'out\signing\motionfg-local.p12' }
     $KeyAlias = if ($env:MOTION_FG_KEY_ALIAS) { $env:MOTION_FG_KEY_ALIAS } else { 'motionfg' }
     if ($env:MOTION_FG_KEYSTORE -and -not (Test-Path -LiteralPath $KeyStore -PathType Leaf)) {
         throw 'MOTION_FG_KEYSTORE does not point to an existing signing key.'
@@ -180,6 +180,7 @@ try {
 
     Invoke-Checked -FilePath $Zipalign -Arguments @('4', $ResourcesApk, $AlignedApk)
     if (-not (Test-Path -LiteralPath $KeyStore)) {
+        if (-not $env:MOTION_FG_KEYSTORE) { New-Item -ItemType Directory -Path (Split-Path -Parent $KeyStore) -Force | Out-Null }
         Invoke-Checked -FilePath $Keytool -Arguments @(
             '-genkeypair', '-noprompt', '-storetype', 'PKCS12', '-keystore', $KeyStore,
             '-storepass:env', 'MOTION_FG_STORE_PASS', '-keypass:env', 'MOTION_FG_KEY_PASS', '-alias', $KeyAlias,

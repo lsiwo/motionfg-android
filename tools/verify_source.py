@@ -61,6 +61,12 @@ for root in (strings_en, strings_ru):
 if string_names[0] != string_names[1]:
     fail("English and Russian string resources have different key sets")
 
+java_test_sources = [path for path in (APP / "java").rglob("*.java")
+                     if "tests" in path.relative_to(APP / "java").parts]
+if java_test_sources:
+    fail("Java smoke tests must live under /tests, not the production app/java source set: "
+         + ", ".join(path.relative_to(ROOT).as_posix() for path in java_test_sources))
+
 java_sources = list((APP / "java").rglob("*.java"))
 kotlin_sources = list((APP / "kotlin").rglob("*.kt"))
 used_strings = set()
