@@ -81,6 +81,8 @@ public final class MotionOverlay extends AccessibilityService {
     private View targetControl;
     private FrameLayout screen;
     private SurfaceView surface;
+    private Surface outputSurface;
+    private CaptureSurfaceExclusion.OutputSurface excludedOutput;
     private TextView meter, bubble, quickStats, quickColor;
     private String colorStatus = "";
     private ScrollView panel;
@@ -123,25 +125,44 @@ public final class MotionOverlay extends AccessibilityService {
         // here hides the entire captured game image. Keep the presentation surface
         // capturable; Android 14+ app-window capture separates it from the game window.
         surface.setSecure(false);
-        // The EGL surface must exist before the first frame can be rendered. Keeping
-        // this view INVISIBLE creates a startup deadlock. Start with a 1x1 surface so
-        // the game remains unobstructed, then expand it after the first successful swap.
+        // On Android 13 this SurfaceView is only a parent/container. EGL renders to
+        // an app-owned child SurfaceControl with SKIP_SCREENSHOT, so MediaProjection
+        // mirrors the game but never mirrors Motion FG's generated output.
+        surface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
         surface.setVisibility(View.VISIBLE);
         surface.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder holder) {
-                refreshOutputCaptureExclusion();
                 Display d = display();
-                render.setOutput(holder.getSurface(), d == null ? 60f : d.getRefreshRate(), DemoActivity.rateLimit(d));
+                if (Build.VERSION.SDK_INT >= 34) {
+                    outputSurface = holder.getSurface();
+                    outputExcludedFromCapture = true;
+                } else {
+                    Rect frame = holder.getSurfaceFrame();
+                    excludedOutput = CaptureSurfaceExclusion.create(surface,
+                            Math.max(1, frame.width()), Math.max(1, frame.height()));
+                    outputSurface = excludedOutput == null ? null : excludedOutput.surface();
+                    outputExcludedFromCapture = outputSurface != null;
+                    if (!outputExcludedFromCapture) showCaptureExclusionWarning();
+                }
+                if (outputSurface != null && outputSurface.isValid()) {
+                    render.setOutput(outputSurface, d == null ? 60f : d.getRefreshRate(),
+                            DemoActivity.rateLimit(d));
+                }
+                applyOutputVisibility();
             }
 
             @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
-                refreshOutputCaptureExclusion();
                 publishOutput();
             }
 
             @Override public void surfaceDestroyed(SurfaceHolder holder) {
                 outputExcludedFromCapture = Build.VERSION.SDK_INT >= 34;
                 render.detachOutput();
+                if (excludedOutput != null) {
+                    excludedOutput.close();
+                    excludedOutput = null;
+                }
+                outputSurface = null;
             }
         });
         screen.addView(surface, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
@@ -251,12 +272,19 @@ public final class MotionOverlay extends AccessibilityService {
     }
 
     private void publishOutput() {
-        if (surface == null || engine == null) return;
+        Surface target = outputSurface;
+        if (surface == null || engine == null || target == null || !target.isValid()) return;
         Display d = display();
         Rect frame = surface.getHolder().getSurfaceFrame();
         if (frame.width() > 0 && frame.height() > 0) {
             try {
-                engine.resizeOutput(surface.getHolder().getSurface(), frame.width(), frame.height(),
+                if (excludedOutput != null && !excludedOutput.resize(frame.width(), frame.height())) {
+                    outputExcludedFromCapture = false;
+                    applyOutputVisibility();
+                    showCaptureExclusionWarning();
+                    return;
+                }
+                engine.resizeOutput(target, frame.width(), frame.height(),
                         d == null ? 0 : d.getRefreshRate());
             } catch (RuntimeException error) {
                 android.util.Log.w("MotionFG", "Output resize ignored during surface transition", error);
@@ -602,29 +630,12 @@ public final class MotionOverlay extends AccessibilityService {
         updateMeter();
     }
 
-    /**
-     * Android 13 has no single-app projection picker. Exclude Motion FG's output
-     * SurfaceView from the mirrored display using SurfaceFlinger's per-layer
-     * SKIP_SCREENSHOT flag. This is hidden by Android's SDK, so runtime support is
-     * detected explicitly and the output stays 1x1 if the OEM blocks the operation.
-     */
-    private void refreshOutputCaptureExclusion() {
-        if (Build.VERSION.SDK_INT >= 34) {
-            outputExcludedFromCapture = true;
-            return;
-        }
-        boolean excluded = CaptureSurfaceExclusion.exclude(surface);
-        if (outputExcludedFromCapture != excluded) {
-            outputExcludedFromCapture = excluded;
-            android.util.Log.i("MotionFG", "Android 13 output surface capture exclusion="
-                    + (excluded ? "enabled" : "unavailable"));
-        }
-        if (!excluded && !outputExclusionWarningShown) {
-            outputExclusionWarningShown = true;
-            Toast.makeText(this, R.string.capture_output_exclusion_unavailable,
-                    Toast.LENGTH_LONG).show();
-        }
-        applyOutputVisibility();
+    private void showCaptureExclusionWarning() {
+        if (Build.VERSION.SDK_INT >= 34 || outputExclusionWarningShown) return;
+        outputExclusionWarningShown = true;
+        android.util.Log.e("MotionFG", "Android 13 output layer cannot be excluded from screen mirroring");
+        Toast.makeText(this, R.string.capture_output_exclusion_unavailable,
+                Toast.LENGTH_LONG).show();
     }
 
     private void applyOutputVisibility() {
@@ -763,6 +774,11 @@ public final class MotionOverlay extends AccessibilityService {
             try { windows.removeViewImmediate(bubble); }
             catch (RuntimeException error) { android.util.Log.w("MotionFG", "Bubble detach failed", error); }
         }
+        if (excludedOutput != null) {
+            excludedOutput.close();
+            excludedOutput = null;
+        }
+        outputSurface = null;
         if (windows != null && screen != null && screen.isAttachedToWindow()) {
             try { windows.removeViewImmediate(screen); }
             catch (RuntimeException error) { android.util.Log.w("MotionFG", "Surface window detach failed", error); }
