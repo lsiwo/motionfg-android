@@ -1,5 +1,6 @@
 package dev.lsiwo.motionfg;
 
+import android.annotation.SuppressLint;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.util.Log;
@@ -18,6 +19,7 @@ import java.lang.reflect.Method;
  * public use. The child SurfaceControl is owned by Motion FG, so the hidden
  * setSkipScreenshot transaction does not mutate the read-only SurfaceView control.
  */
+@SuppressLint("BlockedPrivateApi")
 final class CaptureSurfaceExclusion {
     private static final String TAG = "MotionFG";
 
