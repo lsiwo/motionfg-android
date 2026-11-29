@@ -1,3 +1,15 @@
+# Motion FG 1.1.2 — capture-source and full-display patch
+
+- Android 14+ defaults to the system source chooser for one app or the entire display.
+- Android 13 (API 33) remains full-display only in Motion FG: it uses the standard MediaProjection consent flow and does not expose the Android 14+ app-source selector.
+- The transparent full-screen presentation host is no longer marked `FLAG_SECURE`, avoiding whole-window redaction by affected OEM MediaProjection implementations. The output SurfaceView remains secure to prevent self-capture.
+- Full-display capture no longer suspends rendering in response to inconsistent app/window visibility callbacks.
+- Minimum platform and renderer requirements remain Android 13 (API 33) and OpenGL ES 3.0.
+
+CI publication is gated on successful Linux and Windows checks. Physical-device testing and measured performance gains are not claimed.
+
+---
+
 # Motion FG 1.1.1 — M5.18 device-budget and low-latency refinement
 
 - Add hard per-mode capture pixel budgets for Standard, Low, Constrained, Extreme and software-renderer tiers.
