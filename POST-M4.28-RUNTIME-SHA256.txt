@@ -1,4 +1,4 @@
-# M5.19 approved runtime delta relative to M4.28 baseline, plus the 2026-11 capture-source/readiness fixes.
+# Motion FG 1.2.0: M5.20 adaptive EGL swap-backpressure runtime delta.
 0f9acf9e0d3141ccca3572e01864be820cb16bc7ede6347c8bbf192cdbc22242  app/java/dev/lsiwo/motionfg/ThermalBudgetController.java
 214db3b0a9a4cb7cb30bdd859f9a4787ecce136504f3f8cd17d2dd03248e57a7  app/assets/shaders/scene.frag
 3c55b2a4f8e65acd22c16dc28daf0d74333f89d4a5a5404e5b8d85fa3b778110  app/java/dev/lsiwo/motionfg/GenerationModePolicy.java
@@ -9,7 +9,7 @@
 69bdb60b0eba4762db8720a59443f85198bf88648a5fde41b3cc8ad0c3ff3fd6  app/assets/shaders/interpolate.frag
 7c1e227d096a018ff1bbd48d2463e829255aa7ceb7b546611486cec0efdb02ef  app/java/dev/lsiwo/motionfg/FramePacer.java
 aad76a5ec5fc57e6d27a6fc816a7990a768943e944e528ca937797f1f2afd90b  app/java/dev/lsiwo/motionfg/GlVideo.java
-82d7f4eea2bc92f58f675235de89f77cad0b6fb41c799140d778cbf6425e82cc  app/java/dev/lsiwo/motionfg/MotionEngine.java
+a4188dd4a2480bc3f14849ad2c66d2547c383c29a8f0d1629d6050d28d08ea2a  app/java/dev/lsiwo/motionfg/MotionEngine.java
 d36d83c9b5b3e7532109c961b2e9f85cb289dcae303b05ff25f4dfd1d11b1c10  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 e104850fd5f761b831192636ef694a67bac83375fabed96293521b98457b8b32  app/assets/shaders/flow.frag
@@ -27,3 +27,4 @@ f0a87b95e6d552bbd31a2c128edae307d41a2f49c16c84b8f1d3eef2c03552cb  app/kotlin/dev
 8025e05ea074c741530d96e4bf7889d00479eed3ce94c0d1bf5f765ed4ea0325  app/java/dev/lsiwo/motionfg/CaptureScope.java
 05a4a7f5d605c6afe6fe0c0c1d59d9a594f2289080445a82c35ba04851d8029c  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 076fb16bacbbcf8a51e0679a6861a2be502a9c983a6dcda350364a6e96e0fa17  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
+4079ea4a0a4da8542f3a41113a40224d9c1e0a95025e142a4432278eda808d1c  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
