@@ -35,9 +35,15 @@ require("updateGenerationControls();" in sync, "Adaptive controls must reflect t
 require("if (refreshPanel && panel != null) rebuildPanelContents();" in sync,
         "Panel reconstruction must be conditional, not part of every live update")
 
-# Full-screen rendering is click-through; only the bubble and compact control panel are touchable.
+# Full-screen rendering stays click-through. The draggable FPS counter must be
+# a separate small touchable window; a child of the host cannot receive input.
 require("FLAG_NOT_TOUCHABLE" in OVERLAY and "if (!touchable) flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;" in OVERLAY,
         "The presentation window must remain non-touchable")
+require("meterLayout = layout(-2, -2, true, \"Motion FG FPS counter\");" in OVERLAY
+        and "windows.addView(meter, meterLayout);" in OVERLAY,
+        "The FPS counter must use its own touchable accessibility window")
+require("startX = meterLayout.x;" in OVERLAY and "startY = meterLayout.y;" in OVERLAY,
+        "FPS dragging must track window coordinates rather than child margins")
 require("FLAG_NOT_FOCUSABLE" in OVERLAY and "FLAG_NOT_TOUCH_MODAL" in OVERLAY,
         "Overlay controls must not steal keyboard focus or consume outside touches")
 require("WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY" in OVERLAY,
@@ -45,19 +51,22 @@ require("WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY" in OVERLAY,
 require("bubbleLayout.y = clamp(bubbleY < 0 ? top + Ui.dp(this, 54) : bubbleY, top, bottom);" in OVERLAY,
         "The draggable bubble must be constrained below system-bar insets")
 
-# System UI transitions are coalesced on the main thread; notification shade is exposed via system action.
-require("main.postDelayed(inspectWindows, 80L);" in OVERLAY,
-        "Window-change bursts must be debounced")
+# System UI is handled by compositor z-order; don't inspect the window tree or
+# suspend the GPU engine for volume/shade animations.
 require("performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)" in OVERLAY,
         "The quick panel must preserve an explicit notification-shade action")
-require("boolean hidden = comparing || systemCovered || shadeOpening;" in OVERLAY,
-        "Rendering must suspend while a system shade fully covers the game")
+require("engine.setSuspended(comparing);" in OVERLAY,
+        "Only explicit original-frame comparison may suspend rendering")
+require("main.postDelayed(inspectWindows, 80L);" not in OVERLAY,
+        "Window-change bursts must not trigger synchronous accessibility window scans")
 visibility_start = OVERLAY.index("private void applyOutputVisibility()")
 visibility_end = OVERLAY.index("@Override public void onAccessibilityEvent", visibility_start)
 visibility = OVERLAY[visibility_start:visibility_end]
 require("int dimension = outputReady && captureSafe" in visibility,
-        "System UI visibility must not resize the EGL host surface")
+        "The EGL host must keep its existing readiness-based size policy")
+require("boolean show = !comparing;" in visibility,
+        "Transient system UI must not hide the generated frame surface")
 require("surface.setAlpha(show ? 1f : 0f);" in visibility,
-        "System UI must hide generated output through compositor alpha without detaching EGL")
+        "Explicit comparison must hide generated output through compositor alpha without detaching EGL")
 
 print("OverlayLiveSettingsAndSystemUiSmokeTest: PASS")
