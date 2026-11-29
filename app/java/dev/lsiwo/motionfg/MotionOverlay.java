@@ -628,7 +628,6 @@ public final class MotionOverlay extends AccessibilityService {
      * Accessibility overlays, including Motion FG's presentation layer, are excluded.
      */
     String topApplicationPackage() {
-        if (screen == null) return null;
         List<AccessibilityWindowInfo> list = null;
         try {
             list = getWindows();
