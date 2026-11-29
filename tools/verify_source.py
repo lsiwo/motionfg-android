@@ -197,8 +197,14 @@ if "new FrameLayout.LayoutParams(1, 1" not in overlay:
     fail("The output surface must start small so it can initialize without covering the game")
 if "int dimension = outputReady && captureSafe" not in overlay or "surface.setVisibility(View.VISIBLE);" not in overlay or "surfaceParams.width = dimension;" not in overlay or "surface.setAlpha(show ? 1f : 0f);" not in overlay:
     fail("The presentation host must stay attached, remain EGL-sized across system UI transitions, and hide output through alpha")
-if "windows.addView(screen, screenLayout);\n        // Initialize the 1x1 pass-through surface" not in overlay:
-    fail("The initial waiting counter/SurfaceView visibility state is not applied when the overlay is shown")
+if "windows.addView(screen, screenLayout);" not in capture_overlay \
+        or 'meterLayout = layout(-2, -2, true, "Motion FG FPS counter");' not in capture_overlay \
+        or "windows.addView(meter, meterLayout);" not in capture_overlay:
+    fail("The presentation host and draggable FPS counter must use separate touchable/pass-through windows")
+if "engine.setSuspended(comparing);" not in capture_overlay \
+        or "boolean show = !comparing;" not in capture_overlay \
+        or "main.postDelayed(inspectWindows, 80L);" in capture_overlay:
+    fail("Transient system UI must not poll accessibility windows or suspend/hide the EGL renderer")
 service = (APP / "java/dev/lsiwo/motionfg/CaptureService.java").read_text(encoding="utf-8")
 if "COUNTER_CHANGED.equals(request.getAction())" not in service:
     fail("Live FPS-counter changes are not routed to the capture service")
