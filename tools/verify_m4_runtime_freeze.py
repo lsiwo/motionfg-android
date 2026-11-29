@@ -94,7 +94,7 @@ def main() -> int:
         if present_retired: details.append(f"retired_scalers_present={present_retired}")
         if missing: details.append(f"missing={missing}")
         if added: details.append(f"added={added}")
-        if changed: details.append(f"changed={changed}")
+        if changed: details.append("changed=" + repr([(name, expected[name], actual[name]) for name in changed]))
         return fail("runtime tree differs from the pinned frame-generation runtime: " + "; ".join(details))
 
     print(

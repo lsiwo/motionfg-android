@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,12 +66,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 private val MotionBackground = Color(0xFF0C121D)
-private val MotionCard = Color(0xFF171F2E)
-private val MotionControl = Color(0xFF222E41)
+private val MotionCard = Color(0xB8203042)
+private val MotionControl = Color(0xC52B3B50)
 private val MotionMint = Color(0xFF83EFC4)
 private val MotionInk = Color(0xFFF2F6FF)
 private val MotionSoft = Color(0xFFB0BFD4)
-private val MotionBorder = Color(0xFF313E53)
+private val MotionBorder = Color(0x665F8190)
 
 @Composable
 fun MotionFgTheme(content: @Composable () -> Unit) {
@@ -126,7 +127,7 @@ private fun AppFrame(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 620.dp)
-                    .background(MotionBackground)
+                    .background(Brush.linearGradient(listOf(Color(0xFF09111D), Color(0xFF142638), Color(0xFF0A1420))))
             ) {
                 HeaderBar()
                 LazyColumn(
@@ -173,10 +174,10 @@ private fun HeaderBar() {
 private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = MotionCard),
         border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 7.dp, pressedElevation = 3.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

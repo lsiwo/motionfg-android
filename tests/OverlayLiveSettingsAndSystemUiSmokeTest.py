@@ -52,5 +52,12 @@ require("performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)" in OVERLAY,
         "The quick panel must preserve an explicit notification-shade action")
 require("boolean hidden = comparing || systemCovered || shadeOpening;" in OVERLAY,
         "Rendering must suspend while a system shade fully covers the game")
+visibility_start = OVERLAY.index("private void applyOutputVisibility()")
+visibility_end = OVERLAY.index("@Override public void onAccessibilityEvent", visibility_start)
+visibility = OVERLAY[visibility_start:visibility_end]
+require("int dimension = outputReady && captureSafe" in visibility,
+        "System UI visibility must not resize the EGL host surface")
+require("surface.setAlpha(show ? 1f : 0f);" in visibility,
+        "System UI must hide generated output through compositor alpha without detaching EGL")
 
 print("OverlayLiveSettingsAndSystemUiSmokeTest: PASS")
