@@ -32,7 +32,7 @@ require("pacer.advanceFree(now, factor)" in ENGINE,
 # A late output callback advances the content timeline by the same number of
 # expired output periods. Commit both clocks only after the output is accepted.
 advance_start = PACER.index("private boolean advanceAdaptive(long now)")
-advance_end = PACER.index("private boolean beginAdaptivePair()", advance_start)
+advance_end = PACER.index("private void beginAdaptivePair()", advance_start)
 advance = PACER[advance_start:advance_end]
 require("pendingContentTime = scheduledContentTime;" in advance
         and "pendingOutputTime = outputAt;" in advance,
