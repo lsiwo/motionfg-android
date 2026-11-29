@@ -45,9 +45,9 @@ if manifest is not None:
         fail("The source manifest must not declare package; Gradle namespace owns it")
     if manifest.find("uses-sdk") is not None:
         fail("The source manifest must not declare SDK levels; Gradle owns them")
-    if not re.search(r'\bversionName\s*=\s*"1\.1\.2"', gradle_app):
+    if not re.search(r'\bversionName\s*=\s*"1\.1\.3"', gradle_app):
         fail("Unexpected app version in app/build.gradle.kts")
-    if not re.search(r"\bversionCode\s*=\s*29\b", gradle_app):
+    if not re.search(r"\bversionCode\s*=\s*30\b", gradle_app):
         fail("Unexpected app version code in app/build.gradle.kts")
     if not re.search(r"\bminSdk\s*=\s*33\b", gradle_app):
         fail("Motion FG must retain Android 13 (API 33) as its minimum supported version")
@@ -128,8 +128,8 @@ capture_overlay = (APP / "java/dev/lsiwo/motionfg/MotionOverlay.java").read_text
 overlay_flags = capture_overlay.split("private static final int PASS_THROUGH", 1)[1].split(";", 1)[0]
 if "FLAG_SECURE" in overlay_flags or 'screenLayout = layout(-1, -1, false, false, "Motion FG presentation")' not in capture_overlay:
     fail("The full-screen transparent accessibility host must not be FLAG_SECURE")
-if "surface.setSecure(true);" not in capture_overlay:
-    fail("The rendered SurfaceView must remain protected from capture feedback")
+if "surface.setSecure(false);" not in capture_overlay or "surface.setSecure(true);" in capture_overlay:
+    fail("The presentation SurfaceView must remain capturable; a secure full-screen surface becomes black in MediaProjection")
 ui_rates = (APP / "java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8")
 if not re.search(r"OUTPUT_RATES\s*=\s*\{\s*15\s*,", ui_rates):
     fail("The live UI target-FPS presets must expose the 15 FPS floor")
