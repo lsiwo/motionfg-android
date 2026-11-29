@@ -80,11 +80,12 @@ the active display refresh instead of depending on millisecond Handler wakeups.
 The adaptive scheduler carries a content clock (`FramePacer.contentTime`) alongside
 the output deadline:
 
-- a late vsync advances the selected content instant by the same number of expired
-  target periods, preventing the content timeline from falling behind presentation;
+- a late vsync may skip expired output deadlines, but it does not jump the source
+  content clock over interpolation phases; each accepted output advances content by
+  exactly one target period, while missed display slots remain separate pressure telemetry;
 - the content instant and next output deadline are staged together and committed only
   after the renderer accepts the frame; a failed submission retries without consuming
-  an output deadline;
+  the next output deadline;
 - the source interval selects the interpolation phase, so capture-arrival jitter does
   not re-anchor the timeline on every frame;
 - when no newer capture exists the newest genuine frame is held and the content clock
