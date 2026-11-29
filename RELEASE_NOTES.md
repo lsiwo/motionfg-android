@@ -1,3 +1,9 @@
+# Motion FG 1.2.0
+
+Liquid Glass-inspired interface refresh, draggable FPS counter, safer overlay behavior around Android system windows, adaptive EGL swap-backpressure scheduling, and expanded Native/Performance stability and regression coverage. No measured FPS uplift or latency reduction is claimed before target-device profiling.
+
+---
+
 # Motion FG 1.1.7
 
 - Fix the Android 13 (API 33) output-resize path. The previous implementation reflected `Surface.setBuffersGeometry()`, which is not present in the Android 13 `android.view.Surface` API. The failed call caused the output surface to be marked unsafe and kept the presentation host at 1×1.
