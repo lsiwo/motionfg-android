@@ -40,13 +40,13 @@ final class DeviceRenderBudget {
                 "llvmpipe", "softpipe", "swiftshader", "swrast", "software rasterizer");
 
         int tier;
-        if (software || memoryClassMb > 0 && memoryClassMb < 96
-                || lowRam && cores <= 2) {
+        if (software || memoryClassMb > 0 && memoryClassMb < 128
+                || lowRam && cores <= 2 || maxTextureSize > 0 && maxTextureSize <= 1024) {
             tier = TIER_EXTREME;
-        } else if (lowRam || memoryClassMb > 0 && memoryClassMb < 160
+        } else if (lowRam || memoryClassMb > 0 && memoryClassMb < 192
                 || cores <= 3 || maxTextureSize > 0 && maxTextureSize <= 2048) {
             tier = TIER_CONSTRAINED;
-        } else if (memoryClassMb > 0 && memoryClassMb < 256
+        } else if (memoryClassMb > 0 && memoryClassMb < 384
                 || cores <= 4 || maxTextureSize > 0 && maxTextureSize <= 4096) {
             tier = TIER_LOW;
         } else {
@@ -66,26 +66,54 @@ final class DeviceRenderBudget {
         return tier;
     }
 
-    /** Base capture scale. OOM fallbacks are applied on top of this value. */
+    /** Base capture scale. Further allocation fallback is applied on top of this value. */
     int capturePercent(CaptureProfile profile) {
         boolean performance = profile == CaptureProfile.PERFORMANCE;
         switch (tier) {
-            case TIER_LOW: return performance ? 76 : 88;
-            case TIER_CONSTRAINED: return performance ? 60 : 74;
-            case TIER_EXTREME: return performance ? 42 : 56;
+            case TIER_LOW: return performance ? 72 : 88;
+            case TIER_CONSTRAINED: return performance ? 56 : 72;
+            case TIER_EXTREME: return performance ? 36 : 52;
             default: return performance ? 85 : 100;
         }
+    }
+
+    /**
+     * Hard per-frame pixel budget for the captured canvas. This bounds the three
+     * retained source textures before the driver is asked to allocate them, rather
+     * than relying on an OOM after a large 4K allocation has already been attempted.
+     */
+    long capturePixelBudget(CaptureProfile profile) {
+        boolean performance = profile == CaptureProfile.PERFORMANCE;
+        long budget;
+        switch (tier) {
+            case TIER_LOW: budget = performance ? 2_097_152L : 3_145_728L; break;
+            case TIER_CONSTRAINED: budget = performance ? 1_048_576L : 1_572_864L; break;
+            case TIER_EXTREME: budget = performance ? 524_288L : 786_432L; break;
+            default: budget = performance ? 3_932_160L : 6_291_456L; break;
+        }
+        if (softwareRenderer) budget = Math.min(budget, performance ? 262_144L : 393_216L);
+        return budget;
     }
 
     /** Cap the analysis pyramid independently from the captured/output canvas. */
     int analysisShortSideCap(CaptureProfile profile) {
         boolean performance = profile == CaptureProfile.PERFORMANCE;
         switch (tier) {
-            case TIER_LOW: return performance ? 800 : 960;
-            case TIER_CONSTRAINED: return performance ? 600 : 720;
-            case TIER_EXTREME: return performance ? 420 : 540;
+            case TIER_LOW: return performance ? 720 : 960;
+            case TIER_CONSTRAINED: return performance ? 480 : 680;
+            case TIER_EXTREME: return performance ? 300 : 440;
             default: return performance ? 900 : 1080;
         }
+    }
+
+    /**
+     * Keep triple buffering for both public modes. The scheduler may retain a front
+     * endpoint and an active pair while the next source arrives; reducing the ring to
+     * two slots on slow devices can make captureSlot return NONE and silently halve
+     * the input cadence. Memory pressure is handled by the pixel budget instead.
+     */
+    int frameSlots(CaptureProfile profile) {
+        return 3;
     }
 
     /** Probe queries are expendable classification work; skip them on constrained paths. */

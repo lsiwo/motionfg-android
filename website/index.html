@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a101b">
+  <meta name="description" content="Motion FG — open-source image-based frame generation for Android games and video.">
+  <meta property="og:title" content="Motion FG for Android">
+  <meta property="og:description" content="Генерация промежуточных кадров на Android GPU. Открытый исходный код.">
+  <meta property="og:type" content="website">
+  <title>Motion FG — Frame Generation for Android</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <script defer src="assets/site.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip">Перейти к содержимому</a>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="Motion FG home">
+      <span class="brand-mark" aria-hidden="true">M<span>F</span></span>
+      <span>Motion<span class="brand-muted">FG</span></span>
+    </a>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="#features" data-i18n="navFeatures">Возможности</a>
+      <a href="#how" data-i18n="navHow">Как работает</a>
+      <a href="#limits" data-i18n="navLimits">Ограничения</a>
+      <a href="https://github.com/lsiwo/motionfg-android" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    </nav>
+    <div class="top-actions">
+      <button class="lang-toggle" id="language-toggle" type="button" aria-label="Switch language" aria-pressed="false">EN</button>
+      <a class="top-download" href="https://github.com/lsiwo/motionfg-android/releases" target="_blank" rel="noopener noreferrer" data-i18n="download">Скачать</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="pulse"></span><span data-i18n="eyebrow">ANDROID · OPEN SOURCE · GPU-BASED</span></p>
+        <h1 data-i18n="heroTitle">Больше плавности.<br><em>Под контролем.</em></h1>
+        <p class="hero-lead" data-i18n="heroLead">Motion FG захватывает изображение игры через системный захват экрана Android, оценивает движение на GPU и формирует промежуточные кадры. На Android 14+ можно выбрать отдельное приложение.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="https://github.com/lsiwo/motionfg-android/releases" target="_blank" rel="noopener noreferrer"><span data-i18n="getRelease">Открыть релизы</span><span aria-hidden="true">↗</span></a>
+          <a class="button button-secondary" href="https://github.com/lsiwo/motionfg-android" target="_blank" rel="noopener noreferrer"><span data-i18n="viewSource">Исходный код</span><span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="hero-note" data-i18n="heroNote">Android 13+ · Без root · OpenGL ES 3.0</p>
+      </div>
+      <div class="hero-visual" aria-label="Motion FG interface preview" role="img">
+        <div class="visual-glow"></div>
+        <div class="device">
+          <div class="device-screen">
+            <div class="game-sky"></div>
+            <div class="game-sun"></div>
+            <div class="game-hill hill-back"></div>
+            <div class="game-hill hill-front"></div>
+            <div class="game-grid"></div>
+            <div class="game-hud"><span>GAME MODE</span><b>120 FPS</b></div>
+            <div class="fg-bubble">FG</div>
+            <div class="mini-panel">
+              <div class="mini-panel-head"><span data-i18n="previewTitle">Быстрые настройки</span><span>×</span></div>
+              <div class="mini-stat"><small data-i18n="previewGame">Игра / вывод</small><strong>60 / 120 FPS</strong></div>
+              <div class="mini-label"><span data-i18n="previewAdaptive">Адаптивная генерация</span><b class="switch"><i></i></b></div>
+              <div class="mini-label"><span data-i18n="previewTarget">Целевой FPS</span><strong>120</strong></div>
+              <div class="mini-label"><span data-i18n="previewScale">Профиль качества</span><strong>Quality</strong></div>
+              <div class="mini-pills"><i>60</i><i class="active">120</i><i>144</i><i>165</i></div>
+            </div>
+          </div>
+        </div>
+        <div class="visual-caption"><span class="caption-dot"></span><span data-i18n="visualCaption">Концептуальная иллюстрация интерфейса</span></div>
+      </div>
+    </section>
+
+    <section class="ticker" aria-label="Technology"><div class="ticker-inner"><span>MEDIA PROJECTION</span><i>✳</i><span>OPENGL ES</span><i>✳</i><span>OPTICAL FLOW</span><i>✳</i><span>LIVE CONTROLS</span><i>✳</i><span>ANDROID 13+</span></div></section>
+
+    <section class="section wrap" id="features">
+      <div class="section-heading"><p class="eyebrow" data-i18n="featuresEyebrow">ВОЗМОЖНОСТИ</p><h2 data-i18n="featuresTitle">Графический конвейер<br>на устройстве</h2><p data-i18n="featuresIntro">Захват, оценка движения, интерполяция и вывод выполняются локально — без отправки видеопотока на сервер.</p></div>
+      <div class="feature-grid">
+        <article class="feature-card feature-large"><div class="feature-icon">↗</div><span class="card-index">01 / LIVE</span><h3 data-i18n="feature1Title">Настройки во время игры</h3><p data-i18n="feature1Text">Открывай панель FG поверх игры, меняй целевой FPS, множитель, профиль качества и режим задержки без перезапуска сессии.</p><div class="rate-bars" aria-hidden="true"><i style="height:34%"></i><i style="height:42%"></i><i style="height:48%"></i><i style="height:61%"></i><i style="height:72%"></i><i style="height:86%"></i><i style="height:100%"></i></div></article>
+        <article class="feature-card"><div class="feature-icon">◎</div><span class="card-index">02 / MOTION</span><h3 data-i18n="feature2Title">Оценка движения</h3><p data-i18n="feature2Text">Двухмасштабный поиск, проверка согласованности векторов и карта надёжности помогают снижать ошибки на границах объектов.</p></article>
+        <article class="feature-card"><div class="feature-icon">▦</div><span class="card-index">03 / SCALE</span><h3 data-i18n="feature3Title">Профили качества</h3><p data-i18n="feature3Text">Native, Quality, Balanced и Performance регулируют размер буфера захвата и баланс нагрузки GPU; это не отдельный AI-апскейлер.</p></article>
+        <article class="feature-card"><div class="feature-icon">⌁</div><span class="card-index">04 / ADAPTIVE</span><h3 data-i18n="feature4Title">Адаптивная частота</h3><p data-i18n="feature4Text">Целевые режимы 15–240 FPS ограничиваются частотой экрана и доступным GPU-бюджетом; видимая частота зависит от дисплея и композитора Android.</p></article>
+        <article class="feature-card"><div class="feature-icon">◈</div><span class="card-index">05 / VIDEO</span><h3 data-i18n="feature5Title">Видео и HDR</h3><p data-i18n="feature5Text">Отдельный режим экспорта MP4 с доступными аппаратными кодеками, цветовыми режимами и аудиодорожкой.</p></article>
+      </div>
+    </section>
+
+    <section class="dark-band" id="how"><div class="wrap how-layout"><div><p class="eyebrow" data-i18n="howEyebrow">КАК ЭТО РАБОТАЕТ</p><h2 data-i18n="howTitle">От кадра игры<br>к новому кадру</h2><p class="muted" data-i18n="howText">Приложение получает готовое изображение через MediaProjection. Выбор одного приложения доступен в системном окне Android 14+; на Android 13 стандартный захват может включать весь дисплей. Android не передаёт Motion FG игровые motion vectors или depth buffer — движение оценивается по двум готовым изображениям.</p></div><ol class="steps"><li><b>01</b><div><strong data-i18n="step1Title">Разрешение захвата</strong><p data-i18n="step1Text">На Android 14+ пользователь может выбрать одно приложение; Android 13 использует стандартное подтверждение захвата экрана, которое может охватывать весь дисплей.</p></div></li><li><b>02</b><div><strong data-i18n="step2Title">Анализ на GPU</strong><p data-i18n="step2Text">OpenGL ES оценивает движение и отбрасывает ненадёжные соответствия.</p></div></li><li><b>03</b><div><strong data-i18n="step3Title">Интерполяция</strong><p data-i18n="step3Text">Между реальными захваченными кадрами строится промежуточная фаза.</p></div></li><li><b>04</b><div><strong data-i18n="step4Title">Наложение</strong><p data-i18n="step4Text">Результат выводится через отдельное окно наложения; элементы Android System UI остаются системными.</p></div></li></ol></div></section>
+
+    <section class="section wrap" id="limits"><div class="section-heading"><p class="eyebrow" data-i18n="limitsEyebrow">ПРОЗРАЧНО О ТЕХНОЛОГИИ</p><h2 data-i18n="limitsTitle">Что важно знать</h2><p data-i18n="limitsIntro">Frame generation по изображениям имеет фундаментальные ограничения. Мы явно указываем их вместо обещаний идеального результата.</p></div><div class="limits-grid"><article><b>01</b><h3 data-i18n="limit1Title">HUD и частицы</h3><p data-i18n="limit1Text">Текст интерфейса, прозрачность, частицы, motion blur, перекрытия и резкие смены сцены могут вызывать ghosting и артефакты.</p></article><article><b>02</b><h3 data-i18n="limit2Title">Не FPS монитора</h3><p data-i18n="limit2Text">Счётчик отражает завершённые GPU-кадры. SurfaceFlinger и физическая частота дисплея ограничивают реальную видимую частоту.</p></article><article><b>03</b><h3 data-i18n="limit3Title">Задержка захвата</h3><p data-i18n="limit3Text">MediaProjection, GPU и композиция Android добавляют задержку. Low latency — компромисс планировщика, а не устранение задержки.</p></article><article><b>04</b><h3 data-i18n="limit4Title">Различия устройств</h3><p data-i18n="limit4Text">Результат зависит от GPU, драйвера, теплового состояния, частоты экрана и доступных codec capabilities.</p></article></div></section>
+
+    <section class="release-band"><div class="wrap release-inner"><div><p class="eyebrow" data-i18n="releaseEyebrow">OPEN SOURCE</p><h2 data-i18n="releaseTitle">Изучай. Тестируй. Улучшай.</h2><p data-i18n="releaseText">Исходники, история изменений, инструкции по сборке и обсуждение дефектов доступны в репозитории.</p></div><div class="release-actions"><a class="button button-primary" href="https://github.com/lsiwo/motionfg-android" target="_blank" rel="noopener noreferrer" data-i18n="sourceButton">Открыть GitHub ↗</a><a class="button button-secondary" href="https://github.com/lsiwo/motionfg-android/issues" target="_blank" rel="noopener noreferrer" data-i18n="issuesButton">Сообщить о проблеме ↗</a></div></div></section>
+  </main>
+
+  <footer class="footer wrap"><a class="brand" href="#top"><span class="brand-mark" aria-hidden="true">M<span>F</span></span><span>Motion<span class="brand-muted">FG</span></span></a><p data-i18n="footerText">Открытый Android-проект. MIT License. Неофициальная технология генерации кадров на основе захваченных изображений.</p><div class="footer-links"><a href="https://github.com/lsiwo/motionfg-android" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a href="https://github.com/lsiwo/motionfg-android/releases" target="_blank" rel="noopener noreferrer" data-i18n="releases">Релизы</a><a href="https://github.com/lsiwo/motionfg-android/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></div></footer>
+</body>
+</html>

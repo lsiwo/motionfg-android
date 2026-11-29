@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -euo pipefail
+project=$(cd -- "$(dirname -- "$0")" && pwd)
+bash -n "$project/build.sh"
+python3 "$project/tools/verify_source.py"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/dev/lsiwo/motionfg"
+javac -encoding UTF-8 -d "$tmp" \
+  "$project/app/java/dev/lsiwo/motionfg/GenerationLimits.java" \
+  "$project/app/java/dev/lsiwo/motionfg/FramePacer.java" \
+  "$project/app/java/dev/lsiwo/motionfg/CaptureGeometry.java" \
+  "$project/app/java/dev/lsiwo/motionfg/CaptureSessionState.java" \
+  "$project/app/java/dev/lsiwo/motionfg/VideoTimeline.java" \
+  "$project/app/java/dev/lsiwo/motionfg/GpuBudgetController.java" \
+  "$project/app/java/dev/lsiwo/motionfg/ThermalBudgetController.java" \
+  "$project/app/java/dev/lsiwo/motionfg/AdaptiveBudgetPolicy.java" \
+  "$project/app/java/dev/lsiwo/motionfg/CaptureProfile.java" \
+  "$project/app/java/dev/lsiwo/motionfg/GenerationModePolicy.java" \
+  "$project/app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java" \
+  "$project/app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java" \
+  "$project/app/java/dev/lsiwo/motionfg/GlFramebufferState.java" \
+  "$project/app/java/dev/lsiwo/motionfg/GlTextureState.java" \
+  "$project/app/java/dev/lsiwo/motionfg/GlProgramState.java" \
+  "$project/app/java/dev/lsiwo/motionfg/GlUniformState.java" \
+  "$project/app/java/dev/lsiwo/motionfg/GlTextureSizeState.java" \
+  "$project/app/java/dev/lsiwo/motionfg/GlTextureMemoryStats.java" \
+  "$project/tests/CaptureSessionStateSmokeTest.java" \
+  "$project/tests/VideoTimelineSmokeTest.java" \
+  "$project/tests/GpuBudgetControllerSmokeTest.java" \
+  "$project/tests/RenderPipelineProfilerSmokeTest.java" \
+  "$project/tests/GlFramebufferStateSmokeTest.java" \
+  "$project/tests/GlTextureStateSmokeTest.java" \
+  "$project/tests/GlProgramStateSmokeTest.java" \
+  "$project/tests/GlUniformStateSmokeTest.java" \
+  "$project/tests/GlTextureAllocationLifecycleSmokeTest.java" \
+  "$project/tests/ThermalBudgetControllerSmokeTest.java" \
+  "$project/tests/AdaptiveBudgetPolicySmokeTest.java" \
+  "$project/tests/GenerationModePolicySmokeTest.java" \
+  "$project/tests/DeviceRenderBudgetSmokeTest.java" \
+  "$project/tests/FramePacerSmokeTest.java" \
+  "$project/tests/AdaptiveFramePacerSmokeTest.java" \
+  "$project/tests/AdaptiveFramePacerJitterTest.java" \
+  "$project/tests/CaptureGeometrySmokeTest.java" \
+  "$project/tests/FramePacerMotionDemandSmokeTest.java" \
+  "$project/tests/DeviceRenderBudgetMatrixSmokeTest.java"
+java -cp "$tmp" dev.lsiwo.motionfg.FramePacerSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.AdaptiveFramePacerSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.AdaptiveFramePacerJitterTest
+java -cp "$tmp" dev.lsiwo.motionfg.CaptureGeometrySmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.FramePacerMotionDemandSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.DeviceRenderBudgetMatrixSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.CaptureSessionStateSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.VideoTimelineSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.GpuBudgetControllerSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.ThermalBudgetControllerSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.AdaptiveBudgetPolicySmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.GenerationModePolicySmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.DeviceRenderBudgetSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.RenderPipelineProfilerSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.GlFramebufferStateSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.GlTextureStateSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.GlProgramStateSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.GlUniformStateSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.GlTextureAllocationLifecycleSmokeTest
+python3 "$project/tests/PhotometricMetricSmokeTest.py"
+python3 "$project/tests/InterpolationColorSmokeTest.py"
+python3 "$project/tests/FlowRangeSmokeTest.py"
+python3 "$project/tests/ArtifactGuardSmokeTest.py"
+python3 "$project/tests/M5_10HudStructureGuardSmokeTest.py"
+python3 "$project/tests/NativeCaptureDefaultSourceSmokeTest.py"
+python3 "$project/tests/EdgeAwareFlowSmokeTest.py"
+python3 "$project/tests/SpatialFlowReconstructionSmokeTest.py"
+python3 "$project/tests/M5_12QualityArtifactAndBudgetSmokeTest.py"
+python3 "$project/tests/MotionVectorEncodingFallbackSmokeTest.py"
+python3 "$project/tests/QualityProfileResolutionSmokeTest.py"
+python3 "$project/tests/AdaptiveGridPreallocationSourceSmokeTest.py"
+python3 "$project/tests/ProcessingModeNoReallocationSourceSmokeTest.py"
+python3 "$project/tests/M2_9_SceneMotionGuardsSmokeTest.py"
+python3 "$project/tests/GpuCompletionAdaptiveSourceSmokeTest.py"
+python3 "$project/tests/RenderFenceSchedulingSourceSmokeTest.py"
+python3 "$project/tests/ThermalStatusLifecycleSourceSmokeTest.py"
+python3 "$project/tests/PerformanceHintSessionSourceSmokeTest.py"
+python3 "$project/tests/AdaptiveBudgetIntegrationSourceSmokeTest.py"
+python3 "$project/tests/RenderPipelineProfilerSourceSmokeTest.py"
+python3 "$project/tests/M4_25ProfilerHeartbeatSourceSmokeTest.py"
+python3 "$project/tests/M4_25RuntimeDeltaSmokeTest.py"
+python3 "$project/tests/RenderProfileComparisonToolSmokeTest.py"
+python3 "$project/tests/DeviceProfileCaptureKitSourceSmokeTest.py"
+python3 "$project/tests/AngleBackendToggleSourceSmokeTest.py"
+python3 "$project/tests/CaptureProfileFallbackSourceSmokeTest.py"
+python3 "$project/tests/RenderProfileSetValidationSmokeTest.py"
+python3 "$project/tests/M4_28RuntimeFreezeSmokeTest.py"
+python3 "$project/tests/GlFramebufferStateSourceSmokeTest.py"
+python3 "$project/tests/GlTextureStateSourceSmokeTest.py"
+python3 "$project/tests/GlProgramStateSourceSmokeTest.py"
+python3 "$project/tests/GlUniformStateSourceSmokeTest.py"
+python3 "$project/tests/TextureAllocationLifecycleSourceSmokeTest.py"
+python3 "$project/tests/RenderPassSafetySourceSmokeTest.py"
+python3 "$project/tests/M4_2ShaderSamplingReuseSmokeTest.py"
+python3 "$project/tests/M4_3FlowExactMatchEarlyExitSmokeTest.py"
+python3 "$project/tests/M4_4FlowLowerBoundPruningSmokeTest.py"
+python3 "$project/tests/M4_5FlowCoarseRingDedupSmokeTest.py"
+python3 "$project/tests/M4_6FlowPriorBorderDedupSmokeTest.py"
+python3 "$project/tests/M4_7FlowPriorVectorDedupSmokeTest.py"
+python3 "$project/tests/M4_8FlowPriorRefinementCenterSkipSmokeTest.py"
+python3 "$project/tests/M4_9FlowSubpixelCenterScoreReuseSmokeTest.py"
+python3 "$project/tests/M4_10FlowSubpixelReferenceStatsReuseSmokeTest.py"
+python3 "$project/tests/M4_11FlowSubpixelCenteredReferenceReuseSmokeTest.py"
+python3 "$project/tests/M4_12FlowAdaptiveStructureGatingSmokeTest.py"
+python3 "$project/tests/M4_13FlowFastFiveTapCornerReuseSmokeTest.py"
+python3 "$project/tests/M4_14FlowFastUnusedCornerArithmeticSmokeTest.py"
+python3 "$project/tests/M4_15FlowSharedReferenceDescriptorSmokeTest.py"
+python3 "$project/tests/M4_16FlowSaturatedStructureWeightSmokeTest.py"
+python3 "$project/tests/M4_17FlowBoundedCandidateRawReuseSmokeTest.py"
+python3 "$project/tests/M4_18FlowPostCornerLowerBoundSmokeTest.py"
+python3 "$project/tests/M4_19FlowSubpixelCurvatureGateSmokeTest.py"
+python3 "$project/tests/LiveModeUiGuardSmokeTest.py"
+python3 "$project/tests/GenerationLimitSmokeTest.py"
+python3 "$project/tests/CaptureLatencyPathSourceSmokeTest.py"
+python3 "$project/tests/M5_18DeviceAdaptiveAndLatencySmokeTest.py"
+python3 "$project/tests/OverlayLiveSettingsAndSystemUiSmokeTest.py"
+python3 "$project/tests/PublicRepositoryHygieneSmokeTest.py"
+python3 "$project/tests/OverlayLifecycleSourceSmokeTest.py"
+python3 "$project/tests/MotionEngineSurfaceDetachSourceSmokeTest.py"
+python3 "$project/tests/EglContextRecoverySourceSmokeTest.py"
+python3 "$project/tests/CaptureServiceStateMachineSourceSmokeTest.py"
+python3 "$project/tests/ComposeMigrationSourceSmokeTest.py"
+python3 "$project/tests/DemoActivityLifecycleSourceSmokeTest.py"
+python3 "$project/tests/VideoExportLifecycleSourceSmokeTest.py"
+python3 "$project/tests/VideoExportTimelineSourceSmokeTest.py"
+python3 "$project/tests/BuildParityPermissionSmokeTest.py"
+python3 "$project/tests/BuildParityCompilerTargetSmokeTest.py"
+python3 "$project/tests/AndroidJdkImageSmokeTest.py"
+python3 "$project/tests/AndroidPlatformResolutionSmokeTest.py"
+python3 "$project/tests/BuildParityClassRootSmokeTest.py"

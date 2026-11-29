@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Compare MotionFG five-second RenderPipelineProfiler logs.
+
+The profiler's avg values are rounded to 0.1 ms; sample-weighted averages are
+therefore approximate. The reported p95 is the worst per-window histogram
+bucket, not a merged/global p95 across all samples.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+PROFILE_RE = re.compile(
+    r"Pipeline profile \(5s, CPU call times except gpuComplete\):\s*(.*)"
+)
+STAGE_RE = re.compile(
+    r"(?P<name>[A-Za-z][A-Za-z0-9]*)\{n=(?P<n>\d+),avg=(?P<avg>\d+(?:\.\d+)?),"
+    r"p95=(?P<p95><=?\d+(?:\.\d+)?|>\d+(?:\.\d+)?),"
+    r"max=(?P<max>\d+(?:\.\d+)?)ms\}"
+)
+PRESSURE_RE = re.compile(
+    r"pressure\{missed=(?P<missed>\d+),replaced=(?P<replaced>\d+),"
+    r"fencesMax=(?P<fences>\d+)\}"
+)
+P95_ORDER = {"<=0.25": 0, "<=0.5": 1, "<=1": 2, "<=2": 3,
+             "<=4": 4, "<=8": 5, "<=16": 6, ">16": 7}
+
+
+class ProfileError(ValueError):
+    pass
+
+
+def parse_log(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise ProfileError(f"File not found: {path}")
+    stage_totals: dict[str, dict[str, Any]] = {}
+    windows = 0
+    missed = replaced = 0
+    fences_max = 0
+    for line_number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        profile = PROFILE_RE.search(line)
+        if not profile:
+            continue
+        windows += 1
+        payload = profile.group(1)
+        parsed_stages = 0
+        for match in STAGE_RE.finditer(payload):
+            parsed_stages += 1
+            name = match.group("name")
+            count = int(match.group("n"))
+            if count <= 0:
+                continue
+            entry = stage_totals.setdefault(name, {
+                "samples": 0, "weighted_avg_ms": 0.0, "max_ms": 0.0,
+                "worst_window_p95": "<=0.25", "windows": 0,
+            })
+            entry["samples"] += count
+            # Avg has already been rounded to 0.1 ms in the Android logger.
+            entry["weighted_avg_ms"] += float(match.group("avg")) * count
+            entry["max_ms"] = max(entry["max_ms"], float(match.group("max")))
+            p95 = match.group("p95")
+            if p95 not in P95_ORDER:
+                raise ProfileError(f"Unsupported p95 bucket at {path}:{line_number}: {p95}")
+            if P95_ORDER[p95] > P95_ORDER[entry["worst_window_p95"]]:
+                entry["worst_window_p95"] = p95
+            entry["windows"] += 1
+        if parsed_stages == 0:
+            raise ProfileError(f"Malformed profiler line at {path}:{line_number}")
+        pressure = PRESSURE_RE.search(payload)
+        if pressure:
+            missed += int(pressure.group("missed"))
+            replaced += int(pressure.group("replaced"))
+            fences_max = max(fences_max, int(pressure.group("fences")))
+    if windows == 0:
+        raise ProfileError(f"No MotionFG five-second profiler windows found in {path}")
+    for entry in stage_totals.values():
+        entry["avg_ms"] = entry["weighted_avg_ms"] / entry["samples"]
+        del entry["weighted_avg_ms"]
+    return {
+        "file": str(path), "windows": windows, "stages": stage_totals,
+        "pressure": {"missed": missed, "replaced": replaced, "fences_max": fences_max},
+    }
+
+
+def compare(baseline: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
+    stage_names = sorted(set(baseline["stages"]) | set(candidate["stages"]))
+    stages: dict[str, Any] = {}
+    for name in stage_names:
+        before = baseline["stages"].get(name)
+        after = candidate["stages"].get(name)
+        if before is None or after is None:
+            stages[name] = {"status": "missing-on-one-side", "baseline": before, "candidate": after}
+            continue
+        stages[name] = {
+            "status": "compared",
+            "avg_ms": {"baseline": before["avg_ms"], "candidate": after["avg_ms"],
+                       "delta": after["avg_ms"] - before["avg_ms"]},
+            "max_ms": {"baseline": before["max_ms"], "candidate": after["max_ms"],
+                       "delta": after["max_ms"] - before["max_ms"]},
+            "worst_window_p95_bucket": {
+                "baseline": before["worst_window_p95"],
+                "candidate": after["worst_window_p95"],
+                "delta_bucket_steps": P95_ORDER[after["worst_window_p95"]]
+                    - P95_ORDER[before["worst_window_p95"]],
+            },
+            "samples": {"baseline": before["samples"], "candidate": after["samples"]},
+        }
+    pressure = {}
+    for key in ("missed", "replaced", "fences_max"):
+        pressure[key] = {
+            "baseline": baseline["pressure"][key],
+            "candidate": candidate["pressure"][key],
+            "delta": candidate["pressure"][key] - baseline["pressure"][key],
+        }
+    return {
+        "baseline": {"file": baseline["file"], "windows": baseline["windows"]},
+        "candidate": {"file": candidate["file"], "windows": candidate["windows"]},
+        "stages": stages, "pressure": pressure,
+    }
+
+
+def render_text(result: dict[str, Any]) -> str:
+    lines = [
+        f"Baseline:  {result['baseline']['file']} ({result['baseline']['windows']} windows)",
+        f"Candidate: {result['candidate']['file']} ({result['candidate']['windows']} windows)",
+        "Stage                         avg ms (base -> cand, delta)     max ms (base -> cand, delta)   worst-window p95",
+    ]
+    for name, values in result["stages"].items():
+        if values["status"] != "compared":
+            lines.append(f"{name:28} MISSING on one side")
+            continue
+        avg, maximum, p95 = values["avg_ms"], values["max_ms"], values["worst_window_p95_bucket"]
+        lines.append(
+            f"{name:28} {avg['baseline']:6.1f} -> {avg['candidate']:6.1f} ({avg['delta']:+6.1f})"
+            f"  {maximum['baseline']:6.1f} -> {maximum['candidate']:6.1f} ({maximum['delta']:+6.1f})"
+            f"  {p95['baseline']} -> {p95['candidate']}"
+        )
+    lines.append("Pressure (summed counters except max fences):")
+    for key, value in result["pressure"].items():
+        lines.append(f"  {key}: {value['baseline']} -> {value['candidate']} ({value['delta']:+d})")
+    lines.append("NOTE: CPU stage values are wall-time around calls/submissions, not isolated GPU execution.")
+    lines.append("NOTE: gpuComplete is submit-to-fence completion latency, including queueing and polling.")
+    lines.append("NOTE: averages use rounded per-window averages; p95 is the worst window bucket, not a global p95.")
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", required=True, type=Path, help="baseline MotionFG logcat file")
+    parser.add_argument("--candidate", required=True, type=Path, help="candidate MotionFG logcat file")
+    parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    args = parser.parse_args()
+    try:
+        result = compare(parse_log(args.baseline), parse_log(args.candidate))
+    except (OSError, ProfileError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True) if args.json else render_text(result))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

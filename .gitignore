@@ -1,0 +1,60 @@
+# Android / Gradle generated state
+.gradle/
+.kotlin/
+.idea/
+**/.gradle/
+**/.kotlin/
+**/build/
+**/captures/
+local.properties
+*.iml
+
+# Compiled packages and bytecode (release APKs are published as GitHub artifacts/releases)
+*.apk
+*.aab
+*.dex
+*.class
+*.hprof
+*.profraw
+*.jfr
+
+# Local signing material and secrets
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# Machine-specific captures and raw diagnostics can contain device identifiers
+/profile-captures/**
+!/profile-captures/README.md
+
+# Legacy/local build outputs
+/out/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS / editor metadata
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Locally generated reports and temporary files
+*.tmp
+*.bak
+*.swp
+*.log
+!tests/fixtures/render-profile/*.log
+
+# Do not reintroduce unlicensed proprietary desktop neural-rendering binaries.
+third_party/apex_neural_rendering_fg/
+
+# Per-machine Gradle daemon JVM selection (do not pin an IDE-local JDK).
+gradle/gradle-daemon-jvm.properties

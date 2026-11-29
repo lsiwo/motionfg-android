@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!--
+      Android Studio generates this untracked, machine-local file with sdk.dir.
+      The current PropertyEscape detector reports the Windows drive colon in
+      this host-only file, although Gradle resolves the SDK path correctly.
+      Ignore only root local.properties; retain PropertyEscape for all other
+      checked-in .properties files and resources.
+    -->
+    <issue id="PropertyEscape">
+        <ignore path="local.properties" />
+    </issue>
+</lint>

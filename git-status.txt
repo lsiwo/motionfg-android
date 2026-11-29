@@ -1,0 +1,3 @@
+﻿Git metadata was not found in the project folder or its parents.
+This is normal for a source folder extracted from a ZIP archive.
+Git status and diff were skipped; source files and lint report are still collected.

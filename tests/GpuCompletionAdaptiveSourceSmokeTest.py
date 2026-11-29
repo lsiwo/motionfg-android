@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Source guards for asynchronous fence-latency feedback and motion-grid load shedding."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+VIDEO = (ROOT / "app/java/dev/lsiwo/motionfg/GlVideo.java").read_text(encoding="utf-8")
+ENGINE = (ROOT / "app/java/dev/lsiwo/motionfg/MotionEngine.java").read_text(encoding="utf-8")
+CONTROLLER = (ROOT / "app/java/dev/lsiwo/motionfg/GpuBudgetController.java").read_text(encoding="utf-8")
+POLICY = (ROOT / "app/java/dev/lsiwo/motionfg/GenerationModePolicy.java").read_text(encoding="utf-8")
+
+for token in (
+    'renderFenceSubmittedNs',
+    'long submittedNs = renderFenceSubmittedNs[index]',
+    'System.nanoTime() - submittedNs',
+    'completedFenceLatencyMs',
+    'float takeRenderCompletionLatencyMs()',
+    'boolean hasPendingRenderFences()',
+    'glClientWaitSync(fence, 0, 0L)',
+    'elapsedNs <= 500_000_000L',
+    'int setAdaptiveTier(int nextTier)',
+):
+    if token not in VIDEO:
+        raise SystemExit(f"GPU completion renderer guard failed: missing {token!r}")
+for token in ('case 0: return 6', 'case 0: return 16',
+              'profile == CaptureProfile.PERFORMANCE ? MOTION_FAST : MOTION_PRECISE'):
+    if token not in POLICY:
+        raise SystemExit(f"GPU completion generation-mode policy guard failed: missing {token!r}")
+
+fence_start = VIDEO.index('private boolean pollRenderFence(int index)')
+fence_end = VIDEO.index('boolean renderAvailable()', fence_start)
+fence_poll = VIDEO[fence_start:fence_end]
+if 'glClientWaitSync(fence, 0, 0L)' not in fence_poll:
+    raise SystemExit("Fence polling must be non-blocking (zero timeout)")
+if 'glFinish(' in fence_poll:
+    # Blocking completion is permitted only on exceptional fence statuses.
+    if 'if (result == GL_WAIT_FAILED)' not in fence_poll or 'trustworthyCompletionSample = false;' not in fence_poll:
+        raise SystemExit("Exceptional blocking completion must be excluded from adaptive samples")
+    if 'else if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED)' not in fence_poll:
+        raise SystemExit("Unexpected fence statuses must be handled explicitly")
+
+if 'private final GpuBudgetController gpuBudget = new GpuBudgetController()' not in ENGINE:
+    raise SystemExit("MotionEngine does not own the adaptive GPU budget controller")
+if 'gpu.takeRenderCompletionLatencyMs()' not in ENGINE:
+    raise SystemExit("MotionEngine is not consuming GPU fence-completion latency")
+if 'handler.postDelayed(fencePoll, 2L)' not in ENGINE:
+    raise SystemExit("Pending fences are not polled promptly after submission")
+
+present_start = ENGINE.index('private boolean present(')
+present_end = ENGINE.index('private void presentLatest()', present_start)
+present = ENGINE[present_start:present_end]
+if present.index('boolean swapped = swapWindow();') > present.index('gpu.frameDrawn();'):
+    raise SystemExit("Direct-output completion fence must be inserted after eglSwapBuffers")
+if present.index('if (!swapped) return false;') > present.index('gpu.frameDrawn();'):
+    raise SystemExit("Direct-output path must reject a failed swap before inserting a completion fence")
+if 'gpu.frameDrawn(staged)' in present:
+    raise SystemExit("Direct/staged presentation must not timestamp a fence before swap")
+
+staged_start = ENGINE.index('private void presentLatest()')
+staged_end = ENGINE.index('private boolean markGpuBusy()', staged_start)
+staged_present = ENGINE[staged_start:staged_end]
+if staged_present.index('gpu.copyStage();') > staged_present.index('gpu.frameDrawn();'):
+    raise SystemExit("Staged completion fence must include the presentation copy")
+if staged_present.index('boolean swapped = swapWindow();') > staged_present.index('gpu.frameDrawn();'):
+    raise SystemExit("Staged completion fence must be inserted after swap")
+if staged_present.index('if (swapped)') > staged_present.index('gpu.frameDrawn();'):
+    raise SystemExit("Staged path must insert a completion fence only after a successful swap")
+
+if 'renderFenceSubmittedNs[i] = 0L;' not in VIDEO:
+    raise SystemExit("Closing GL fences must also clear their submission timestamps")
+if 'completedFenceLatencySamples = 0;' not in VIDEO:
+    raise SystemExit("Closing the renderer must discard pending latency aggregates")
+if 'gpu.setAdaptiveTier(combined)' not in ENGINE or 'Math.max(gpuBudget.tier(), thermalBudget.tier())' not in ENGINE:
+    raise SystemExit("Combined GPU/thermal budget decisions are not applied to the motion grid")
+if 'gpuBudget.resetToFloor(deviceFloor)' not in ENGINE or 'thermalBudget.resetToFloor(deviceFloor)' not in ENGINE:
+    raise SystemExit("Explicit profile changes must reset adaptive controllers to the device-safe baseline")
+
+for token in ('OVERLOAD_RATIO = 0.74f', 'RECOVERY_RATIO = 0.38f',
+              'MIN_TIER_DWELL_MS = 1_800L', 'RECOVERY_HOLD_MS = 8_000L',
+              'Float.isFinite(completionLatencyMs)', 'MAX_TIER = DeviceRenderBudget.TIER_EXTREME'):
+    if token not in CONTROLLER:
+        raise SystemExit(f"GPU budget controller guard failed: missing {token!r}")
+
+if 'GL_TIME_ELAPSED_EXT' in VIDEO or 'glGetQueryObjectuiv(gpuTimer' in VIDEO:
+    raise SystemExit("Do not use a truncated 32-bit timer-query result as GPU execution time")
+
+print("GPU completion/adaptive source guard passed: zero-timeout fence polling, bounded completion latency, hysteretic density control, and no truncated timer-query reads.")

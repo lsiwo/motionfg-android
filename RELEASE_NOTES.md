@@ -1,27 +1,21 @@
-# Motion FG for Android 1.0.0-beta.2
+# Motion FG 1.1.1 — M5.18 device-budget and low-latency refinement
 
-Second public beta of Motion FG. Switch between English, Russian, or the system language in the app. The About page links to the GitHub project. It adds GPU frame generation and upscaling to Android games and exports processed videos to MP4.
+- Add hard per-mode capture pixel budgets for Standard, Low, Constrained, Extreme and software-renderer tiers.
+- Keep a three-slot source ring in Native and Performance so the active interpolation pair cannot starve the next capture.
+- Skip luma-pyramid downsample passes when the current source interval has no interpolated presentation phase.
+- Require repeated agreement before accepting a slower source cadence; one long stall is treated as a discontinuity instead of a new FPS estimate.
+- Reduce Performance contour/HUD sampling and flow-support candidates while retaining the more detailed Native edge-aware path.
+- Treat a zero GLES max-texture query as unknown; the independent pixel budget still bounds source allocation.
 
-- **Games.** ×2, ×3, and ×4 frame generation, four scaling profiles, a low-latency mode, optional V-Sync, and live controls through the floating **FG** button.
-- **Full-frame output.** Processing covers the entire captured image. All four edges remain visible when the capture and display use different aspect ratios.
-- **Frame pacing and quality.** A bounded GPU queue drops expired phases during overload. Generation guards high-contrast HUD and motion boundaries against ghosting. The upscaler validates frame history before reusing it.
-- **Video and color.** MP4 export with frame interpolation, scaling, optional audio copy, and HDR10 on compatible hardware. The game overlay reports its active SDR or HDR output format.
+Host-side scheduler/device tests, 77 jitter combinations, 1,152 simulated device configurations, M4.2–M4.19 optical-flow numerical regressions, UI/lifecycle/build-parity/source guards and runtime SHA verification passed in separate/grouped runs. Ten fragment shaders compiled/linked in headless GLES 3.0; the YUV-target shader was not testable on the host renderer. The aggregate `verify.sh` exceeded the 300-second execution ceiling; heavy groups were run separately. No fresh APK or physical-device FPS/latency/thermal benchmark is claimed.
 
-Requires Android 14+ and OpenGL ES 3.0. In Android's capture prompt, select **A single app** for game mode. HDR and export limits vary by device and driver. The FPS overlay reports accepted game captures and submitted output frames.
+# Motion FG 1.1.1 — frame-generation/UI refinement patch
 
-Feedback is welcome in GitHub Issues. Please include your device, Android build, game or video, settings, and steps to reproduce.
+- Removed FSR EASU/RCAS, Qualcomm SGSR2, auxiliary spatial/temporal scaler passes, vendor shader assets and their selectors. The output path now uses only ordinary `GL_LINEAR` sampling to fit the generated/source image to its surface.
+- The UI exposes only two integrated modes: Native (100% capture with precise motion search) and Performance (85% capture with the fast motion path). Legacy Quality/Balanced preferences migrate to Native; the former Performance value is retained. Video export never enlarges its source.
+- Unified HUD protection across bidirectional interpolation and the predictive path: static pixels are preserved at screen coordinates; animated/translucent elements use local temporal support and edge-orientation consistency. Changing HUD pixels are selected from the nearer real frame to avoid doubled glyphs.
+- Added host-side regression checks for HUD classification and for the removal of spatial upscaler passes.
 
----
+## Validation limits
 
-## Русский
-
-Вторая публичная бета Motion FG. В приложении можно выбрать английский, русский или системный язык. Пункт «О приложении» содержит ссылку на GitHub. Приложение добавляет генерацию кадров и апскейлинг для игр на Android и сохраняет обработанные видео в MP4.
-
-- **Игры.** Генерация ×2, ×3 и ×4, четыре профиля апскейлинга, малая задержка, переключатель V-Sync и быстрые настройки через плавающую кнопку **FG**.
-- **Вывод до краёв.** Обработка охватывает весь захваченный кадр. При разных пропорциях все четыре края остаются видимыми.
-- **Плавность и качество.** При перегрузке GPU пропускаются запоздавшие фазы генерации. Шейдеры уменьшают двоение интерфейса и контуров движущихся объектов. Апскейлинг проверяет историю перед её повторным использованием.
-- **Видео и цвет.** Экспорт MP4 с генерацией, масштабированием, копированием звука и HDR10 на совместимом оборудовании. Панель игры показывает текущий формат SDR или HDR.
-
-Требуются Android 14+ и OpenGL ES 3.0. Для игры выбери **Одно приложение** в диалоге захвата Android. HDR и доступные параметры экспорта зависят от телефона и драйвера. Счётчик FPS показывает принятые кадры игры и кадры, отправленные на вывод.
-
-Жду обратную связь в GitHub Issues. Укажи устройство, прошивку, игру или видео, настройки и шаги воспроизведения.
+Source guards and host-side tests are run locally. A complete Android Gradle build, Lint, `verifyBuildParity`, and visual validation on a physical Adreno/Mali device must be performed in the Android build environment. This patch does not claim measured FPS gains or perfect UI segmentation: MediaProjection provides an already-composited image.

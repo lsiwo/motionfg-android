@@ -1,0 +1,39 @@
+name: Performance report
+description: Submit a reproducible performance or thermal measurement
+title: "[Performance]: "
+labels: [performance]
+body:
+  - type: markdown
+    attributes:
+      value: "Separate GPU execution time from fence-completion latency. Include matched baseline/candidate conditions; do not submit personal media or device identifiers."
+  - type: input
+    id: device
+    attributes:
+      label: Device, Android build, GPU/driver
+    validations:
+      required: true
+  - type: input
+    id: display
+    attributes:
+      label: Display mode and resolution
+      placeholder: 120 Hz, 1080p
+    validations:
+      required: true
+  - type: input
+    id: scenario
+    attributes:
+      label: Test scene/game and capture settings
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: Measurement method and thermal starting state
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Results (include raw logs/CSV where possible)
+    validations:
+      required: true

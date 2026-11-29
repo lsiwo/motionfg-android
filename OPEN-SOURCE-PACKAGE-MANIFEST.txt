@@ -1,0 +1,22 @@
+Motion FG Android — public source refresh
+Version: 1.1.1 (versionCode 28)
+Package date: 2026-11-24
+
+This is a clean source tree intended to be overlaid into the root of an existing Git checkout.
+The archive does not contain .git metadata.
+
+Excluded from this package:
+- Gradle, Android Studio, Kotlin, Python and build output caches
+- Generated APK/AAB/DEX/class files and local output directories
+- Local signing material, secrets and machine-specific local.properties
+- Raw profile-captures and device diagnostic metadata (only profile-captures/README.md remains)
+- Proprietary/unlicensed desktop neural-rendering payloads
+
+Main additions in this refresh:
+- Live overlay settings synchronization and accessibility window-event debounce
+- Source smoke tests for overlay/system UI and repository hygiene
+- Bilingual static website and GitHub Pages workflow
+- Architecture, device validation, security and publishing documentation
+- Version 1.1.1 maintenance metadata and release notes
+
+This package has not been pushed to GitHub. See GITHUB-PUBLISH-RU.md.

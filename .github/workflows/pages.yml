@@ -1,0 +1,59 @@
+name: Deploy project website
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "website/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Validate static site
+        run: |
+          test -s website/index.html
+          test -s website/assets/site.css
+          test -s website/assets/site.js
+          test -s website/assets/icon.svg
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Check(HTMLParser):
+              pass
+          Check().feed(Path('website/index.html').read_text(encoding='utf-8'))
+          for path in ('website/assets/site.css', 'website/assets/site.js', 'website/assets/icon.svg'):
+              assert Path(path).is_file() and Path(path).stat().st_size > 0
+          print('Website source check: PASS')
+          PY
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: website
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

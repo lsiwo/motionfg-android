@@ -94,14 +94,28 @@ vec4 flowAt(vec2 at, bool edgeAware, bool expandedSupport) {
     vec3 centerA = texture(before, at).rgb;
     vec3 centerB = texture(after, at).rgb;
     float edge = 0.0;
-    edge = max(edge, difference(centerA, texture(before, at + vec2(px.x, 0.0)).rgb));
-    edge = max(edge, difference(centerA, texture(before, at - vec2(px.x, 0.0)).rgb));
-    edge = max(edge, difference(centerA, texture(before, at + vec2(0.0, px.y)).rgb));
-    edge = max(edge, difference(centerA, texture(before, at - vec2(0.0, px.y)).rgb));
-    edge = max(edge, difference(centerB, texture(after, at + vec2(px.x, 0.0)).rgb));
-    edge = max(edge, difference(centerB, texture(after, at - vec2(px.x, 0.0)).rgb));
-    edge = max(edge, difference(centerB, texture(after, at + vec2(0.0, px.y)).rgb));
-    edge = max(edge, difference(centerB, texture(after, at - vec2(0.0, px.y)).rgb));
+    if (quality == 0) {
+        // Performance keeps a cheap two-diagonal edge gate. It detects the common
+        // horizontal/vertical/diagonal silhouette transitions with four neighbour
+        // samples, then lets the confidence + warped-colour checks below reject
+        // ambiguous vectors. Native retains the full eight-direction detector.
+        vec2 diagonal = px;
+        vec3 a0 = texture(before, at + vec2(-diagonal.x, -diagonal.y)).rgb;
+        vec3 a1 = texture(before, at + vec2(diagonal.x, diagonal.y)).rgb;
+        vec3 b0 = texture(after, at + vec2(-diagonal.x, diagonal.y)).rgb;
+        vec3 b1 = texture(after, at + vec2(diagonal.x, -diagonal.y)).rgb;
+        edge = max(max(difference(centerA, a0), difference(centerA, a1)),
+                   max(difference(centerB, b0), difference(centerB, b1)));
+    } else {
+        edge = max(edge, difference(centerA, texture(before, at + vec2(px.x, 0.0)).rgb));
+        edge = max(edge, difference(centerA, texture(before, at - vec2(px.x, 0.0)).rgb));
+        edge = max(edge, difference(centerA, texture(before, at + vec2(0.0, px.y)).rgb));
+        edge = max(edge, difference(centerA, texture(before, at - vec2(0.0, px.y)).rgb));
+        edge = max(edge, difference(centerB, texture(after, at + vec2(px.x, 0.0)).rgb));
+        edge = max(edge, difference(centerB, texture(after, at - vec2(px.x, 0.0)).rgb));
+        edge = max(edge, difference(centerB, texture(after, at + vec2(0.0, px.y)).rgb));
+        edge = max(edge, difference(centerB, texture(after, at - vec2(0.0, px.y)).rgb));
+    }
 
     // Quality mode checks diagonal structure only for the initial expanded
     // support query. Endpoint refinements keep the cheaper cardinal detector.
@@ -217,8 +231,31 @@ bool screenSpaceHudGuard(vec2 at, float sourceMotionPx, float warpedMismatch,
     }
 
     // Animated HUD changes its centre (digits, timers, icons) while the local
-    // screen-space shape remains mostly anchored. Use a complete 3x3 ring rather
-    // than four cardinal samples so diagonal strokes and small glyphs are covered.
+    // screen-space shape remains mostly anchored. Performance uses four cardinal
+    // samples and a proportional 3-of-4 stability threshold; Native keeps the
+    // full 3x3 ring and translucent-edge orientation test below.
+    if (quality == 0) {
+        vec2 px = 1.0 / max(sourceSize, vec2(1.0));
+        vec2 dx = vec2(px.x, 0.0), dy = vec2(0.0, px.y);
+        vec3 leftA = texture(before, clamp(at - dx, vec2(0.0), vec2(1.0))).rgb;
+        vec3 rightA = texture(before, clamp(at + dx, vec2(0.0), vec2(1.0))).rgb;
+        vec3 downA = texture(before, clamp(at - dy, vec2(0.0), vec2(1.0))).rgb;
+        vec3 upA = texture(before, clamp(at + dy, vec2(0.0), vec2(1.0))).rgb;
+        vec3 leftB = texture(after, clamp(at - dx, vec2(0.0), vec2(1.0))).rgb;
+        vec3 rightB = texture(after, clamp(at + dx, vec2(0.0), vec2(1.0))).rgb;
+        vec3 downB = texture(after, clamp(at - dy, vec2(0.0), vec2(1.0))).rgb;
+        vec3 upB = texture(after, clamp(at + dy, vec2(0.0), vec2(1.0))).rgb;
+        float stable = 0.0;
+        stable += 1.0 - step(0.028, difference(leftA, leftB));
+        stable += 1.0 - step(0.028, difference(rightA, rightB));
+        stable += 1.0 - step(0.028, difference(downA, downB));
+        stable += 1.0 - step(0.028, difference(upA, upB));
+        if (stable >= 3.0) {
+            preserved = phase < 0.5 ? centerA : centerB;
+            return true;
+        }
+        return false;
+    }
     vec2 px = 1.0 / max(sourceSize, vec2(1.0));
     vec2 dx = vec2(px.x, 0.0), dy = vec2(0.0, px.y);
     vec2 leftAt = clamp(at - dx, vec2(0.0), vec2(1.0));
@@ -388,40 +425,52 @@ void main() {
     }
 
     vec2 edgeStep = 1.0 / max(sourceSize, vec2(1.0));
-    vec2 edgeX = vec2(edgeStep.x, 0.0);
-    vec2 edgeY = vec2(0.0, edgeStep.y);
-    vec3 aLeft = texture(before, pA - edgeX).rgb;
-    vec3 aRight = texture(before, pA + edgeX).rgb;
-    vec3 aDown = texture(before, pA - edgeY).rgb;
-    vec3 aUp = texture(before, pA + edgeY).rgb;
-    vec3 bLeft = texture(after, pB - edgeX).rgb;
-    vec3 bRight = texture(after, pB + edgeX).rgb;
-    vec3 bDown = texture(after, pB - edgeY).rgb;
-    vec3 bUp = texture(after, pB + edgeY).rgb;
-    float edgeA = max(max(difference(a, aLeft), difference(a, aRight)),
-                      max(difference(a, aDown), difference(a, aUp)));
-    float edgeB = max(max(difference(b, bLeft), difference(b, bRight)),
-                      max(difference(b, bDown), difference(b, bUp)));
-    float edgeRisk = smoothstep(0.035, 0.16, max(edgeA, edgeB));
+    float edgeRisk = 0.0;
     float confidenceGap = abs(confA - confB);
+    if (quality == 1) {
+        vec2 edgeX = vec2(edgeStep.x, 0.0);
+        vec2 edgeY = vec2(0.0, edgeStep.y);
+        vec3 aLeft = texture(before, pA - edgeX).rgb;
+        vec3 aRight = texture(before, pA + edgeX).rgb;
+        vec3 aDown = texture(before, pA - edgeY).rgb;
+        vec3 aUp = texture(before, pA + edgeY).rgb;
+        vec3 bLeft = texture(after, pB - edgeX).rgb;
+        vec3 bRight = texture(after, pB + edgeX).rgb;
+        vec3 bDown = texture(after, pB - edgeY).rgb;
+        vec3 bUp = texture(after, pB + edgeY).rgb;
+        float edgeA = max(max(difference(a, aLeft), difference(a, aRight)),
+                          max(difference(a, aDown), difference(a, aUp)));
+        float edgeB = max(max(difference(b, bLeft), difference(b, bRight)),
+                          max(difference(b, bDown), difference(b, bUp)));
+        edgeRisk = smoothstep(0.035, 0.16, max(edgeA, edgeB));
 
-    vec2 gradientA = vec2(hudLuma(aRight) - hudLuma(aLeft), hudLuma(aUp) - hudLuma(aDown));
-    vec2 gradientB = vec2(hudLuma(bRight) - hudLuma(bLeft), hudLuma(bUp) - hudLuma(bDown));
-    float alignment = dot(gradientA, gradientB);
-    float gradientScale = max(length(gradientA) * length(gradientB), 0.0001);
-    float normalizedAlignment = alignment / gradientScale;
-    float edgeMagnitude = min(length(gradientA), length(gradientB));
-    float edgeConflict = smoothstep(0.025, 0.10, edgeMagnitude);
-    edgeConflict *= 1.0 - smoothstep(0.65, 0.92, normalizedAlignment);
-    // Resolve a strong contour conflict even when both endpoint estimates are
-    // similarly confident. Requiring both high confidence and a larger residual
-    // keeps this conservative for ordinary moving texture and soft gradients.
-    bool oneSidedEdgeResolve = confidenceGap > 0.24
-            || (weakest > 0.68 && mismatch > 0.065);
-    if (quality == 1 && edgeConflict > 0.45 && mismatch > 0.035
-            && oneSidedEdgeResolve && max(confA, confB) > 0.62) {
-        color = outputColor(wb >= wa ? b : a);
-        return;
+        vec2 gradientA = vec2(hudLuma(aRight) - hudLuma(aLeft), hudLuma(aUp) - hudLuma(aDown));
+        vec2 gradientB = vec2(hudLuma(bRight) - hudLuma(bLeft), hudLuma(bUp) - hudLuma(bDown));
+        float alignment = dot(gradientA, gradientB);
+        float gradientScale = max(length(gradientA) * length(gradientB), 0.0001);
+        float normalizedAlignment = alignment / gradientScale;
+        float edgeMagnitude = min(length(gradientA), length(gradientB));
+        float edgeConflict = smoothstep(0.025, 0.10, edgeMagnitude);
+        edgeConflict *= 1.0 - smoothstep(0.65, 0.92, normalizedAlignment);
+        bool oneSidedEdgeResolve = confidenceGap > 0.24
+                || (weakest > 0.68 && mismatch > 0.065);
+        if (edgeConflict > 0.45 && mismatch > 0.035
+                && oneSidedEdgeResolve && max(confA, confB) > 0.62) {
+            color = outputColor(wb >= wa ? b : a);
+            return;
+        }
+    } else {
+        // Four diagonal neighbour reads preserve an inexpensive contour-risk
+        // signal in Performance. Severe disagreements are still handled by the
+        // same confidence and colour-mismatch fallbacks below.
+        vec2 diagonal = edgeStep;
+        vec3 a0 = texture(before, pA + vec2(-diagonal.x, -diagonal.y)).rgb;
+        vec3 a1 = texture(before, pA + vec2(diagonal.x, diagonal.y)).rgb;
+        vec3 b0 = texture(after, pB + vec2(-diagonal.x, diagonal.y)).rgb;
+        vec3 b1 = texture(after, pB + vec2(diagonal.x, -diagonal.y)).rgb;
+        float edgeA = max(difference(a, a0), difference(a, a1));
+        float edgeB = max(difference(b, b0), difference(b, b1));
+        edgeRisk = smoothstep(0.035, 0.16, max(edgeA, edgeB));
     }
     if (edgeRisk > 0.30 && confidenceGap > 0.62 && max(confA, confB) > 0.72) {
         color = outputColor(confA >= confB ? a : b);

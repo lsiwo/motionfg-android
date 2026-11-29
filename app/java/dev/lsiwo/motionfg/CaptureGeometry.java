@@ -20,12 +20,25 @@ final class CaptureGeometry {
 
     static CaptureGeometry source(int contentWidth, int contentHeight, int percent,
             int fixedWidth, int fixedHeight, int maxTexture) {
+        return source(contentWidth, contentHeight, percent, fixedWidth, fixedHeight,
+                maxTexture, (long) PIXEL_BUDGET);
+    }
+
+    static CaptureGeometry source(int contentWidth, int contentHeight, int percent,
+            int fixedWidth, int fixedHeight, int maxTexture, long devicePixelBudget) {
         double sourceWidth = Math.max(2, contentWidth), sourceHeight = Math.max(2, contentHeight);
         boolean custom = fixedWidth > 0 && fixedHeight > 0;
-        double w = custom ? fixedWidth : sourceWidth * percent / 100.0;
-        double h = custom ? fixedHeight : sourceHeight * percent / 100.0;
-        double scale = Math.min(1.0, Math.max(2, maxTexture) / Math.max(w, h));
-        scale = Math.min(scale, Math.sqrt(PIXEL_BUDGET / (w * h)));
+        double w = custom ? fixedWidth : sourceWidth * Math.max(1, Math.min(100, percent)) / 100.0;
+        double h = custom ? fixedHeight : sourceHeight * Math.max(1, Math.min(100, percent)) / 100.0;
+        // A zero GL_MAX_TEXTURE_SIZE is treated as unknown, not as a two-pixel limit.
+        // GLES 3 normally reports a positive value, but this keeps fallback geometry
+        // useful on drivers that fail to return the query while the pixel budget remains
+        // a reliable independent memory bound.
+        double textureLimit = maxTexture > 0 ? maxTexture : Math.max(w, h);
+        double scale = Math.min(1.0, textureLimit / Math.max(w, h));
+        double pixelBudget = Math.max(16_384.0, Math.min(PIXEL_BUDGET,
+                devicePixelBudget > 0L ? devicePixelBudget : (long) PIXEL_BUDGET));
+        scale = Math.min(scale, Math.sqrt(pixelBudget / (w * h)));
         return new CaptureGeometry(dimension(w, scale), dimension(h, scale), sourceWidth / sourceHeight);
     }
 

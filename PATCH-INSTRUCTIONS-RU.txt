@@ -1,0 +1,25 @@
+MotionFG 1.1.1 — DROP-IN Repo Hygiene Fix 03
+
+Исправляет последнюю ошибку :app:verifySource из предоставленного лога:
+PublicRepositoryHygieneSmokeTest.py требовал profile-captures/README.md.
+
+Установка:
+1. Сделайте резервную копию проекта.
+2. Распакуйте содержимое ZIP непосредственно в корень MotionFG-1.1.1-source.
+3. Подтвердите создание папки profile-captures и файла README.md.
+
+Важное:
+- Патч добавляет только безопасную инструкцию по приватности.
+- Сырые device captures, логи, fingerprints и метаданные не добавляются.
+- Существующие правила .gitignore уже исключают /profile-captures/** и разрешают
+  !/profile-captures/README.md; менять .gitignore не требуется.
+- Накладывается поверх предыдущего BuildFix-02, который восстановил render-profile
+  fixtures и поправил вызов MotionEngine в legacy DemoActivity.
+
+Проверка после установки (PowerShell, корень проекта):
+python .\tests\PublicRepositoryHygieneSmokeTest.py
+python .\tools\verify_source.py
+
+Затем полный прогон:
+.\gradlew.bat --no-daemon :app:verifySource :app:test :app:lintRelease :app:assembleRelease
+.\gradlew.bat :app:verifyBuildParity --no-configuration-cache

@@ -1,0 +1,40 @@
+package dev.lsiwo.motionfg;
+
+public final class RenderPipelineProfilerSmokeTest {
+    public static void main(String[] args) {
+        RenderPipelineProfiler profiler = new RenderPipelineProfiler();
+        check(profiler.drainSummary() == null, "empty profiler has no report");
+
+        profiler.recordNs(RenderPipelineProfiler.CAPTURE_LATCH, 100_000L);
+        profiler.recordNs(RenderPipelineProfiler.CAPTURE_LATCH, 1_000_000L);
+        profiler.recordNs(RenderPipelineProfiler.CAPTURE_LATCH, 18_000_000L);
+        profiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT, 2_500_000L);
+        profiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, 3.5f);
+        profiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, Float.NaN);
+        profiler.recordNs(RenderPipelineProfiler.SWAP_CALL, -1L);
+        profiler.recordNs(99, 1_000_000L);
+        profiler.recordPressure(2L, 3L);
+        profiler.recordPressure(-1L, 0L);
+        profiler.recordPendingFences(1);
+        profiler.recordPendingFences(2);
+        profiler.recordPendingFences(1);
+
+        String report = profiler.drainSummary();
+        check(report != null, "report contains recorded samples");
+        check(report.contains("latch{n=3"), "per-stage sample count");
+        check(report.contains("p95=>16ms"), "histogram p95 bucket");
+        check(report.contains("max=18.0ms"), "maximum duration");
+        check(report.contains("render{n=1"), "separate render submission stage");
+        check(report.contains("gpuComplete{n=1"), "GPU completion kept separate");
+        check(report.contains("missed=2,replaced=3,fencesMax=2"), "pressure/fence diagnostics");
+        check(profiler.drainSummary() == null, "drain resets bounded window");
+
+        profiler.recordNs(RenderPipelineProfiler.SCHEDULER_LATENESS, 500_000L);
+        check(profiler.drainSummary().contains("late{n=1"), "scheduler lateness stage");
+        System.out.println("Render pipeline profiler smoke test passed: bounded stage metrics, approximate p95 buckets, pressure counters, and clean interval reset.");
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}

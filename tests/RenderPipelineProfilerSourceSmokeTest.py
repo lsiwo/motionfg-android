@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Source guards for low-overhead M3.3 render-pipeline diagnostics."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = (ROOT / "app/java/dev/lsiwo/motionfg/MotionEngine.java").read_text(encoding="utf-8")
+VIDEO = (ROOT / "app/java/dev/lsiwo/motionfg/GlVideo.java").read_text(encoding="utf-8")
+PROFILER = (ROOT / "app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java").read_text(encoding="utf-8")
+
+for token in (
+    "private final RenderPipelineProfiler pipelineProfiler = new RenderPipelineProfiler()",
+    "RenderPipelineProfiler.CAPTURE_LATCH",
+    "RenderPipelineProfiler.PROBE_SUBMIT",
+    "RenderPipelineProfiler.CAPTURE_SUBMIT",
+    "RenderPipelineProfiler.MOTION_SUBMIT",
+    "RenderPipelineProfiler.RENDER_SUBMIT",
+    "RenderPipelineProfiler.STAGE_COPY_SUBMIT",
+    "RenderPipelineProfiler.SWAP_CALL",
+    "RenderPipelineProfiler.FENCE_POLL",
+    "RenderPipelineProfiler.DRAW_TICK",
+    "RenderPipelineProfiler.SCHEDULER_LATENESS",
+    "RenderPipelineProfiler.GPU_COMPLETION",
+    "Pipeline profile (5s, CPU call times except gpuComplete):",
+    "pipelineProfiler.recordPressure(missedDeadlines, replacedSourceFrames)",
+):
+    if token not in ENGINE:
+        raise SystemExit(f"Render pipeline instrumentation guard failed: missing {token!r}")
+
+for token in (
+    "int pendingRenderFenceCount()",
+    "renderFences[0] != 0L ? 1 : 0",
+    "renderFences[1] != 0L ? 1 : 0",
+):
+    if token not in VIDEO:
+        raise SystemExit(f"Pending render queue telemetry guard failed: missing {token!r}")
+
+for token in (
+    "static final int GPU_COMPLETION = 10",
+    "void recordNs(int stage, long durationNs)",
+    "void recordMillis(int stage, float durationMs)",
+    "void recordPressure(long missed, long replaced)",
+    "void recordPendingFences(int pending)",
+    "String drainSummary()",
+    "private static final long[] BUCKET_LIMITS_NS",
+    "private final long[][] histogram",
+    "private static long saturatingAdd(long a, long b)",
+):
+    if token not in PROFILER:
+        raise SystemExit(f"Profiler implementation guard failed: missing {token!r}")
+if "synchronized" in PROFILER or "android." in PROFILER:
+    raise SystemExit("Profiler must remain single-thread-owned, pure Java and independent of Android/GL APIs")
+if "GpuBudgetController" in PROFILER or "setAdaptiveTier" in PROFILER:
+    raise SystemExit("Diagnostic profiler must not change adaptive quality policy")
+
+present_start = ENGINE.index("private boolean present(")
+present_end = ENGINE.index("private void presentLatest()", present_start)
+present = ENGINE[present_start:present_end]
+if present.index("pipelineProfiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT") > present.index("long swapStartedNs"):
+    raise SystemExit("Render submission timing must exclude the separate swap call")
+if present.index("pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL") > present.index("gpu.frameDrawn()"):
+    raise SystemExit("Swap call timing must be recorded before GPU fence insertion")
+
+report_start = ENGINE.index("private void reportPipelineHeartbeat()")
+report_end = ENGINE.index("private void updateAdaptiveMotionDensity(", report_start)
+report = ENGINE[report_start:report_end]
+if "Log.i(TAG" not in report or "drainSummary()" not in report or "5_000L" not in report:
+    raise SystemExit("Diagnostics must be emitted by a bounded fixed-cadence heartbeat")
+if "Pipeline heartbeat (5s):" not in report or "Pipeline profile (5s, CPU call times except gpuComplete):" not in report:
+    raise SystemExit("The profiler must distinguish idle heartbeat from measured profile windows")
+if "handler.postDelayed(pipelineProfileHeartbeat, 5_000L)" not in ENGINE:
+    raise SystemExit("Profiler heartbeat is not scheduled")
+draw_start = ENGINE.index("private void drawTick(")
+draw_end = ENGINE.index("private void reportPipelineHeartbeat()", draw_start)
+if "reportPipelineHeartbeat" in ENGINE[draw_start:draw_end]:
+    raise SystemExit("Profiler heartbeat must not be invoked per rendered frame")
+
+print("Render pipeline profiler source guard passed: CPU submission/swap split, GPU completion separation, fixed-cadence idle heartbeat, bounded 5-second summaries, and diagnostics-only behavior.")

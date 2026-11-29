@@ -1,0 +1,188 @@
+# Native Windows equivalent of verify.sh. Avoids Bash/WSL path translation.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+Push-Location $ProjectRoot
+$TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('motionfg-verify-' + [guid]::NewGuid().ToString('N'))
+
+function Resolve-CommandPath([string]$Name) {
+    $command = Get-Command $Name -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $command -or [string]::IsNullOrWhiteSpace($command.Source)) {
+        throw "Required command '$Name' was not found in PATH."
+    }
+    return $command.Source
+}
+
+function Invoke-Checked([string]$FilePath, [string[]]$Arguments) {
+    Write-Host (('> ' + $FilePath + ' ' + ($Arguments -join ' '))) -ForegroundColor DarkGray
+    & $FilePath @Arguments
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
+        throw "Command failed with exit code ${code}: $FilePath"
+    }
+}
+
+try {
+    $pythonCommand = Get-Command 'python' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -ne $pythonCommand -and -not [string]::IsNullOrWhiteSpace($pythonCommand.Source)) {
+        $PythonPath = $pythonCommand.Source
+        $PythonPrefix = @()
+    } else {
+        $PythonPath = Resolve-CommandPath 'py'
+        $PythonPrefix = @('-3')
+    }
+
+    $JavaPath = Resolve-CommandPath 'java'
+    $JavacPath = Resolve-CommandPath 'javac'
+
+    New-Item -ItemType Directory -Path $TempRoot -Force | Out-Null
+    $Classes = Join-Path $TempRoot 'classes'
+    New-Item -ItemType Directory -Path $Classes -Force | Out-Null
+
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @((Join-Path $ProjectRoot 'tools/verify_source.py')))
+
+    $JavaSources = @(
+        'app/java/dev/lsiwo/motionfg/GenerationLimits.java',
+        'app/java/dev/lsiwo/motionfg/CaptureProfile.java',
+        'app/java/dev/lsiwo/motionfg/GenerationModePolicy.java',
+        'app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java',
+        'app/java/dev/lsiwo/motionfg/FramePacer.java',
+        'app/java/dev/lsiwo/motionfg/CaptureGeometry.java',
+        'app/java/dev/lsiwo/motionfg/CaptureSessionState.java',
+        'app/java/dev/lsiwo/motionfg/VideoTimeline.java',
+        'app/java/dev/lsiwo/motionfg/GpuBudgetController.java',
+        'app/java/dev/lsiwo/motionfg/ThermalBudgetController.java',
+        'app/java/dev/lsiwo/motionfg/AdaptiveBudgetPolicy.java',
+        'app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java',
+        'app/java/dev/lsiwo/motionfg/GlFramebufferState.java',
+        'app/java/dev/lsiwo/motionfg/GlTextureState.java',
+        'app/java/dev/lsiwo/motionfg/GlProgramState.java',
+        'app/java/dev/lsiwo/motionfg/GlUniformState.java',
+        'app/java/dev/lsiwo/motionfg/GlTextureSizeState.java',
+        'app/java/dev/lsiwo/motionfg/GlTextureMemoryStats.java',
+        'tests/CaptureSessionStateSmokeTest.java',
+        'tests/VideoTimelineSmokeTest.java',
+        'tests/GpuBudgetControllerSmokeTest.java',
+        'tests/ThermalBudgetControllerSmokeTest.java',
+        'tests/AdaptiveBudgetPolicySmokeTest.java',
+        'tests/RenderPipelineProfilerSmokeTest.java',
+        'tests/GlFramebufferStateSmokeTest.java',
+        'tests/GlTextureStateSmokeTest.java',
+        'tests/GlProgramStateSmokeTest.java',
+        'tests/GlUniformStateSmokeTest.java',
+        'tests/GlTextureAllocationLifecycleSmokeTest.java',
+        'tests/FramePacerSmokeTest.java',
+        'tests/AdaptiveFramePacerSmokeTest.java',
+        'tests/AdaptiveFramePacerJitterTest.java',
+        'tests/CaptureGeometrySmokeTest.java',
+        'tests/GenerationModePolicySmokeTest.java',
+        'tests/DeviceRenderBudgetSmokeTest.java'
+    ) | ForEach-Object { Join-Path $ProjectRoot $_ }
+    foreach ($source in $JavaSources) {
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "Required Java test source is missing: $source"
+        }
+    }
+    Invoke-Checked -FilePath $JavacPath -Arguments (@('-encoding', 'UTF-8', '-d', $Classes) + $JavaSources)
+
+    $JavaTests = @(
+        'FramePacerSmokeTest',
+        'AdaptiveFramePacerSmokeTest',
+        'AdaptiveFramePacerJitterTest',
+        'CaptureGeometrySmokeTest',
+        'GenerationModePolicySmokeTest',
+        'DeviceRenderBudgetSmokeTest',
+        'CaptureSessionStateSmokeTest',
+        'VideoTimelineSmokeTest',
+        'GpuBudgetControllerSmokeTest',
+        'ThermalBudgetControllerSmokeTest',
+        'AdaptiveBudgetPolicySmokeTest',
+        'RenderPipelineProfilerSmokeTest',
+        'GlFramebufferStateSmokeTest',
+        'GlTextureStateSmokeTest',
+        'GlProgramStateSmokeTest',
+        'GlUniformStateSmokeTest'
+    )
+    foreach ($test in $JavaTests) {
+        Invoke-Checked -FilePath $JavaPath -Arguments @('-cp', $Classes, ('dev.lsiwo.motionfg.' + $test))
+    }
+
+    $PythonTests = @(
+        'PhotometricMetricSmokeTest.py',
+        'InterpolationColorSmokeTest.py',
+        'FlowRangeSmokeTest.py',
+        'ArtifactGuardSmokeTest.py',
+        'M5_10HudStructureGuardSmokeTest.py',
+        'NativeCaptureDefaultSourceSmokeTest.py',
+
+        'EdgeAwareFlowSmokeTest.py',
+        'M2_9_SceneMotionGuardsSmokeTest.py',
+        'GpuCompletionAdaptiveSourceSmokeTest.py',
+        'RenderFenceSchedulingSourceSmokeTest.py',
+        'ThermalStatusLifecycleSourceSmokeTest.py',
+        'AdaptiveBudgetIntegrationSourceSmokeTest.py',
+        'RenderPipelineProfilerSourceSmokeTest.py',
+        'M4_25ProfilerHeartbeatSourceSmokeTest.py',
+        'M4_25RuntimeDeltaSmokeTest.py',
+        'RenderProfileComparisonToolSmokeTest.py',
+        'DeviceProfileCaptureKitSourceSmokeTest.py',
+        'AngleBackendToggleSourceSmokeTest.py',
+        'CaptureProfileFallbackSourceSmokeTest.py',
+        'RenderProfileSetValidationSmokeTest.py',
+        'M4_28RuntimeFreezeSmokeTest.py',
+        'GlFramebufferStateSourceSmokeTest.py',
+        'GlTextureStateSourceSmokeTest.py',
+        'GlProgramStateSourceSmokeTest.py',
+        'GlUniformStateSourceSmokeTest.py',
+        'TextureAllocationLifecycleSourceSmokeTest.py',
+        'RenderPassSafetySourceSmokeTest.py',
+        'M4_2ShaderSamplingReuseSmokeTest.py',
+        'M4_3FlowExactMatchEarlyExitSmokeTest.py',
+        'M4_4FlowLowerBoundPruningSmokeTest.py',
+        'M4_5FlowCoarseRingDedupSmokeTest.py',
+        'M4_6FlowPriorBorderDedupSmokeTest.py',
+        'M4_7FlowPriorVectorDedupSmokeTest.py',
+        'M4_8FlowPriorRefinementCenterSkipSmokeTest.py',
+        'M4_9FlowSubpixelCenterScoreReuseSmokeTest.py',
+        'M4_10FlowSubpixelReferenceStatsReuseSmokeTest.py',
+        'M4_11FlowSubpixelCenteredReferenceReuseSmokeTest.py',
+        'M4_12FlowAdaptiveStructureGatingSmokeTest.py',
+        'M4_13FlowFastFiveTapCornerReuseSmokeTest.py',
+        'M4_14FlowFastUnusedCornerArithmeticSmokeTest.py',
+        'M4_15FlowSharedReferenceDescriptorSmokeTest.py',
+        'M4_16FlowSaturatedStructureWeightSmokeTest.py',
+        'M4_17FlowBoundedCandidateRawReuseSmokeTest.py',
+        'M4_18FlowPostCornerLowerBoundSmokeTest.py',
+        'M4_19FlowSubpixelCurvatureGateSmokeTest.py',
+        'LiveModeUiGuardSmokeTest.py',
+        'GenerationLimitSmokeTest.py',
+        'CaptureLatencyPathSourceSmokeTest.py',
+        'OverlayLiveSettingsAndSystemUiSmokeTest.py',
+        'PublicRepositoryHygieneSmokeTest.py',
+        'OverlayLifecycleSourceSmokeTest.py',
+        'MotionEngineSurfaceDetachSourceSmokeTest.py',
+        'EglContextRecoverySourceSmokeTest.py',
+        'CaptureServiceStateMachineSourceSmokeTest.py',
+        'ComposeMigrationSourceSmokeTest.py',
+        'DemoActivityLifecycleSourceSmokeTest.py',
+        'VideoExportLifecycleSourceSmokeTest.py',
+        'VideoExportTimelineSourceSmokeTest.py',
+        'BuildParityPermissionSmokeTest.py',
+        'BuildParityCompilerTargetSmokeTest.py',
+        'AndroidJdkImageSmokeTest.py',
+        'AndroidPlatformResolutionSmokeTest.py',
+        'BuildParityClassRootSmokeTest.py'
+    )
+    foreach ($test in $PythonTests) {
+        Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @((Join-Path $ProjectRoot ('tests/' + $test))))
+    }
+
+    Write-Host 'Motion FG source verification passed (Windows native).' -ForegroundColor Green
+}
+finally {
+    if (Test-Path -LiteralPath $TempRoot) {
+        Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Pop-Location
+}

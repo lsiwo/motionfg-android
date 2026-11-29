@@ -1,0 +1,27 @@
+# Draft metadata for a future F-Droid submission. Not yet submitted or accepted.
+Categories:
+  - Games
+  - Multimedia
+License: MIT
+AuthorName: lsiwo
+SourceCode: https://github.com/lsiwo/motionfg-android
+IssueTracker: https://github.com/lsiwo/motionfg-android/issues
+Changelog: https://github.com/lsiwo/motionfg-android/blob/HEAD/CHANGELOG.md
+AutoName: Motion FG
+RepoType: git
+Repo: https://github.com/lsiwo/motionfg-android.git
+RequiresRoot: false
+# Draft: review the AccessibilityService disclosure and reproducible build before submission.
+Builds:
+  - versionName: 1.1.1
+    versionCode: 28
+    commit: v1.1.1
+    subdir: .
+    gradle:
+      - yes
+  - versionName: 1.1.0
+    versionCode: 27
+    commit: v1.1.0
+    subdir: .
+    gradle:
+      - yes

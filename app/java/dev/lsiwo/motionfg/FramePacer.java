@@ -12,6 +12,10 @@ final class FramePacer {
     static final int NONE = -1;
 
     private long rateLimit, capturePeriod, lastCapture, captureDue, start;
+    // A single long gap is treated as a dropped/stalled source frame, not as a new
+    // steady-state FPS. Slower cadence is accepted only after repeated agreement.
+    private long slowCadenceCandidate;
+    private int slowCadenceCandidateCount;
     private long phasePeriod, pairDuration;
     private long targetPeriod, nextOutputAt, pendingArrival, pairStartedAt;
     private int pending, pair, factor, step;
@@ -40,6 +44,8 @@ final class FramePacer {
         nextOutputAt = 0;
         contentTime = 0;
         phasePeriod = pairDuration = 0;
+        slowCadenceCandidate = 0L;
+        slowCadenceCandidateCount = 0;
         periodMeasured = false;
         capturePeriod = rateLimit == 0 ? SECOND / 30 : rateLimit;
         factor = step = 0;
@@ -54,6 +60,8 @@ final class FramePacer {
         captureDue = 0;
         capturePeriod = effectiveInputPeriod() == 0 ? SECOND / 30 : effectiveInputPeriod();
         periodMeasured = false;
+        slowCadenceCandidate = 0L;
+        slowCadenceCandidateCount = 0;
         if (!adaptive) reschedule();
     }
 
@@ -149,12 +157,34 @@ final class FramePacer {
         if (lastCapture != 0) {
             long separation = timestamp - lastCapture;
             if (separation >= 2_000_000 && separation <= 250_000_000) {
-                // Track large real cadence changes quickly (e.g. 30 -> 90 FPS),
-                // while smoothing ordinary frame-time jitter.
-                if (!periodMeasured || separation > capturePeriod * 2
-                        || separation * 2 < capturePeriod) {
+                // Faster cadence changes are unambiguous and can be adopted at once.
+                // A slower interval is ambiguous: it may be a genuine FPS reduction,
+                // or one isolated game stall. Do not let one hitch inflate the cadence
+                // estimate and make the scheduler interpolate across the whole gap.
+                if (!periodMeasured || separation * 2 < capturePeriod) {
                     capturePeriod = separation;
+                    slowCadenceCandidate = 0L;
+                    slowCadenceCandidateCount = 0;
+                } else if (separation > capturePeriod * 2) {
+                    if (slowCadenceCandidate == 0L
+                            || Math.abs(separation - slowCadenceCandidate)
+                                    > Math.max(2_000_000L, slowCadenceCandidate / 4)) {
+                        slowCadenceCandidate = separation;
+                        slowCadenceCandidateCount = 1;
+                    } else {
+                        slowCadenceCandidate = (slowCadenceCandidate * 3 + separation) / 4;
+                        slowCadenceCandidateCount++;
+                    }
+                    if (slowCadenceCandidateCount >= 2) {
+                        capturePeriod = slowCadenceCandidate;
+                        slowCadenceCandidate = 0L;
+                        slowCadenceCandidateCount = 0;
+                    }
                 } else {
+                    // Ordinary cadence and jitter retain a low-pass estimate. A
+                    // normal interval also cancels a pending slow-cadence candidate.
+                    slowCadenceCandidate = 0L;
+                    slowCadenceCandidateCount = 0;
                     capturePeriod = (capturePeriod * 3 + separation) / 4;
                 }
                 periodMeasured = true;
@@ -179,6 +209,34 @@ final class FramePacer {
 
     /** True while an input pair is being used for interpolation. */
     boolean hasActivePair() { return pair != NONE; }
+
+    /**
+     * Selects the source slot that will be the reference endpoint for the next pair.
+     * The active pair becomes the next front endpoint once its interval is committed.
+     */
+    int motionReferenceSlot() {
+        if (pair != NONE) {
+            if (!adaptive && lowLatency && step == 0) return front;
+            return pair;
+        }
+        return front;
+    }
+
+    /**
+     * Luma pyramids are useful only when the pending interval contains a generated
+     * presentation phase. Avoid two downsample passes per source frame at 1x playback
+     * or when the source already meets/exceeds the adaptive output cadence.
+     */
+    boolean needsMotionAnalysis(int requestedFactor) {
+        int reference = motionReferenceSlot();
+        if (reference == NONE || pending == NONE) return false;
+        long referenceTime = pair != NONE && reference == pair ? pairTime : frontTime;
+        long span = pendingTime - referenceTime;
+        long cadence = Math.max(1L, Math.max(capturePeriod, effectiveInputPeriod()));
+        if (span <= 0L || span > 3L * cadence) return false;
+        if (adaptive) return span > targetPeriod + TIMER_TOLERANCE;
+        return requestedFactor > 1;
+    }
 
     boolean advanceFree(long now, int requested) {
         if (adaptive) return advanceAdaptive(now);

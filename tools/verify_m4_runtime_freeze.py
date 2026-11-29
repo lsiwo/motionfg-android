@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Verify the M4.28 baseline, approved later edits, and retired scaler removals."""
+from __future__ import annotations
+import hashlib
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BASELINE_MANIFEST = ROOT / "M4.28-RUNTIME-SHA256.txt"
+PATCH_MANIFEST = ROOT / "POST-M4.28-RUNTIME-SHA256.txt"
+TRACKED_DIRS = ("app/java", "app/kotlin", "app/assets")
+# These legacy spatial reconstruction paths are intentionally removed from the
+# distributable runtime. The baseline is historical and remains unchanged.
+# New runtime code is allowed only through this explicit additive allow-list;
+# all pre-existing paths still require the historical baseline + patch digest.
+APPROVED_ADDED_RUNTIME_PATHS = {
+    "app/java/dev/lsiwo/motionfg/GenerationModePolicy.java",
+    "app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java",
+}
+REMOVED_RUNTIME_PATHS = {
+    "app/assets/shaders/fsr_easu.frag",
+    "app/assets/shaders/fsr_easu_gather.frag",
+    "app/assets/shaders/fsr_rcas.frag",
+    "app/assets/shaders/triangle_310.vert",
+    "app/assets/shaders/gsr2_convert.frag",
+    "app/assets/shaders/gsr2_triangle.vert",
+    "app/assets/shaders/gsr2_upscale.frag",
+    "app/java/dev/lsiwo/motionfg/Gsr2Temporal.java",
+    "third_party/snapdragon_gsr/LICENSE",
+    "third_party/snapdragon_gsr/README.md",
+}
+
+
+def read_manifest(path: Path) -> dict[str, str]:
+    expected: dict[str, str] = {}
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2 or len(parts[0]) != 64:
+            raise ValueError(f"Malformed SHA-256 manifest line {line_number} in {path.name}")
+        digest, relative = parts
+        normalized = relative.replace("\\", "/")
+        if normalized in expected or Path(normalized).is_absolute() or ".." in Path(normalized).parts:
+            raise ValueError(f"Invalid or duplicate runtime path in {path.name}: {relative}")
+        expected[normalized] = digest.lower()
+    return expected
+
+
+def fail(message: str) -> int:
+    print(f"FAIL: {message}", file=sys.stderr)
+    return 1
+
+
+def main() -> int:
+    if not BASELINE_MANIFEST.is_file() or not PATCH_MANIFEST.is_file():
+        return fail("M4.28 baseline or approved post-M4.28 patch manifest is missing")
+    try:
+        expected = read_manifest(BASELINE_MANIFEST)
+        patch = read_manifest(PATCH_MANIFEST)
+    except (OSError, ValueError) as error:
+        return fail(str(error))
+
+    unknown = sorted(set(patch) - set(expected) - APPROVED_ADDED_RUNTIME_PATHS)
+    if unknown:
+        return fail(f"post-M4.28 patch manifest adds untracked runtime paths: {unknown}")
+    if not APPROVED_ADDED_RUNTIME_PATHS.issubset(patch):
+        return fail("An approved additive runtime path is missing from the post-M4.28 patch manifest")
+    if set(patch) & REMOVED_RUNTIME_PATHS:
+        return fail("A retired scaler path must not be reintroduced by the patch manifest")
+    for path in REMOVED_RUNTIME_PATHS:
+        expected.pop(path, None)
+    expected.update(patch)
+
+    actual: dict[str, str] = {}
+    for relative_dir in TRACKED_DIRS:
+        folder = ROOT / relative_dir
+        if not folder.is_dir():
+            return fail(f"Tracked runtime directory is missing: {relative_dir}")
+        for path in folder.rglob("*"):
+            if path.is_file():
+                relative = path.relative_to(ROOT).as_posix()
+                actual[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    present_retired = sorted(path for path in REMOVED_RUNTIME_PATHS if (ROOT / path).exists())
+    missing = sorted(set(expected) - set(actual))
+    added = sorted(set(actual) - set(expected))
+    changed = sorted(name for name in set(expected) & set(actual) if expected[name] != actual[name])
+    if present_retired or missing or added or changed:
+        details = []
+        if present_retired: details.append(f"retired_scalers_present={present_retired}")
+        if missing: details.append(f"missing={missing}")
+        if added: details.append(f"added={added}")
+        if changed: details.append(f"changed={changed}")
+        return fail("runtime tree differs from the pinned frame-generation runtime: " + "; ".join(details))
+
+    print(
+        f"M4.28 baseline + approved frame-generation runtime passed: "
+        f"{len(actual)} Java/Kotlin/assets files pinned; {len(REMOVED_RUNTIME_PATHS)} retired scaler paths absent."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

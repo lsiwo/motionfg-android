@@ -1,0 +1,4 @@
+Motion FG is distributed under the MIT License; see LICENSE.
+
+The current runtime contains no vendored AMD FSR or Qualcomm SGSR shader implementation.
+The renderer uses standard OpenGL ES 3.0 and does not require a vendor-specific upscaler.

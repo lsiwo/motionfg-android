@@ -10,13 +10,45 @@ absolute_path() {
 }
 
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
-android_jar=${ANDROID_JAR:-"${sdk}/platforms/android-35/android.jar"}
-tools=${ANDROID_BUILD_TOOLS:-"${sdk}/build-tools/35.0.1"}
-output=${1:-"$project/MotionFG-Android.apk"}
+android_api=${ANDROID_API_LEVEL:-37}
+if [[ -z "$sdk" ]]; then
+    printf '%s\n' 'ANDROID_HOME or ANDROID_SDK_ROOT must point to the Android SDK.' >&2
+    exit 1
+fi
+build_tools_version=${ANDROID_BUILD_TOOLS_VERSION:-36.0.0}
+if [[ -n ${ANDROID_JAR:-} ]]; then
+    android_jar=$ANDROID_JAR
+else
+    if ! command -v python3 >/dev/null; then
+        printf '%s\n' 'Python 3 is required to resolve the installed Android SDK platform.' >&2
+        exit 1
+    fi
+    android_jar=$(python3 "$project/tools/resolve_android_platform.py" "$sdk" "$android_api")
+fi
+tools=${ANDROID_BUILD_TOOLS:-"${sdk}/build-tools/${build_tools_version}"}
+output=${1:-"$project/out/MotionFG-Android.apk"}
+build="$project/out/build"
+log="$project/out/build.log"
+mkdir -p "$project/out"
+# Keep the full compiler output and intermediate files so failures can be diagnosed.
+exec 3>&1 4>&2
+exec >"$log" 2>&1
+signed=
+cleanup() {
+    local status=$1
+    if [[ -n "$signed" ]]; then rm -f -- "$signed"; fi
+    printf 'Build log: %s\n' "$log" >&3
+    cat "$log" >&3
+    if (( status != 0 )); then
+        printf 'Build failed (exit %s). Intermediate files, if created, are in %s\n' "$status" "$build" >&4
+    fi
+}
+trap 'cleanup $?' EXIT
 
-if [[ ! -f "$android_jar" || ! -x "$tools/aapt2" || ! -x "$tools/d8" ||
-      ! -x "$tools/zipalign" || ! -x "$tools/apksigner" || ! -f "$tools/core-lambda-stubs.jar" ]]; then
-    printf '%s\n' 'Install Android SDK Platform 35 and Build Tools 35.0.1, then set ANDROID_HOME.' >&2
+system_modules_jar="$(dirname -- "$android_jar")/core-for-system-modules.jar"
+if [[ ! -f "$android_jar" || ! -f "$system_modules_jar" || ! -x "$tools/aapt2" || ! -x "$tools/d8" ||
+      ! -x "$tools/zipalign" || ! -x "$tools/apksigner" ]]; then
+    printf '%s\n' 'Install Android SDK Platform 37 (including core-for-system-modules.jar) and Build Tools 36.0.0, then set ANDROID_HOME.' >&2
     exit 1
 fi
 for command in java zip; do
@@ -25,13 +57,14 @@ for command in java zip; do
         exit 1
     fi
 done
-if [[ -n ${ECJ_JAR:-} ]]; then
-    if [[ ! -f "$ECJ_JAR" ]]; then
-        printf '%s\n' 'ECJ_JAR does not point to a compiler JAR.' >&2
-        exit 1
-    fi
-elif ! command -v javac >/dev/null; then
-    printf '%s\n' 'Install JDK 17 or newer and add javac to PATH.' >&2
+if [[ -n ${ECJ_JAR:-} && ! -f "$ECJ_JAR" ]]; then
+    printf '%s\n' 'ECJ_JAR does not point to a compiler JAR.' >&2
+    exit 1
+fi
+# javac, jmod, and jlink from a full JDK are required to prepare the Android
+# --system image even when ECJ is selected for the application-source compile.
+if ! command -v javac >/dev/null; then
+    printf '%s\n' 'Install a full JDK 17 or newer and add javac, jmod, and jlink to PATH.' >&2
     exit 1
 fi
 
@@ -46,40 +79,61 @@ android_jar=$(absolute_path "$android_jar")
 tools=$(absolute_path "$tools")
 signing_key=$(absolute_path "$signing_key")
 if [[ -n ${ECJ_JAR:-} ]]; then ECJ_JAR=$(absolute_path "$ECJ_JAR"); fi
-bootclasspath="$android_jar:$tools/core-lambda-stubs.jar"
 export MOTION_FG_STORE_PASS=${MOTION_FG_STORE_PASS:-android}
 export MOTION_FG_KEY_PASS=${MOTION_FG_KEY_PASS:-$MOTION_FG_STORE_PASS}
 
-build=$(absolute_path "$(mktemp -d)")
-signed=
-cleanup() {
-    rm -rf -- "$build"
-    if [[ -n "$signed" ]]; then rm -f -- "$signed"; fi
-}
-trap cleanup EXIT
+rm -rf -- "$build"
 mkdir -p "$build/gen" "$build/classes" "$build/dex"
 mkdir -p "$(dirname -- "$output")"
 
 "$tools/aapt2" compile --dir "$project/app/res" -o "$build/compiled.zip"
-"$tools/aapt2" link -I "$android_jar" --manifest "$project/app/AndroidManifest.xml" \
-    --java "$build/gen" -A "$project/app/assets" -o "$build/resources.apk" "$build/compiled.zip"
+# The manifest package/version/SDK values are owned by Gradle in the migrated
+# project. Recreate those values in a temporary manifest for the legacy parity build.
+python3 - "$project/app/AndroidManifest.xml" "$build/AndroidManifest.xml" <<'PYMANIFEST'
+import re
+import sys
+from pathlib import Path
+
+source = Path(sys.argv[1]).read_text(encoding="utf-8")
+match = re.search(r"<manifest\b[^>]*>", source, flags=re.DOTALL)
+if not match:
+    raise SystemExit("Cannot locate the manifest root element")
+opening = match.group(0)
+if re.search(r"\bpackage=", opening):
+    raise SystemExit("Source manifest must not define package; use Gradle namespace")
+opening = opening[:-1] + ' package="dev.lsiwo.motionfg">'
+source = source[:match.start()] + opening + source[match.end():]
+Path(sys.argv[2]).write_text(source, encoding="utf-8")
+PYMANIFEST
+"$tools/aapt2" link -I "$android_jar" --manifest "$build/AndroidManifest.xml" \
+    --java "$build/gen" -A "$project/app/assets" \
+    --min-sdk-version 33 --target-sdk-version 35 \
+    --version-code 28 --version-name "1.1.1" \
+    -o "$build/resources.apk" "$build/compiled.zip"
 
 {
     cd "$project"
-    find app/java "$build/gen" -name '*.java' | LC_ALL=C sort |
+    find app/java legacy/java "$build/gen" -name '*.java' | LC_ALL=C sort |
         while IFS= read -r source; do printf '"%s"\n' "$source"; done
 } > "$build/sources"
 cd "$project"
+jdk_image="$build/android-jdk-image"
+python3 "$project/tools/build_android_jdk_image.py" \
+    --system-modules-jar "$system_modules_jar" \
+    --javac "$(command -v javac)" \
+    --output "$jdk_image"
 if [[ -n ${ECJ_JAR:-} ]]; then
-    java -jar "$ECJ_JAR" -8 -encoding UTF-8 -proc:none -nowarn \
-        -bootclasspath "$bootclasspath" -d "$build/classes" @"$build/sources"
+    java -jar "$ECJ_JAR" -11 -encoding UTF-8 -proc:none -nowarn \
+        --system "$jdk_image" -classpath "$android_jar" \
+        -d "$build/classes" @"$build/sources"
 else
-    javac -source 8 -target 8 -encoding UTF-8 -proc:none \
-        -bootclasspath "$bootclasspath" -d "$build/classes" @"$build/sources"
+    javac -source 11 -target 11 --system "$jdk_image" \
+        -classpath "$android_jar" -encoding UTF-8 -proc:none \
+        -d "$build/classes" @"$build/sources"
 fi
 
 (cd "$build/classes" && zip -qr "$build/java.jar" .)
-"$tools/d8" --release --min-api 34 --lib "$android_jar" --output "$build/dex" "$build/java.jar"
+"$tools/d8" --release --min-api 33 --lib "$android_jar" --output "$build/dex" "$build/java.jar"
 (
     cd "$build/dex"
     zip -q "$build/resources.apk" classes*.dex
@@ -101,3 +155,5 @@ signed=$(mktemp "$(dirname -- "$output")/.motionfg-XXXXXX.apk")
 "$tools/apksigner" verify "$signed"
 chmod 644 "$signed"
 mv -f -- "$signed" "$output"
+printf '\nAPK created: %s\n' "$output"
+printf 'Intermediate files: %s\n' "$build"

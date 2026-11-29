@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a reproducible Motion FG defect
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not attach private videos, signing keys, or screenshots containing personal information. Redact device identifiers."
+  - type: input
+    id: version
+    attributes:
+      label: Motion FG version
+      placeholder: 1.1.1
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android build
+      placeholder: Device model, Android version, build number
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and driver
+      placeholder: Adreno/Mali/PowerVR and driver version, if known
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Game capture, Video export, Demo scene, App startup, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include capture profile, multiplier/target FPS, HDR mode, and display refresh rate.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and relevant redacted logcat
+    validations:
+      required: true

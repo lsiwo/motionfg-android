@@ -26,7 +26,6 @@ final class MotionEngine {
         void accept(Surface surface, CaptureGeometry geometry, Runnable resizeComplete);
     }
 
-    private static final int SLOT_COUNT = 3;
     private static final long STALL_MILLIS = 220;
     private static final long SECOND = 1_000_000_000L, DEMO_INTERVAL = SECOND / 30;
     private static final String TAG = "MotionFG";
@@ -56,6 +55,7 @@ final class MotionEngine {
     private final Listener listener;
     private final int memoryClassMb;
     private final boolean lowRamDevice;
+    private final int slotCount;
     private DeviceRenderBudget deviceBudget;
     private int motionQuality;
     private final FramePacer pacer;
@@ -115,6 +115,7 @@ final class MotionEngine {
         this.lowRamDevice = lowRamDevice;
         this.deviceBudget = DeviceRenderBudget.detect(this.memoryClassMb, this.lowRamDevice,
                 Runtime.getRuntime().availableProcessors(), 0, null);
+        this.slotCount = this.deviceBudget.frameSlots(settings.profile);
         this.performanceHintManager = performanceHintManager;
         motionQuality = GenerationModePolicy.motionQuality(settings.profile);
         this.demo = demo;
@@ -161,6 +162,7 @@ final class MotionEngine {
         int lastPercent = -1;
         final int[] reductions = { 100, 86, 74, 62, 50, 40, 32, 25 };
         int basePercent = deviceBudget.capturePercent(profile);
+        long pixelBudget = deviceBudget.capturePixelBudget(profile);
         for (int attempt = 0; attempt < reductions.length; attempt++) {
             // Device-class scale is applied to both the regular and custom-canvas paths.
             // Subsequent attempts progressively lower memory/ALU cost without changing
@@ -171,7 +173,7 @@ final class MotionEngine {
             int fixedW = canvasWidth > 0 ? Math.max(96, Math.round(canvasWidth * percent / 100f)) : 0;
             int fixedH = canvasHeight > 0 ? Math.max(96, Math.round(canvasHeight * percent / 100f)) : 0;
             CaptureGeometry candidate = CaptureGeometry.source(sourceWidth, sourceHeight, percent,
-                    fixedW, fixedH, gpu.maxTextureSize());
+                    fixedW, fixedH, gpu.maxTextureSize(), pixelBudget);
             try {
                 changed = gpu.setGeometry(candidate);
                 boolean motionReady = gpu.hasMotionAnalysis();
@@ -515,7 +517,7 @@ final class MotionEngine {
         while (gpu == null) {
             try {
                 boolean useProbe = !demo && !deviceBudget.skipFrameProbe(profile);
-                gpu = new GlVideo(assets, outputMode, false, motionQuality, SLOT_COUNT, !demo, useProbe);
+                gpu = new GlVideo(assets, outputMode, false, motionQuality, slotCount, !demo, useProbe);
                 deviceBudget = DeviceRenderBudget.detect(memoryClassMb, lowRamDevice,
                         Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                 gpu.setDeviceBudget(deviceBudget);
@@ -650,7 +652,7 @@ final class MotionEngine {
             if (!suspended && !inputResizing && window != null && gpu.width() > 0
                     && timestamp != lastLatched && pacer.accepts(timestamp)) {
                 candidateTime = timestamp;
-                int slot = pacer.captureSlot(SLOT_COUNT);
+                int slot = pacer.captureSlot(slotCount);
                 if (slot != FramePacer.NONE) {
                     long captureStartedNs = System.nanoTime();
                     gpu.capture(slot, null, false);
@@ -674,13 +676,19 @@ final class MotionEngine {
                         probeSince = SystemClock.uptimeMillis();
                         scheduleProbePoll(lowLatency);
                     }
-                    // Build the luminance pyramid now, while the output timer waits.
-                    // It depends only on this slot's capture, so the motion field used
-                    // by the frame on screen is untouched.
-                    long motionStartedNs = System.nanoTime();
-                    gpu.prefetchLuma(slot);
-                    pipelineProfiler.recordNs(RenderPipelineProfiler.MOTION_SUBMIT,
-                            System.nanoTime() - motionStartedNs);
+                    // Build luma only when this pending interval will actually need
+                    // interpolation. On 1x playback or a source already meeting the
+                    // adaptive target, two downsample passes per frame are pure waste.
+                    if (pacer.needsMotionAnalysis(factor)) {
+                        long motionStartedNs = System.nanoTime();
+                        int reference = pacer.motionReferenceSlot();
+                        if (reference != FramePacer.NONE && reference != slot) {
+                            gpu.prefetchLuma(reference);
+                        }
+                        gpu.prefetchLuma(slot);
+                        pipelineProfiler.recordNs(RenderPipelineProfiler.MOTION_SUBMIT,
+                                System.nanoTime() - motionStartedNs);
+                    }
                 }
             }
             lastLatched = timestamp;
@@ -1126,7 +1134,7 @@ final class MotionEngine {
             while (gpu == null) {
                 try {
                     boolean useProbe = !demo && !deviceBudget.skipFrameProbe(profile);
-                    gpu = new GlVideo(assets, outputMode, false, motionQuality, SLOT_COUNT, !demo, useProbe);
+                    gpu = new GlVideo(assets, outputMode, false, motionQuality, slotCount, !demo, useProbe);
                     deviceBudget = DeviceRenderBudget.detect(memoryClassMb, lowRamDevice,
                             Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                     gpu.setDeviceBudget(deviceBudget);
@@ -1218,7 +1226,7 @@ final class MotionEngine {
     private void offerDemo(long now) throws IOException {
         if (demoStart == 0) demoStart = demoNext = now;
         if (now + 1_000_000L < demoNext) return;
-        int slot = pacer.captureSlot(SLOT_COUNT);
+        int slot = pacer.captureSlot(slotCount);
         if (slot == FramePacer.NONE) return;
         gpu.demo(slot, (demoNext - demoStart) / (float) SECOND);
         accept(slot, demoNext, System.nanoTime());
