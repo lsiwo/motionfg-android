@@ -56,10 +56,11 @@ assert "rethrowIfContextLost(prefetchFailure);" in luma, (
 # Adaptive scheduling must be driven by a carried content clock.
 assert "private long contentTime;" in PACER
 assert "contentTime = frontTime;" in PACER
-assert "contentTime = saturatingAdd(contentTime, targetPeriod);" in PACER
+assert "pendingContentTime = scheduledContentTime;" in PACER
+assert "contentTime = saturatingAdd(pendingContentTime, targetPeriod);" in PACER
 assert "adaptiveClamped" not in PACER, "Fixed-multiplier phase quantization returned to adaptive output"
 assert "double progress = span > 0" in PACER
-assert "while (pair != NONE && contentTime + TIMER_TOLERANCE >= pairTime)" in PACER, (
+assert "while (pair != NONE && scheduledContentTime + TIMER_TOLERANCE >= pairTime)" in PACER, (
     "A capture consumed one tick late must not cost an output phase")
 
 # Any integer target rate in range must survive normalisation, not a fixed menu.
