@@ -1,3 +1,14 @@
+# Motion FG 1.1.7
+
+- Fix the Android 13 (API 33) output-resize path. The previous implementation reflected `Surface.setBuffersGeometry()`, which is not present in the Android 13 `android.view.Surface` API. The failed call caused the output surface to be marked unsafe and kept the presentation host at 1×1.
+- Resize the app-owned EGL child layer exclusively through the public `SurfaceControl.Transaction.setBufferSize()` API. Keep `SKIP_SCREENSHOT` applied to that child so its generated frames do not feed back into full-display MediaProjection.
+- Add regression checks that reject the missing `Surface.setBuffersGeometry()` reflection and require the supported buffer-size transaction.
+- Preserve the secure-layer fix from 1.1.6 and the Android 14+ app-window capture path.
+
+**Validation limit:** CI can confirm compilation, source regressions, lint and parity. The hidden `SKIP_SCREENSHOT` runtime behavior still needs validation on the target Android 13 device.
+
+---
+
 # Motion FG 1.1.6 — Android 13 black capture correction
 
 - Remove `FLAG_SECURE` from the always-visible quick-settings bubble and from the in-game settings panel. Android 13 uses full-display MediaProjection; secure overlay layers can be blanked by screen capture and can cause capture denial/black output on affected implementations.
