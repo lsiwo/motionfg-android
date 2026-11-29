@@ -37,6 +37,9 @@ advance = PACER[advance_start:advance_end]
 require("pendingContentTime = scheduledContentTime;" in advance
         and "pendingOutputTime = outputAt;" in advance,
         "Adaptive phase and output deadline must be staged as one transaction")
+require("long scheduledContentTime = contentTime;" in advance
+        and "saturatingAdd(contentTime, skippedNs)" not in advance,
+        "Late VSync callbacks may skip output deadlines but must not jump source-content phases")
 require("pendingMissedDeadlines = skipped;" in advance,
         "Missed display periods must be retained until presentation succeeds")
 require("nextOutputAt =" not in advance,
