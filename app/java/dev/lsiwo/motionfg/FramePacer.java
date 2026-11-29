@@ -26,6 +26,9 @@ final class FramePacer {
     // target period per emitted frame. Carrying that clock (instead of re-anchoring
     // it on every capture) keeps the output cadence drift-free for any input rate.
     private long contentTime;
+    // Commit adaptive timeline advancement only after the output submission succeeds.
+    private long pendingOutputTime, pendingContentTime, pendingMissedDeadlines;
+    private boolean adaptiveAdvancePending;
     private long missedOutputDeadlines, replacedPendingSourceFrames;
 
     int front, target;
@@ -43,6 +46,8 @@ final class FramePacer {
         lastCapture = captureDue = start = 0;
         nextOutputAt = 0;
         contentTime = 0;
+        pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
+        adaptiveAdvancePending = false;
         phasePeriod = pairDuration = 0;
         slowCadenceCandidate = 0L;
         slowCadenceCandidateCount = 0;
@@ -87,6 +92,8 @@ final class FramePacer {
         step = 0;
         holdFrame = startPair = false;
         nextOutputAt = 0;
+        pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
+        adaptiveAdvancePending = false;
         adaptive = enabled;
         targetPeriod = period;
         captureDue = 0;
@@ -277,6 +284,17 @@ final class FramePacer {
         long due = nextOutputAt == 0 ? now : nextOutputAt;
         if (now + TIMER_TOLERANCE < due) return false;
 
+        // A late display callback must not leave the content clock behind the
+        // presentation clock. Skip expired output instants once, then synthesize the
+        // newest phase. The skip is committed only when present() succeeds.
+        long late = Math.max(0L, now - due);
+        long skipped = late <= TIMER_TOLERANCE ? 0L
+                : (late + TIMER_TOLERANCE) / Math.max(1L, targetPeriod);
+        skipped = Math.min(skipped, Long.MAX_VALUE / Math.max(1L, targetPeriod));
+        long skippedNs = skipped * targetPeriod;
+        long outputAt = saturatingAdd(due, skippedNs);
+        long scheduledContentTime = saturatingAdd(contentTime, skippedNs);
+
         if (front == NONE) {
             if (pending == NONE) return false;
             front = pending;
@@ -286,12 +304,13 @@ final class FramePacer {
             pair = NONE;
             pairDuration = 0;
             contentTime = frontTime;
+            scheduledContentTime = frontTime;
         }
 
-        // Promote every interval the content clock has already passed. A capture that
-        // is consumed one timer tick late therefore costs no output phase: the clock,
-        // not the arrival instant, decides which pair is on screen.
-        while (pair != NONE && contentTime + TIMER_TOLERANCE >= pairTime) {
+        // Promote intervals already passed by the scheduled content instant. Using
+        // the same corrected instant for promotion and phase calculation prevents a
+        // late tick from displaying an old phase after its source interval expired.
+        while (pair != NONE && scheduledContentTime + TIMER_TOLERANCE >= pairTime) {
             front = pair;
             frontTime = pairTime;
             pair = NONE;
@@ -301,23 +320,22 @@ final class FramePacer {
         if (pair == NONE && pending != NONE) beginAdaptivePair();
 
         if (pair == NONE) {
-            // No live interval. Hold the newest genuine capture and pause the content
-            // clock so a slow source cannot accumulate unbounded presentation delay.
+            // No live interval. Hold the newest genuine capture and pause content time;
+            // wall-clock output pacing continues independently.
             target = front;
             time = 1f;
             factor = 1;
             step = 0;
             holdFrame = true;
-            contentTime = frontTime;
+            scheduledContentTime = frontTime;
         } else {
             long span = pairTime - frontTime;
             double progress = span > 0
-                    ? (contentTime - (double) frontTime) / span : 0.0;
+                    ? (scheduledContentTime - (double) frontTime) / span : 0.0;
             if (progress < 0.0) progress = 0.0;
             if (progress >= 1.0) progress = 1.0 - 1.0e-6;
             step = Math.min(factor, (int) Math.floor(progress * factor + 1.0e-6));
             if (progress <= PHASE_EPSILON) {
-                // The requested instant is the front capture; skip a redundant warp.
                 target = front;
                 time = 1f;
                 holdFrame = true;
@@ -327,16 +345,10 @@ final class FramePacer {
             }
         }
 
-        if (nextOutputAt == 0) nextOutputAt = now + targetPeriod;
-        else {
-            long next = nextOutputAt + targetPeriod;
-            if (next <= now) {
-                long missed = (now - next) / targetPeriod + 1;
-                missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, missed);
-                next += missed * targetPeriod;
-            }
-            nextOutputAt = next;
-        }
+        pendingOutputTime = outputAt;
+        pendingContentTime = scheduledContentTime;
+        pendingMissedDeadlines = skipped;
+        adaptiveAdvancePending = true;
         return true;
     }
 
@@ -428,9 +440,15 @@ final class FramePacer {
         if (adaptive) {
             holdFrame = false;
             startPair = false;
-            // Advance the content clock only for frames that actually reached the
-            // display, so a dropped submission repeats its instant instead of skipping.
-            contentTime = saturatingAdd(contentTime, targetPeriod);
+            if (!adaptiveAdvancePending) return;
+            // Commit the output clock and content clock together, and only after the
+            // renderer accepted this frame. A failed swap therefore retries the same
+            // content instant instead of silently consuming an output deadline.
+            contentTime = saturatingAdd(pendingContentTime, targetPeriod);
+            nextOutputAt = saturatingAdd(pendingOutputTime, targetPeriod);
+            missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, pendingMissedDeadlines);
+            pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
+            adaptiveAdvancePending = false;
             return;
         }
         if (holdFrame) {
