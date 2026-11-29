@@ -187,4 +187,5 @@
     <string name="capture_profile" formatted="false">"Режим обработки"</string>
     <string name="export_interrupted">Экспорт прерван: Android завершил процесс приложения. Выберите «Экспорт MP4», чтобы запустить его снова.</string>
     <string name="could_not_keep_access_to_selected_video">Не удалось сохранить доступ к выбранному видео. Выберите его повторно.</string>
+    <string name="capture_output_exclusion_unavailable">Эта сборка Android запрещает исключать отдельную поверхность из захвата. Motion FG оставляет слой вывода свёрнутым, чтобы не захватывать собственное изображение.</string>
 </resources>
