@@ -32,6 +32,7 @@ public final class CaptureService extends Service {
 
 
     static final String CONSENT = "projection_consent";
+    static final String CAPTURE_SCOPE = CaptureScope.PREFERENCE;
     static final String FPS = "base_fps";
     static final String COUNTER = "fps_counter";
     private static final String STOP = "dev.lsiwo.motionfg.STOP";
@@ -56,6 +57,7 @@ public final class CaptureService extends Service {
     private VirtualDisplay capture;
     private Surface captureSurface;
     private boolean visible, reqHdr, closing, overlayShown, deferredSettingsWarning;
+    private boolean fullDisplayCapture = true;
     private RenderSettings settings;
     private ColorSignal capturedColor;
     private int outputColorMode = -1;
@@ -79,6 +81,19 @@ public final class CaptureService extends Service {
 
         @Override public void onCapturedContentVisibilityChanged(boolean shown) {
             if (closing || !session.isActive()) return;
+            // A whole-display projection remains the source even when an OEM reports
+            // that a particular app/window is not visible. Do not blank the renderer
+            // or remove its output surface in this mode.
+            if (fullDisplayCapture) {
+                visible = true;
+                if (engine != null) engine.setSuspended(false);
+                if (capture != null && session.current() != CaptureSessionState.State.RESIZING) {
+                    transitionTo(CaptureSessionState.State.CAPTURING,
+                            "whole-display capture ignores app visibility");
+                }
+                updateOverlay();
+                return;
+            }
             visible = shown;
             if (engine != null) engine.setSuspended(!shown);
             if (capture != null && session.current() != CaptureSessionState.State.RESIZING) {
@@ -123,6 +138,9 @@ public final class CaptureService extends Service {
                 stopWithMessage(AppText.get(R.string.enable_the_overlay_service_and_select_the_game_again));
                 return START_NOT_STICKY;
             }
+            fullDisplayCapture = CaptureScope.isFullDisplay(Build.VERSION.SDK_INT,
+                    request.getIntExtra(CAPTURE_SCOPE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)));
+            Log.i(TAG, "Capture source: " + (fullDisplayCapture ? "full display" : "Android user choice"));
             MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
             projection = manager.getMediaProjection(Activity.RESULT_OK, permission);
             if (projection == null) throw new IllegalStateException(AppText.get(R.string.android_denied_screen_capture));

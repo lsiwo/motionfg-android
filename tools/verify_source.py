@@ -113,13 +113,22 @@ if "Build.VERSION.SDK_INT >= 33 ? Api33.capture(space) : SRGB" not in colors:
 if "if (capabilities == null) return false;" not in colors:
     fail("HDR display capability lookup is missing its null guard")
 
-# Android 13 is the install baseline. Android 14's single-app picker must remain
-# isolated behind the API 34 branch so API 33 uses the standard consent intent.
-if "Build.VERSION.SDK_INT >= 34) Api34.createUserChoiceCaptureIntent(manager)" not in activity \
+# Android 13 always uses the standard full-screen MediaProjection flow. API 34+
+# can explicitly capture the default display or opt into Android's user chooser.
+capture_scope = (APP / "java/dev/lsiwo/motionfg/CaptureScope.java").read_text(encoding="utf-8")
+if "Build.VERSION.SDK_INT >= 34) Api34.createCaptureIntent(manager, captureScope)" not in activity \
         or "else manager.createScreenCaptureIntent()" not in activity:
-    fail("Android 13 must retain the standard MediaProjection consent path")
-if "createConfigForUserChoice()" not in activity:
-    fail("Android 14+ single-app capture configuration is missing")
+    fail("Android 13 full-screen capture and API 34+ source selection must remain separated")
+if "createConfigForDefaultDisplay()" not in activity or "createConfigForUserChoice()" not in activity:
+    fail("API 34 must support both explicit full-display and user-choice capture intents")
+if "return FULL_DISPLAY;" not in capture_scope or "sdkInt < 34" not in capture_scope:
+    fail("CaptureScope must default to full-display and force it on Android 13")
+capture_overlay = (APP / "java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
+overlay_flags = capture_overlay.split("private static final int PASS_THROUGH", 1)[1].split(";", 1)[0]
+if "FLAG_SECURE" in overlay_flags or 'screenLayout = layout(-1, -1, false, false, "Motion FG presentation")' not in capture_overlay:
+    fail("The full-screen transparent accessibility host must not be FLAG_SECURE")
+if "surface.setSecure(true);" not in capture_overlay:
+    fail("The rendered SurfaceView must remain protected from capture feedback")
 ui_rates = (APP / "java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8")
 if not re.search(r"OUTPUT_RATES\s*=\s*\{\s*15\s*,", ui_rates):
     fail("The live UI target-FPS presets must expose the 15 FPS floor")

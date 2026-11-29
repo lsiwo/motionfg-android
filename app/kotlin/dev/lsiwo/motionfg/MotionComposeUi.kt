@@ -311,6 +311,21 @@ internal fun MainScreen(
         }
 
         SectionCard {
+            SectionTitle(stringResource(R.string.capture_source))
+            if (state.captureScopeSelectable) {
+                ChoiceRow(
+                    stringResource(R.string.capture_source),
+                    listOf(stringResource(R.string.capture_full_display), stringResource(R.string.capture_android_choice)),
+                    listOf(CaptureScope.FULL_DISPLAY, CaptureScope.USER_CHOICE),
+                    state.captureScope
+                ) { onIntSetting(CaptureScope.PREFERENCE, it) }
+                Description(stringResource(R.string.capture_source_help))
+            } else {
+                Description(stringResource(R.string.android_13_screen_capture_note))
+            }
+        }
+
+        SectionCard {
             SectionTitle(stringResource(R.string.frame_generation))
             ChoiceRow(stringResource(R.string.frame_generation), factorLabels(), Ui.FACTOR_VALUES.toList(), state.factor) {
                 onIntSetting(RenderSettings.FACTOR, it)

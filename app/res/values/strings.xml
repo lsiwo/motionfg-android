@@ -34,6 +34,12 @@
     <string name="motion_fg_quick_settings" formatted="false">"Motion FG quick settings"</string>
     <string name="fast" formatted="false">"Fast"</string>
     <string name="in_android_s_prompt_select_a_single_app_and_choose_the_game" formatted="false">"In Android’s prompt, select A single app and choose the game."</string>
+    <string name="capture_source" formatted="false">"Capture source"</string>
+    <string name="capture_full_display" formatted="false">"Entire display"</string>
+    <string name="capture_android_choice" formatted="false">"Android selection"</string>
+    <string name="capture_source_help" formatted="false">"Entire display is the reliable default. Android selection opens the Android 14+ chooser for one app or the full display."</string>
+    <string name="android_13_screen_capture_note" formatted="false">"Android 13 uses full-screen capture. App-only selection is not available in its system capture flow."</string>
+    <string name="full_display_capture_note" formatted="false">"The complete primary display will be captured, including system bars and visible notifications."</string>
     <string name="the_file_has_no_video_track" formatted="false">"The file has no video track"</string>
     <string name="video_selected" formatted="false">"Video selected"</string>
     <string name="video" formatted="false">"Video"</string>

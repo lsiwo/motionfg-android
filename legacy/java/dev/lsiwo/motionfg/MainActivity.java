@@ -63,6 +63,22 @@ public final class MainActivity extends Activity {
         Ui.add(hero, lastStatus, 9);
         Ui.add(body, hero, 2);
 
+        LinearLayout source = Ui.card(this);
+        Ui.add(source, Ui.heading(this, AppText.get(R.string.capture_source)), 0);
+        if (Build.VERSION.SDK_INT >= 34) {
+            int captureScope = CaptureScope.resolve(
+                    prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
+                    Build.VERSION.SDK_INT);
+            Ui.add(source, Ui.choice(this, AppText.get(R.string.capture_source),
+                    new String[] { AppText.get(R.string.capture_full_display), AppText.get(R.string.capture_android_choice) },
+                    new int[] { CaptureScope.FULL_DISPLAY, CaptureScope.USER_CHOICE }, captureScope,
+                    value -> save(CaptureScope.PREFERENCE, value)), 8);
+            Ui.add(source, Ui.note(this, AppText.get(R.string.capture_source_help)), 4);
+        } else {
+            Ui.add(source, Ui.note(this, AppText.get(R.string.android_13_screen_capture_note)), 4);
+        }
+        Ui.add(body, source, 12);
+
         LinearLayout generation = Ui.card(this);
         Ui.add(generation, Ui.heading(this, AppText.get(R.string.frame_generation)), 0);
         LinearLayout multiplierControl = Ui.pills(this, Ui.factorLabels(), Ui.FACTOR_VALUES, active.factor,
@@ -314,8 +330,16 @@ public final class MainActivity extends Activity {
     private void updateStatus() {
         boolean ready = MotionOverlay.getActive() != null;
         boolean running = CaptureService.running;
+        int captureScope = CaptureScope.resolve(
+                prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
+                Build.VERSION.SDK_INT);
+        String readyMessage = Build.VERSION.SDK_INT < 34
+                ? AppText.get(R.string.android_13_screen_capture_note)
+                : captureScope == CaptureScope.FULL_DISPLAY
+                    ? AppText.get(R.string.full_display_capture_note)
+                    : AppText.get(R.string.in_android_s_prompt_select_a_single_app_and_choose_the_game);
         overlayState.setText(running ? AppText.get(R.string.capture_is_active_tap_fg_in_game_for_quick_settings)
-                : ready ? AppText.get(R.string.in_android_s_prompt_select_a_single_app_and_choose_the_game)
+                : ready ? readyMessage
                         : AppText.get(R.string.enable_motion_fg_in_accessibility_to_display_processed_frames_ove));
         launch.setText(running ? AppText.get(R.string.stop_processing)
                 : ready ? AppText.get(R.string.select_game) : AppText.get(R.string.enable_overlay));
@@ -343,8 +367,11 @@ public final class MainActivity extends Activity {
 
     private void askForGame() {
         MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
+        int captureScope = CaptureScope.resolve(
+                prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
+                Build.VERSION.SDK_INT);
         Intent captureIntent = Build.VERSION.SDK_INT >= 34
-                ? Api34.createUserChoiceCaptureIntent(manager)
+                ? Api34.createCaptureIntent(manager, captureScope)
                 : manager.createScreenCaptureIntent();
         startActivityForResult(captureIntent, CHOOSE_APP);
     }
@@ -359,7 +386,12 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, consent);
         if (request != CHOOSE_APP || result != RESULT_OK || consent == null) return;
         try {
-            Intent session = new Intent(this, CaptureService.class).putExtra(CaptureService.CONSENT, consent);
+            int captureScope = CaptureScope.resolve(
+                    prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
+                    Build.VERSION.SDK_INT);
+            Intent session = new Intent(this, CaptureService.class)
+                    .putExtra(CaptureService.CONSENT, consent)
+                    .putExtra(CaptureService.CAPTURE_SCOPE, captureScope);
             startForegroundService(RenderSettings.read(prefs).put(session));
             moveTaskToBack(true);
         } catch (RuntimeException error) {
@@ -379,9 +411,11 @@ public final class MainActivity extends Activity {
     }
 
     private static final class Api34 {
-        static Intent createUserChoiceCaptureIntent(MediaProjectionManager manager) {
-            return manager.createScreenCaptureIntent(
-                    android.media.projection.MediaProjectionConfig.createConfigForUserChoice());
+        static Intent createCaptureIntent(MediaProjectionManager manager, int captureScope) {
+            android.media.projection.MediaProjectionConfig config = captureScope == CaptureScope.USER_CHOICE
+                    ? android.media.projection.MediaProjectionConfig.createConfigForUserChoice()
+                    : android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay();
+            return manager.createScreenCaptureIntent(config);
         }
     }
 }

@@ -1,28 +1,36 @@
 #!/usr/bin/env python3
-"""Ensure Android 13 receives full-screen capture guidance, not API-34-only instructions."""
+"""Regression tests for Android 13 full-screen capture and Android 14+ source selection."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 main = (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
+scope = (ROOT / "app/java/dev/lsiwo/motionfg/CaptureScope.java").read_text(encoding="utf-8")
+compose = (ROOT / "app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt").read_text(encoding="utf-8")
 en = (ROOT / "app/res/values/strings.xml").read_text(encoding="utf-8")
 ru = (ROOT / "app/res/values-ru/strings.xml").read_text(encoding="utf-8")
 
 checks = {
-    "API 34 single-app picker guidance must be gated":
-        "if (Build.VERSION.SDK_INT >= 34)" in main and
-        "R.string.in_android_s_prompt_select_a_single_app_and_choose_the_game" in main,
-    "API 34 capture config helper must be version-annotated":
-        "@androidx.annotation.RequiresApi(34)" in main,
-    "Android 13 must use the full-screen capture guidance":
-        "R.string.android_13_screen_capture_note" in main,
-    "English guidance must explain Android 13's full-screen consent":
-        "On Android 13, confirm screen capture" in en and "Android 14 and newer" in en,
-    "Russian guidance must explain Android 13's full-screen consent":
-        "В Android 13 подтверди запись экрана" in ru and "Android 14" in ru,
-    "Display-rate note must not impose an incorrect 60 Hz floor":
+    "API 34 can explicitly force the primary display":
+        "MediaProjectionConfig.createConfigForDefaultDisplay()" in main,
+    "API 34 retains the Android app/display chooser":
+        "MediaProjectionConfig.createConfigForUserChoice()" in main,
+    "Android 13 always uses the standard full-screen consent intent":
+        "else manager.createScreenCaptureIntent()" in main and "sdkInt < 34" in scope,
+    "Full display is the default source on every supported version":
+        "static final int FULL_DISPLAY = 0;" in scope and "return FULL_DISPLAY;" in scope,
+    "Consent result carries the selected capture source":
+        "putExtra(CaptureService.CAPTURE_SCOPE, captureScope)" in main,
+    "Compose exposes the source selector on API 34+":
+        "captureScopeSelectable = Build.VERSION.SDK_INT >= 34" in main and
+        "CaptureScope.PREFERENCE" in compose,
+    "English resources explain Android 13 full-screen capture":
+        "Android 13 uses full-screen capture" in en and "App-only selection" in en,
+    "Russian resources explain Android 13 full-screen capture":
+        "Android 13 использует захват всего экрана" in ru and "Выбор только одного приложения" in ru,
+    "Display-rate display note does not force a 60 Hz minimum":
         "DemoActivity.rateLimit(display).toInt().coerceAtLeast(15)" in main,
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
-    raise SystemExit("Android 13 capture prompt guard failed: " + "; ".join(failed))
-print("Android 13 capture prompt source guard passed: API 33 full-screen prompt and API 34+ single-app guidance are distinct.")
+    raise SystemExit("Capture source prompt regression failed: " + "; ".join(failed))
+print("Capture source prompt regression passed: API 33 full screen; API 34+ explicit display or Android chooser.")

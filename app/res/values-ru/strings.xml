@@ -34,6 +34,12 @@
     <string name="motion_fg_quick_settings" formatted="false">"Быстрые настройки Motion FG"</string>
     <string name="fast" formatted="false">"Быстрый"</string>
     <string name="in_android_s_prompt_select_a_single_app_and_choose_the_game" formatted="false">"В окне Android выбери «Одно приложение» и укажи игру."</string>
+    <string name="capture_source" formatted="false">"Источник захвата"</string>
+    <string name="capture_full_display" formatted="false">"Весь экран"</string>
+    <string name="capture_android_choice" formatted="false">"Выбор Android"</string>
+    <string name="capture_source_help" formatted="false">"«Весь экран» — надёжный режим по умолчанию. «Выбор Android» открывает системный выбор одного приложения или всего дисплея на Android 14 и новее."</string>
+    <string name="android_13_screen_capture_note" formatted="false">"Android 13 использует захват всего экрана. Выбор только одного приложения в системном окне недоступен."</string>
+    <string name="full_display_capture_note" formatted="false">"Будет захвачен весь основной дисплей, включая системные панели и видимые уведомления."</string>
     <string name="the_file_has_no_video_track" formatted="false">"В файле нет видеодорожки"</string>
     <string name="video_selected" formatted="false">"Видео выбрано"</string>
     <string name="video" formatted="false">"Видео"</string>

@@ -60,8 +60,11 @@ public final class MotionOverlay extends AccessibilityService {
             return true;
         }
     }
+    // Never mark the full-screen transparent host as FLAG_SECURE: some Android
+    // implementations redact that entire window from MediaProjection, producing
+    // a black whole-display stream. The rendered child surface remains protected.
     private static final int PASS_THROUGH = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_SECURE;
+            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
     private static final int CORNER = Gravity.TOP | Gravity.LEFT;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable inspectWindows = this::inspectSystemWindows;
@@ -140,7 +143,7 @@ public final class MotionOverlay extends AccessibilityService {
             return insets;
         });
         screen.setBackgroundColor(Color.TRANSPARENT);
-        screenLayout = layout(-1, -1, false, "Motion FG presentation");
+        screenLayout = layout(-1, -1, false, false, "Motion FG presentation");
         if (profile.hdr == RenderSettings.HDR10) {
             screenLayout.setColorMode(android.content.pm.ActivityInfo.COLOR_MODE_HDR);
         }
@@ -160,7 +163,7 @@ public final class MotionOverlay extends AccessibilityService {
         bubble.setContentDescription(AppText.get(R.string.motion_fg_quick_settings));
         bubble.setOnTouchListener(new DragButton());
         int bubbleSize = Ui.dp(this, 48);
-        bubbleLayout = layout(bubbleSize, bubbleSize, true, "Motion FG controls");
+        bubbleLayout = layout(bubbleSize, bubbleSize, true, true, "Motion FG controls");
         placeBubble();
         try {
             windows.addView(bubble, bubbleLayout);
@@ -178,9 +181,11 @@ public final class MotionOverlay extends AccessibilityService {
         inspectSystemWindows();
     }
 
-    private WindowManager.LayoutParams layout(int width, int height, boolean touchable, String title) {
+    private WindowManager.LayoutParams layout(int width, int height, boolean touchable,
+            boolean secure, String title) {
         int flags = PASS_THROUGH | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
         if (!touchable) flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        if (secure) flags |= WindowManager.LayoutParams.FLAG_SECURE;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(width, height,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT);
         params.gravity = CORNER;
@@ -347,7 +352,7 @@ public final class MotionOverlay extends AccessibilityService {
         panel.setElevation(Ui.dp(c, 8));
         panel.setFillViewport(false);
         populatePanelContents(c);
-        panelLayout = layout(0, 0, true, "Motion FG quick settings");
+        panelLayout = layout(0, 0, true, true, "Motion FG quick settings");
         placePanel();
         try {
             windows.addView(panel, panelLayout);

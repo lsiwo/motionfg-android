@@ -45,7 +45,9 @@ internal data class MainScreenState(
     val overlayMessage: String = "",
     val launchLabel: String = "",
     val lastStatus: String = "",
-    val language: String = ""
+    val language: String = "",
+    val captureScope: Int = CaptureScope.FULL_DISPLAY,
+    val captureScopeSelectable: Boolean = false
 )
 
 class MainActivity : ComponentActivity() {
@@ -67,8 +69,13 @@ class MainActivity : ComponentActivity() {
             val data = result.data
             if (result.resultCode != RESULT_OK || data == null) return@registerForActivityResult
             try {
+                val captureScope = CaptureScope.resolve(
+                    prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
+                    Build.VERSION.SDK_INT
+                )
                 val session = Intent(this, CaptureService::class.java)
                     .putExtra(CaptureService.CONSENT, data)
+                    .putExtra(CaptureService.CAPTURE_SCOPE, captureScope)
                 startForegroundService(RenderSettings.read(prefs).put(session))
                 moveTaskToBack(true)
             } catch (error: RuntimeException) {
@@ -115,7 +122,7 @@ class MainActivity : ComponentActivity() {
         val settings = RenderSettings.read(prefs)
         val running = CaptureService.running
         val overlayReady = MotionOverlay.getActive() != null
-        val displayLimit = DemoActivity.rateLimit(display).toInt().coerceAtLeast(60)
+        val displayLimit = DemoActivity.rateLimit(display).toInt().coerceAtLeast(15)
         val goalText: String
         val goalNote: String
         val syncLabel: String
@@ -134,8 +141,14 @@ class MainActivity : ComponentActivity() {
             syncLabel = getString(R.string.fixed_multiplier)
             goalNote = getString(R.string.fixed_output_note)
         }
+        val captureScope = CaptureScope.resolve(
+            prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
+            Build.VERSION.SDK_INT
+        )
         val overlayMessage = when {
             running -> getString(R.string.capture_is_active_tap_fg_in_game_for_quick_settings)
+            overlayReady && Build.VERSION.SDK_INT < 34 -> getString(R.string.android_13_screen_capture_note)
+            overlayReady && captureScope == CaptureScope.FULL_DISPLAY -> getString(R.string.full_display_capture_note)
             overlayReady -> getString(R.string.in_android_s_prompt_select_a_single_app_and_choose_the_game)
             else -> getString(R.string.enable_motion_fg_in_accessibility_to_display_processed_frames_ove)
         }
@@ -177,7 +190,9 @@ class MainActivity : ComponentActivity() {
             launchLabel = if (running) getString(R.string.stop_processing)
                 else if (overlayReady) getString(R.string.select_game) else getString(R.string.enable_overlay),
             lastStatus = getSharedPreferences("session", MODE_PRIVATE).getString("status", "").orEmpty(),
-            language = language
+            language = language,
+            captureScope = captureScope,
+            captureScopeSelectable = Build.VERSION.SDK_INT >= 34
         )
     }
 
@@ -246,7 +261,11 @@ class MainActivity : ComponentActivity() {
     private fun askForGame() {
         try {
             val manager = getSystemService(MediaProjectionManager::class.java)
-            val intent = if (Build.VERSION.SDK_INT >= 34) Api34.createUserChoiceCaptureIntent(manager)
+            val captureScope = CaptureScope.resolve(
+                prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
+                Build.VERSION.SDK_INT
+            )
+            val intent = if (Build.VERSION.SDK_INT >= 34) Api34.createCaptureIntent(manager, captureScope)
                 else manager.createScreenCaptureIntent()
             captureLauncher.launch(intent)
         } catch (error: RuntimeException) {
@@ -287,9 +306,13 @@ class MainActivity : ComponentActivity() {
 
     @androidx.annotation.RequiresApi(34)
     private object Api34 {
-        fun createUserChoiceCaptureIntent(manager: MediaProjectionManager): Intent =
-            manager.createScreenCaptureIntent(
+        fun createCaptureIntent(manager: MediaProjectionManager, captureScope: Int): Intent {
+            val config = if (captureScope == CaptureScope.USER_CHOICE) {
                 android.media.projection.MediaProjectionConfig.createConfigForUserChoice()
-            )
+            } else {
+                android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay()
+            }
+            return manager.createScreenCaptureIntent(config)
+        }
     }
 }
