@@ -45,7 +45,7 @@ if manifest is not None:
         fail("The source manifest must not declare package; Gradle namespace owns it")
     if manifest.find("uses-sdk") is not None:
         fail("The source manifest must not declare SDK levels; Gradle owns them")
-    if not re.search(r'\bversionName\s*=\s*"1\.1\.7"', gradle_app):
+    if not re.search(r'\breleaseVersionName\s*=\s*"1\.1\.7"', gradle_app):
         fail("Unexpected app version in app/build.gradle.kts")
     if not re.search(r"\bversionCode\s*=\s*34\b", gradle_app):
         fail("Unexpected app version code in app/build.gradle.kts")
