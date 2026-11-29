@@ -17,7 +17,8 @@ checks = {
     "Android 17 disables display-wide projection and enables app capture":
         "setSourceEnabled(" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
         and "PROJECTION_SOURCE_DISPLAY, false" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
-        and "PROJECTION_SOURCE_APP, true" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8"),
+        and "val appSource = android.media.projection.MediaProjectionConfig.PROJECTION_SOURCE_APP" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
+        and ".setSourceEnabled(appSource, true)" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8"),
     "Full-screen host window is not marked secure":
         "FLAG_SECURE" not in pass_through,
     "The transparent presentation host is non-secure":
