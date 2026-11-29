@@ -48,9 +48,11 @@ require(re.search(r"\bnextOutputAt\s*=(?!=)", advance) is None,
 presented_start = PACER.index("void presented()")
 presented_end = PACER.index("private void commitPair()", presented_start)
 presented = PACER[presented_start:presented_end]
-require("contentTime = saturatingAdd(pendingContentTime, targetPeriod);" in presented
+require("pendingContentAdvance = pair != NONE;" in advance,
+        "Idle hold frames must not consume source-content time")
+require("contentTime = pendingContentAdvance" in presented
         and "nextOutputAt = saturatingAdd(pendingOutputTime, targetPeriod);" in presented,
-        "Content and output clocks must commit together after a successful frame")
+        "Output cadence must advance independently while content time waits for a source pair")
 require("missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, pendingMissedDeadlines);" in presented,
         "Only committed output skips may feed adaptive quality pressure")
 
