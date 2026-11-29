@@ -858,6 +858,51 @@ public final class MotionOverlay extends AccessibilityService {
         }
     }
 
+    /**
+     * Returns the package belonging to the highest application window.
+     * Accessibility overlays, including Motion FG's presentation layer, are excluded.
+     */
+    String topApplicationPackage() {
+        List<AccessibilityWindowInfo> list = null;
+        try {
+            list = getWindows();
+            if (list == null) return null;
+            int topLayer = Integer.MIN_VALUE;
+            String topPackage = null;
+            for (AccessibilityWindowInfo item : list) {
+                if (item == null || item.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                int layer = item.getLayer();
+                if (layer < topLayer) continue;
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = item.getRoot();
+                    if (root == null) continue;
+                    CharSequence packageName = root.getPackageName();
+                    if (packageName != null && packageName.length() > 0) {
+                        topLayer = layer;
+                        topPackage = packageName.toString();
+                    }
+                } finally {
+                    if (root != null) root.recycle();
+                }
+            }
+            return topPackage;
+        } catch (RuntimeException error) {
+            android.util.Log.w("MotionFG", "Could not resolve foreground application window", error);
+            return null;
+        } finally {
+            if (list != null) {
+                for (AccessibilityWindowInfo item : list) {
+                    if (item == null) continue;
+                    try { item.recycle(); }
+                    catch (RuntimeException error) {
+                        android.util.Log.w("MotionFG", "Foreground window metadata release skipped", error);
+                    }
+                }
+            }
+        }
+    }
+
     void hide() {
         // Safe to call from onUnbind(), onDestroy(), and CaptureService.onDestroy().
         // Keep cleanup idempotent because these callbacks can arrive back-to-back.
