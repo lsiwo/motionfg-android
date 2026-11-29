@@ -30,11 +30,11 @@ for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
             f"Literal percent in profile_performance_hint must not be parsed as a format placeholder: {resource}")
 
 # Version metadata must agree across Gradle, legacy builders and release CI.
-require(re.search(r'\bversionCode\s*=\s*31\b', GRADLE) is not None, "Gradle versionCode must be 31")
-require('versionName = "1.1.4"' in GRADLE, "Gradle versionName must be 1.1.4")
-require('--version-code 31 --version-name "1.1.4"' in UNIX_BUILD, "Unix legacy build version must match")
-require("'--version-code', '31', '--version-name', '1.1.4'" in WINDOWS_BUILD, "Windows legacy build version must match")
-require('gh release create v1.1.4' in ANDROID_WORKFLOW and 'github.ref_name != \'v1.1.4\'' in ANDROID_WORKFLOW, "Main-branch release must publish v1.1.4 and avoid duplicate tag publication")
+require(re.search(r'\bversionCode\s*=\s*32\b', GRADLE) is not None, "Gradle versionCode must be 31")
+require('versionName = "1.1.5"' in GRADLE, "Gradle versionName must be 1.1.5")
+require('--version-code 32 --version-name "1.1.5"' in UNIX_BUILD, "Unix legacy build version must match")
+require("'--version-code', '32', '--version-name', '1.1.5'" in WINDOWS_BUILD, "Windows legacy build version must match")
+require('gh release create v1.1.5' in ANDROID_WORKFLOW and 'github.ref_name != \'v1.1.5\'' in ANDROID_WORKFLOW, "Main-branch release must publish v1.1.5 and avoid duplicate tag publication")
 
 # Check local website resource references and require a Pages workflow.
 class Assets(HTMLParser):
