@@ -44,8 +44,10 @@ if "request != sizeRequest" not in resize or "surface.isValid()" not in resize:
     errors.append("resize callback does not reject stale requests or invalid input surfaces")
 if "transitionTo(settled" not in resize or "engine.setSuspended(!visible)" not in resize:
     errors.append("successful VirtualDisplay attachment does not settle into CAPTURING/SUSPENDED")
-if "engine.setSuspended(!shown)" not in visibility:
-    errors.append("MediaProjection visibility callback does not suspend/resume rendering")
+if "isSelectedAppStillForeground(capturedAppPackage, foregroundPackage)" not in visibility or "engine.setSuspended(true)" not in visibility or "engine.setSuspended(false)" not in visibility:
+    errors.append("MediaProjection visibility callback must preserve capture when the selected app remains foreground and suspend only after navigation away")
+if "topApplicationPackage()" not in visibility or "selected app remains foreground under Motion FG accessibility overlay" not in visibility:
+    errors.append("MediaProjection visibility callback does not distinguish overlay occlusion from leaving the selected app")
 if "session.current() != CaptureSessionState.State.RESIZING" not in visibility:
     errors.append("visibility changes must not overwrite an in-flight RESIZING state")
 if "beginStopping(" not in stop or "stopSelf();" not in stop:

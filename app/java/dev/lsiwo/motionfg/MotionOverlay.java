@@ -23,6 +23,7 @@ import android.view.WindowInsets;
 import android.view.WindowMetrics;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -620,6 +621,51 @@ public final class MotionOverlay extends AccessibilityService {
         // queried repeatedly on the UI thread during system-window transitions.
         main.removeCallbacks(inspectWindows);
         main.postDelayed(inspectWindows, 80L);
+    }
+
+    /**
+     * Returns the package belonging to the highest application window.
+     * Accessibility overlays, including Motion FG's presentation layer, are excluded.
+     */
+    String topApplicationPackage() {
+        List<AccessibilityWindowInfo> list = null;
+        try {
+            list = getWindows();
+            if (list == null) return null;
+            int topLayer = Integer.MIN_VALUE;
+            String topPackage = null;
+            for (AccessibilityWindowInfo item : list) {
+                if (item == null || item.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                int layer = item.getLayer();
+                if (layer < topLayer) continue;
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = item.getRoot();
+                    if (root == null) continue;
+                    CharSequence packageName = root.getPackageName();
+                    if (packageName != null && packageName.length() > 0) {
+                        topLayer = layer;
+                        topPackage = packageName.toString();
+                    }
+                } finally {
+                    if (root != null) root.recycle();
+                }
+            }
+            return topPackage;
+        } catch (RuntimeException error) {
+            android.util.Log.w("MotionFG", "Could not resolve foreground application window", error);
+            return null;
+        } finally {
+            if (list != null) {
+                for (AccessibilityWindowInfo item : list) {
+                    if (item == null) continue;
+                    try { item.recycle(); }
+                    catch (RuntimeException error) {
+                        android.util.Log.w("MotionFG", "Foreground window metadata release skipped", error);
+                    }
+                }
+            }
+        }
     }
 
     private void inspectSystemWindows() {

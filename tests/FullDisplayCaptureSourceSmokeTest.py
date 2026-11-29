@@ -17,7 +17,8 @@ checks = {
     "Android 17 disables display-wide projection and enables app capture":
         "setSourceEnabled(" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
         and "PROJECTION_SOURCE_DISPLAY, false" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
-        and "PROJECTION_SOURCE_APP, true" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8"),
+        and "val appSource = android.media.projection.MediaProjectionConfig.PROJECTION_SOURCE_APP" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
+        and ".setSourceEnabled(appSource, true)" in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8"),
     "Full-screen host window is not marked secure":
         "FLAG_SECURE" not in pass_through,
     "The transparent presentation host is non-secure":
@@ -30,8 +31,13 @@ checks = {
         "if (fullDisplayCapture)" in visibility and "whole-display capture ignores app visibility" in visibility,
     "Fullscreen sessions keep the renderer and overlay alive":
         "engine.setSuspended(false)" in visibility and "visible = true;" in visibility,
-    "System app-selection mode still honors visibility callbacks":
-        "engine.setSuspended(!shown)" in visibility and "captured content hidden" in visibility,
+    "System app-selection mode keeps capture alive under Motion FG when selected app is still foreground":
+        "isSelectedAppStillForeground(capturedAppPackage, foregroundPackage)" in visibility and
+        "selected app remains foreground under Motion FG accessibility overlay" in visibility and
+        "engine.setSuspended(true)" in visibility and "captured content hidden" in visibility,
+    "Foreground package is read from the highest application window, not the overlay":
+        "item.getType() != AccessibilityWindowInfo.TYPE_APPLICATION" in overlay and
+        "item.getLayer()" in overlay and "item.getRoot()" in overlay and "root.getPackageName()" in overlay,
     "Whole-display source mode is read before projection callbacks":
         "CaptureScope.isFullDisplay(Build.VERSION.SDK_INT" in service,
 }

@@ -1,3 +1,14 @@
+# Motion FG 1.1.5 — app-window capture freeze fix
+
+- Prevent false app-hidden notifications from suspending the renderer while the selected game remains the foreground application underneath Motion FG's accessibility overlay.
+- Keep capture and EGL surfaces attached for a matching foreground package; suspend only after the user actually leaves the selected app.
+- Add foreground-package and visibility-decision diagnostics plus focused source regression checks.
+- Retain the existing Android 13 and Android 14–17 capture-source behavior.
+
+CI and signed-APK verification are required before publication. No physical-device test is claimed.
+
+---
+
 # Motion FG 1.1.4 — capture source and black-output correction
 
 - Do not expand the fullscreen presentation SurfaceView merely because EGL swaps successfully. The source stream must first produce a verified non-black frame.

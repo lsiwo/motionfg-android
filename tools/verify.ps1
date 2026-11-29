@@ -115,6 +115,7 @@ try {
         'ArtifactGuardSmokeTest.py',
         'M5_10HudStructureGuardSmokeTest.py',
         'NativeCaptureDefaultSourceSmokeTest.py',
+        'FullDisplayCaptureSourceSmokeTest.py',
 
         'EdgeAwareFlowSmokeTest.py',
         'M2_9_SceneMotionGuardsSmokeTest.py',
