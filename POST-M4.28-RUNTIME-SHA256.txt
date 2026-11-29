@@ -7,7 +7,7 @@
 45ad240696d9e12d65f23496e6669d528c94bdd9f312cd344abc2ea464e66190  app/java/dev/lsiwo/motionfg/GlContext.java
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 69bdb60b0eba4762db8720a59443f85198bf88648a5fde41b3cc8ad0c3ff3fd6  app/assets/shaders/interpolate.frag
-a5407ba39636acd17276bc1af04c0079a70682942200dc0d4533d845825536c5  app/java/dev/lsiwo/motionfg/FramePacer.java
+d68824f6ba3424b6e815e7faa7c08e9ad1742c1aa8eab0e3eb974b9ddd762778  app/java/dev/lsiwo/motionfg/FramePacer.java
 aad76a5ec5fc57e6d27a6fc816a7990a768943e944e528ca937797f1f2afd90b  app/java/dev/lsiwo/motionfg/GlVideo.java
 ce1d756e5f1dbe3d74c01c319b6e341909991da78237f3fed029fd1bc3e0309f  app/java/dev/lsiwo/motionfg/MotionEngine.java
 2ee12819b960e7911e17c684a8895c6fc96f814bea9b1dd73498418ea44815b4  app/java/dev/lsiwo/motionfg/Ui.java
@@ -22,7 +22,7 @@ f3f23b298afb5bfde4c11a9a4a35e7eb707618fe8ff5b1d28f6dd14df20efa25  app/kotlin/dev
 f593ff4814028946079c0bf7662aaa8b637c671a314673a357a39c65c3a62163  app/kotlin/dev/lsiwo/motionfg/DemoActivity.kt
 
 d912b4c81346faf8b1b4b12b35b899738e1ba2ad65359f184586ca28075e303f  app/java/dev/lsiwo/motionfg/CaptureService.java
-4e70f4ee83b035e08e1e9552fa76a09ea8f54e50296f40176040f538cb3c823b  app/java/dev/lsiwo/motionfg/MotionOverlay.java
+14bd6714543c18d535bfd69e7a2ef934c87e29581b6eb60b984d0d941e023e47  app/java/dev/lsiwo/motionfg/MotionOverlay.java
 873e44f7f8e0fa44b3c59fa45d3dfd77827954ee28142262b9d3aee9917666d6  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
 8025e05ea074c741530d96e4bf7889d00479eed3ce94c0d1bf5f765ed4ea0325  app/java/dev/lsiwo/motionfg/CaptureScope.java
 05a4a7f5d605c6afe6fe0c0c1d59d9a594f2289080445a82c35ba04851d8029c  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
