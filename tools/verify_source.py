@@ -437,8 +437,10 @@ if "projection.registerCallback(projectionEvents, main)" not in service:
     fail("MediaProjection callbacks must be serialized on the main service handler")
 if "requestStop(null)" not in service.split("@Override public void onStop()", 1)[1].split("@Override public void onCapturedContentResize", 1)[0]:
     fail("MediaProjection onStop must enter the idempotent STOPPING path")
-if "engine.setSuspended(!shown)" not in service:
-    fail("Captured-content visibility changes must suspend/resume MotionEngine")
+if "isSelectedAppStillForeground(capturedAppPackage, foregroundPackage)" not in service or "topApplicationPackage()" not in service:
+    fail("App-window visibility must distinguish overlay occlusion from navigation away")
+if "engine.setSuspended(true)" not in service or "engine.setSuspended(false)" not in service:
+    fail("Captured-content visibility policy must suspend/resume MotionEngine explicitly")
 if "capture != null && session.current() != CaptureSessionState.State.RESIZING" not in service:
     fail("Visibility changes must not hide an in-flight capture resize state")
 if "request != sizeRequest" not in service or "++sizeRequest; // invalidate every outstanding InputReady callback" not in service:
