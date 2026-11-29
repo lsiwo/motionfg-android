@@ -107,24 +107,20 @@ final class CaptureSurfaceExclusion {
             SurfaceControl currentControl = control;
             if (currentSurface == null || currentControl == null || !currentSurface.isValid()
                     || width < 1 || height < 1) return false;
+            // Surface.setBuffersGeometry() is not part of the Android 13 public
+            // Surface API. Reflecting it fails on API 33 and the old code then
+            // disabled output, leaving the host permanently at 1x1. The associated
+            // Surface gets its dequeue size from the owning SurfaceControl.
+            SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
             try {
-                Object result = invoke(currentSurface, "setBuffersGeometry",
-                        new Class<?>[] { int.class, int.class, int.class },
-                        width, height, PixelFormat.RGBA_8888);
-                if (result instanceof Integer && ((Integer) result) != 0) {
-                    Log.e(TAG, "Surface.setBuffersGeometry failed: " + result);
-                    return false;
-                }
-                SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
-                try {
-                    transaction.setBufferSize(currentControl, width, height).apply();
-                } finally {
-                    transaction.close();
-                }
+                transaction.setBufferSize(currentControl, width, height).apply();
+                Log.i(TAG, "Resized excluded EGL output to " + width + "x" + height);
                 return true;
-            } catch (ReflectiveOperationException | RuntimeException error) {
+            } catch (RuntimeException error) {
                 Log.e(TAG, "Could not resize excluded output child", error);
                 return false;
+            } finally {
+                transaction.close();
             }
         }
 

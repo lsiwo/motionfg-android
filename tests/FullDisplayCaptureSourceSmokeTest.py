@@ -40,6 +40,9 @@ checks = {
         ".setParent(parent)" in exclusion and "new Surface(child)" in exclusion and
         "setSkipScreenshot" in exclusion and "setSkipScreenshot.invoke(transaction, child, true)" in exclusion and
         'invoke(transaction, "show", new Class<?>[] { SurfaceControl.class }, child)' in exclusion and "transaction.apply()" in exclusion,
+    "Android 13 EGL child resizes through SurfaceControl buffer sizing without hidden Surface geometry calls":
+        "transaction.setBufferSize(currentControl, width, height)" in exclusion and
+        'invoke(currentSurface, "setBuffersGeometry"' not in exclusion,
     "Unavailable OEM exclusion fails closed instead of self-capturing":
         "outputExcludedFromCapture = outputSurface != null;" in overlay and
         "outputReady && captureSafe" in overlay and

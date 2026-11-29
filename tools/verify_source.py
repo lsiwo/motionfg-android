@@ -45,9 +45,9 @@ if manifest is not None:
         fail("The source manifest must not declare package; Gradle namespace owns it")
     if manifest.find("uses-sdk") is not None:
         fail("The source manifest must not declare SDK levels; Gradle owns them")
-    if not re.search(r'\bversionName\s*=\s*"1\.1\.6"', gradle_app):
+    if not re.search(r'\bversionName\s*=\s*"1\.1\.7"', gradle_app):
         fail("Unexpected app version in app/build.gradle.kts")
-    if not re.search(r"\bversionCode\s*=\s*33\b", gradle_app):
+    if not re.search(r"\bversionCode\s*=\s*34\b", gradle_app):
         fail("Unexpected app version code in app/build.gradle.kts")
     if not re.search(r"\bminSdk\s*=\s*33\b", gradle_app):
         fail("Motion FG must retain Android 13 (API 33) as its minimum supported version")
@@ -138,6 +138,9 @@ if ".setParent(parent)" not in capture_exclusion or "new Surface(child)" not in 
         or "setSkipScreenshot.invoke(transaction, child, true)" not in capture_exclusion \
         or "transaction.apply()" not in capture_exclusion:
     fail("Android 13 output must use an app-owned child SurfaceControl excluded from screen mirroring")
+if "transaction.setBufferSize(currentControl, width, height)" not in capture_exclusion \
+        or 'invoke(currentSurface, "setBuffersGeometry"' in capture_exclusion:
+    fail("Android 13 output resize must use the public SurfaceControl buffer-size API, not a missing Surface method")
 if "CaptureSurfaceExclusion.create(surface," not in capture_overlay \
         or "outputSurface = excludedOutput == null ? null : excludedOutput.surface();" not in capture_overlay \
         or "outputReady && captureSafe" not in capture_overlay:
