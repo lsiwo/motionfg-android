@@ -491,8 +491,19 @@ void main() {
         return;
     }
     float weightB = wb / support;
-    float bias = smoothstep(0.095, 0.28, mismatch) * smoothstep(0.025, 0.17, abs(wa - wb));
-    weightB = mix(weightB, step(wa, wb), bias);
+    float temporalBias = smoothstep(0.095, 0.28, mismatch)
+            * smoothstep(0.025, 0.17, abs(wa - wb));
+    // Disocclusion-aware reconstruction: when forward/backward validation says
+    // one warped endpoint is unreliable, do not mix its pixels into the other
+    // endpoint merely because their colours happen to be similar. Smoothly
+    // transfer the reconstruction to the better-supported motion layer.
+    float occlusionResolve = smoothstep(0.16, 0.48, confidenceGap)
+            * (1.0 - smoothstep(0.16, 0.44, weakest));
+    float temporalSide = step(wa, wb);
+    float reliableSide = step(confA, confB);
+    float preferredSide = mix(temporalSide, reliableSide, occlusionResolve);
+    float bias = max(temporalBias, occlusionResolve);
+    weightB = mix(weightB, preferredSide, bias);
     vec3 result = blend(a, b, weightB);
     float certainty = smoothstep(0.22, 0.62, support);
     if (certainty < 1.0) {
