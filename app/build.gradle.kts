@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val android13CompatBuild = providers.gradleProperty("motionfg.android13Compat")
+    .map { it.toBoolean() }
+    .getOrElse(false)
+val releaseVersionName = "1.1.7"
+
 val releaseKeystorePath = providers.environmentVariable("MOTION_FG_KEYSTORE").orNull
 val releaseStorePassword = providers.environmentVariable("MOTION_FG_STORE_PASS").orNull
 val releaseKeyAlias = providers.environmentVariable("MOTION_FG_KEY_ALIAS").orNull
@@ -12,7 +17,9 @@ val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releas
 android {
     namespace = "dev.lsiwo.motionfg"
     // Compose BOM 2026.09.00 / Compose 1.12.1 require compileSdk 37.
-    // targetSdk remains 35 to avoid opting into new runtime behavior.
+    // Normal builds target 35. A separate, non-release API 33 test build can
+    // target 31 to verify whether Android 13 permits the legacy SurfaceControl
+    // reflection path for max-target-S non-SDK APIs.
     compileSdk = 37
     buildToolsVersion = "36.0.0"
 
@@ -21,11 +28,12 @@ android {
     enableKotlin = true
 
     defaultConfig {
-        applicationId = "dev.lsiwo.motionfg"
+        applicationId = if (android13CompatBuild) "dev.lsiwo.motionfg.android13test" else "dev.lsiwo.motionfg"
         minSdk = 33
-        targetSdk = 35
+        targetSdk = if (android13CompatBuild) 31 else 35
+        maxSdk = if (android13CompatBuild) 33 else null
         versionCode = 34
-        versionName = "1.1.7"
+        versionName = if (android13CompatBuild) "$releaseVersionName-android13-test" else releaseVersionName
     }
 
     // RC9 intentionally keeps its existing source layout in M1. Moving to

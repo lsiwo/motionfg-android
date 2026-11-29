@@ -45,7 +45,7 @@ if manifest is not None:
         fail("The source manifest must not declare package; Gradle namespace owns it")
     if manifest.find("uses-sdk") is not None:
         fail("The source manifest must not declare SDK levels; Gradle owns them")
-    if not re.search(r'\bversionName\s*=\s*"1\.1\.7"', gradle_app):
+    if not re.search(r'\breleaseVersionName\s*=\s*"1\.1\.7"', gradle_app):
         fail("Unexpected app version in app/build.gradle.kts")
     if not re.search(r"\bversionCode\s*=\s*34\b", gradle_app):
         fail("Unexpected app version code in app/build.gradle.kts")
@@ -485,8 +485,11 @@ for script_name in ("tools/verify.ps1", "tools/build_legacy.ps1"):
 gradle_build = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 if not re.search(r"(?m)^\s*compileSdk\s*=\s*37\s*$", gradle_build):
     fail("Compose 1.12.1 / Lifecycle 2.11.1 require compileSdk 37")
-if not re.search(r"(?m)^\s*targetSdk\s*=\s*35\s*$", gradle_build):
-    fail("M2.5.1 must keep targetSdk 35; compileSdk upgrade must not opt into new runtime behavior")
+if 'providers.gradleProperty("motionfg.android13Compat")' not in gradle_build \
+        or "targetSdk = if (android13CompatBuild) 31 else 35" not in gradle_build \
+        or "maxSdk = if (android13CompatBuild) 33 else null" not in gradle_build \
+        or 'applicationId = if (android13CompatBuild) "dev.lsiwo.motionfg.android13test" else "dev.lsiwo.motionfg"' not in gradle_build:
+    fail("Android 13 compatibility test must be isolated to targetSdk 31 / maxSdk 33 and a separate package; normal builds must remain targetSdk 35")
 if ".setSrcDirs(" in gradle_build or re.search(r"\.(?:srcDir|srcDirs)\(", gradle_build):
     fail("Android source sets must use the AGP 9.5 directories mutable set API")
 if not re.search(r"(?m)^\s*enableKotlin\s*=\s*true\s*$", gradle_build):

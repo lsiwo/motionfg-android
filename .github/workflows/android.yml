@@ -72,6 +72,25 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build Android 13 target-S compatibility test APK
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace -Pmotionfg.android13Compat=true :app:assembleDebug
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
+          grep -Fq "sdkVersion:'33'" <<<"$BADGING"
+          grep -Fq "targetSdkVersion:'31'" <<<"$BADGING"
+          grep -Fq "maxSdkVersion:'33'" <<<"$BADGING"
+          cp "$APK" MotionFG-Android13-compat-test.apk
+
+      - name: Upload Android 13 compatibility test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-Android13-compat-test
+          path: MotionFG-Android13-compat-test.apk
+          if-no-files-found: error
+          retention-days: 14
+
   verify-windows:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -123,6 +142,36 @@ jobs:
         with:
           name: MotionFG-1.1.7-debug-windows
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build Android 13 target-S compatibility test APK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\gradlew.bat --no-daemon --stacktrace "-Pmotionfg.android13Compat=true" :app:assembleDebug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $Apk = 'app/build/outputs/apk/debug/app-debug.apk'
+          $Aapt = "$env:ANDROID_HOME\build-tools\36.0.0\aapt.exe"
+          $Badging = & $Aapt dump badging $Apk
+          if ($LASTEXITCODE -ne 0) { throw 'aapt badging could not inspect the Android 13 compatibility APK.' }
+          $ManifestTree = & $Aapt dump xmltree $Apk AndroidManifest.xml
+          if ($LASTEXITCODE -ne 0) { throw 'aapt xmltree could not inspect the Android 13 compatibility manifest.' }
+          $BadgingText = $Badging -join "`n"
+          $ManifestText = $ManifestTree -join "`n"
+          foreach ($Required in @("sdkVersion:'33'", "targetSdkVersion:'31'")) {
+            if (-not $BadgingText.Contains($Required)) { throw "Android 13 compatibility APK metadata is missing: $Required" }
+          }
+          if ($ManifestText -notmatch 'android:maxSdkVersion.*0x21') {
+            throw 'Android 13 compatibility APK must be capped at API 33.'
+          }
+          Copy-Item $Apk 'MotionFG-Android13-compat-test.apk' -Force
+
+      - name: Upload Android 13 compatibility test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-Android13-compat-test-windows
+          path: MotionFG-Android13-compat-test.apk
           if-no-files-found: error
           retention-days: 14
 
