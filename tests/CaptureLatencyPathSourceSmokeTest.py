@@ -57,7 +57,8 @@ assert "rethrowIfContextLost(prefetchFailure);" in luma, (
 assert "private long contentTime;" in PACER
 assert "contentTime = frontTime;" in PACER
 assert "pendingContentTime = scheduledContentTime;" in PACER
-assert "contentTime = saturatingAdd(pendingContentTime, targetPeriod);" in PACER
+assert "contentTime = pendingContentAdvance" in PACER
+assert "pendingContentAdvance = pair != NONE;" in PACER
 assert "adaptiveClamped" not in PACER, "Fixed-multiplier phase quantization returned to adaptive output"
 assert "double progress = span > 0" in PACER
 assert "while (pair != NONE && scheduledContentTime + TIMER_TOLERANCE >= pairTime)" in PACER, (
