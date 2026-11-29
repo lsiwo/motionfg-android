@@ -10,7 +10,7 @@ if not exist "%WRAPPER_JAR%" (
   if errorlevel 1 exit /b 1
 )
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $hash=(Get-FileHash -Algorithm SHA256 '%WRAPPER_JAR%').Hash.ToLowerInvariant(); if ($hash -ne '%WRAPPER_SHA256%') { throw 'Gradle wrapper SHA-256 mismatch; refusing to run' }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $sha=[System.Security.Cryptography.SHA256]::Create(); $stream=[System.IO.File]::OpenRead('%WRAPPER_JAR%'); try { $hash=([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-','').ToLowerInvariant() } finally { $stream.Dispose(); $sha.Dispose() }; if ($hash -ne '%WRAPPER_SHA256%') { throw 'Gradle wrapper SHA-256 mismatch; refusing to run' }"
 if errorlevel 1 exit /b 1
 
 java %JAVA_OPTS% %GRADLE_OPTS% -Dorg.gradle.appname=gradlew -classpath "%WRAPPER_JAR%" org.gradle.wrapper.GradleWrapperMain %*
