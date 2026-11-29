@@ -4,7 +4,9 @@ import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Insets;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -128,11 +130,12 @@ public final class MotionOverlay extends AccessibilityService {
         // On Android 13 this SurfaceView is only a parent/container. EGL renders to
         // an app-owned child SurfaceControl with SKIP_SCREENSHOT, so MediaProjection
         // mirrors the game but never mirrors Motion FG's generated output.
-        surface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
+        if (Build.VERSION.SDK_INT < 34) surface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
         surface.setVisibility(View.VISIBLE);
         surface.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder holder) {
                 Display d = display();
+                if (Build.VERSION.SDK_INT < 34) clearTransparentHost(holder.getSurface());
                 if (Build.VERSION.SDK_INT >= 34) {
                     outputSurface = holder.getSurface();
                     outputExcludedFromCapture = true;
@@ -268,6 +271,28 @@ public final class MotionOverlay extends AccessibilityService {
         try { windows.updateViewLayout(view, params); }
         catch (RuntimeException error) {
             android.util.Log.w("MotionFG", "Could not update " + label + " window", error);
+        }
+    }
+
+    /**
+     * The API 33 SurfaceView is only a transparent parent for the excluded child
+     * layer. Clear its own buffer so it cannot cover the underlying game.
+     */
+    private void clearTransparentHost(Surface host) {
+        if (host == null || !host.isValid()) return;
+        Canvas canvas = null;
+        try {
+            canvas = host.lockCanvas(null);
+            if (canvas != null) canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+        } catch (RuntimeException error) {
+            android.util.Log.w("MotionFG", "Could not clear the Android 13 SurfaceView host", error);
+        } finally {
+            if (canvas != null) {
+                try { host.unlockCanvasAndPost(canvas); }
+                catch (RuntimeException error) {
+                    android.util.Log.w("MotionFG", "Could not post transparent SurfaceView host buffer", error);
+                }
+            }
         }
     }
 
