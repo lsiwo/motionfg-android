@@ -88,4 +88,38 @@ smoothed = evaluate(coherent, 0.40, 0.60, expanded=True)
 assert -4.0 < smoothed[0] < -3.3, f"Coherent field lost spatial continuity: {smoothed}"
 assert 1.0 < smoothed[1] < 1.24, f"Coherent vertical flow lost continuity: {smoothed}"
 
-print("Spatial flow reconstruction smoke test passed: foreground layer recovered; coherent motion remains smooth.")
+# A low-confidence endpoint must not contaminate a well-supported warped sample.
+# The resolve should smoothly preserve temporal weighting in coherent regions,
+# then prefer the reliable direction around disocclusions.
+def smoothstep(edge0, edge1, value):
+    t = max(0.0, min(1.0, (value - edge0) / (edge1 - edge0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def occlusion_resolved_weight(phase, confidence_a, confidence_b):
+    wa = (1.0 - phase) * confidence_a
+    wb = phase * confidence_b
+    support = wa + wb
+    weight_b = wb / support
+    gap = abs(confidence_a - confidence_b)
+    weakest = min(confidence_a, confidence_b)
+    resolve = smoothstep(0.16, 0.48, gap) * (1.0 - smoothstep(0.16, 0.44, weakest))
+    temporal_side = 1.0 if wb >= wa else 0.0
+    reliable_side = 1.0 if confidence_b >= confidence_a else 0.0
+    preferred = temporal_side * (1.0 - resolve) + reliable_side * resolve
+    temporal_bias = 0.0
+    bias = max(temporal_bias, resolve)
+    return weight_b * (1.0 - bias) + preferred * bias
+
+
+balanced = occlusion_resolved_weight(0.25, 0.90, 0.88)
+assert 0.20 < balanced < 0.30, f"Balanced motion must retain temporal phase weighting: {balanced}"
+one_sided_a = occlusion_resolved_weight(0.75, 0.92, 0.08)
+one_sided_b = occlusion_resolved_weight(0.25, 0.07, 0.93)
+assert one_sided_a < 0.08, f"Disocclusion must reject unreliable B sample: {one_sided_a}"
+assert one_sided_b > 0.92, f"Disocclusion must prefer reliable B sample: {one_sided_b}"
+assert "float occlusionResolve = smoothstep(0.16, 0.48, confidenceGap)" in SHADER
+assert "float reliableSide = step(confA, confB);" in SHADER
+assert "weightB = mix(weightB, preferredSide, bias);" in SHADER
+
+print("Spatial flow reconstruction smoke test passed: edge-aware flow, coherent motion and one-sided disocclusion resolve.")
