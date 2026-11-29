@@ -129,11 +129,15 @@ if "if (sdkInt < 34) return FULL_DISPLAY;" not in capture_scope \
         or "return USER_CHOICE;" not in capture_scope:
     fail("CaptureScope must force whole-display only on Android 13 and user-choice on API 34+")
 capture_overlay = (APP / "java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
-overlay_flags = capture_overlay.split("private static final int PASS_THROUGH", 1)[1].split(";", 1)[0]
-if "FLAG_SECURE" in overlay_flags or 'screenLayout = layout(-1, -1, false, false, "Motion FG presentation")' not in capture_overlay:
-    fail("The full-screen transparent accessibility host must not be FLAG_SECURE")
+capture_exclusion = (APP / "java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java").read_text(encoding="utf-8")
+if "FLAG_SECURE" in capture_overlay or 'screenLayout = layout(-1, -1, false, "Motion FG presentation")' not in capture_overlay:
+    fail("No Motion FG accessibility overlay may use FLAG_SECURE during Android 13 full-display projection")
 if "surface.setSecure(false);" not in capture_overlay or "surface.setSecure(true);" in capture_overlay:
-    fail("The presentation SurfaceView must remain capturable; a secure full-screen surface becomes black in MediaProjection")
+    fail("The presentation SurfaceView must remain non-secure")
+if "setSkipScreenshot" not in capture_exclusion or "apply.invoke(transaction)" not in capture_exclusion:
+    fail("Android 13 output SurfaceView must be excluded from MediaProjection mirroring")
+if "refreshOutputCaptureExclusion();" not in capture_overlay or "outputReady && captureSafe" not in capture_overlay:
+    fail("Android 13 output must remain collapsed until per-surface capture exclusion is active")
 ui_rates = (APP / "java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8")
 if not re.search(r"OUTPUT_RATES\s*=\s*\{\s*15\s*,", ui_rates):
     fail("The live UI target-FPS presets must expose the 15 FPS floor")
