@@ -11,6 +11,8 @@ checks = {
     "API 34 single-app picker guidance must be gated":
         "if (Build.VERSION.SDK_INT >= 34)" in main and
         "R.string.in_android_s_prompt_select_a_single_app_and_choose_the_game" in main,
+    "API 34 capture config helper must be version-annotated":
+        "@androidx.annotation.RequiresApi(34)" in main,
     "Android 13 must use the full-screen capture guidance":
         "R.string.android_13_screen_capture_note" in main,
     "English guidance must explain Android 13's full-screen consent":

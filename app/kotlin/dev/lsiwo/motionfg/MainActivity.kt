@@ -285,6 +285,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @androidx.annotation.RequiresApi(34)
     private object Api34 {
         fun createUserChoiceCaptureIntent(manager: MediaProjectionManager): Intent =
             manager.createScreenCaptureIntent(
