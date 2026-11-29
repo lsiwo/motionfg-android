@@ -69,6 +69,13 @@ final class MotionEngine {
     private boolean showFps, adaptive;
     private int targetFps;
     private final Choreographer.FrameCallback displayFrame = ignored -> presentLatest();
+    // Adaptive output is clocked from the display's vsync callbacks rather than
+    // Handler's millisecond timer, avoiding cadence jitter at 30->60 and 15->60.
+    private boolean adaptiveFrameQueued;
+    private final Choreographer.FrameCallback adaptiveFrame = frameTimeNanos -> {
+        adaptiveFrameQueued = false;
+        drawTick(frameTimeNanos);
+    };
     private final Runnable freeTick = () -> drawTick(System.nanoTime());
     private final Runnable probePoll = this::checkProbe;
     private final Runnable meter = this::reportRates;
@@ -590,6 +597,20 @@ final class MotionEngine {
 
     private void requestDraw() {
         if (!surfaceActive || suspended || window == null || outputWidth <= 0 || outputHeight <= 0 || gpu.width() == 0) return;
+        if (adaptive && choreographer != null) {
+            if (requested) handler.removeCallbacks(freeTick);
+            requested = false;
+            timerDue = 0L;
+            if (!adaptiveFrameQueued) {
+                adaptiveFrameQueued = true;
+                choreographer.postFrameCallback(adaptiveFrame);
+            }
+            return;
+        }
+        if (adaptiveFrameQueued && choreographer != null) {
+            choreographer.removeFrameCallback(adaptiveFrame);
+            adaptiveFrameQueued = false;
+        }
         long now = System.nanoTime();
         long due = pacer.nextFreePhase(now);
         if (demo) due = Math.min(due, demoNext == 0 ? now : demoNext);
@@ -607,6 +628,10 @@ final class MotionEngine {
     private void cancelDraw() {
         if (requested) handler.removeCallbacks(freeTick);
         requested = false;
+        if (adaptiveFrameQueued && choreographer != null) {
+            choreographer.removeFrameCallback(adaptiveFrame);
+            adaptiveFrameQueued = false;
+        }
     }
 
     private void cancelDisplayFrame() {
@@ -819,7 +844,7 @@ final class MotionEngine {
                 return;
             }
             renderRetryAt = 0;
-            boolean draw = pacer.advanceFree(System.nanoTime(), factor);
+            boolean draw = pacer.advanceFree(now, factor);
             if (draw) applyPendingAdaptiveTierAtBoundary();
             if (draw || redraw && !pacer.hasWork()) {
                 int pacingFactor = Math.max(1, pacer.factor());
