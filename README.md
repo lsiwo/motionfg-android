@@ -17,7 +17,7 @@ Adaptive output targets are selectable from 15 to 240 FPS, but actual unique gen
 
 - Minimum Android version: **Android 13 (API 33)**.
 - Frame-generation renderer: **OpenGL ES 3.0**. Devices without GLES 3.0 cannot run the interpolation pipeline.
-- Every screen-capture session requires the system `MediaProjection` consent flow. Motion FG captures the full primary display by default. Android 14+ can optionally switch to Android's chooser for one app or the full display; Android 13 always uses full-screen capture.
+- Every screen-capture session requires the system `MediaProjection` consent flow. Android 14+ uses the system source chooser by default (one app or the full display), with an optional force-full-display setting. Android 13 uses full-screen capture.
 - MediaProjection supplies the finished composited image. Fast camera movement, motion blur, particles, transparency, disocclusion and scene cuts can still produce interpolation artifacts.
 - Motion FG is a classical optical-flow implementation, not NVIDIA DLSS or Lossless Scaling's trained frame-generation model. Equivalent image quality or latency is not claimed.
 

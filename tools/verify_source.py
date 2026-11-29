@@ -121,8 +121,9 @@ if "Build.VERSION.SDK_INT >= 34) Api34.createCaptureIntent(manager, captureScope
     fail("Android 13 full-screen capture and API 34+ source selection must remain separated")
 if "createConfigForDefaultDisplay()" not in activity or "createConfigForUserChoice()" not in activity:
     fail("API 34 must support both explicit full-display and user-choice capture intents")
-if "return FULL_DISPLAY;" not in capture_scope or "sdkInt < 34" not in capture_scope:
-    fail("CaptureScope must default to full-display and force it on Android 13")
+if "return sdkInt >= 34 ? USER_CHOICE : FULL_DISPLAY;" not in capture_scope \
+        or "if (sdkInt < 34) return FULL_DISPLAY;" not in capture_scope:
+    fail("CaptureScope must default to the Android 14+ system chooser and force full-display on Android 13")
 capture_overlay = (APP / "java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
 overlay_flags = capture_overlay.split("private static final int PASS_THROUGH", 1)[1].split(";", 1)[0]
 if "FLAG_SECURE" in overlay_flags or 'screenLayout = layout(-1, -1, false, false, "Motion FG presentation")' not in capture_overlay:

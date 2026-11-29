@@ -9,7 +9,7 @@ final class CaptureScope {
     private CaptureScope() { }
 
     static int defaultFor(int sdkInt) {
-        return FULL_DISPLAY;
+        return sdkInt >= 34 ? USER_CHOICE : FULL_DISPLAY;
     }
 
     static int resolve(int requested, int sdkInt) {

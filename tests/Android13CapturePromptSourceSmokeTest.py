@@ -16,8 +16,10 @@ checks = {
         "MediaProjectionConfig.createConfigForUserChoice()" in main,
     "Android 13 always uses the standard full-screen consent intent":
         "else manager.createScreenCaptureIntent()" in main and "sdkInt < 34" in scope,
-    "Full display is the default source on every supported version":
-        "static final int FULL_DISPLAY = 0;" in scope and "return FULL_DISPLAY;" in scope,
+    "Android 14+ defaults to the system source chooser":
+        "return sdkInt >= 34 ? USER_CHOICE : FULL_DISPLAY;" in scope,
+    "Android 13 defaults to full display":
+        "if (sdkInt < 34) return FULL_DISPLAY;" in scope,
     "Consent result carries the selected capture source":
         "putExtra(CaptureService.CAPTURE_SCOPE, captureScope)" in main,
     "Compose exposes the source selector on API 34+":
@@ -33,4 +35,4 @@ checks = {
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("Capture source prompt regression failed: " + "; ".join(failed))
-print("Capture source prompt regression passed: API 33 full screen; API 34+ explicit display or Android chooser.")
+print("Capture source prompt regression passed: API 33 full screen; API 34+ defaults to Android's app/display chooser.")

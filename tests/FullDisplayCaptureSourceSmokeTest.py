@@ -5,10 +5,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 service = (ROOT / "app/java/dev/lsiwo/motionfg/CaptureService.java").read_text(encoding="utf-8")
 overlay = (ROOT / "app/java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
+scope = (ROOT / "app/java/dev/lsiwo/motionfg/CaptureScope.java").read_text(encoding="utf-8")
 
 pass_through = overlay.split("private static final int PASS_THROUGH", 1)[1].split(";", 1)[0]
 visibility = service.split("@Override public void onCapturedContentVisibilityChanged(boolean shown)", 1)[1].split("\n    };", 1)[0]
 checks = {
+    "Android 14+ defaults to the system app/display chooser":
+        "return sdkInt >= 34 ? USER_CHOICE : FULL_DISPLAY;" in scope,
+    "Android 13 is normalized to full-display capture":
+        "if (sdkInt < 34) return FULL_DISPLAY;" in scope,
     "Full-screen host window is not marked secure":
         "FLAG_SECURE" not in pass_through,
     "The transparent presentation host is non-secure":

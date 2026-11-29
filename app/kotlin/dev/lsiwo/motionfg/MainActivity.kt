@@ -46,7 +46,7 @@ internal data class MainScreenState(
     val launchLabel: String = "",
     val lastStatus: String = "",
     val language: String = "",
-    val captureScope: Int = CaptureScope.FULL_DISPLAY,
+    val captureScope: Int = CaptureScope.USER_CHOICE,
     val captureScopeSelectable: Boolean = false
 )
 
