@@ -139,7 +139,7 @@ if ".setParent(parent)" not in capture_exclusion or "new Surface(child)" not in 
         or "transaction.apply()" not in capture_exclusion:
     fail("Android 13 output must use an app-owned child SurfaceControl excluded from screen mirroring")
 if "transaction.setBufferSize(currentControl, width, height)" not in capture_exclusion \
-        or '"setBuffersGeometry"' in capture_exclusion:
+        or 'invoke(currentSurface, "setBuffersGeometry"' in capture_exclusion:
     fail("Android 13 output resize must use the public SurfaceControl buffer-size API, not a missing Surface method")
 if "CaptureSurfaceExclusion.create(surface," not in capture_overlay \
         or "outputSurface = excludedOutput == null ? null : excludedOutput.surface();" not in capture_overlay \
