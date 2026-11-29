@@ -37,8 +37,10 @@
     <string name="capture_source" formatted="false">"Источник захвата"</string>
     <string name="capture_full_display" formatted="false">"Весь экран"</string>
     <string name="capture_android_choice" formatted="false">"Выбор Android"</string>
-    <string name="capture_source_help" formatted="false">"Рекомендуется «Выбор Android»: он открывает системный выбор Android 14+. Выбери «Весь экран», чтобы принудительно захватывать дисплей целиком."</string>
-    <string name="android_13_screen_capture_note" formatted="false">"Android 13 использует захват всего экрана. Выбор только одного приложения в системном окне недоступен."</string>
+    <string name="capture_source_help" formatted="false">"Для обработки игры выбирай только окно игры. Захват всего дисплея включает и полноэкранный слой Motion FG, из-за чего возможна обратная подача обработанного изображения."</string>
+    <string name="capture_android_picker_note" formatted="false">"Android 14–16: в системном окне выбери «Одно приложение» и укажи игру. Не выбирай «Весь экран»: он может захватить собственный полноэкранный слой Motion FG."</string>
+    <string name="capture_app_only_note" formatted="false">"Android 17: системный выбор ограничен одним приложением, чтобы Motion FG не захватывал собственный полноэкранный вывод. Выбери игру."</string>
+    <string name="android_13_screen_capture_note" formatted="false">"Android 13 поддерживает только захват всего дисплея. В этой версии Android нет штатного выбора окна игры; полноэкранный слой Motion FG может попасть обратно в источник."</string>
     <string name="full_display_capture_note" formatted="false">"Будет захвачен весь основной дисплей, включая системные панели и видимые уведомления."</string>
     <string name="the_file_has_no_video_track" formatted="false">"В файле нет видеодорожки"</string>
     <string name="video_selected" formatted="false">"Видео выбрано"</string>
