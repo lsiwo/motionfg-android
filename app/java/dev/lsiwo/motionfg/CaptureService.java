@@ -58,6 +58,7 @@ public final class CaptureService extends Service {
     private Surface captureSurface;
     private boolean visible, reqHdr, closing, overlayShown, deferredSettingsWarning;
     private boolean fullDisplayCapture = true;
+    private String capturedAppPackage;
     private RenderSettings settings;
     private ColorSignal capturedColor;
     private int outputColorMode = -1;
@@ -81,9 +82,6 @@ public final class CaptureService extends Service {
 
         @Override public void onCapturedContentVisibilityChanged(boolean shown) {
             if (closing || !session.isActive()) return;
-            // A whole-display projection remains the source even when an OEM reports
-            // that a particular app/window is not visible. Do not blank the renderer
-            // or remove its output surface in this mode.
             if (fullDisplayCapture) {
                 visible = true;
                 if (engine != null) engine.setSuspended(false);
@@ -94,12 +92,43 @@ public final class CaptureService extends Service {
                 updateOverlay();
                 return;
             }
-            visible = shown;
-            if (engine != null) engine.setSuspended(!shown);
+            MotionOverlay overlay = MotionOverlay.getActive();
+            String foregroundPackage = overlay == null ? null : overlay.topApplicationPackage();
+            if (shown) {
+                if (foregroundPackage != null && !foregroundPackage.isEmpty()
+                        && !getPackageName().equals(foregroundPackage)) {
+                    capturedAppPackage = foregroundPackage;
+                }
+                visible = true;
+                if (engine != null) engine.setSuspended(false);
+                if (capture != null && session.current() != CaptureSessionState.State.RESIZING) {
+                    transitionTo(CaptureSessionState.State.CAPTURING, "captured app visible");
+                }
+                Log.i(TAG, "Captured app visible; selected=" + capturedAppPackage
+                        + ", foreground=" + foregroundPackage);
+                updateOverlay();
+                return;
+            }
+            // Keep the capture SurfaceTexture and EGL output attached when our own
+            // fullscreen accessibility overlay is the only reason the app is hidden.
+            if (isSelectedAppStillForeground(capturedAppPackage, foregroundPackage)) {
+                Log.i(TAG, "Ignoring hidden callback: selected app remains foreground ("
+                        + capturedAppPackage + "); keeping capture and EGL surfaces attached");
+                visible = true;
+                if (engine != null) engine.setSuspended(false);
+                if (capture != null && session.current() != CaptureSessionState.State.RESIZING) {
+                    transitionTo(CaptureSessionState.State.CAPTURING,
+                            "selected app remains foreground under Motion FG accessibility overlay");
+                }
+                updateOverlay();
+                return;
+            }
+            Log.i(TAG, "Captured app is no longer foreground; selected=" + capturedAppPackage
+                    + ", foreground=" + foregroundPackage);
+            visible = false;
+            if (engine != null) engine.setSuspended(true);
             if (capture != null && session.current() != CaptureSessionState.State.RESIZING) {
-                transitionTo(shown ? CaptureSessionState.State.CAPTURING
-                        : CaptureSessionState.State.SUSPENDED,
-                        shown ? "captured content visible" : "captured content hidden");
+                transitionTo(CaptureSessionState.State.SUSPENDED, "captured content hidden");
             }
             updateOverlay();
         }
@@ -305,6 +334,11 @@ public final class CaptureService extends Service {
                 stopWithMessage(AppText.get(R.string.android_could_not_create_the_capture_display_select_the_app_again));
             }
         }));
+    }
+
+    static boolean isSelectedAppStillForeground(String selectedPackage, String foregroundPackage) {
+        return selectedPackage != null && !selectedPackage.isEmpty()
+                && foregroundPackage != null && selectedPackage.equals(foregroundPackage);
     }
 
     private void updateCounter(boolean enabled) {
