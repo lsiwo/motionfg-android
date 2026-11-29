@@ -1,5 +1,16 @@
 # Motion FG changes
 
+## 1.2.0 — Liquid Glass UI, adaptive presentation and render stability
+
+- Refresh the Compose and in-game interfaces with translucent Liquid Glass-inspired surfaces, updated cards and controls, and a consistent visual system. This is a translucent treatment, not native backdrop blur.
+- Add a draggable FPS counter with persisted position and safer placement around system bars and display cutouts.
+- Keep Android system surfaces usable: Motion FG overlays temporarily yield to detected system UI, while the EGL host surface keeps its dimensions to avoid unnecessary surface recreation.
+- Add adaptive EGL swap-backpressure handling. An EMA and hysteresis detect sustained slow `eglSwapBuffers()` calls, switch presentation to Choreographer-paced staging, and return to direct presentation only after sustained recovery. The selected target FPS is not silently changed.
+- Preserve the device-aware Native and Performance profiles, memory/pixel budgets, stall-safe cadence estimation, and demand-driven luminance-pyramid work. Performance keeps the cheaper bounded motion-support path; Native retains denser spatial checks.
+- Expand regression coverage for swap backpressure, hysteresis, recovery, runtime integrity, overlay behavior, and Linux/Windows verification.
+
+Validation limits: host-side policy and source tests plus Android CI are required for release. No FPS uplift, latency reduction, or thermal improvement is claimed until measured on the target Xiaomi device. Physical-device visual, interaction, and long-duration stability checks remain outstanding.
+
 ## M5.18 — device memory budgets, stall-safe cadence and demand-driven motion work
 
 - Add a hard per-mode source-canvas pixel budget on top of the existing capture-scale and GLES max-texture constraints. Standard, low, constrained and extreme tiers receive progressively smaller Native/Performance budgets; software renderers are capped to 393,216/262,144 source pixels respectively.
