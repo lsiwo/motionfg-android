@@ -268,6 +268,9 @@ public final class AdaptiveFramePacerSmokeTest {
         if (!pacer.advanceFree(start + 5 * period, 2)) {
             throw new AssertionError("Late output deadline was not serviced");
         }
+        // Missed deadlines are staged with the output and become observable only
+        // after that frame has actually been accepted by the renderer.
+        pacer.presented();
         long missed = pacer.takeMissedOutputDeadlines();
         if (missed != 4L) throw new AssertionError("Expected four skipped deadlines, got " + missed);
         if (pacer.takeMissedOutputDeadlines() != 0L) throw new AssertionError("Deadline counter did not drain");
