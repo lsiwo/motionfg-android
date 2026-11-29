@@ -792,7 +792,10 @@ public final class MotionOverlay extends AccessibilityService {
 
     private void refreshSystemUiVisibility() {
         if (screen == null) return;
-        boolean visible = systemUiEventHint || hasBlockingSystemUiWindow();
+        // The event hint is an immediate handoff only; the debounced window snapshot
+        // is authoritative and also clears the hint when a panel is dismissed.
+        boolean visible = hasBlockingSystemUiWindow();
+        systemUiEventHint = false;
         if (visible == systemUiVisible) return;
         systemUiVisible = visible;
         if (visible) closePanel();
