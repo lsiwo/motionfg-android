@@ -28,7 +28,7 @@ final class FramePacer {
     private long contentTime;
     // Commit adaptive timeline advancement only after the output submission succeeds.
     private long pendingOutputTime, pendingContentTime, pendingMissedDeadlines;
-    private boolean adaptiveAdvancePending;
+    private boolean adaptiveAdvancePending, pendingContentAdvance;
     private long missedOutputDeadlines, replacedPendingSourceFrames;
 
     int front, target;
@@ -48,6 +48,7 @@ final class FramePacer {
         contentTime = 0;
         pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
         adaptiveAdvancePending = false;
+        pendingContentAdvance = false;
         phasePeriod = pairDuration = 0;
         slowCadenceCandidate = 0L;
         slowCadenceCandidateCount = 0;
@@ -94,6 +95,7 @@ final class FramePacer {
         nextOutputAt = 0;
         pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
         adaptiveAdvancePending = false;
+        pendingContentAdvance = false;
         adaptive = enabled;
         targetPeriod = period;
         captureDue = 0;
@@ -280,6 +282,7 @@ final class FramePacer {
     /** Emits exactly one frame per target interval; source pairs only control phase. */
     private boolean advanceAdaptive(long now) {
         startPair = false;
+        pendingContentAdvance = false;
         holdFrame = false;
         long due = nextOutputAt == 0 ? now : nextOutputAt;
         if (now + TIMER_TOLERANCE < due) return false;
@@ -348,6 +351,10 @@ final class FramePacer {
             }
         }
 
+        // A held frame while waiting for the next source capture must not move
+        // the content clock. Once a real pair exists, even its phase-zero frame
+        // commits one target period so interpolation can progress on later ticks.
+        pendingContentAdvance = pair != NONE;
         pendingOutputTime = outputAt;
         pendingContentTime = scheduledContentTime;
         pendingMissedDeadlines = skipped;
@@ -447,11 +454,13 @@ final class FramePacer {
             // Commit the output clock and content clock together, and only after the
             // renderer accepted this frame. A failed swap therefore retries the same
             // content instant instead of silently consuming an output deadline.
-            contentTime = saturatingAdd(pendingContentTime, targetPeriod);
+            contentTime = pendingContentAdvance
+                    ? saturatingAdd(pendingContentTime, targetPeriod) : pendingContentTime;
             nextOutputAt = saturatingAdd(pendingOutputTime, targetPeriod);
             missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, pendingMissedDeadlines);
             pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
             adaptiveAdvancePending = false;
+            pendingContentAdvance = false;
             return;
         }
         if (holdFrame) {
