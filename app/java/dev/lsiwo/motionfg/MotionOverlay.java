@@ -489,73 +489,91 @@ public final class MotionOverlay extends AccessibilityService {
 
     private void populatePanelContents(Context c) {
         LinearLayout content = Ui.vertical(c);
-        int pad = Ui.dp(c, 13);
+        int pad = Ui.dp(c, 12);
         content.setPadding(pad, pad, pad, pad);
         panel.addView(content, new ScrollView.LayoutParams(-1, -2));
+
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(Ui.heading(c, AppText.get(R.string.in_game_settings)), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout identity = Ui.vertical(c);
+        Ui.add(identity, Ui.heading(c, "Motion FG"), 0);
+        Ui.add(identity, Ui.note(c, AppText.get(R.string.status_live)), 3);
+        top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         TextView shade = Ui.button(c, "↓", false, this::openShade);
         shade.setContentDescription(AppText.get(R.string.open_notification_shade));
-        LinearLayout.LayoutParams shadeSize = new LinearLayout.LayoutParams(Ui.dp(c, 48), -2);
+        LinearLayout.LayoutParams shadeSize = new LinearLayout.LayoutParams(Ui.dp(c, 44), -2);
         shadeSize.rightMargin = Ui.dp(c, 6);
         top.addView(shade, shadeSize);
         TextView close = Ui.button(c, "×", false, this::closePanel);
         close.setContentDescription(AppText.get(R.string.close_settings));
-        top.addView(close, new LinearLayout.LayoutParams(Ui.dp(c, 48), -2));
+        top.addView(close, new LinearLayout.LayoutParams(Ui.dp(c, 44), -2));
         Ui.add(content, top, 0);
-        LinearLayout readout = Ui.vertical(c);
-        readout.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 10), Ui.dp(c, 8));
-        readout.setBackground(Ui.surface(c, 0xff142e32, 0xff31534e, 13));
-        quickStats = Ui.text(c, "", 14, Ui.LIME, true);
+
+        LinearLayout readout = Ui.hero(c);
+        readout.setPadding(Ui.dp(c, 14), Ui.dp(c, 12), Ui.dp(c, 14), Ui.dp(c, 12));
+        quickStats = Ui.text(c, "", 15, Ui.LIME, true);
         quickColor = Ui.note(c, "");
         Ui.add(readout, quickStats, 0);
-        Ui.add(readout, quickColor, 4);
-        Ui.add(content, readout, 6);
+        Ui.add(readout, quickColor, 5);
+        Ui.add(content, readout, 10);
         updateMeter();
-        Ui.add(content, Ui.switchRow(c, AppText.get(R.string.show_original), AppText.get(R.string.compare_with_the_unprocessed_game),
+
+        LinearLayout generation = Ui.card(c);
+        int cardPad = Ui.dp(c, 13);
+        generation.setPadding(cardPad, cardPad, cardPad, cardPad);
+        Ui.add(generation, Ui.text(c, AppText.get(R.string.frame_generation), 14, Ui.INK, true), 0);
+        Ui.add(generation, Ui.switchRow(c, AppText.get(R.string.show_original),
+                AppText.get(R.string.compare_with_the_unprocessed_game),
                 Ui.switcher(c, AppText.get(R.string.show_original), comparing, original -> {
                     comparing = original;
                     applyVisibility();
-                })), 2);
-        Ui.divider(content, 0);
-
-        Ui.add(content, Ui.text(c, AppText.get(R.string.frame_generation), 14, Ui.INK, true), 10);
+                })), 5);
+        Ui.divider(generation, 5);
         multiplierControl = Ui.pills(c, Ui.factorLabels(), Ui.FACTOR_VALUES,
                 profile.factor, this::selectFactor);
         targetControl = Ui.choice(c, AppText.get(R.string.output_fps_target),
                 Ui.outputRateLabels(), Ui.OUTPUT_RATES, profile.targetFps, this::selectTargetFps);
-        Switch adaptiveControl = Ui.switcher(c, AppText.get(R.string.adaptive_generation), profile.adaptive,
-                this::selectAdaptive);
-        Ui.add(content, Ui.switchRow(c, AppText.get(R.string.adaptive_generation),
-                AppText.get(R.string.adaptive_generation_hint), adaptiveControl), 3);
+        Switch adaptiveControl = Ui.switcher(c, AppText.get(R.string.adaptive_generation),
+                profile.adaptive, this::selectAdaptive);
+        Ui.add(generation, Ui.switchRow(c, AppText.get(R.string.adaptive_generation),
+                AppText.get(R.string.adaptive_generation_hint), adaptiveControl), 7);
         updateGenerationControls();
-        Ui.add(content, multiplierControl, 4);
+        Ui.add(generation, multiplierControl, 5);
         multiplierWarning = Ui.note(c, AppText.get(R.string.high_multiplier_load_warning));
-        Ui.add(content, multiplierWarning, 2);
-        Ui.add(content, targetControl, 2);
-        Ui.add(content, Ui.switchRow(c, AppText.get(R.string.low_latency), null,
+        Ui.add(generation, multiplierWarning, 3);
+        Ui.add(generation, targetControl, 5);
+        Ui.add(generation, Ui.switchRow(c, AppText.get(R.string.low_latency), null,
                 Ui.switcher(c, AppText.get(R.string.low_latency), profile.lowLatency,
                         enabled -> apply(profile.profile, profile.fps, profile.factor,
-                                enabled, profile.sdrWhite))), 1);
-        Ui.add(content, Ui.text(c, AppText.get(R.string.image_processing), 14, Ui.INK, true), 9);
-        Ui.add(content, Ui.profiles(c, profile.profile, value -> apply(CaptureProfile.at(value),
-                profile.fps, profile.factor, profile.lowLatency, profile.sdrWhite)), 4);
-        Ui.add(content, Ui.note(c, AppText.get(R.string.profile_live_hint)), 2);
-        if (profile.canvasWidth > 0) {
-            Ui.add(content, Ui.note(c, AppText.get(R.string.custom_canvas) + profile.canvasWidth + " × " + profile.canvasHeight), 5);
-        }
-        Ui.add(content, Ui.text(c, AppText.get(R.string.capture_fps_limit), 14, Ui.INK, true), 9);
-        Ui.add(content, Ui.pills(c, new String[] { AppText.get(R.string.auto), "24", "30", "45", "60", "90", "120" }, Ui.INPUT_RATES, profile.fps,
-                value -> apply(profile.profile, value, profile.factor,
-                        profile.lowLatency, profile.sdrWhite)), 4);
-        if (profile.hdr == RenderSettings.HDR10) {
-            Ui.add(content, Ui.text(c, AppText.get(R.string.sdr_white_in_hdr), 14, Ui.INK, true), 9);
-            Ui.add(content, Ui.pills(c, Ui.sdrWhiteLabels(), Ui.SDR_WHITE_VALUES, profile.sdrWhite,
-                    white -> apply(profile.profile, profile.fps, profile.factor,
-                            profile.lowLatency, white)), 4);
-        }
+                                enabled, profile.sdrWhite))), 7);
+        Ui.add(content, generation, 10);
 
+        LinearLayout processing = Ui.card(c);
+        processing.setPadding(cardPad, cardPad, cardPad, cardPad);
+        Ui.add(processing, Ui.text(c, AppText.get(R.string.image_processing), 14, Ui.INK, true), 0);
+        Ui.add(processing, Ui.profiles(c, profile.profile, value -> apply(CaptureProfile.at(value),
+                profile.fps, profile.factor, profile.lowLatency, profile.sdrWhite)), 8);
+        Ui.add(processing, Ui.note(c, AppText.get(R.string.profile_live_hint)), 5);
+        if (profile.canvasWidth > 0) {
+            Ui.add(processing, Ui.note(c, AppText.get(R.string.custom_canvas) + profile.canvasWidth
+                    + " × " + profile.canvasHeight), 5);
+        }
+        Ui.add(content, processing, 10);
+
+        LinearLayout capture = Ui.card(c);
+        capture.setPadding(cardPad, cardPad, cardPad, cardPad);
+        Ui.add(capture, Ui.text(c, AppText.get(R.string.capture_fps_limit), 14, Ui.INK, true), 0);
+        Ui.add(capture, Ui.pills(c, new String[] { AppText.get(R.string.auto), "24", "30", "45", "60", "90", "120" },
+                Ui.INPUT_RATES, profile.fps, value -> apply(profile.profile, value, profile.factor,
+                        profile.lowLatency, profile.sdrWhite)), 6);
+        if (profile.hdr == RenderSettings.HDR10) {
+            Ui.divider(capture, 8);
+            Ui.add(capture, Ui.text(c, AppText.get(R.string.sdr_white_in_hdr), 14, Ui.INK, true), 8);
+            Ui.add(capture, Ui.pills(c, Ui.sdrWhiteLabels(), Ui.SDR_WHITE_VALUES, profile.sdrWhite,
+                    white -> apply(profile.profile, profile.fps, profile.factor,
+                            profile.lowLatency, white)), 5);
+        }
+        Ui.add(content, capture, 10);
     }
 
     private void selectFactor(int multiplier) {
