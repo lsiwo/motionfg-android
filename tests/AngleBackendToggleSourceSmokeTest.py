@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = (ROOT / "tools/Set-MotionFG-ANGLE.ps1").read_text(encoding="utf-8")
 CAPTURE = (ROOT / "tools/Capture-MotionFGProfile.ps1").read_text(encoding="utf-8")
-DOC = (ROOT / "M5.2-VULKAN-DECISION-GATE-RU.md").read_text(encoding="utf-8")
+DOC = (ROOT / "docs/history/milestones/M5.2-VULKAN-DECISION-GATE-RU.md").read_text(encoding="utf-8")
 
 for token in (
     "ValidateSet('Enable', 'Restore')",
