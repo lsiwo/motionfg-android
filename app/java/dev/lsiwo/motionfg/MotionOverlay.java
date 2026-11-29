@@ -10,6 +10,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Display;
@@ -30,6 +31,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -84,6 +86,10 @@ public final class MotionOverlay extends AccessibilityService {
     private ScrollView panel;
     private WindowManager.LayoutParams screenLayout, bubbleLayout, panelLayout;
     private boolean comparing, systemCovered, shadeOpening, outputReady;
+    // Android 13 mirrors the complete display. Do not expand the presentation surface
+    // until SurfaceFlinger confirms that its buffer is excluded from screen mirroring.
+    private boolean outputExcludedFromCapture = Build.VERSION.SDK_INT >= 34;
+    private boolean outputExclusionWarningShown;
     private int gameFps, outputFps, edgeTop, edgeBottom;
     private CaptureGeometry captureGeometry;
     private int bubbleX = -1, bubbleY = -1;
@@ -123,15 +129,18 @@ public final class MotionOverlay extends AccessibilityService {
         surface.setVisibility(View.VISIBLE);
         surface.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder holder) {
+                refreshOutputCaptureExclusion();
                 Display d = display();
                 render.setOutput(holder.getSurface(), d == null ? 60f : d.getRefreshRate(), DemoActivity.rateLimit(d));
             }
 
             @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+                refreshOutputCaptureExclusion();
                 publishOutput();
             }
 
             @Override public void surfaceDestroyed(SurfaceHolder holder) {
+                outputExcludedFromCapture = Build.VERSION.SDK_INT >= 34;
                 render.detachOutput();
             }
         });
@@ -148,7 +157,7 @@ public final class MotionOverlay extends AccessibilityService {
             return insets;
         });
         screen.setBackgroundColor(Color.TRANSPARENT);
-        screenLayout = layout(-1, -1, false, false, "Motion FG presentation");
+        screenLayout = layout(-1, -1, false, "Motion FG presentation");
         if (profile.hdr == RenderSettings.HDR10) {
             screenLayout.setColorMode(android.content.pm.ActivityInfo.COLOR_MODE_HDR);
         }
@@ -168,7 +177,7 @@ public final class MotionOverlay extends AccessibilityService {
         bubble.setContentDescription(AppText.get(R.string.motion_fg_quick_settings));
         bubble.setOnTouchListener(new DragButton());
         int bubbleSize = Ui.dp(this, 48);
-        bubbleLayout = layout(bubbleSize, bubbleSize, true, true, "Motion FG controls");
+        bubbleLayout = layout(bubbleSize, bubbleSize, true, "Motion FG controls");
         placeBubble();
         try {
             windows.addView(bubble, bubbleLayout);
@@ -186,11 +195,11 @@ public final class MotionOverlay extends AccessibilityService {
         inspectSystemWindows();
     }
 
-    private WindowManager.LayoutParams layout(int width, int height, boolean touchable,
-            boolean secure, String title) {
+    private WindowManager.LayoutParams layout(int width, int height, boolean touchable, String title) {
+        // No Motion FG accessibility window may be FLAG_SECURE while Android 13
+        // captures the entire display: a secure visible layer can blank the projection.
         int flags = PASS_THROUGH | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
         if (!touchable) flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        if (secure) flags |= WindowManager.LayoutParams.FLAG_SECURE;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(width, height,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT);
         params.gravity = CORNER;
@@ -357,7 +366,7 @@ public final class MotionOverlay extends AccessibilityService {
         panel.setElevation(Ui.dp(c, 8));
         panel.setFillViewport(false);
         populatePanelContents(c);
-        panelLayout = layout(0, 0, true, true, "Motion FG quick settings");
+        panelLayout = layout(0, 0, true, "Motion FG quick settings");
         placePanel();
         try {
             windows.addView(panel, panelLayout);
@@ -593,6 +602,31 @@ public final class MotionOverlay extends AccessibilityService {
         updateMeter();
     }
 
+    /**
+     * Android 13 has no single-app projection picker. Exclude Motion FG's output
+     * SurfaceView from the mirrored display using SurfaceFlinger's per-layer
+     * SKIP_SCREENSHOT flag. This is hidden by Android's SDK, so runtime support is
+     * detected explicitly and the output stays 1x1 if the OEM blocks the operation.
+     */
+    private void refreshOutputCaptureExclusion() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            outputExcludedFromCapture = true;
+            return;
+        }
+        boolean excluded = CaptureSurfaceExclusion.exclude(surface);
+        if (outputExcludedFromCapture != excluded) {
+            outputExcludedFromCapture = excluded;
+            android.util.Log.i("MotionFG", "Android 13 output surface capture exclusion="
+                    + (excluded ? "enabled" : "unavailable"));
+        }
+        if (!excluded && !outputExclusionWarningShown) {
+            outputExclusionWarningShown = true;
+            Toast.makeText(this, R.string.capture_output_exclusion_unavailable,
+                    Toast.LENGTH_LONG).show();
+        }
+        applyOutputVisibility();
+    }
+
     private void applyOutputVisibility() {
         // Keep the SurfaceView alive while capture is active. outputReady must never
         // control its visibility: that would destroy the EGL surface and prevent the
@@ -600,7 +634,9 @@ public final class MotionOverlay extends AccessibilityService {
         // tearing down the surface; expand only after a successful swap.
         boolean show = !comparing && !systemCovered && !shadeOpening;
         FrameLayout.LayoutParams surfaceParams = (FrameLayout.LayoutParams) surface.getLayoutParams();
-        int dimension = show && outputReady ? FrameLayout.LayoutParams.MATCH_PARENT : 1;
+        boolean captureSafe = Build.VERSION.SDK_INT >= 34 || outputExcludedFromCapture;
+        int dimension = show && outputReady && captureSafe
+                ? FrameLayout.LayoutParams.MATCH_PARENT : 1;
         if (surfaceParams.width != dimension || surfaceParams.height != dimension) {
             surfaceParams.width = dimension;
             surfaceParams.height = dimension;
