@@ -98,6 +98,7 @@ public final class MotionOverlay extends AccessibilityService {
     private int gameFps, outputFps, edgeTop, edgeBottom;
     private CaptureGeometry captureGeometry;
     private int bubbleX = -1, bubbleY = -1;
+    private int meterX = -1, meterY = -1;
     private Insets safe = Insets.NONE;
 
     private final DisplayManager.DisplayListener displayChanges = new DisplayManager.DisplayListener() {
@@ -111,7 +112,12 @@ public final class MotionOverlay extends AccessibilityService {
         }
     };
 
-    @Override protected void onServiceConnected() { setActive(this); }
+    @Override protected void onServiceConnected() {
+        super.onServiceConnected();
+        setActive(this);
+        meterX = getSharedPreferences("overlay_ui", MODE_PRIVATE).getInt("meter_x", -1);
+        meterY = getSharedPreferences("overlay_ui", MODE_PRIVATE).getInt("meter_y", -1);
+    }
 
     void show(MotionEngine render, RenderSettings settings, ProfileChange changes) {
         if (screen != null) return;
@@ -175,6 +181,7 @@ public final class MotionOverlay extends AccessibilityService {
         int pad = Ui.dp(theme, 8);
         meter.setPadding(pad, pad / 2, pad, pad / 2);
         meter.setVisibility(View.GONE);
+        meter.setOnTouchListener(new DragMeter());
         screen.addView(meter, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT));
         screen.setOnApplyWindowInsetsListener((v, insets) -> {
             screen.post(this::applyInsets);
@@ -248,14 +255,7 @@ public final class MotionOverlay extends AccessibilityService {
             if (metrics.getBounds().height() - edgeTop - edgeBottom < Ui.dp(this, 90)) {
                 edgeTop = edgeBottom = 0;
             }
-            FrameLayout.LayoutParams stats = (FrameLayout.LayoutParams) meter.getLayoutParams();
-            int left = Math.max(safe.left, Ui.dp(this, 12));
-            int top = edgeTop + Ui.dp(this, 8);
-            if (stats.leftMargin != left || stats.topMargin != top) {
-                stats.leftMargin = left;
-                stats.topMargin = top;
-                meter.setLayoutParams(stats);
-            }
+            placeMeter();
             if (bubbleLayout != null && bubble != null) {
                 placeBubble();
                 safeUpdateWindow(bubble, bubbleLayout, "bubble");
@@ -263,6 +263,29 @@ public final class MotionOverlay extends AccessibilityService {
             if (panel != null) placePanel();
         } catch (RuntimeException error) {
             android.util.Log.w("MotionFG", "Insets update raced with a system window change", error);
+        }
+    }
+
+    /** Place the FPS counter independently from the quick-settings bubble. */
+    private void placeMeter() {
+        if (meter == null || screen == null) return;
+        Rect bounds = windows.getCurrentWindowMetrics().getBounds();
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) meter.getLayoutParams();
+        int margin = Ui.dp(this, 8);
+        int minX = Math.max(safe.left, margin);
+        int maxX = Math.max(minX, bounds.width() - safe.right - meter.getMeasuredWidth() - margin);
+        int minY = Math.max(edgeTop, margin);
+        int maxY = Math.max(minY, bounds.height() - edgeBottom - meter.getMeasuredHeight() - margin);
+        if (meterX < 0 || meterY < 0) {
+            meterX = minX;
+            meterY = minY;
+        }
+        int x = clamp(meterX, minX, maxX);
+        int y = clamp(meterY, minY, maxY);
+        if (lp.leftMargin != x || lp.topMargin != y) {
+            lp.leftMargin = x;
+            lp.topMargin = y;
+            meter.setLayoutParams(lp);
         }
     }
 
@@ -756,13 +779,22 @@ public final class MotionOverlay extends AccessibilityService {
                 }
             }
             boolean covered = false;
+            // System UI is often compact: volume controls, heads-up notifications,
+            // permission prompts and toasts occupy far less than a quarter of the
+            // display. Hide our presentation layer whenever a meaningful system
+            // surface above the game is visible, while ignoring status/navigation bars.
+            int minSystemWidth = Ui.dp(this, 48);
+            int minSystemHeight = Ui.dp(this, 32);
+            float minScreenArea = Math.max(1f, bounds.width() * (float) bounds.height() * 0.0025f);
             for (AccessibilityWindowInfo item : list) {
-                if (item.getType() == AccessibilityWindowInfo.TYPE_SYSTEM && item.getLayer() > appLayer) {
-                    item.getBoundsInScreen(rect);
-                    if (rect.width() >= bounds.width() * 0.58f
-                            && rect.height() >= bounds.height() * 0.23f) {
-                        covered = true;
-                    }
+                if (item.getType() != AccessibilityWindowInfo.TYPE_SYSTEM || item.getLayer() <= appLayer) continue;
+                item.getBoundsInScreen(rect);
+                if (!rect.intersect(bounds)) continue;
+                long area = (long) rect.width() * rect.height();
+                if (rect.width() >= minSystemWidth && rect.height() >= minSystemHeight
+                        && area >= minScreenArea) {
+                    covered = true;
+                    break;
                 }
             }
             if (systemCovered != covered) {
@@ -852,6 +884,48 @@ public final class MotionOverlay extends AccessibilityService {
         boolean wasActive = clearActiveReference();
         hide();
         if (wasActive) stopService(new Intent(this, CaptureService.class));
+    }
+
+    private final class DragMeter implements View.OnTouchListener {
+        private final int slop = ViewConfiguration.get(MotionOverlay.this).getScaledTouchSlop();
+        private float downX, downY;
+        private int startX, startY;
+        private boolean moving;
+
+        @Override public boolean onTouch(View view, MotionEvent event) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) meter.getLayoutParams();
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = event.getRawX();
+                    downY = event.getRawY();
+                    startX = lp.leftMargin;
+                    startY = lp.topMargin;
+                    moving = false;
+                    view.setPressed(true);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    int dx = Math.round(event.getRawX() - downX);
+                    int dy = Math.round(event.getRawY() - downY);
+                    if (!moving && Math.max(Math.abs(dx), Math.abs(dy)) > slop) moving = true;
+                    if (moving) {
+                        meterX = startX + dx;
+                        meterY = startY + dy;
+                        placeMeter();
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    view.setPressed(false);
+                    if (moving) getSharedPreferences("overlay_ui", MODE_PRIVATE).edit()
+                            .putInt("meter_x", meterX).putInt("meter_y", meterY).apply();
+                    else view.performClick();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    view.setPressed(false);
+                    return true;
+                default:
+                    return false;
+            }
+        }
     }
 
     private final class DragButton implements View.OnTouchListener {
