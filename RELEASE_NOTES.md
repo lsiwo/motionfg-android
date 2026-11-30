@@ -1,3 +1,11 @@
+# Motion FG 1.2.1
+
+Adaptive frame-timeline correction for late capture callbacks. The renderer now advances its content clock while holding the latest genuine source frame during short capture gaps, preventing the next source pair from restarting at phase zero and inserting an avoidable repeated frame. Discontinuous intervals still fall back to a real source frame and only re-anchor the timeline forward. Adds a deterministic late-arrival regression and expands the jitter matrix to 165 source/target combinations, including low input/output rates.
+
+No unmeasured shader-quality, capture-resolution or FPS changes are claimed. Physical Xiaomi testing remains necessary to determine the effect on real game stutter, GPU/thermal load and input responsiveness.
+
+---
+
 # Motion FG 1.2.0
 
 Liquid Glass-inspired interface refresh, draggable FPS counter, Android System UI coexistence, display-vsync adaptive pacing with drift-free timeline commits, adaptive EGL swap-backpressure scheduling, and expanded Native/Performance stability and regression coverage. No measured FPS uplift or latency reduction is claimed before target-device profiling. Adaptive scheduling is aligned to Choreographer frame callbacks; transient Android System UI hides only generated pixels and never pauses capture.
