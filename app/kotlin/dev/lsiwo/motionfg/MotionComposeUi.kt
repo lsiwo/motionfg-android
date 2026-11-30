@@ -119,10 +119,9 @@ private val MotionSoft: Color @Composable get() = LocalMotionPalette.current.sof
 private val MotionBorder: Color @Composable get() = LocalMotionPalette.current.border
 
 @Composable
-fun MotionFgTheme(content: @Composable () -> Unit) {
+fun MotionFgTheme(mode: Int, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
-    val mode = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("theme_mode", 0)
     val monetScheme = if (Build.VERSION.SDK_INT >= 31) {
         if (mode == 1) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
     } else if (mode == 1) lightColorScheme() else darkColorScheme()
