@@ -106,7 +106,7 @@ try {
     if (-not $ManifestMatch.Success) { throw 'Cannot locate the manifest root element.' }
     $Opening = $ManifestMatch.Value
     if ($Opening -match '\bpackage\s*=') { throw 'Source manifest must not define package; use Gradle namespace.' }
-    $Replacement = $Opening.Substring(0, $Opening.Length - 1) + ' package="dev.lsiwo.motionfg">'
+    $Replacement = $Opening.Substring(0, $Opening.Length - 1) + ' package="dev.lsiwo.motionfg.root">'
     $ManifestText = $ManifestText.Substring(0, $ManifestMatch.Index) + $Replacement + $ManifestText.Substring($ManifestMatch.Index + $ManifestMatch.Length)
     $Utf8NoBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
     [System.IO.File]::WriteAllText($ManifestOutput, $ManifestText, $Utf8NoBom)
@@ -115,7 +115,7 @@ try {
         'link', '-I', $AndroidJar, '--manifest', $ManifestOutput,
         '--java', $GeneratedJava, '-A', (Join-Path $ProjectRoot 'app/assets'),
         '--min-sdk-version', '33', '--target-sdk-version', '35',
-        '--version-code', '38', '--version-name', '1.3.0',
+        '--version-code', '101', '--version-name', '0.1.1',
         '-o', $ResourcesApk, $Compiled
     )
 
