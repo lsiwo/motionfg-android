@@ -319,8 +319,14 @@ vec2 matchMotion(sampler2D a, sampler2D b, vec2 px, bool reverse) {
                                      best, score, bestDataError);
                     }
             if (score <= 0.0) return clamp(best / span, -1.0, 1.0);
+            // Re-evaluate the winner after the sparse outer ring. The wider
+            // rescue search below is useful only when motion is still close to
+            // the coarse search boundary; running it for low-confidence static
+            // patches spends eight extra patch comparisons without extending
+            // meaningful motion coverage.
+            coarseDisplacement = max(abs(best.x / px.x), abs(best.y / px.y));
         }
-        if (quality == 0 && score > 0.018) {
+        if (quality == 0 && score > 0.018 && coarseDisplacement >= ringThreshold) {
             for (int y = -1; y <= 1; ++y)
                 for (int x = -1; x <= 1; ++x)
                     if (x != 0 || y != 0)
