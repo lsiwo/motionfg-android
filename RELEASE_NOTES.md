@@ -6,7 +6,7 @@
 - Expand jitter regression coverage to 165 source/target combinations, including 8–45 FPS input and 15–45 FPS output; add a deterministic stale-queue test.
 - Preserve Native/Performance processing profiles and existing resolution/quality budgets; no unmeasured shader or capture-scale reductions are introduced.
 
-**Validation note:** automated tests and Linux/Windows CI do not reproduce the target Xiaomi's real game load. Compare the same scene on 1.2.0 and 1.2.1 at low source FPS and check GPU load, missed deadlines and device temperature. No universal stutter elimination or FPS/latency uplift is claimed before physical-device measurement.
+**Test device:** all physical-device testing and performance profiling are conducted on **POCO F4 GT**. Automated tests and Linux/Windows CI are supplementary and do not reproduce the phone's real game load. Compare the same scene on 1.2.0 and 1.2.1 at low source FPS and check GPU load, missed deadlines and device temperature. No universal stutter elimination or FPS/latency uplift is claimed before physical-device measurement.
 ---
 
 # Motion FG 1.2.0
