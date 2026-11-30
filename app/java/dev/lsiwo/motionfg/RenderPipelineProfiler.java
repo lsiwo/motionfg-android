@@ -12,22 +12,23 @@ final class RenderPipelineProfiler {
     static final int CAPTURE_LATCH = 0;
     static final int PROBE_SUBMIT = 1;
     static final int CAPTURE_SUBMIT = 2;
-    static final int MOTION_SUBMIT = 3;
-    static final int RENDER_SUBMIT = 4;
-    static final int STAGE_COPY_SUBMIT = 5;
-    static final int SWAP_CALL = 6;
-    static final int FENCE_POLL = 7;
-    static final int DRAW_TICK = 8;
-    static final int SCHEDULER_LATENESS = 9;
-    static final int GPU_COMPLETION = 10;
-    private static final int STAGE_COUNT = 11;
+    static final int LUMA_PREFETCH = 3;
+    static final int FLOW_ESTIMATE = 4;
+    static final int RENDER_SUBMIT = 5;
+    static final int STAGE_COPY_SUBMIT = 6;
+    static final int SWAP_CALL = 7;
+    static final int FENCE_POLL = 8;
+    static final int DRAW_TICK = 9;
+    static final int SCHEDULER_LATENESS = 10;
+    static final int GPU_COMPLETION = 11;
+    private static final int STAGE_COUNT = 12;
 
     private static final long[] BUCKET_LIMITS_NS = {
             250_000L, 500_000L, 1_000_000L, 2_000_000L,
             4_000_000L, 8_000_000L, 16_000_000L
     };
     private static final String[] STAGE_NAMES = {
-            "latch", "probe", "capture", "motion", "render",
+            "latch", "probe", "capture", "lumaPrefetch", "flowEstimate", "render",
             "stageCopy", "swap", "fencePoll", "tick", "late", "gpuComplete"
     };
     private static final String[] P95_LIMITS = {
