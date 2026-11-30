@@ -16,6 +16,9 @@ public final class RenderPipelineProfilerSmokeTest {
         profiler.recordNs(RenderPipelineProfiler.MOTION_VALIDATE_SUBMIT, 700_000L);
         profiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT, 2_500_000L);
         profiler.recordNs(RenderPipelineProfiler.WARP_SUBMIT, 1_700_000L);
+        profiler.recordNs(RenderPipelineProfiler.VSYNC_DISPATCH, 900_000L);
+        profiler.recordNs(RenderPipelineProfiler.VSYNC_PERIOD, 8_333_333L);
+        profiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL, 16_666_667L);
         profiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, 3.5f);
         profiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, Float.NaN);
         profiler.recordNs(RenderPipelineProfiler.SWAP_CALL, -1L);
@@ -39,6 +42,9 @@ public final class RenderPipelineProfilerSmokeTest {
         check(report.contains("motionValidate{n=1"), "motion validation submission measured separately");
         check(report.contains("render{n=1"), "separate render submission stage");
         check(report.contains("warpSubmit{n=1"), "interpolation draw submission measured separately");
+        check(report.contains("vsyncDispatch{n=1"), "VSync callback dispatch lateness measured separately");
+        check(report.contains("vsyncPeriod{n=1"), "actual VSync interval measured separately");
+        check(report.contains("presentInterval{n=1"), "successful presentation interval measured separately");
         check(report.contains("gpuComplete{n=1"), "GPU completion kept separate");
         check(report.contains("missed=2,replaced=3,fencesMax=2"), "pressure/fence diagnostics");
         check(profiler.drainSummary() == null, "drain resets bounded window");
