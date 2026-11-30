@@ -54,6 +54,7 @@ public final class CaptureService extends Service {
     private final CaptureSessionState session = new CaptureSessionState();
     private final Handler main = new Handler(Looper.getMainLooper());
     // Serializes the opt-in root hint with restoration so stop cannot race a pending apply.
+    private boolean rootPriorityScheduled;
     private final ExecutorService rootScheduler = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "MotionFG Root Scheduler");
         thread.setDaemon(true);
@@ -493,6 +494,7 @@ public final class CaptureService extends Service {
             Log.w(TAG, "Root render priority skipped: MotionFG GPU worker TID is unavailable");
             return;
         }
+        rootPriorityScheduled = true;
         rootScheduler.execute(() -> {
             String result = RootAccess.boostRenderThread(pid, tid);
             int previousNice = RootAccess.outputValue(result, "OLD_NICE", Integer.MIN_VALUE);
@@ -508,6 +510,10 @@ public final class CaptureService extends Service {
 
     /** Runs after a queued apply on the same executor and restores before the GL worker is closed. */
     private void restoreRootRenderPriority() {
+        if (!rootPriorityScheduled) {
+            rootScheduler.shutdown();
+            return;
+        }
         Future<?> restore = rootScheduler.submit(() -> {
             SharedPreferences saved = getSharedPreferences("root_session", MODE_PRIVATE);
             int pid = saved.getInt("pid", -1);
