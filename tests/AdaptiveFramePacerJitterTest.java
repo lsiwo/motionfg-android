@@ -7,8 +7,8 @@ public final class AdaptiveFramePacerJitterTest {
     private static final long SECOND = 1_000_000_000L;
 
     public static void main(String[] args) {
-        int[] targets = { 60, 90, 120, 144, 165, 180, 240 };
-        int[] sources = { 10, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
+        int[] targets = { 15, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
+        int[] sources = { 8, 10, 12, 15, 20, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
         lateSourceArrivalDoesNotRestartAtPhaseZero();
         int cases = 0;
         for (int target : targets) {
