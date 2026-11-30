@@ -721,7 +721,7 @@ final class MotionEngine {
                             gpu.prefetchLuma(reference);
                         }
                         gpu.prefetchLuma(slot);
-                        pipelineProfiler.recordNs(RenderPipelineProfiler.MOTION_SUBMIT,
+                        pipelineProfiler.recordNs(RenderPipelineProfiler.LUMA_PREFETCH,
                                 System.nanoTime() - motionStartedNs);
                     }
                 }
@@ -856,7 +856,7 @@ final class MotionEngine {
                 if (pacer.startPair) {
                     long motionStartedNs = System.nanoTime();
                     gpu.estimate(pacer.front, pacer.target);
-                    pipelineProfiler.recordNs(RenderPipelineProfiler.MOTION_SUBMIT,
+                    pipelineProfiler.recordNs(RenderPipelineProfiler.FLOW_ESTIMATE,
                             System.nanoTime() - motionStartedNs);
                 }
                 if (draw) {
