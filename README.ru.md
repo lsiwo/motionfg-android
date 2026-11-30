@@ -1,5 +1,7 @@
 # Motion FG для Android
 
+<p align="center"><img src="docs/branding/motionfg-logo.svg" alt="Логотип Motion FG" width="112" /></p>
+
 [![Android 13+](https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/13) [![OpenGL ES 3.0](https://img.shields.io/badge/Graphics-OpenGL%20ES%203.0-6C8EBF)](https://www.khronos.org/opengles/) [![License](https://img.shields.io/github/license/lsiwo/motionfg-android)](LICENSE)
 
 [English](README.md) · [Сайт проекта](https://lsiwo.github.io/motionfg-android/) · [История изменений](RELEASE_NOTES.ru.md) · [Архитектура](docs/ARCHITECTURE.md) · [Сборка](BUILDING.ru.md)
@@ -8,9 +10,17 @@ Motion FG — Android-проект генерации промежуточных
 
 ## Скриншоты
 
-В интерфейсе четыре основных раздела: главный экран Game, параметры генерации кадров, лаборатория Video и настройки экспорта MP4. Файлы скриншотов будут добавлены сюда после загрузки изображений в репозиторий.
+В интерфейсе четыре основных раздела. Ниже размещены контрольные скриншоты интерфейса версии 1.2.
 
-**Разделы интерфейса:** Game · Генерация кадров · Video laboratory · Настройки экспорта MP4.
+| Главный экран Game | Генерация кадров |
+|---|---|
+| ![Главный экран Game](docs/screenshots/game-dashboard.webp) | ![Генерация кадров](docs/screenshots/frame-generation.webp) |
+
+| Video laboratory | Настройки экспорта MP4 |
+|---|---|
+| ![Video laboratory](docs/screenshots/video-laboratory.webp) | ![Настройки MP4](docs/screenshots/mp4-export-settings.webp) |
+
+
 
 ## Два режима обработки
 
