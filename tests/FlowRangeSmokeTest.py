@@ -14,8 +14,9 @@ for mode, radius in (("FAST", 3), ("PRECISION", 4)):
     expanded_radius = (radius * 2 + 8) * coarse_scale
     reachable = min(expanded_radius, motion_span)
     assert reachable > normal_radius, (mode, normal_radius, reachable)
-    assert reachable == 120, (mode, reachable)
+    expected_reach = 112 if mode == "FAST" else 120
+    assert reachable == expected_reach, (mode, reachable, expected_reach)
 assert "float ringThreshold = quality == 0 ? 5.5 : 7.5;" in SHADER
 assert "refine == 0 && coarseDisplacement >= ringThreshold" in SHADER
 assert "edgeBase + vec2(x, y) * px * 8.0" in SHADER
-print("Low-FPS coarse motion-range smoke test passed: FAST 48->112px, PRECISION 64->120px (span-limited).")
+print("Low-FPS coarse motion-range smoke test passed: FAST 48->112px, PRECISION 64->120px.")
