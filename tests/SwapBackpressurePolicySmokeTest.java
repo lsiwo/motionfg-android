@@ -29,6 +29,22 @@ public final class SwapBackpressurePolicySmokeTest {
         policy.observe(1_000_000L, DISPLAY_60_HZ_NS, 3_300L);
         check(!policy.requiresStaging(), "stable recovery returns to direct mode");
 
+
+        // Catch repeated one-refresh swap delays before they become visible
+        // periodic hitches. One isolated slow sample still cannot flip the mode.
+        SwapBackpressurePolicy sixtyHz = new SwapBackpressurePolicy();
+        sixtyHz.observe(14_000_000L, DISPLAY_60_HZ_NS, 100L);
+        check(!sixtyHz.requiresStaging(), "one near-refresh swap remains a transient");
+        sixtyHz.observe(14_000_000L, DISPLAY_60_HZ_NS, 120L);
+        check(sixtyHz.requiresStaging(), "two consecutive near-refresh swaps trigger staging");
+
+        SwapBackpressurePolicy oneTwentyHz = new SwapBackpressurePolicy();
+        long display120Hz = 8_333_333L;
+        oneTwentyHz.observe(7_000_000L, display120Hz, 100L);
+        check(!oneTwentyHz.requiresStaging(), "one 120 Hz swap hitch remains a transient");
+        oneTwentyHz.observe(7_000_000L, display120Hz, 120L);
+        check(oneTwentyHz.requiresStaging(), "repeated 120 Hz swap delays trigger staging");
+
         // Invalid samples neither enable nor disable staging.
         policy.observe(0L, DISPLAY_60_HZ_NS, 3_400L);
         check(!policy.requiresStaging(), "zero-duration sample is ignored");
