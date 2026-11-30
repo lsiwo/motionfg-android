@@ -1,20 +1,16 @@
 # Motion FG for Android
 
+[![Android 13+](https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/13) [![OpenGL ES 3.0](https://img.shields.io/badge/Graphics-OpenGL%20ES%203.0-6C8EBF)](https://www.khronos.org/opengles/) [![License](https://img.shields.io/github/license/lsiwo/motionfg-android)](LICENSE)
+
 [Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Build guide](BUILDING.ru.md)
 
 Motion FG is an Android frame-interpolation project for game-screen capture and offline video export. It captures the composited image through Android `MediaProjection`, estimates motion with an OpenGL ES optical-flow pipeline, and renders intermediate phases. It is not a game-engine integration and does not receive engine depth buffers or motion vectors.
 
 ## Screenshots
 
-The screenshots below show the current Game dashboard, frame-generation controls, Video laboratory, and MP4 export settings.
+The current UI has four main views: the Game dashboard, frame-generation controls, Video laboratory, and MP4 export settings. Screenshot files will be linked here after the image assets are committed to the repository.
 
-| Game dashboard | Frame generation |
-|---|---|
-| ![Game dashboard](docs/screenshots/game-dashboard.jpg) | ![Frame generation](docs/screenshots/frame-generation.jpg) |
-
-| Video laboratory | MP4 export settings |
-|---|---|
-| ![Video laboratory](docs/screenshots/video-laboratory.jpg) | ![MP4 export settings](docs/screenshots/mp4-settings.jpg) |
+**UI areas:** Game dashboard · Frame generation · Video laboratory · MP4 export settings.
 
 ## Current processing modes
 
@@ -32,6 +28,10 @@ Adaptive output targets are selectable from 15 to 240 FPS, but actual unique gen
 - Every screen-capture session requires the system `MediaProjection` consent flow. Android 14+ uses the system source chooser by default (one app or the full display), with an optional force-full-display setting. Android 13 uses full-screen capture.
 - MediaProjection supplies the finished composited image. Fast camera movement, motion blur, particles, transparency, disocclusion and scene cuts can still produce interpolation artifacts.
 - Motion FG is a classical optical-flow implementation, not NVIDIA DLSS or Lossless Scaling's trained frame-generation model. Equivalent image quality or latency is not claimed.
+
+## Reference test device
+
+**POCO F4 GT** is the project's reference smartphone for physical-device testing and on-phone performance profiling. Automated tests and desktop CI are reported separately from handset testing.
 
 ## Runtime diagnostics and logs
 
