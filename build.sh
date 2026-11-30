@@ -106,7 +106,7 @@ source = source[:match.start()] + opening + source[match.end():]
 Path(sys.argv[2]).write_text(source, encoding="utf-8")
 PYMANIFEST
 "$tools/aapt2" link -I "$android_jar" --manifest "$build/AndroidManifest.xml" \
-    --java "$build/gen" -A "$project/app/assets" \
+    --java "$build/gen" --custom-package dev.lsiwo.motionfg -A "$project/app/assets" \
     --min-sdk-version 33 --target-sdk-version 35 \
     --version-code 101 --version-name "0.1.1" \
     -o "$build/resources.apk" "$build/compiled.zip"
