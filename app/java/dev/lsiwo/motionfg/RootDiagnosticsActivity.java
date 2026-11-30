@@ -202,11 +202,11 @@ public final class RootDiagnosticsActivity extends Activity {
         int inputDelta = rootGame - stockGame;
         int outputDelta = rootOutput - stockOutput;
         boolean matched = Math.abs(inputDelta) <= 2 && Math.abs(rootDisplay - stockDisplay) <= 0.5f;
-        status.setText("A / STOCK  " + stockTime + "\n"
+        status.setText("A / STOCK  " + new java.util.Date(stockTime) + "\n"
                 + "Source FPS: " + stockGame + "   Output FPS: " + stockOutput
                 + "   Display: " + formatRate(stockDisplay) + " Hz\n"
                 + "Thermal: " + thermalLabel(samples.getInt("stock_thermal", -1))
-                + "\n\nB / ROOT  " + rootTime + "\n"
+                + "\n\nB / ROOT  " + new java.util.Date(rootTime) + "\n"
                 + "Source FPS: " + rootGame + "   Output FPS: " + rootOutput
                 + "   Display: " + formatRate(rootDisplay) + " Hz\n"
                 + "Thermal: " + thermalLabel(samples.getInt("root_thermal", -1))
