@@ -18,6 +18,8 @@ assert "renice -n -4" in activity and "RESTORED=1" in activity
 assert "root_render_priority" in screen
 assert "REQUEST ROOT / REFRESH" in screen
 assert "Root diagnostics are read-only" in screen
+assert "saveSample(false)" in screen and "saveSample(true)" in screen
+assert "showComparison()" in screen and "NOT MATCHED" in screen
 assert "root_render_priority" in service and "restoreRootRenderPriority" in service
 assert service.index("restoreRootRenderPriority();") < service.index("oldEngine.close()")
 assert "gpuWorkerThreadId()" in engine
