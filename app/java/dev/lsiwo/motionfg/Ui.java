@@ -356,7 +356,7 @@ final class Ui {
     private static void filterStyle(LinearLayout tile, boolean active) {
         tile.setSelected(active);
         tile.setBackground(new RippleDrawable(ColorStateList.valueOf(0x2383efc4),
-                surface(tile.getContext(), active ? active ? CONTROL : CARD, BORDER, 14), null));
+                surface(tile.getContext(), active ? CONTROL : CARD, BORDER, 14), null));
         ((TextView) tile.getChildAt(0)).setTextColor(active ? LIME : INK);
     }
 
