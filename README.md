@@ -1,5 +1,7 @@
 # Motion FG for Android
 
+<p align="center"><img src="docs/branding/motionfg-logo.svg" alt="Motion FG logo" width="112" /></p>
+
 [![Android 13+](https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/13) [![OpenGL ES 3.0](https://img.shields.io/badge/Graphics-OpenGL%20ES%203.0-6C8EBF)](https://www.khronos.org/opengles/) [![License](https://img.shields.io/github/license/lsiwo/motionfg-android)](LICENSE)
 
 [Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Build guide](BUILDING.ru.md)
@@ -8,9 +10,17 @@ Motion FG is an Android frame-interpolation project for game-screen capture and 
 
 ## Screenshots
 
-The current UI has four main views: the Game dashboard, frame-generation controls, Video laboratory, and MP4 export settings. Screenshot files will be linked here after the image assets are committed to the repository.
+The project UI is organized into four views. The screenshots below are the reference captures supplied for the 1.2 interface.
 
-**UI areas:** Game dashboard · Frame generation · Video laboratory · MP4 export settings.
+| Game dashboard | Frame generation |
+|---|---|
+| ![Game dashboard](docs/screenshots/game-dashboard.webp) | ![Frame generation](docs/screenshots/frame-generation.webp) |
+
+| Video laboratory | MP4 export settings |
+|---|---|
+| ![Video laboratory](docs/screenshots/video-laboratory.webp) | ![MP4 export settings](docs/screenshots/mp4-export-settings.webp) |
+
+
 
 ## Current processing modes
 
