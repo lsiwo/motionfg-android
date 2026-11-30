@@ -326,14 +326,18 @@ final class FramePacer {
         if (pair == NONE && pending != NONE) beginAdaptivePair();
 
         if (pair == NONE) {
-            // No live interval. Hold the newest genuine capture and pause content time;
-            // wall-clock output pacing continues independently.
+            // No live interval: hold the newest genuine capture, but keep the content
+            // clock moving. Freezing it here makes a source frame that arrives just
+            // after a display deadline restart the next pair at phase zero, inserting
+            // an extra duplicate even though the output cadence itself stayed stable.
+            // If beginAdaptivePair rejected a discontinuous interval, re-anchor only
+            // forward to the new genuine capture; never move the content clock back.
             target = front;
             time = 1f;
             factor = 1;
             step = 0;
             holdFrame = true;
-            scheduledContentTime = frontTime;
+            scheduledContentTime = Math.max(scheduledContentTime, frontTime);
         } else {
             long span = pairTime - frontTime;
             double progress = span > 0
@@ -351,10 +355,10 @@ final class FramePacer {
             }
         }
 
-        // A held frame while waiting for the next source capture must not move
-        // the content clock. Once a real pair exists, even its phase-zero frame
-        // commits one target period so interpolation can progress on later ticks.
-        pendingContentAdvance = pair != NONE;
+        // Advance the content clock whenever a genuine front frame exists,
+        // including short capture gaps. This keeps the next pair aligned to the
+        // display timeline instead of replaying its first phase after a late latch.
+        pendingContentAdvance = front != NONE;
         pendingOutputTime = outputAt;
         pendingContentTime = scheduledContentTime;
         pendingMissedDeadlines = skipped;
