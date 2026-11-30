@@ -190,7 +190,30 @@ jobs:
           ./gradlew --no-daemon --stacktrace :app:verifySource :app:test :app:lintRelease :app:assembleRelease
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+          # A new certificate would make this APK impossible to install as an
+          # update over the already published 1.2.2 package. Compare the signer
+          # digest against the public previous release before publishing.
+          PREVIOUS_APK="$RUNNER_TEMP/MotionFG-Android-1.2.2.apk"
+          curl -fsSL --retry 3 \
+            https://github.com/lsiwo/motionfg-android/releases/download/v1.2.2/MotionFG-Android-1.2.2.apk \
+            -o "$PREVIOUS_APK"
+          "$APKSIGNER" verify "$PREVIOUS_APK"
+          cert_sha256() {
+            "$APKSIGNER" verify --print-certs "$1" \
+              | awk -F': ' '/certificate SHA-256 digest:/ { print tolower($2); exit }'
+          }
+          PREVIOUS_CERT="$(cert_sha256 "$PREVIOUS_APK")"
+          CURRENT_CERT="$(cert_sha256 "$APK")"
+          test -n "$PREVIOUS_CERT"
+          test -n "$CURRENT_CERT"
+          if [[ "$PREVIOUS_CERT" != "$CURRENT_CERT" ]]; then
+            echo "Release signing certificate does not match v1.2.2; refusing to publish an incompatible update." >&2
+            exit 1
+          fi
+          echo "Release signing certificate matches v1.2.2: $CURRENT_CERT"
           cp "$APK" "MotionFG-Android-${VERSION}.apk"
 
       - name: Publish bilingual GitHub Release
