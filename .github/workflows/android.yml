@@ -121,7 +121,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: MotionFG-1.3.0-debug-windows
+          name: MotionFG-Root-0.1.1-debug-windows
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
