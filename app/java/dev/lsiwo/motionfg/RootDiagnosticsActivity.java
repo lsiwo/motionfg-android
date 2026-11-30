@@ -23,7 +23,7 @@ public final class RootDiagnosticsActivity extends Activity {
     private TextView status;
     private Button refresh;
     private Button priority;
-    private Button sampleStock, sampleRoot, compareSamples;
+    private Button compareSamples;
     private boolean rootGranted;
 
     @Override public void onCreate(Bundle state) {
@@ -81,22 +81,15 @@ public final class RootDiagnosticsActivity extends Activity {
         priorityNote.setPadding(0, dp(8), 0, dp(6));
         page.addView(priorityNote);
 
-        LinearLayout samples = new LinearLayout(this);
-        samples.setOrientation(LinearLayout.HORIZONTAL);
-        sampleStock = new Button(this);
-        sampleStock.setText("SAVE A / STOCK");
-        sampleRoot = new Button(this);
-        sampleRoot.setText("SAVE B / ROOT");
-        samples.addView(sampleStock, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams secondSample = new LinearLayout.LayoutParams(0, -2, 1f);
-        secondSample.leftMargin = dp(6);
-        samples.addView(sampleRoot, secondSample);
-        LinearLayout.LayoutParams sampleParams = new LinearLayout.LayoutParams(-1, -2);
-        sampleParams.topMargin = dp(6);
-        page.addView(samples, sampleParams);
+        TextView sampleHint = new TextView(this);
+        sampleHint.setText(R.string.root_ab_overlay_hint);
+        sampleHint.setTextColor(0xFFB5C6C1);
+        sampleHint.setTextSize(11);
+        sampleHint.setPadding(0, dp(12), 0, dp(4));
+        page.addView(sampleHint);
 
         compareSamples = new Button(this);
-        compareSamples.setText("COMPARE A / B");
+        compareSamples.setText(R.string.root_ab_compare);
         page.addView(compareSamples, new LinearLayout.LayoutParams(-1, -2));
 
         status = new TextView(this);
@@ -121,8 +114,6 @@ public final class RootDiagnosticsActivity extends Activity {
         setContentView(page);
         refresh.setOnClickListener(v -> refreshDiagnostics());
         priority.setOnClickListener(v -> togglePriority());
-        sampleStock.setOnClickListener(v -> saveSample(false));
-        sampleRoot.setOnClickListener(v -> saveSample(true));
         compareSamples.setOnClickListener(v -> showComparison());
         refreshDiagnostics();
     }
@@ -143,46 +134,6 @@ public final class RootDiagnosticsActivity extends Activity {
         status.setText("Render-thread priority hint " + (next ? "enabled" : "disabled")
                 + ". " + (next ? "It will be applied to the MotionFG GPU worker in the next capture session." :
                 "The next capture will use the default scheduler priority."));
-    }
-
-    private void saveSample(boolean rootProfile) {
-        if (!CaptureService.running) {
-            status.setText("No active capture session. Start a game capture, then reopen Root Lab to save an FPS sample.");
-            return;
-        }
-        boolean configured = getSharedPreferences(ROOT_PREFS, MODE_PRIVATE)
-                .getBoolean(RENDER_PRIORITY, false);
-        android.content.SharedPreferences activeRoot = getSharedPreferences("root_session", MODE_PRIVATE);
-        boolean applied = activeRoot.getBoolean("applied", false)
-                && activeRoot.getInt("pid", -1) == android.os.Process.myPid();
-        if (configured != rootProfile || applied != rootProfile) {
-            status.setText(rootProfile
-                    ? "The Root profile is not active in this capture. Enable it and start a new capture session."
-                    : "This capture is using the Root priority hint. Disable it and start a new capture session for the stock sample.");
-            return;
-        }
-        long age = System.currentTimeMillis() - CaptureService.latestRatesAt;
-        if (CaptureService.latestRatesAt <= 0L || age < 0L || age > 3000L) {
-            status.setText("FPS telemetry is not fresh yet. Keep the game running for a few seconds and try again.");
-            return;
-        }
-        String prefix = rootProfile ? "root" : "stock";
-        float refreshRate = currentDisplayRate();
-        int thermal = currentThermalStatus();
-        android.content.SharedPreferences samples = getSharedPreferences("root_benchmark", MODE_PRIVATE);
-        samples.edit()
-                .putInt(prefix + "_game_fps", CaptureService.latestGameFps)
-                .putInt(prefix + "_output_fps", CaptureService.latestOutputFps)
-                .putFloat(prefix + "_display_hz", refreshRate)
-                .putInt(prefix + "_thermal", thermal)
-                .putLong(prefix + "_timestamp", System.currentTimeMillis())
-                .apply();
-        status.setText("Saved " + (rootProfile ? "B / ROOT" : "A / STOCK")
-                + "\nSource FPS: " + CaptureService.latestGameFps
-                + "\nOutput FPS: " + CaptureService.latestOutputFps
-                + "\nDisplay: " + formatRate(refreshRate) + " Hz"
-                + "\nThermal status: " + thermalLabel(thermal)
-                + "\n\nFor a fair comparison, use the same game scene, resolution, refresh rate and similar starting temperature.");
     }
 
     private void showComparison() {
@@ -215,18 +166,6 @@ public final class RootDiagnosticsActivity extends Activity {
                 + "\n\n" + (matched
                         ? "Input rate and display refresh are reasonably matched. This is still a manual A/B sample, not a controlled benchmark."
                         : "NOT MATCHED: source FPS or display refresh differs. Repeat both samples in the same scene before drawing conclusions."));
-    }
-
-    private float currentDisplayRate() {
-        try {
-            return getSystemService(WindowManager.class).getDefaultDisplay().getRefreshRate();
-        } catch (Exception ignored) { return 0f; }
-    }
-
-    private int currentThermalStatus() {
-        if (Build.VERSION.SDK_INT < 29) return -1;
-        try { return getSystemService(PowerManager.class).getCurrentThermalStatus(); }
-        catch (Exception ignored) { return -1; }
     }
 
     private static String thermalLabel(int value) {
