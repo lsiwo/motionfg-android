@@ -128,6 +128,7 @@ try {
         'AdaptiveBudgetIntegrationSourceSmokeTest.py',
         'RenderPipelineProfilerSourceSmokeTest.py',
         'SwapBackpressurePolicySourceSmokeTest.py',
+        'VsyncControlSourceSmokeTest.py',
         'M4_25ProfilerHeartbeatSourceSmokeTest.py',
         'M4_25RuntimeDeltaSmokeTest.py',
         'RenderProfileComparisonToolSmokeTest.py',

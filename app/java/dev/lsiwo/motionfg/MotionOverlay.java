@@ -410,7 +410,7 @@ public final class MotionOverlay extends AccessibilityService {
         profile = new RenderSettings(profile.fps, profile.factor, profile.motion,
                 profile.hdr, enabled, profile.profile, profile.canvasWidth,
                 profile.canvasHeight, profile.lowLatency, profile.sdrWhite,
-                profile.adaptive, profile.targetFps);
+                profile.adaptive, profile.targetFps, profile.vsync);
         if (screen != null) applyOutputVisibility();
         updateMeter();
     }
@@ -577,6 +577,9 @@ public final class MotionOverlay extends AccessibilityService {
                 Ui.switcher(c, AppText.get(R.string.low_latency), profile.lowLatency,
                         enabled -> apply(profile.profile, profile.fps, profile.factor,
                                 enabled, profile.sdrWhite))), 7);
+        Ui.add(generation, Ui.switchRow(c, AppText.get(R.string.force_vsync),
+                AppText.get(R.string.force_vsync_hint),
+                Ui.switcher(c, AppText.get(R.string.force_vsync), profile.vsync, this::selectVsync)), 7);
         Ui.add(content, generation, 10);
 
         LinearLayout processing = Ui.card(c);
@@ -617,6 +620,14 @@ public final class MotionOverlay extends AccessibilityService {
         updateGenerationControls();
     }
 
+    private void selectVsync(boolean enabled) {
+        RenderSettings previous = profile;
+        RenderSettings requested = new RenderSettings(profile.fps, profile.factor, profile.motion,
+                profile.hdr, profile.counter, profile.profile, profile.canvasWidth, profile.canvasHeight,
+                profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps, enabled);
+        commitSettings(previous, requested);
+    }
+
     private void updateGenerationControls() {
         if (multiplierControl != null) {
             multiplierControl.setVisibility(profile.adaptive ? View.GONE : View.VISIBLE);
@@ -642,7 +653,7 @@ public final class MotionOverlay extends AccessibilityService {
             int white, boolean adaptive, int target) {
         RenderSettings previous = profile;
         RenderSettings requested = new RenderSettings(fps, factor, profile.motion, profile.hdr, profile.counter, preset, profile.canvasWidth,
-                profile.canvasHeight, lowLatency, white, adaptive, target);
+                profile.canvasHeight, lowLatency, white, adaptive, target, profile.vsync);
         commitSettings(previous, requested);
     }
 

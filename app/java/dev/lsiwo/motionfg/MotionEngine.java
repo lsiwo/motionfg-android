@@ -100,7 +100,7 @@ final class MotionEngine {
     private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
     private boolean reportFps;
     private boolean sourceOnlyFallback;
-    private boolean lowLatency, stageFree, swapIntervalFree, displayQueued, stageDirty, inputResizing;
+    private boolean lowLatency, vsyncEnabled, stageFree, swapIntervalFree, displayQueued, stageDirty, inputResizing;
     private int captureRevision;
     private ColorSignal lastColor;
     private volatile boolean surfaceActive;
@@ -140,6 +140,7 @@ final class MotionEngine {
         adaptive = settings.adaptive;
         targetFps = settings.targetFps;
         lowLatency = settings.lowLatency;
+        vsyncEnabled = settings.vsync;
         pacer = new FramePacer(demo ? 30 : settings.fps);
         pacer.setLowLatency(lowLatency);
         pacer.setAdaptive(adaptive, targetFps);
@@ -347,6 +348,12 @@ final class MotionEngine {
         adaptive = changed.adaptive;
         targetFps = changed.targetFps;
         pacer.setAdaptive(adaptive, effectiveTargetFps());
+        boolean vsyncChanged = vsyncEnabled != changed.vsync;
+        vsyncEnabled = changed.vsync;
+        if (vsyncChanged && gpu != null && window != null) {
+            updateSwapMode();
+            updatePresentationMode(Math.max(1, pacer.factor()));
+        }
         refreshHint();
         if (captureFps != changed.fps) {
             captureFps = changed.fps;
@@ -400,14 +407,21 @@ final class MotionEngine {
         // Never block eglSwapBuffers on a display refresh. SurfaceFlinger still
         // determines when a buffer is scanned out, but generation is timer-driven.
         swapBackpressure.reset();
-        swapIntervalFree = gpu.egl.swapInterval(0);
-        stageFree = !swapIntervalFree;
+        boolean intervalApplied = gpu.egl.swapInterval(vsyncEnabled ? 1 : 0);
+        swapIntervalFree = !vsyncEnabled && intervalApplied;
+        stageFree = !vsyncEnabled && !intervalApplied;
+        if (vsyncEnabled && !intervalApplied) {
+            Log.w(TAG, "EGL driver did not accept swap interval 1; VSync cannot be forced on this surface");
+        } else if (!vsyncEnabled && !intervalApplied) {
+            Log.i(TAG, "EGL swap interval 0 unavailable; using display-paced fallback");
+        }
         renderRetryAt = 0;
     }
 
     private void updatePresentationMode(int multiplier) {
         if (gpu == null || window == null) return;
-        boolean required = !swapIntervalFree || swapBackpressure.requiresStaging()
+        boolean required = (!vsyncEnabled && !swapIntervalFree)
+                || swapBackpressure.requiresStaging()
                 || pacer.outrunsDisplay(reportedPeriod, multiplier);
         if (required == stageFree) return;
         cancelDisplayFrame();
@@ -936,6 +950,7 @@ final class MotionEngine {
                 .append(",gpuBudget=").append(gpuBudget.tier())
                 .append(",thermalBudget=").append(thermalBudget.tier())
                 .append(",staged=").append(stageFree ? 1 : 0)
+                .append(",vsync=").append(vsyncEnabled ? 1 : 0)
                 .append(",swapIntervalFree=").append(swapIntervalFree ? 1 : 0)
                 .append('}');
         Log.i(TAG, line.toString());

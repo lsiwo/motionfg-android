@@ -85,6 +85,8 @@
     <string name="capture_fps_limit" formatted="false">"Capture FPS limit"</string>
     <string name="best_quality_edges_and_history" formatted="false">"Best quality (edges and history)"</string>
     <string name="low_latency" formatted="false">"Low latency"</string>
+    <string name="force_vsync" formatted="false">"Vertical synchronization (VSync)"</string>
+    <string name="force_vsync_hint" formatted="false">"Requests EGL swap interval 1. May reduce tearing but can add up to one display refresh of latency. Off by default."</string>
     <string name="video_timestamp" formatted="false">"Video timestamp"</string>
     <string name="back" formatted="false">"Back"</string>
     <string name="in_game_settings" formatted="false">"In-game settings"</string>

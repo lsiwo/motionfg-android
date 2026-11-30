@@ -85,6 +85,8 @@
     <string name="capture_fps_limit" formatted="false">"Лимит захвата, FPS"</string>
     <string name="best_quality_edges_and_history" formatted="false">"Лучшее качество (контуры и история)"</string>
     <string name="low_latency" formatted="false">"Малая задержка"</string>
+    <string name="force_vsync" formatted="false">"Вертикальная синхронизация (VSync)"</string>
+    <string name="force_vsync_hint" formatted="false">"Запрашивает EGL swap interval 1. Может уменьшить разрывы изображения, но добавить до одного обновления экрана задержки. По умолчанию выключена."</string>
     <string name="video_timestamp" formatted="false">"Метка времени видео"</string>
     <string name="back" formatted="false">"Назад"</string>
     <string name="in_game_settings" formatted="false">"Настройки в игре"</string>
