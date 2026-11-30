@@ -46,6 +46,7 @@ internal data class MainScreenState(
     val launchLabel: String = "",
     val lastStatus: String = "",
     val language: String = "",
+    val themeMode: Int = 0,
     val captureScope: Int = CaptureScope.USER_CHOICE,
     val captureScopeSelectable: Boolean = false,
     val captureNote: String = ""
@@ -192,6 +193,7 @@ class MainActivity : ComponentActivity() {
                 else if (overlayReady) getString(R.string.select_game) else getString(R.string.enable_overlay),
             lastStatus = getSharedPreferences("session", MODE_PRIVATE).getString("status", "").orEmpty(),
             language = language,
+            themeMode = prefs.getInt("theme_mode", 0).coerceIn(0, 1),
             captureScope = captureScope,
             captureScopeSelectable = false,
             captureNote = when {
