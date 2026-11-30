@@ -703,10 +703,10 @@ public final class MotionOverlay extends AccessibilityService {
         // Keep MediaProjection and the GPU worker running: only compositor visibility
         // changes, so opening volume/shade never restarts the capture stream.
         applyOutputVisibility();
-        // Keep the in-game controls available. Android System UI is already
-        // composited above accessibility overlays; only our own shade animation
-        // temporarily hides the bubble to avoid fighting the notification gesture.
-        if (bubble != null) bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);
+        // Yield the entire touchable control layer while Android System UI is open.
+        // This keeps notification shade, volume controls and navigation gestures
+        // usable; the bubble is restored as soon as the system panel closes.
+        if (bubble != null) bubble.setVisibility(shadeOpening || systemUiVisible ? View.GONE : View.VISIBLE);
         if (shadeOpening || systemUiVisible) closePanel();
         if (engine != null) engine.setSuspended(comparing);
         updateMeter();
