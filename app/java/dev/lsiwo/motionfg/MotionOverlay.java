@@ -360,6 +360,26 @@ public final class MotionOverlay extends AccessibilityService {
         }
     }
 
+    /** Update overlay colors without stopping capture or rebuilding the EGL pipeline. */
+    void refreshTheme() {
+        if (screen == null) return;
+        Ui.applyTheme(this);
+        if (meter != null) {
+            meter.setBackground(Ui.surface(this, Ui.CARD, Ui.BORDER, 12));
+            meter.setTextColor(Ui.LIME);
+        }
+        if (bubble != null) {
+            bubble.setTextColor(Ui.DARK);
+            bubble.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x550d121c),
+                    Ui.surface(this, Ui.LIME, Ui.BORDER, 16), null));
+        }
+        if (panel != null) {
+            panel.setBackground(Ui.surface(this, Ui.CARD, Ui.BORDER, 24));
+            rebuildPanelContents();
+        }
+    }
+
     void syncSettings(RenderSettings current, boolean refreshPanel) {
         if (screen == null || current == null) return;
         profile = current;
