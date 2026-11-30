@@ -4,12 +4,13 @@ This branch is an experimental Root Edition based on Motion FG 1.3.0.
 
 ## Goals
 - Keep the normal Motion FG rendering pipeline and add an isolated Magisk-aware diagnostics layer.
-- Collect privileged, read-only telemetry for CPU frequencies, Adreno/KGSL or devfreq GPU frequency, thermal-zone values, kernel, SELinux and device identity.
+- Collect privileged, read-only telemetry for CPU frequency policies, Adreno/KGSL or devfreq GPU values, thermal zones, kernel, SELinux, CPU affinity and the MotionFG GPU worker.
 - Show Android display refresh rate and Android thermal status alongside root telemetry.
 - Keep this build side-by-side installable with the standard app by using application ID `dev.lsiwo.motionfg.root`.
+- Provide an explicit, optional `nice=-4` scheduling hint for MotionFG's own `MotionFG GPU` worker, applied only during an active capture session and restored to its recorded previous value when capture stops.
 
 ## Safety boundary in 0.1.1
-The root helper only invokes `su -c` with a fixed, built-in read-only script. It does not accept shell commands from UI input and does not write sysfs, change governors, force CPU/GPU clocks, alter thermal limits, change SELinux, or modify partitions. Root permission is requested by Magisk at first launch.
+The telemetry helper only invokes `su -c` with a fixed, built-in read-only script. The only write operation in 0.1.1 is an opt-in `renice -n -4` applied to the app's own `MotionFG GPU` worker thread; the original nice value is recorded and restored on capture shutdown. No game process is modified. The app does not write sysfs, change governors, force CPU/GPU clocks, alter thermal limits, change SELinux, or modify partitions. If the worker cannot be identified or Magisk denies the command, capture continues with the default priority. Root permission is requested by Magisk at first launch.
 
 ## Known limitations
 - Sysfs paths vary by kernel and vendor. Missing values are reported as unavailable; they are not guessed.
