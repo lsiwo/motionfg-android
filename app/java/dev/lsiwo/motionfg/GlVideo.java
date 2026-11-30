@@ -205,7 +205,9 @@ final class GlVideo implements AutoCloseable {
     int maxTextureSize() { return textureLimit; }
     String rendererName() { return rendererName; }
     boolean hasMotionAnalysis() { return !motionUnavailable && maxAvailableAdaptiveTier >= 0; }
+    int adaptiveTier() { return adaptiveTier; }
     int minPreparedAdaptiveTier() { return Math.max(0, minAvailableAdaptiveTier); }
+    int maxPreparedAdaptiveTier() { return Math.max(0, maxAvailableAdaptiveTier); }
     ColorSignal captureSignal() { return lastSignal; }
 
     void setSdrWhite(int nits) { sdrWhite = nits; }
