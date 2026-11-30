@@ -2,6 +2,7 @@ package dev.lsiwo.motionfg
 
 import android.view.SurfaceView
 import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -48,6 +49,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -114,16 +117,26 @@ private val MotionBorder: Color @Composable get() = LocalMotionPalette.current.b
 fun MotionFgTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val mode = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("theme_mode", 0)
-    val palette = if (mode == 1) LightPalette else AmoledPalette
-    val scheme = if (mode == 1) lightColorScheme(
-        primary = palette.mint, onPrimary = Color.White, secondary = Color(0xFF527E70),
-        background = palette.background, surface = palette.card, surfaceVariant = palette.control,
-        onBackground = palette.ink, onSurface = palette.ink, onSurfaceVariant = palette.soft,
-        outline = palette.border
-    ) else darkColorScheme(
-        primary = palette.mint, onPrimary = Color(0xFF06251C), secondary = Color(0xFF8BCAC0),
-        background = palette.background, surface = palette.card, surfaceVariant = palette.control,
-        onBackground = palette.ink, onSurface = palette.ink, onSurfaceVariant = palette.soft,
+    val monetScheme = if (Build.VERSION.SDK_INT >= 31) {
+        if (mode == 1) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
+    } else if (mode == 1) lightColorScheme() else darkColorScheme()
+    val base = if (mode == 1) LightPalette else AmoledPalette
+    val palette = base.copy(
+        mint = monetScheme.primary,
+        soft = monetScheme.onSurfaceVariant,
+        border = monetScheme.outline.copy(alpha = 0.58f),
+        highlight = monetScheme.secondaryContainer.copy(alpha = if (mode == 1) 0.92f else 0.42f),
+        control = monetScheme.surfaceVariant.copy(alpha = 0.78f),
+        card = if (mode == 1) monetScheme.surface.copy(alpha = 0.92f) else AmoledPalette.card
+    )
+    val scheme = monetScheme.copy(
+        primary = palette.mint,
+        background = palette.background,
+        surface = palette.card,
+        surfaceVariant = palette.control,
+        onBackground = palette.ink,
+        onSurface = palette.ink,
+        onSurfaceVariant = palette.soft,
         outline = palette.border
     )
     CompositionLocalProvider(LocalMotionPalette provides palette) {
