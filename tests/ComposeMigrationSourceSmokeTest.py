@@ -95,7 +95,12 @@ if "Join-Path $ProjectRoot 'legacy/java'" not in build_ps1:
     raise SystemExit("Legacy Windows build must compile retained Java Activities")
 
 for activity_name in ("MainActivity", "VideoActivity", "DemoActivity"):
-    activities = [node for node in MANIFEST.iter("activity") if node.attrib.get("{http://schemas.android.com/apk/res/android}name") == f".{activity_name}"]
+    declared_names = {
+        f".{activity_name}",
+        f"dev.lsiwo.motionfg.{activity_name}",
+    }
+    activities = [node for node in MANIFEST.iter("activity")
+                  if node.attrib.get("{http://schemas.android.com/apk/res/android}name") in declared_names]
     if len(activities) != 1:
         raise SystemExit(f"Manifest activity declaration missing or duplicated: {activity_name}")
     if "screenOrientation" in activities[0].attrib or "configChanges" in activities[0].attrib:
