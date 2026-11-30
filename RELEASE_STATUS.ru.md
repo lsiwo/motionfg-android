@@ -1,26 +1,25 @@
-# Motion FG 1.3.0 — статус выпуска
+# Motion FG 1.3.0 — выпущена
 
-## Кандидат
-- `versionName`: 1.3.0
+<https://github.com/lsiwo/motionfg-android/releases/tag/v1.3.0>
+
+## Опубликованный пакет
+- Версия: `1.3.0`
 - `versionCode`: 38
-- Минимальная версия: Android 13 (API 33)
-- `targetSdk`: 35; графический конвейер: OpenGL ES 3.0
-- Ветка разработки: `work/1.3.0-adaptive-motion-reconstruction`
-- Pull request: [#22](https://github.com/lsiwo/motionfg-android/pull/22)
+- APK: [MotionFG-Android-1.3.0.apk](https://github.com/lsiwo/motionfg-android/releases/download/v1.3.0/MotionFG-Android-1.3.0.apk)
+- SHA-256 APK: `9aa141a14b561e0da10af9432adccd98c390de38f6b5843d2e2f17cf7f274fb4`
+- Подпись Release APK проверена через `apksigner`; SHA-256 сертификата совпадает с опубликованной 1.2.2: `7937af1ab713990462b10bbcb311b0e17f1fda50f010435fadc7933640be08ec`.
+- Публикационный workflow: [run 46449851745](https://github.com/lsiwo/motionfg-android/actions/runs/46449851745), Linux, Windows и publish-release завершились успешно.
 
-## Что входит в версию
-- Условный расширенный coarse optical-flow поиск для FAST-профиля и сохранённые проверки достоверности движения.
-- Более раннее обнаружение устойчивой задержки EGL swap и переключение на staged presentation с гистерезисом.
-- Переключатель VSync, выключенный по умолчанию, с живым применением через EGL swap interval 0/1.
-- Метрики интервала VSync, опоздания callback, успешной подачи кадра и отдельных motion-проходов.
-- Сохранены Native/Performance и приоритет показа свежего реального кадра над накоплением задержки.
+## Основные изменения 1.3.0
+- Адаптивный coarse optical-flow поиск и ограниченный wide-rescue для FAST-профиля.
+- Более раннее обнаружение устойчивой задержки EGL swap, staged presentation и гистерезис восстановления.
+- Живой переключатель VSync в главном интерфейсе и игровой панели; по умолчанию выключен.
+- Отдельные метрики VSync callback, VSync периода, успешного вывода и CPU submission этапов.
+- Сохранены Native/Performance, Android 13+ и приоритет вывода свежего исходного кадра при перегрузке.
 
-## Проверки и ограничения
-- Кодовый коммит `930349cd` ранее прошёл Linux и Windows CI, Android tests, lint, build parity и runtime SHA-256 integrity.
-- После финального обновления release notes и поясняющего комментария EGL выполняется повторный CI; публикация разрешена только после его успешного завершения.
-- GitHub Release workflow собирает release-вариант, проверяет APK через `apksigner` и публикует его только при наличии всех четырёх secrets для существующей release identity.
-- Пользователь сообщил о субъективном улучшении плавности после последних изменений; сопоставимых численных измерений FPS/latency в этом отчёте нет.
-- Контрольное устройство — POCO F4 GT. CI не заменяет длительный игровой прогон, проверку нагрева и артефактов optical flow на телефоне.
-- MediaProjection не предоставляет настоящие игровые motion vectors или depth buffer; полное отсутствие микрофризов не гарантируется.
+## Ограничения проверки
+- Linux/Windows CI подтверждает тесты исходников, Android tests, lint, build parity и сборку; он не заменяет физические испытания на POCO F4 GT.
+- Нет численных утверждений о приросте FPS или снижении задержки без сопоставимых измерений на устройстве.
+- MediaProjection не предоставляет настоящие игровые motion vectors или depth buffer; полное отсутствие артефактов и микрофризов не гарантируется.
 
-Подробности: [release notes 1.3.0 (RU)](release-notes/v1.3.0.ru.md) · [release notes 1.3.0 (EN)](release-notes/v1.3.0.en.md).
+Подробные заметки: [RU](release-notes/v1.3.0.ru.md) · [EN](release-notes/v1.3.0.en.md).
