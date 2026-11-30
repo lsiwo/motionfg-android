@@ -13,7 +13,7 @@ public final class AdaptiveFramePacerSmokeTest {
         assertCadence(240, 120);
         assertCadence(60, 60);
         verifyStallHold();
-        verifyContentClockAdvancesWhileWaitingForSource();
+        verifyContentClockPausesWhileWaitingForSource();
         verifyLowLatencyPhaseOrder();
         verifyContinuousPhasePrecision();
         verifySixTimesCap();
@@ -124,11 +124,8 @@ public final class AdaptiveFramePacerSmokeTest {
         }
     }
 
-    /**
-     * Output cadence continues while capture is waiting. The next source frame must
-     * rejoin the current content instant instead of replaying the beginning of its pair.
-     */
-    private static void verifyContentClockAdvancesWhileWaitingForSource() {
+    /** A slow source must not let idle output ticks consume future content phases. */
+    private static void verifyContentClockPausesWhileWaitingForSource() {
         FramePacer pacer = new FramePacer(0);
         pacer.setAdaptive(true, 60);
         pacer.setLowLatency(false);
@@ -154,16 +151,15 @@ public final class AdaptiveFramePacerSmokeTest {
         if (!pacer.advanceFree(nextSource, 6)) {
             throw new AssertionError("The first output after the next source frame was not emitted");
         }
-        if (pacer.holdFrame || pacer.target != nextSlot
-                || Math.abs(pacer.time - 0.75f) > 0.04f) {
-            throw new AssertionError("Source frame did not join the current timeline; expected phase 0.75, got "
-                    + pacer.time + " (hold=" + pacer.holdFrame + ")");
-        }
         pacer.presented();
 
-        if (!pacer.advanceFree(nextSource + outputPeriod, 6)
-                || !pacer.holdFrame || pacer.target != nextSlot || pacer.startPair) {
-            throw new AssertionError("Latest genuine source was not held after its interval expired");
+        if (!pacer.advanceFree(nextSource + outputPeriod, 6)) {
+            throw new AssertionError("First interpolation phase was not emitted");
+        }
+        if (pacer.holdFrame || pacer.target != nextSlot
+                || Math.abs(pacer.time - 0.25f) > 0.03f) {
+            throw new AssertionError("Content clock did not resume at the first phase; expected 0.25, got "
+                    + pacer.time + " (hold=" + pacer.holdFrame + ")");
         }
         pacer.presented();
     }
