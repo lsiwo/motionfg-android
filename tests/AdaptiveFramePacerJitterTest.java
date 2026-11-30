@@ -9,7 +9,8 @@ public final class AdaptiveFramePacerJitterTest {
     public static void main(String[] args) {
         int[] targets = { 15, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
         int[] sources = { 8, 10, 12, 15, 20, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
-        lateSourceArrivalDoesNotRestartAtPhaseZero();
+        sourceTimestampPastOutputDeadlineSkipsMotion();
+        staleQueuedSourceSkipsMotion();
         int cases = 0;
         for (int target : targets) {
             for (int source : sources) {
@@ -22,15 +23,14 @@ public final class AdaptiveFramePacerJitterTest {
     }
 
     /**
-     * A source frame can become stale while waiting in the input/render queue.
-     * Do not launch an optical-flow pass after its queue age exceeds the bounded
-     * reconstruction window; promote the genuine frame instead.
+     * A callback can be delivered immediately after its source timestamp has
+     * already reached the display's current output deadline. No future motion
+     * interval exists to reconstruct, so promote the genuine frame immediately.
      */
-    private static void lateSourceArrivalDoesNotRestartAtPhaseZero() {
+    private static void sourceTimestampPastOutputDeadlineSkipsMotion() {
         FramePacer pacer = new FramePacer(0);
         pacer.setAdaptive(true, 60);
         pacer.setLowLatency(false);
-
         long start = 12_000_000_000L;
         long period = SECOND / 60L;
         submit(pacer, start, start);
@@ -40,14 +40,36 @@ public final class AdaptiveFramePacerJitterTest {
 
         long frameBTime = start + 2L * period;
         int slotB = submit(pacer, frameBTime, frameBTime + 1_000_000L);
-        // The frame is already in the input queue, but the render callback is delayed
-        // by several target intervals. This is a genuine queue-stall case, not normal
-        // SurfaceTexture delivery latency.
-        if (!pacer.advanceFree(start + 6L * period, 4)) {
+        if (!pacer.advanceFree(start + 3L * period, 4)) {
             throw new AssertionError("Late B output deadline was not serviced");
         }
         if (!pacer.holdFrame || pacer.startPair || pacer.target != slotB) {
-            throw new AssertionError("Stale queued source triggered optical-flow estimation");
+            throw new AssertionError("Source timestamp already behind VSync must be promoted directly");
+        }
+        pacer.presented();
+    }
+
+    /**
+     * Defend against clock/queue mismatches too: an old queued frame is not worth
+     * an optical-flow pass even when its timestamp still appears slightly ahead.
+     */
+    private static void staleQueuedSourceSkipsMotion() {
+        FramePacer pacer = new FramePacer(0);
+        pacer.setAdaptive(true, 60);
+        pacer.setLowLatency(false);
+        long start = 18_000_000_000L;
+        long period = SECOND / 60L;
+        submit(pacer, start, start);
+        presentAt(pacer, start, "initial stale-queue source");
+        presentAt(pacer, start + period, "held stale-queue source");
+
+        long futureSource = start + 8L * period;
+        int slotB = submit(pacer, futureSource, start + 2L * period);
+        if (!pacer.advanceFree(start + 6L * period, 4)) {
+            throw new AssertionError("Stale queued source deadline was not serviced");
+        }
+        if (!pacer.holdFrame || pacer.startPair || pacer.target != slotB) {
+            throw new AssertionError("An over-age queued source must bypass motion estimation");
         }
         pacer.presented();
     }
