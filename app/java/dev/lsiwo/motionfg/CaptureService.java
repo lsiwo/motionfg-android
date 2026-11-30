@@ -170,6 +170,7 @@ public final class CaptureService extends Service {
         try {
             latestGameFps = latestOutputFps = 0;
             latestRatesAt = 0L;
+            getSharedPreferences("root_session", MODE_PRIVATE).edit().clear().commit();
             launchNotification();
             if (!transitionTo(CaptureSessionState.State.CONSENT, "MediaProjection consent token received")) {
                 requestStop(null);
