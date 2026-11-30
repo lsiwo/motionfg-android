@@ -10,8 +10,8 @@ gradle = (ROOT / "app/build.gradle.kts").read_text()
 
 assert 'new ProcessBuilder("su", "-c", script)' in activity
 assert "uid=0" in activity
-assert "scaling_cur_freq" not in activity  # CPU policy telemetry uses policy directories and scaling_cur_freq dynamically
-assert "CPU_POLICIES" in activity and "thermal_zone" in activity
+assert "scaling_cur_freq" in activity and "cpuinfo_max_freq" in activity
+assert "CPU POLICIES" in activity and "thermal_zone" in activity
 assert "gpu_busy_percentage" in activity and "DEVFREQ_NAME" in activity
 assert "MotionFG GPU" in activity
 assert "renice -n -4" in activity and "RESTORED=1" in activity
