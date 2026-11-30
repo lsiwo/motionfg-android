@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Motion FG</title>
+  <desc id="desc">Mint lightning bolt on a deep navy rounded square.</desc>
+  <rect x="12" y="12" width="488" height="488" rx="76" fill="#26364f"/>
+  <path d="M286 54 116 278h112l-20 180 188-246H278l8-158Z" fill="#82f0cc"/>
+</svg>
