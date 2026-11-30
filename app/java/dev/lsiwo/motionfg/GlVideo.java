@@ -35,6 +35,7 @@ final class GlVideo implements AutoCloseable {
     private int maxAvailableAdaptiveTier = -1;
     private int renderFenceIndex;
     private final long[] estimateStageNs = new long[4];
+    private long warpSubmitNs;
     static final int NO_RESULT = -1, BLACK = 0, REPEAT = 1, NEW_FRAME = 2;
 
     static final class AllocationException extends IllegalStateException {
@@ -833,6 +834,13 @@ final class GlVideo implements AutoCloseable {
         return result;
     }
 
+    /** CPU time spent configuring and submitting the interpolation draw; not GPU execution time. */
+    long takeWarpSubmitNs() {
+        long result = warpSubmitNs;
+        warpSubmitNs = 0L;
+        return result;
+    }
+
     private int motionTexture(int w, int h) {
         if (halfFlow) {
             int candidate = targetTexture(GL_RGBA16F, w, h);
@@ -919,25 +927,30 @@ final class GlVideo implements AutoCloseable {
 
     /** Draw the bidirectionally reconstructed frame directly to the active target. */
     private void drawWarp(int first, int second, float t, int outputMode, boolean prediction) {
-        warp.use();
-        warp.texture("before", 0, GL_TEXTURE_2D, first);
-        warp.texture("after", 1, GL_TEXTURE_2D, second);
-        warp.integer("motionAvailable", motionUnavailable ? 0 : 1);
-        if (!motionUnavailable) {
-            warp.texture("motion", 2, GL_TEXTURE_2D, fineVectors);
-            warp.texture("scene", 3, GL_TEXTURE_2D, cut);
-            warp.texture("reliability", 4, GL_TEXTURE_2D, confidence);
-            float motionRange = motionRange();
-            warp.vector("span", motionRange / width, motionRange / height);
-            warp.integer("compactFlow", compactFlowEncoding());
+        long startedNs = System.nanoTime();
+        try {
+            warp.use();
+            warp.texture("before", 0, GL_TEXTURE_2D, first);
+            warp.texture("after", 1, GL_TEXTURE_2D, second);
+            warp.integer("motionAvailable", motionUnavailable ? 0 : 1);
+            if (!motionUnavailable) {
+                warp.texture("motion", 2, GL_TEXTURE_2D, fineVectors);
+                warp.texture("scene", 3, GL_TEXTURE_2D, cut);
+                warp.texture("reliability", 4, GL_TEXTURE_2D, confidence);
+                float motionRange = motionRange();
+                warp.vector("span", motionRange / width, motionRange / height);
+                warp.integer("compactFlow", compactFlowEncoding());
+            }
+            warp.vector("sourceSize", width, height);
+            warp.scalar("phase", t);
+            warp.integer("quality", quality);
+            warp.integer("hdr", hdr ? 1 : 0);
+            warp.integer("hdrWindow", outputMode);
+            warp.integer("predictive", prediction ? 1 : 0);
+            draw();
+        } finally {
+            warpSubmitNs = System.nanoTime() - startedNs;
         }
-        warp.vector("sourceSize", width, height);
-        warp.scalar("phase", t);
-        warp.integer("quality", quality);
-        warp.integer("hdr", hdr ? 1 : 0);
-        warp.integer("hdrWindow", outputMode);
-        warp.integer("predictive", prediction ? 1 : 0);
-        draw();
     }
 
     private void disableMotionForReconstruction() {
@@ -970,6 +983,7 @@ final class GlVideo implements AutoCloseable {
 
     void output(int prior, int slot, float phase, int w, int h, boolean staged,
             boolean immediate) {
+        warpSubmitNs = 0L;
         clearGlErrors();
         outputInternal(prior, slot, phase, w, h, staged, immediate);
         int error = glGetError();
