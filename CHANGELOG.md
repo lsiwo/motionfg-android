@@ -1,13 +1,14 @@
 # Motion FG changes
 
-## 1.2.1 — adaptive frame-timeline continuity
+## 1.2.1 — source-bounded frame pacing and stale-queue shedding
 
-- Keep the adaptive content clock advancing while the renderer holds the latest genuine capture during a short source gap. A frame delivered just after a display deadline can now join the current source timeline instead of restarting the next pair at phase zero and inserting an avoidable duplicate.
-- Re-anchor the content clock only forward when a source interval is rejected as a discontinuity; the scheduler never rewinds the already-presented content timeline.
-- Add a deterministic regression for a late SurfaceTexture callback and broaden the jitter matrix to 165 source/target combinations, including 8–45 FPS inputs and 15–45 FPS output targets.
-- Preserve the existing Native/Performance profiles, optical-flow reconstruction, capture behavior, device/thermal budgets, Android 13 baseline and fallback paths. No unmeasured shader-quality or resolution changes are introduced.
+- Keep adaptive content time anchored to the last genuine source frame when no valid source pair is available. The scheduler no longer advances beyond known input content while it waits for the next capture, preserving the full future interpolation interval instead of consuming it without a second endpoint.
+- Detect input frames that have waited in the engine/render queue longer than the larger of three output periods or half the estimated source cadence. Promote those frames as genuine source images rather than launching a costly optical-flow pass on already-stale input.
+- Keep fresh source pairs on the existing bidirectional, confidence-aware reconstruction path; preserve normal phase progression, Native/Performance budgets and target cadence.
+- Expand adaptive jitter coverage to 165 source/target combinations, including 8–45 FPS input and 15–45 FPS output, and add a deterministic stale-queue regression.
+- No shader, capture-resolution or motion-search quality reductions are introduced without device A/B evidence.
 
-Validation: release CI must pass on Linux and Windows, including the expanded scheduler tests, GLES shader/source regression suite, runtime SHA-256 integrity and Android release lint/build. Physical Xiaomi testing is still required to confirm whether the reported stutter is reduced under real game load; no FPS or latency uplift is claimed before that test.
+Validation: Linux and Windows CI must pass scheduler, queue-age, optical-flow regression, runtime integrity, Android lint and build parity. A physical Xiaomi run is still required to establish whether queue shedding reduces visible stutter under real GPU load; no FPS uplift or complete stutter elimination is claimed before measurement.
 
 ## 1.2.0 — full interface refresh, overlay input and render stability
 
