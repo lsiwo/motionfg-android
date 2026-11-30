@@ -9,6 +9,7 @@ public final class AdaptiveFramePacerJitterTest {
     public static void main(String[] args) {
         int[] targets = { 60, 90, 120, 144, 165, 180, 240 };
         int[] sources = { 10, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
+        lateSourceArrivalDoesNotRestartAtPhaseZero();
         int cases = 0;
         for (int target : targets) {
             for (int source : sources) {
@@ -18,6 +19,60 @@ public final class AdaptiveFramePacerJitterTest {
         }
         System.out.println("Adaptive jitter test passed: " + cases
                 + " input/target combinations, fixed output cadence, finite phases");
+    }
+
+    /**
+     * A source callback can arrive just after the output deadline even though the
+     * source timestamp belongs to that interval. Holding the front frame must not
+     * freeze content time; otherwise the next interval restarts at phase zero.
+     */
+    private static void lateSourceArrivalDoesNotRestartAtPhaseZero() {
+        FramePacer pacer = new FramePacer(0);
+        pacer.setAdaptive(true, 60);
+        pacer.setLowLatency(false);
+
+        long start = 12_000_000_000L;
+        long period = SECOND / 60L;
+
+        submit(pacer, start, start);
+        presentAt(pacer, start, "initial source");
+        presentAt(pacer, start + period, "first held output");
+        presentAt(pacer, start + 2L * period, "second held output");
+
+        // B is submitted immediately after the t=2P output callback, but its
+        // SurfaceTexture timestamp still belongs to t=2P.
+        long frameBTime = start + 2L * period;
+        submit(pacer, frameBTime, frameBTime + 1_000_000L);
+        presentAt(pacer, start + 3L * period, "late B");
+
+        // Let AB expire without C being available at this output deadline.
+        presentAt(pacer, start + 4L * period, "held B while waiting for C");
+        long frameCTime = start + 4L * period;
+        int slotC = submit(pacer, frameCTime, frameCTime + 1_000_000L);
+
+        if (!pacer.advanceFree(start + 5L * period, 4)) {
+            throw new AssertionError("Late C output deadline was not serviced");
+        }
+        if (pacer.holdFrame || !pacer.startPair || pacer.target != slotC
+                || !Float.isFinite(pacer.time) || pacer.time < 0.90f || pacer.time > 1f) {
+            throw new AssertionError("Late source arrival restarted at phase zero: phase="
+                    + pacer.time + ", hold=" + pacer.holdFrame + ", startPair=" + pacer.startPair);
+        }
+        pacer.presented();
+    }
+
+    private static int submit(FramePacer pacer, long timestamp, long arrivalTime) {
+        int slot = pacer.captureSlot(3);
+        if (slot == FramePacer.NONE) throw new AssertionError("No free source slot");
+        pacer.submit(slot, timestamp, arrivalTime);
+        return slot;
+    }
+
+    private static void presentAt(FramePacer pacer, long timestamp, String label) {
+        if (!pacer.advanceFree(timestamp, 4)) {
+            throw new AssertionError("Output tick not scheduled: " + label);
+        }
+        pacer.presented();
     }
 
     private static void simulate(int sourceFps, int targetFps, long seed) {
