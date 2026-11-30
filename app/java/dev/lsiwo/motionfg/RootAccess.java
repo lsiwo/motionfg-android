@@ -71,8 +71,10 @@ final class RootAccess {
                 "[ \"$name\" = 'MotionFG GPU' ] || { echo THREAD_NAME_MISMATCH; exit 0; }; " +
                 "stat_line=$(cat \"$d/stat\"); rest=${stat_line##*) }; set -- $rest; old_nice=${17}; " +
                 "case \"$old_nice\" in ''|*[!0-9-]*) echo NICE_PARSE_FAILED; exit 0;; esac; " +
+                "if [ \"$old_nice\" -gt -4 ]; then " +
                 "renice -n -4 -p \"$tid\" >/dev/null 2>&1 || { echo RENICE_FAILED; exit 0; }; " +
-                "echo ROOT_OK; echo APPLIED=1; echo OLD_NICE=$old_nice; echo NEW_NICE=-4";
+                "new_nice=-4; else new_nice=$old_nice; fi; " +
+                "echo ROOT_OK; echo APPLIED=1; echo OLD_NICE=$old_nice; echo NEW_NICE=$new_nice";
         return runSu(script, 5);
     }
 
