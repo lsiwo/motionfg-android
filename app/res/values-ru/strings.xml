@@ -213,4 +213,19 @@
     <string name="appearance">Оформление</string>
     <string name="theme_amoled">AMOLED</string>
     <string name="theme_light">Светлая</string>
+    <string name="root_ab_overlay_title">Снимки Root A/B</string>
+    <string name="root_ab_overlay_hint">Сохраняйте измерения здесь, не сворачивая игру. Сохраните A с выключенным приоритетом, затем включите его в Root Lab, запустите новый захват и сохраните B. Сравните результаты в Root Lab.</string>
+    <string name="root_ab_save_stock">СОХРАНИТЬ A / STOCK</string>
+    <string name="root_ab_save_root">СОХРАНИТЬ B / ROOT</string>
+    <string name="root_ab_compare">СРАВНИТЬ A / B</string>
+    <string name="root_ab_active_profile">Профиль захвата:</string>
+    <string name="root_ab_profile_stock">Обычный приоритет</string>
+    <string name="root_ab_profile_root_pending">Root-приоритет запрошен, но ещё не активен</string>
+    <string name="root_ab_profile_root_active">Root-приоритет активен для потока MotionFG GPU</string>
+    <string name="root_ab_capture_not_running">Сначала запустите захват игры.</string>
+    <string name="root_ab_profile_mismatch_stock">В этом сеансе включён Root-приоритет. Выключите его в Root Lab и запустите новый захват для снимка A.</string>
+    <string name="root_ab_profile_mismatch_root">Root-приоритет не активен в этом сеансе. Включите его в Root Lab и запустите новый захват для снимка B.</string>
+    <string name="root_ab_fps_not_ready">Данные FPS ещё не готовы. Оставьте игру активной на несколько секунд и повторите попытку.</string>
+    <string name="root_ab_sample_saved_stock">Сохранено A / STOCK: вход %1$d / выход %2$d FPS</string>
+    <string name="root_ab_sample_saved_root">Сохранено B / ROOT: вход %1$d / выход %2$d FPS</string>
 </resources>
