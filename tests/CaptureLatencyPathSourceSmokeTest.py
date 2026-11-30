@@ -58,7 +58,10 @@ assert "private long contentTime;" in PACER
 assert "contentTime = frontTime;" in PACER
 assert "pendingContentTime = scheduledContentTime;" in PACER
 assert "contentTime = pendingContentAdvance" in PACER
-assert "pendingContentAdvance = front != NONE;" in PACER
+assert "pendingContentAdvance = front != NONE && !adaptiveClockNeedsPrime;" in PACER
+assert "private boolean adaptiveAdvancePending, pendingContentAdvance, adaptiveClockNeedsPrime;" in PACER
+assert "beginAdaptivePair(long scheduledContentTime)" in PACER
+assert "scheduledContentTime + TIMER_TOLERANCE >= nextTime" in PACER
 assert "scheduledContentTime = Math.max(scheduledContentTime, frontTime);" in PACER
 assert "scheduledContentTime = frontTime;" not in PACER, (
     "A source gap must not rewind the adaptive content clock")
