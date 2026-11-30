@@ -215,7 +215,12 @@ private fun SectionCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier
+                .background(
+                    Brush.linearGradient(listOf(MotionCard.copy(alpha = 0.96f), MotionControl.copy(alpha = 0.42f))),
+                    RoundedCornerShape(24.dp)
+                )
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content
         )
@@ -238,9 +243,9 @@ private fun Pipeline(labels: List<String>) {
         labels.forEachIndexed { index, label ->
             Surface(
                 modifier = Modifier.weight(1f),
-                color = if (index == 1) Color(0xFF1A3437) else Color(0xFF192333),
+                color = if (index == 1) LocalMotionPalette.current.highlight else MotionControl,
                 shape = RoundedCornerShape(10.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (index == 1) Color(0xFF3D6660) else MotionBorder)
+                border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)
             ) {
                 Text(
                     label,
