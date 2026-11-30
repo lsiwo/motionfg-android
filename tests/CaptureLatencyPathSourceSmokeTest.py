@@ -58,13 +58,12 @@ assert "private long contentTime;" in PACER
 assert "contentTime = frontTime;" in PACER
 assert "pendingContentTime = scheduledContentTime;" in PACER
 assert "contentTime = pendingContentAdvance" in PACER
-assert "pendingContentAdvance = front != NONE && !adaptiveClockNeedsPrime;" in PACER
-assert "private boolean adaptiveAdvancePending, pendingContentAdvance, adaptiveClockNeedsPrime;" in PACER
-assert "beginAdaptivePair(long scheduledContentTime)" in PACER
-assert "scheduledContentTime + TIMER_TOLERANCE >= nextTime" in PACER
-assert "scheduledContentTime = Math.max(scheduledContentTime, frontTime);" in PACER
-assert "scheduledContentTime = frontTime;" not in PACER, (
-    "A source gap must not rewind the adaptive content clock")
+assert "pendingContentAdvance = pair != NONE;" in PACER
+assert "beginAdaptivePair(long scheduledContentTime, long now)" in PACER
+assert "long staleThreshold = Math.max(targetPeriod * 3L" in PACER
+assert "now - arrival > staleThreshold" in PACER
+assert "scheduledContentTime = frontTime;" in PACER, (
+    "The content clock must stay bounded by the latest genuine source while waiting")
 assert "adaptiveClamped" not in PACER, "Fixed-multiplier phase quantization returned to adaptive output"
 assert "double progress = span > 0" in PACER
 assert "while (pair != NONE && scheduledContentTime + TIMER_TOLERANCE >= pairTime)" in PACER, (
