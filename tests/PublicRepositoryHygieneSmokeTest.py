@@ -31,7 +31,7 @@ for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
 
 # Version metadata must agree across Gradle, legacy builders and release CI.
 require(re.search(r'\bversionCode\s*=\s*38\b', GRADLE) is not None, "Gradle versionCode must be 38")
-require('versionName = "1.3.0"' in GRADLE, "Gradle versionName must be 1.2.2")
+require('versionName = "1.3.0"' in GRADLE, "Gradle versionName must be 1.3.0")
 require('--version-code 38 --version-name "1.3.0"' in UNIX_BUILD, "Unix legacy build version must match")
 require("'--version-code', '38', '--version-name', '1.3.0'" in WINDOWS_BUILD, "Windows legacy build version must match")
 require('tags: ["v*"]' in ANDROID_WORKFLOW, "Release workflow must support version tags")
