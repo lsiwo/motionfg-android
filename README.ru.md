@@ -12,13 +12,7 @@ Motion FG — Android-проект генерации промежуточных
 
 В интерфейсе четыре основных раздела. Ниже размещены контрольные скриншоты интерфейса версии 1.2.
 
-| Главный экран Game | Генерация кадров |
-|---|---|
-| ![Главный экран Game](docs/screenshots/game-dashboard.webp) | ![Генерация кадров](docs/screenshots/frame-generation.webp) |
-
-| Video laboratory | Настройки экспорта MP4 |
-|---|---|
-| ![Video laboratory](docs/screenshots/video-laboratory.webp) | ![Настройки MP4](docs/screenshots/mp4-export-settings.webp) |
+Файлы скриншотов пока не добавлены в репозиторий; галерея появится после загрузки оригинальных изображений.
 
 
 
