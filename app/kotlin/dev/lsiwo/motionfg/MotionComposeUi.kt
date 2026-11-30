@@ -150,10 +150,12 @@ fun MotionFgTheme(content: @Composable () -> Unit) {
         if (window != null) {
             window.statusBarColor = palette.background.toArgb()
             window.navigationBarColor = palette.background.toArgb()
+            val lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val currentFlags = window.decorView.systemUiVisibility
             window.decorView.systemUiVisibility = if (mode == 1) {
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                currentFlags or lightFlags
             } else {
-                0
+                currentFlags and lightFlags.inv()
             }
             if (Build.VERSION.SDK_INT >= 29) {
                 window.isStatusBarContrastEnforced = false
