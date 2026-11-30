@@ -1049,6 +1049,7 @@ final class MotionEngine {
                 gpu.outputSourceOnly(current, outputWidth, outputHeight, staged);
             }
         }
+        pipelineProfiler.recordNs(RenderPipelineProfiler.WARP_SUBMIT, gpu.takeWarpSubmitNs());
         pipelineProfiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT,
                 System.nanoTime() - renderStartedNs);
         if (!staged) {
