@@ -67,7 +67,7 @@ class DemoActivity : ComponentActivity() {
         engine?.setSourceSize(bounds.width(), bounds.height(), null)
 
         setContent {
-            MotionFgTheme {
+            MotionFgTheme(prefs.getInt("theme_mode", 0).coerceIn(0, 1)) {
                 DemoScreen(
                     surfaceFactory = { context -> SurfaceView(context) },
                     onSurfaceCreated = ::attachSurface,
