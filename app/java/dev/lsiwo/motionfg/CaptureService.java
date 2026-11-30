@@ -24,6 +24,10 @@ import android.util.Log;
 import android.view.Display;
 import android.view.Surface;
 import android.widget.Toast;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public final class CaptureService extends Service {
     @Override protected void attachBaseContext(Context base) {
@@ -49,6 +53,12 @@ public final class CaptureService extends Service {
     // This state object is deliberately main-thread-owned; GPU work remains in MotionEngine.
     private final CaptureSessionState session = new CaptureSessionState();
     private final Handler main = new Handler(Looper.getMainLooper());
+    // Serializes the opt-in root hint with restoration so stop cannot race a pending apply.
+    private final ExecutorService rootScheduler = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "MotionFG Root Scheduler");
+        thread.setDaemon(true);
+        return thread;
+    });
     private PowerManager thermalPowerManager;
     private PowerManager.OnThermalStatusChangedListener thermalStatusListener;
     private boolean thermalListenerRegistered;
@@ -218,6 +228,7 @@ public final class CaptureService extends Service {
                             ? getSystemService(android.app.ActivityManager.class).getMemoryClass() : 128,
                     getSystemService(android.app.ActivityManager.class) != null
                             && getSystemService(android.app.ActivityManager.class).isLowRamDevice());
+            scheduleRootRenderPriority();
             registerThermalStatusListener();
             android.graphics.Rect bounds = getSystemService(android.view.WindowManager.class)
                     .getMaximumWindowMetrics().getBounds();
@@ -467,6 +478,57 @@ public final class CaptureService extends Service {
         return true;
     }
 
+    /**
+     * Optional root hint: adjust only MotionFG's own GL worker. Game threads and
+     * device-wide governors/frequencies are never touched. The original nice value
+     * is persisted before session teardown so it can be restored on every stop path.
+     */
+    private void scheduleRootRenderPriority() {
+        SharedPreferences rootPrefs = getSharedPreferences("root_settings", MODE_PRIVATE);
+        if (!rootPrefs.getBoolean("root_access_granted", false)
+                || !rootPrefs.getBoolean("root_render_priority", false) || engine == null) return;
+        final int pid = android.os.Process.myPid();
+        final int tid = engine.gpuWorkerThreadId();
+        if (tid <= 0) {
+            Log.w(TAG, "Root render priority skipped: MotionFG GPU worker TID is unavailable");
+            return;
+        }
+        rootScheduler.execute(() -> {
+            String result = RootAccess.boostRenderThread(pid, tid);
+            int previousNice = RootAccess.outputValue(result, "OLD_NICE", Integer.MIN_VALUE);
+            if (result.contains("APPLIED=1") && previousNice >= -20 && previousNice <= 19) {
+                getSharedPreferences("root_session", MODE_PRIVATE).edit()
+                        .putInt("pid", pid).putInt("tid", tid).putInt("old_nice", previousNice).commit();
+                Log.i(TAG, "Applied opt-in MotionFG GPU worker nice=-4; previous nice=" + previousNice);
+            } else {
+                Log.w(TAG, "Root render priority was not applied; capture continues unchanged: " + result);
+            }
+        });
+    }
+
+    /** Runs after a queued apply on the same executor and restores before the GL worker is closed. */
+    private void restoreRootRenderPriority() {
+        Future<?> restore = rootScheduler.submit(() -> {
+            SharedPreferences saved = getSharedPreferences("root_session", MODE_PRIVATE);
+            int pid = saved.getInt("pid", -1);
+            int tid = saved.getInt("tid", -1);
+            int oldNice = saved.getInt("old_nice", Integer.MIN_VALUE);
+            if (pid > 0 && tid > 0 && oldNice >= -20 && oldNice <= 19) {
+                String result = RootAccess.restoreRenderThread(pid, tid, oldNice);
+                Log.i(TAG, "MotionFG GPU worker priority restore: " + result);
+            }
+            saved.edit().clear().commit();
+        });
+        try {
+            restore.get(8, TimeUnit.SECONDS);
+        } catch (Exception error) {
+            Log.w(TAG, "Root priority restore did not finish before capture teardown", error);
+        } finally {
+            // If a root command is still finishing, orderly shutdown lets the queued restore run.
+            rootScheduler.shutdown();
+        }
+    }
+
     private void beginStopping(String reason) {
         if (session.isStopping()) {
             closing = true;
@@ -531,6 +593,8 @@ public final class CaptureService extends Service {
             catch (RuntimeException error) { Log.w(TAG, "MediaProjection was already stopped", error); }
         }
 
+        // Restore the exact previous per-thread nice value while the GPU worker still exists.
+        restoreRootRenderPriority();
         MotionEngine oldEngine = engine;
         engine = null;
         if (oldEngine != null) {
