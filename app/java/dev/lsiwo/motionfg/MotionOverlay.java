@@ -15,6 +15,7 @@ import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -608,6 +609,95 @@ public final class MotionOverlay extends AccessibilityService {
                             profile.lowLatency, white)), 5);
         }
         Ui.add(content, capture, 10);
+
+        if ("dev.lsiwo.motionfg.root".equals(getPackageName())) {
+            addRootBenchmarkControls(c, content, cardPad);
+        }
+    }
+
+    private void addRootBenchmarkControls(Context c, LinearLayout content, int cardPad) {
+        android.content.SharedPreferences settings = getSharedPreferences("root_settings", MODE_PRIVATE);
+        android.content.SharedPreferences active = getSharedPreferences("root_session", MODE_PRIVATE);
+        boolean configured = settings.getBoolean("root_render_priority", false);
+        boolean applied = active.getBoolean("applied", false)
+                && active.getInt("pid", -1) == android.os.Process.myPid();
+
+        LinearLayout benchmark = Ui.card(c);
+        benchmark.setPadding(cardPad, cardPad, cardPad, cardPad);
+        Ui.add(benchmark, Ui.text(c, AppText.get(R.string.root_ab_overlay_title), 14, Ui.INK, true), 0);
+        Ui.add(benchmark, Ui.note(c, AppText.get(R.string.root_ab_overlay_hint)), 5);
+
+        LinearLayout actions = new LinearLayout(c);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        TextView stock = Ui.button(c, AppText.get(R.string.root_ab_save_stock), true,
+                () -> saveRootBenchmarkSample(false));
+        TextView root = Ui.button(c, AppText.get(R.string.root_ab_save_root), true,
+                () -> saveRootBenchmarkSample(true));
+        LinearLayout.LayoutParams stockParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        stockParams.rightMargin = Ui.dp(c, 6);
+        actions.addView(stock, stockParams);
+        actions.addView(root, new LinearLayout.LayoutParams(0, -2, 1f));
+        Ui.add(benchmark, actions, 8);
+
+        String profileState = applied
+                ? AppText.get(R.string.root_ab_profile_root_active)
+                : configured ? AppText.get(R.string.root_ab_profile_root_pending)
+                : AppText.get(R.string.root_ab_profile_stock);
+        Ui.add(benchmark, Ui.note(c, AppText.get(R.string.root_ab_active_profile) + " " + profileState), 6);
+        Ui.add(content, benchmark, 10);
+    }
+
+    /** Save A/B while the selected game remains foreground under the accessibility overlay. */
+    private void saveRootBenchmarkSample(boolean rootProfile) {
+        if (!CaptureService.running) {
+            Toast.makeText(this, R.string.root_ab_capture_not_running, Toast.LENGTH_LONG).show();
+            return;
+        }
+        android.content.SharedPreferences settings = getSharedPreferences("root_settings", MODE_PRIVATE);
+        android.content.SharedPreferences active = getSharedPreferences("root_session", MODE_PRIVATE);
+        boolean configured = settings.getBoolean("root_render_priority", false);
+        boolean applied = active.getBoolean("applied", false)
+                && active.getInt("pid", -1) == android.os.Process.myPid();
+        if (configured != rootProfile || applied != rootProfile) {
+            Toast.makeText(this, rootProfile
+                    ? R.string.root_ab_profile_mismatch_root
+                    : R.string.root_ab_profile_mismatch_stock, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        long age = System.currentTimeMillis() - CaptureService.latestRatesAt;
+        int gameFps = CaptureService.latestGameFps;
+        int outputFps = CaptureService.latestOutputFps;
+        if (CaptureService.latestRatesAt <= 0L || age < 0L || age > 3000L
+                || gameFps <= 0 || outputFps <= 0) {
+            Toast.makeText(this, R.string.root_ab_fps_not_ready, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        float refreshRate = 0f;
+        try {
+            Display display = windows == null ? null : windows.getDefaultDisplay();
+            if (display != null) refreshRate = display.getRefreshRate();
+        } catch (RuntimeException ignored) { }
+        int thermal = -1;
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                PowerManager power = getSystemService(PowerManager.class);
+                if (power != null) thermal = power.getCurrentThermalStatus();
+            } catch (RuntimeException ignored) { }
+        }
+
+        String prefix = rootProfile ? "root" : "stock";
+        getSharedPreferences("root_benchmark", MODE_PRIVATE).edit()
+                .putInt(prefix + "_game_fps", gameFps)
+                .putInt(prefix + "_output_fps", outputFps)
+                .putFloat(prefix + "_display_hz", refreshRate)
+                .putInt(prefix + "_thermal", thermal)
+                .putLong(prefix + "_timestamp", System.currentTimeMillis())
+                .apply();
+        Toast.makeText(this, getString(rootProfile
+                ? R.string.root_ab_sample_saved_root : R.string.root_ab_sample_saved_stock,
+                gameFps, outputFps), Toast.LENGTH_LONG).show();
     }
 
     private void selectFactor(int multiplier) {
