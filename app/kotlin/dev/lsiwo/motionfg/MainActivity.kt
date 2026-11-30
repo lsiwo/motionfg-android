@@ -205,9 +205,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveIntSetting(key: String, value: Int) {
-        val editor = prefs.edit().putInt(key, value)
-        editor.apply()
-        notifyRunningService()
+        prefs.edit().putInt(key, value).apply()
+        // Appearance is UI-only: changing a theme must never restart or reconfigure
+        // the live capture/renderer pipeline.
+        if (key != "theme_mode") notifyRunningService()
         refreshUi()
     }
 
