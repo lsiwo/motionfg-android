@@ -151,15 +151,14 @@ public final class AdaptiveFramePacerSmokeTest {
         if (!pacer.advanceFree(nextSource, 6)) {
             throw new AssertionError("The first output after the next source frame was not emitted");
         }
+        if (!pacer.holdFrame || pacer.target != nextSlot || pacer.startPair) {
+            throw new AssertionError("A source timestamp at the current VSync must be promoted directly");
+        }
         pacer.presented();
 
-        if (!pacer.advanceFree(nextSource + outputPeriod, 6)) {
-            throw new AssertionError("First interpolation phase was not emitted");
-        }
-        if (pacer.holdFrame || pacer.target != nextSlot
-                || Math.abs(pacer.time - 0.25f) > 0.03f) {
-            throw new AssertionError("Content clock did not resume at the first phase; expected 0.25, got "
-                    + pacer.time + " (hold=" + pacer.holdFrame + ")");
+        if (!pacer.advanceFree(nextSource + outputPeriod, 6)
+                || !pacer.holdFrame || pacer.target != nextSlot) {
+            throw new AssertionError("The latest genuine source must be held until a future pair exists");
         }
         pacer.presented();
     }
