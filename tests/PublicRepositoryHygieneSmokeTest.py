@@ -29,14 +29,17 @@ for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
     require(hint is not None and hint.attrib.get("formatted") == "false" and "%" in (hint.text or ""),
             f"Literal percent in profile_performance_hint must not be parsed as a format placeholder: {resource}")
 
-# Version metadata must agree across Gradle, legacy builders and tag-based release CI.
-require(re.search(r'\bversionCode\s*=\s*35\b', GRADLE) is not None, "Gradle versionCode must be 35")
+# Version metadata must agree across Gradle, legacy builders and release CI.
+require(re.search(r'\\bversionCode\\s*=\\s*35\\b', GRADLE) is not None, "Gradle versionCode must be 35")
 require('versionName = "1.2.0"' in GRADLE, "Gradle versionName must be 1.2.0")
 require('--version-code 35 --version-name "1.2.0"' in UNIX_BUILD, "Unix legacy build version must match")
 require("'--version-code', '35', '--version-name', '1.2.0'" in WINDOWS_BUILD, "Windows legacy build version must match")
-require('tags: ["v*"]' in ANDROID_WORKFLOW and "if: startsWith(github.ref, 'refs/tags/v')" in ANDROID_WORKFLOW, "Release workflow must run only for version tags")
-require(':app:assembleRelease' in ANDROID_WORKFLOW and 'apksigner' in ANDROID_WORKFLOW, "Tag release must build and verify a signed APK")
-require('gh release create "$GITHUB_REF_NAME"' in ANDROID_WORKFLOW, "Tag release must publish the verified APK")
+require('tags: ["v*"]' in ANDROID_WORKFLOW, "Release workflow must support version tags")
+require("startsWith(github.ref, 'refs/tags/v')" in ANDROID_WORKFLOW and "startsWith(github.event.head_commit.message, '[release]')" in ANDROID_WORKFLOW,
+        "Release workflow must support verified tag and explicit main release runs")
+require(':app:assembleRelease' in ANDROID_WORKFLOW and 'apksigner' in ANDROID_WORKFLOW, "Release workflow must build and verify a signed APK")
+require('gh release create "$RELEASE_TAG"' in ANDROID_WORKFLOW and '--target "$GITHUB_SHA"' in ANDROID_WORKFLOW,
+        "Release workflow must publish the verified APK under the resolved version tag")
 
 # Check local website resource references and require a Pages workflow.
 class Assets(HTMLParser):
