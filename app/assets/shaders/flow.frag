@@ -289,13 +289,15 @@ vec2 matchMotion(sampler2D a, sampler2D b, vec2 px, bool reverse) {
         // global minimum and cannot be replaced by the strict '<' winner rule.
         if (score <= 0.0) return clamp(best / span, -1.0, 1.0);
 
-        // The coarse pyramid is downsampled by roughly 8x. Its regular search
-        // covers about 64 source pixels; when the best vector hits that border,
-        // probe a sparse 3x3 ring one coarse block farther out. This expands the
-        // useful displacement range toward SPAN without paying for a 15x15
-        // exhaustive search on every motion cell.
-        if (quality != 0 && refine == 0
-                && max(abs(best.x / px.x), abs(best.y / px.y)) >= 7.5) {
+        // The coarse pyramid is downsampled by roughly 8x. FAST's radius-3
+        // search reaches about 48 source pixels; PRECISION's radius-4 search
+        // reaches about 64. At low source FPS, objects travel farther between
+        // captures, so both modes need the sparse outer ring when the winner
+        // approaches the search boundary. The eight extra candidates are paid
+        // only for boundary hits, not for every motion cell.
+        float coarseDisplacement = max(abs(best.x / px.x), abs(best.y / px.y));
+        float ringThreshold = quality == 0 ? 5.5 : 7.5;
+        if (refine == 0 && coarseDisplacement >= ringThreshold) {
             vec2 edgeBase = best;
             // The sparse ring uses the same 2-pixel coarse lattice as the
             // regular search: each ring step is four coarse-grid cells.
