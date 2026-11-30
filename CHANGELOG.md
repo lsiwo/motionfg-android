@@ -8,7 +8,9 @@
 - Expand adaptive jitter coverage to 165 source/target combinations, including 8–45 FPS input and 15–45 FPS output, and add a deterministic stale-queue regression.
 - No shader, capture-resolution or motion-search quality reductions are introduced without device A/B evidence.
 
-Validation: Linux and Windows CI must pass scheduler, queue-age, optical-flow regression, runtime integrity, Android lint and build parity. A physical Xiaomi run is still required to establish whether queue shedding reduces visible stutter under real GPU load; no FPS uplift or complete stutter elimination is claimed before measurement.
+Test device: all physical-device testing and performance profiling are conducted on **POCO F4 GT**. Linux and Windows CI are supplementary and do not replace this handset validation.
+
+Validation: Linux and Windows CI must pass scheduler, queue-age, optical-flow regression, runtime integrity, Android lint and build parity. A POCO F4 GT run is required to establish whether queue shedding reduces visible stutter under real GPU load; no FPS uplift or complete stutter elimination is claimed before measurement.
 
 ## 1.2.0 — full interface refresh, overlay input and render stability
 
