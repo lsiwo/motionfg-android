@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT))
 
 from tools.compare_build_parity import comparable_permissions  # noqa: E402
 
-APP_ID = "dev.lsiwo.motionfg"
+APP_ID = "dev.lsiwo.motionfg.root"
 BASE = {
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
