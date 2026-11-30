@@ -410,7 +410,7 @@ class VideoActivity : ComponentActivity() {
             }
         }
         setContent {
-            MotionFgTheme {
+            MotionFgTheme(getSharedPreferences("settings", MODE_PRIVATE).getInt("theme_mode", 0).coerceIn(0, 1)) {
                 val state = exportModel.uiState
                 androidx.compose.runtime.DisposableEffect(state.running) {
                     if (state.running) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
