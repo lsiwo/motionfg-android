@@ -208,4 +208,7 @@
     <string name="source_ready_export">Источник готов • Настройте параметры и запустите экспорт</string>
     <string name="select_video_first">Сначала выберите видео</string>
     <string name="beta_label">БЕТА</string>
+    <string name="appearance">Оформление</string>
+    <string name="theme_amoled">AMOLED</string>
+    <string name="theme_light">Светлая</string>
 </resources>

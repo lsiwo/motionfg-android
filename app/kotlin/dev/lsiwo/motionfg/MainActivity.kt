@@ -46,6 +46,7 @@ internal data class MainScreenState(
     val launchLabel: String = "",
     val lastStatus: String = "",
     val language: String = "",
+    val themeMode: Int = 0,
     val captureScope: Int = CaptureScope.USER_CHOICE,
     val captureScopeSelectable: Boolean = false,
     val captureNote: String = ""
@@ -92,7 +93,7 @@ class MainActivity : ComponentActivity() {
 
         refreshUi()
         setContent {
-            MotionFgTheme {
+            MotionFgTheme(uiState.themeMode) {
                 MainScreen(
                     state = uiState,
                     onIntSetting = ::saveIntSetting,
@@ -192,6 +193,7 @@ class MainActivity : ComponentActivity() {
                 else if (overlayReady) getString(R.string.select_game) else getString(R.string.enable_overlay),
             lastStatus = getSharedPreferences("session", MODE_PRIVATE).getString("status", "").orEmpty(),
             language = language,
+            themeMode = prefs.getInt("theme_mode", 0).coerceIn(0, 1),
             captureScope = captureScope,
             captureScopeSelectable = false,
             captureNote = when {
@@ -203,9 +205,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveIntSetting(key: String, value: Int) {
-        val editor = prefs.edit().putInt(key, value)
-        editor.apply()
-        notifyRunningService()
+        prefs.edit().putInt(key, value).apply()
+        // Appearance is UI-only: changing a theme must never restart or reconfigure
+        // the live capture/renderer pipeline.
+        if (key == "theme_mode") MotionOverlay.getActive()?.refreshTheme()
+        else notifyRunningService()
         refreshUi()
     }
 

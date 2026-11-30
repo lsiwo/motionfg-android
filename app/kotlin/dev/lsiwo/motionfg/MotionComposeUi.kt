@@ -1,6 +1,10 @@
 package dev.lsiwo.motionfg
 
 import android.view.SurfaceView
+import android.content.Context
+import android.os.Build
+import android.app.Activity
+import android.view.View
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +22,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,7 +51,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -64,32 +76,95 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 
-private val MotionBackground = Color(0xFF0C121D)
-private val MotionCard = Color(0xB8203042)
-private val MotionControl = Color(0xC52B3B50)
-private val MotionMint = Color(0xFF83EFC4)
-private val MotionInk = Color(0xFFF2F6FF)
-private val MotionSoft = Color(0xFFB0BFD4)
-private val MotionBorder = Color(0x665F8190)
+private data class MotionPalette(
+    val background: Color, val card: Color, val control: Color,
+    val mint: Color, val ink: Color, val soft: Color, val border: Color,
+    val highlight: Color, val navigation: Color
+)
+
+private val AmoledPalette = MotionPalette(
+    background = Color(0xFF000000),
+    card = Color(0xD9162029),
+    control = Color(0xE51D2934),
+    mint = Color(0xFF8CF5D2),
+    ink = Color(0xFFF3FAF7),
+    soft = Color(0xFFB5C6C1),
+    border = Color(0x665F817A),
+    highlight = Color(0xD0143430),
+    navigation = Color(0xF2080D12)
+)
+private val LightPalette = MotionPalette(
+    background = Color(0xFFF2F6F4),
+    card = Color(0xDFFFFFFF),
+    control = Color(0xFFE5EEEA),
+    mint = Color(0xFF087D66),
+    ink = Color(0xFF17231F),
+    soft = Color(0xFF52645D),
+    border = Color(0x66879C93),
+    highlight = Color(0xFFDCEFE8),
+    navigation = Color(0xF7FFFFFF)
+)
+private val LocalMotionPalette = staticCompositionLocalOf { AmoledPalette }
+private val MotionBackground: Color @Composable get() = LocalMotionPalette.current.background
+private val MotionCard: Color @Composable get() = LocalMotionPalette.current.card
+private val MotionControl: Color @Composable get() = LocalMotionPalette.current.control
+private val MotionMint: Color @Composable get() = LocalMotionPalette.current.mint
+private val MotionInk: Color @Composable get() = LocalMotionPalette.current.ink
+private val MotionSoft: Color @Composable get() = LocalMotionPalette.current.soft
+private val MotionBorder: Color @Composable get() = LocalMotionPalette.current.border
 
 @Composable
-fun MotionFgTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = MotionMint,
-            onPrimary = Color(0xFF09251D),
-            secondary = Color(0xFF8BCAC0),
-            background = MotionBackground,
-            surface = MotionCard,
-            surfaceVariant = MotionControl,
-            onBackground = MotionInk,
-            onSurface = MotionInk,
-            onSurfaceVariant = MotionSoft,
-            outline = MotionBorder
-        ),
-        content = content
+fun MotionFgTheme(mode: Int, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val monetScheme = if (Build.VERSION.SDK_INT >= 31) {
+        if (mode == 1) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
+    } else if (mode == 1) lightColorScheme() else darkColorScheme()
+    val base = if (mode == 1) LightPalette else AmoledPalette
+    val palette = base.copy(
+        mint = monetScheme.primary,
+        soft = monetScheme.onSurfaceVariant,
+        border = monetScheme.outline.copy(alpha = 0.58f),
+        highlight = monetScheme.secondaryContainer.copy(alpha = if (mode == 1) 0.92f else 0.42f),
+        control = monetScheme.surfaceVariant.copy(alpha = 0.78f),
+        card = if (mode == 1) monetScheme.surface.copy(alpha = 0.92f) else AmoledPalette.card
     )
+    val scheme = monetScheme.copy(
+        primary = palette.mint,
+        background = palette.background,
+        surface = palette.card,
+        surfaceVariant = palette.control,
+        onBackground = palette.ink,
+        onSurface = palette.ink,
+        onSurfaceVariant = palette.soft,
+        outline = palette.border
+    )
+    SideEffect {
+        val window = (view.context as? Activity)?.window
+        if (window != null) {
+            window.statusBarColor = palette.background.toArgb()
+            window.navigationBarColor = palette.background.toArgb()
+            val lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val currentFlags = window.decorView.systemUiVisibility
+            window.decorView.systemUiVisibility = if (mode == 1) {
+                currentFlags or lightFlags
+            } else {
+                currentFlags and lightFlags.inv()
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
+            }
+        }
+    }
+    CompositionLocalProvider(LocalMotionPalette provides palette) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
 }
 
 @Composable
@@ -103,7 +178,7 @@ private fun AppFrame(
         containerColor = MotionBackground,
         contentWindowInsets = WindowInsets.systemBars,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0D121C)) {
+            NavigationBar(containerColor = LocalMotionPalette.current.navigation) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = onGame,
@@ -127,7 +202,7 @@ private fun AppFrame(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 620.dp)
-                    .background(Brush.linearGradient(listOf(Color(0xFF09111D), Color(0xFF142638), Color(0xFF0A1420))))
+                    .background(Brush.linearGradient(listOf(MotionBackground, MotionCard, MotionBackground)))
             ) {
                 HeaderBar()
                 LazyColumn(
@@ -157,7 +232,7 @@ private fun HeaderBar() {
         }
         Surface(color = Color(0xFF172B36), shape = RoundedCornerShape(50),
             border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)) {
-            Text("1.2  •  " + stringResource(R.string.beta_label), modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+            Text("1.2.2  •  " + stringResource(R.string.beta_label), modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                 color = MotionMint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
         }
     }
@@ -171,12 +246,17 @@ private fun SectionCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = if (highlight) Color(0xFF17383A) else MotionCard),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (highlight) Color(0x8865B9A2) else MotionBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp)
+        colors = CardDefaults.cardColors(containerColor = if (highlight) LocalMotionPalette.current.highlight else MotionCard),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder.copy(alpha = 0.72f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier
+                .background(
+                    Brush.linearGradient(listOf(MotionCard.copy(alpha = 0.96f), MotionControl.copy(alpha = 0.42f))),
+                    RoundedCornerShape(24.dp)
+                )
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content
         )
@@ -199,9 +279,9 @@ private fun Pipeline(labels: List<String>) {
         labels.forEachIndexed { index, label ->
             Surface(
                 modifier = Modifier.weight(1f),
-                color = if (index == 1) Color(0xFF1A3437) else Color(0xFF192333),
+                color = if (index == 1) LocalMotionPalette.current.highlight else MotionControl,
                 shape = RoundedCornerShape(10.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (index == 1) Color(0xFF3D6660) else MotionBorder)
+                border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)
             ) {
                 Text(
                     label,
@@ -335,29 +415,7 @@ internal fun MainScreen(
             }
 
             SectionCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        SectionTitle(stringResource(R.string.capture_source))
-                        Description(state.captureNote)
-                    }
-                    Text("01", color = MotionMint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-                if (state.captureScopeSelectable) {
-                    ChoiceRow(stringResource(R.string.capture_source),
-                        listOf(stringResource(R.string.capture_full_display), stringResource(R.string.capture_android_choice)),
-                        listOf(CaptureScope.FULL_DISPLAY, CaptureScope.USER_CHOICE), state.captureScope) {
-                        onIntSetting(CaptureScope.PREFERENCE, it)
-                    }
-                    Description(stringResource(R.string.capture_source_help))
-                }
-            }
-
-            SectionCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(stringResource(R.string.frame_generation))
-                    Spacer(Modifier.weight(1f))
-                    Text("02", color = MotionMint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                SectionTitle(stringResource(R.string.frame_generation))
                 ChoiceRow(stringResource(R.string.frame_generation), factorLabels(), Ui.FACTOR_VALUES.toList(), state.factor) {
                     onIntSetting(RenderSettings.FACTOR, it)
                 }
@@ -375,11 +433,7 @@ internal fun MainScreen(
             }
 
             SectionCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(stringResource(R.string.image_processing))
-                    Spacer(Modifier.weight(1f))
-                    Text("03", color = MotionMint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                SectionTitle(stringResource(R.string.image_processing))
                 ChoiceRow(stringResource(R.string.capture_profile),
                     listOf(stringResource(R.string.native_profile), stringResource(R.string.performance)),
                     listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID), state.profile) {
@@ -417,6 +471,9 @@ internal fun MainScreen(
 
             SectionCard {
                 SectionTitle(stringResource(R.string.app_section))
+                ChoiceRow(stringResource(R.string.appearance),
+                    listOf(stringResource(R.string.theme_amoled), stringResource(R.string.theme_light)),
+                    listOf(0, 1), state.themeMode) { onIntSetting("theme_mode", it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { showLanguage = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.language)) }
                     OutlinedButton(onClick = { showAbout = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.about)) }
@@ -624,7 +681,7 @@ internal fun DemoScreen(
             onDispose { if (view != null) onSurfaceDestroyed(view) }
         }
         Column(
-            modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp),
+            modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -638,8 +695,9 @@ internal fun DemoScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .background(Color(0xE6101724), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                 .align(Alignment.BottomCenter)
+                .background(MotionCard, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(16.dp)
                 .heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)

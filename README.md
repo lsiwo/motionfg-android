@@ -6,7 +6,7 @@
 
 [Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Build guide](BUILDING.ru.md)
 
-Motion FG is an Android frame-interpolation project for game-screen capture and offline video export. It captures the composited image through Android `MediaProjection`, estimates motion with an OpenGL ES optical-flow pipeline, and renders intermediate phases. It is not a game-engine integration and does not receive engine depth buffers or motion vectors.
+**Current development target: 1.2.2** — Liquid Glass-inspired Material You UI, persistent AMOLED/Light themes, Android system-bar access during gameplay, and a redesigned adaptive launcher icon. See [1.2.2 release notes](release-notes/v1.2.2.en.md).\n\nMotion FG is an Android frame-interpolation project for game-screen capture and offline video export. It captures the composited image through Android `MediaProjection`, estimates motion with an OpenGL ES optical-flow pipeline, and renders intermediate phases. It is not a game-engine integration and does not receive engine depth buffers or motion vectors.
 
 ## Screenshots
 
@@ -102,3 +102,4 @@ The repository cleanup and packaging decisions are documented in [the source cle
 ## Validation status
 
 The latest source-side validation summary and known gaps are recorded in [the M5.18 validation report](docs/history/reports/M5.18-VALIDATION-REPORT-RU.md) and [release status](RELEASE_STATUS.ru.md). Source tests do not replace Android builds, physical-device tests, matched Adreno/Mali image comparisons, or real FPS/latency/thermal measurements.
+> **Appearance:** AMOLED and Light modes are shared by the main interface and in-game quick panel. Switching themes does not restart the active capture session.

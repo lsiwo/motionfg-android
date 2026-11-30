@@ -36,6 +36,13 @@ if min(engine_create, initial_suspend, source_size) < 0 or not engine_create < i
 
 on_resume = method_body(DEMO, r"override fun onResume\(\)")
 on_pause = method_body(DEMO, r"override fun onPause\(\)")
+if "controller.hide(WindowInsets.Type.systemBars())" in DEMO or "applyImmersiveMode()" in DEMO:
+    raise SystemExit("DemoActivity must keep Android status/navigation bars available during game UI use")
+if "WindowInsets.statusBars" not in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt").read_text(encoding="utf-8"):
+    raise SystemExit("Demo UI must respect Android status-bar insets")
+if "WindowInsets.navigationBars" not in (ROOT / "app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt").read_text(encoding="utf-8"):
+    raise SystemExit("Demo UI must respect Android navigation-bar insets")
+
 if "super.onResume()" not in on_resume or "restoreSurfaceIfAvailable()" not in on_resume or "engine?.setSuspended(false)" not in on_resume:
     raise SystemExit("DemoActivity must restore a retained Surface before resuming the GPU pipeline")
 if "engine?.setSuspended(true)" not in on_pause or "engine?.detachOutput()" not in on_pause or "super.onPause()" not in on_pause:

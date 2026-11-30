@@ -123,6 +123,7 @@ public final class MotionOverlay extends AccessibilityService {
 
     void show(MotionEngine render, RenderSettings settings, ProfileChange changes) {
         if (screen != null) return;
+        Ui.applyTheme(this);
         engine = render;
         profile = settings;
         change = changes;
@@ -179,7 +180,7 @@ public final class MotionOverlay extends AccessibilityService {
         screen.addView(surface, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
         meter = Ui.text(theme, "— / — FPS", 14, Ui.LIME, true);
         meter.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        meter.setBackground(Ui.surface(theme, 0xd91b2c3b, 0x775f8190, 12));
+        meter.setBackground(Ui.surface(theme, Ui.CARD, Ui.BORDER, 12));
         meter.setElevation(Ui.dp(theme, 5));
         int pad = Ui.dp(theme, 8);
         meter.setPadding(pad, pad / 2, pad, pad / 2);
@@ -218,7 +219,7 @@ public final class MotionOverlay extends AccessibilityService {
         bubble.setPadding(0, 0, 0, 0);
         bubble.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x550d121c),
-                Ui.surface(theme, Ui.LIME, 0xffd1ffe9, 16), null));
+                Ui.surface(theme, Ui.LIME, Ui.BORDER, 16), null));
         bubble.setElevation(Ui.dp(this, 7));
         bubble.setContentDescription(AppText.get(R.string.motion_fg_quick_settings));
         bubble.setOnTouchListener(new DragButton());
@@ -359,6 +360,26 @@ public final class MotionOverlay extends AccessibilityService {
         }
     }
 
+    /** Update overlay colors without stopping capture or rebuilding the EGL pipeline. */
+    void refreshTheme() {
+        if (screen == null) return;
+        Ui.applyTheme(this);
+        if (meter != null) {
+            meter.setBackground(Ui.surface(this, Ui.CARD, Ui.BORDER, 12));
+            meter.setTextColor(Ui.LIME);
+        }
+        if (bubble != null) {
+            bubble.setTextColor(Ui.ACCENT_INK);
+            bubble.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x550d121c),
+                    Ui.surface(this, Ui.LIME, Ui.BORDER, 16), null));
+        }
+        if (panel != null) {
+            panel.setBackground(Ui.surface(this, Ui.CARD, Ui.BORDER, 24));
+            rebuildPanelContents();
+        }
+    }
+
     void syncSettings(RenderSettings current, boolean refreshPanel) {
         if (screen == null || current == null) return;
         profile = current;
@@ -457,7 +478,7 @@ public final class MotionOverlay extends AccessibilityService {
         Context c = bubble.getContext();
         panel = new ScrollView(c);
         panel.setClipToOutline(true);
-        panel.setBackground(Ui.surface(c, 0xe61b2c3b, 0x775f8190, 24));
+        panel.setBackground(Ui.surface(c, Ui.CARD, Ui.BORDER, 24));
         panel.setElevation(Ui.dp(c, 8));
         panel.setFillViewport(false);
         populatePanelContents(c);

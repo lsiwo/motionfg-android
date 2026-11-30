@@ -23,13 +23,37 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 final class Ui {
-    static final int DARK = 0xff080e18;
-    static final int CARD = 0xe91a2a3b;
-    static final int CONTROL = 0xd0263d51;
-    static final int INK = 0xfff4f8ff;
-    static final int SOFT = 0xffafc0d3;
-    static final int LIME = 0xff8af0ca;
-    private static final int BORDER = 0x88618c91;
+    static int DARK = 0xff080e18;
+    static int CARD = 0xe91a2a3b;
+    static int CONTROL = 0xd0263d51;
+    static int INK = 0xfff4f8ff;
+    static int SOFT = 0xffafc0d3;
+    static int LIME = 0xff8af0ca;
+    static final int ACCENT_INK = 0xff10231e;
+    static int BORDER = 0x88618c91;
+
+    /** Apply the same persisted appearance mode to the in-game accessibility panel. */
+    static void applyTheme(Context context) {
+        boolean light = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .getInt("theme_mode", 0) == 1;
+        if (light) {
+            DARK = 0xffedf3f0;
+            CARD = 0xeafcffff;
+            CONTROL = 0xffe5eeea;
+            INK = 0xff17231f;
+            SOFT = 0xff52645d;
+            LIME = 0xff087d66;
+            BORDER = 0x66879c93;
+        } else {
+            DARK = 0xff080e18;
+            CARD = 0xe91a2a3b;
+            CONTROL = 0xd0263d51;
+            INK = 0xfff4f8ff;
+            SOFT = 0xffafc0d3;
+            LIME = 0xff8af0ca;
+            BORDER = 0x88618c91;
+        }
+    }
     static String[] factorLabels() {
         return new String[] { AppText.get(R.string.off), "×2", "×3", "×4", "×5", "×6" };
     }
@@ -126,7 +150,7 @@ final class Ui {
     }
 
     private static void buttonStyle(TextView view, boolean selected) {
-        view.setTextColor(selected ? DARK : INK);
+        view.setTextColor(selected ? ACCENT_INK : INK);
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x298ff4d4),
                 bg(view.getContext(), selected ? LIME : CONTROL, 12), null));
     }
@@ -139,7 +163,7 @@ final class Ui {
         activity.getWindow().setDecorFitsSystemWindows(false);
         LinearLayout root = vertical(activity);
         GradientDrawable pageBackdrop = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] { 0xff070d17, 0xff122033, 0xff091421 });
+                new int[] { DARK, CARD, DARK });
         root.setBackground(pageBackdrop);
         FrameLayout box = new FrameLayout(activity);
         LinearLayout full = vertical(activity);
@@ -240,11 +264,11 @@ final class Ui {
         LinearLayout panel = vertical(c);
         GradientDrawable backdrop = highlight
                 ? new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        new int[] { 0xff1c4847, 0xff1b3447, 0xff17283b })
+                        new int[] { CONTROL, CARD, DARK })
                 : new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        new int[] { 0xe92a4052, 0xe01b2c40, 0xe8172939 });
+                        new int[] { CARD, CONTROL, CARD });
         backdrop.setCornerRadius(dp(c, 23));
-        backdrop.setStroke(dp(c, 1), highlight ? 0xff436269 : BORDER);
+        backdrop.setStroke(dp(c, 1), BORDER);
         panel.setBackground(backdrop);
         panel.setElevation(dp(c, highlight ? 3 : 1));
         int pad = dp(c, 17);
@@ -332,7 +356,7 @@ final class Ui {
     private static void filterStyle(LinearLayout tile, boolean active) {
         tile.setSelected(active);
         tile.setBackground(new RippleDrawable(ColorStateList.valueOf(0x2383efc4),
-                surface(tile.getContext(), active ? 0xff204744 : CONTROL, active ? 0xff619b8a : BORDER, 14), null));
+                surface(tile.getContext(), active ? CONTROL : CARD, BORDER, 14), null));
         ((TextView) tile.getChildAt(0)).setTextColor(active ? LIME : INK);
     }
 
