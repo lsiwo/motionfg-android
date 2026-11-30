@@ -34,6 +34,7 @@ final class GlVideo implements AutoCloseable {
     private int minAvailableAdaptiveTier = -1;
     private int maxAvailableAdaptiveTier = -1;
     private int renderFenceIndex;
+    private final long[] estimateStageNs = new long[4];
     static final int NO_RESULT = -1, BLACK = 0, REPEAT = 1, NEW_FRAME = 2;
 
     static final class AllocationException extends IllegalStateException {
@@ -760,6 +761,7 @@ final class GlVideo implements AutoCloseable {
     }
 
     void estimate(int a, int b) {
+        for (int i = 0; i < estimateStageNs.length; i++) estimateStageNs[i] = 0L;
         if (motionUnavailable || motionA != 0 && motionA == frameIds[a] && motionB == frameIds[b]) return;
         try {
             if (fineVectors == 0 || coarseVectors == 0 || cut == 0 || confidence == 0) {
@@ -768,13 +770,16 @@ final class GlVideo implements AutoCloseable {
             storeLuma(a);
             storeLuma(b);
             float motionRange = motionRange();
+            long stageStartedNs = System.nanoTime();
             target(coarseVectors, coarseGridW, coarseGridH);
             flow.use();
             flow.vector("span", motionRange / width, motionRange / height);
             flow.integer("quality", quality);
             bindFlow(coarseLuma[a], coarseLuma[b], colors[a], colors[a], 0);
             draw();
+            estimateStageNs[0] = System.nanoTime() - stageStartedNs;
 
+            stageStartedNs = System.nanoTime();
             target(cut, SCENE_CUT_GRID_WIDTH, SCENE_CUT_GRID_HEIGHT);
             scene.use();
             scene.texture("before", 0, GL_TEXTURE_2D, coarseLuma[a]);
@@ -783,12 +788,16 @@ final class GlVideo implements AutoCloseable {
             scene.vector("span", motionRange / width, motionRange / height);
             scene.integer("compactFlow", compactFlowEncoding());
             draw();
+            estimateStageNs[1] = System.nanoTime() - stageStartedNs;
 
+            stageStartedNs = System.nanoTime();
             target(fineVectors, fineGridW, fineGridH);
             flow.use();
             bindFlow(fineLuma[a], fineLuma[b], coarseVectors, cut, 1);
             draw();
+            estimateStageNs[2] = System.nanoTime() - stageStartedNs;
 
+            stageStartedNs = System.nanoTime();
             target(confidence, fineGridW * 2, fineGridH * 2);
             validateMotion.use();
             validateMotion.texture("before", 0, GL_TEXTURE_2D, fineLuma[a]);
@@ -799,6 +808,7 @@ final class GlVideo implements AutoCloseable {
             validateMotion.integer("compactFlow", compactFlowEncoding());
             validateMotion.vector("pixel", 1f / fineW, 1f / fineH);
             draw();
+            estimateStageNs[3] = System.nanoTime() - stageStartedNs;
             if (!noGlError()) throw new AllocationException("Optical-flow GPU pass failed");
             motionA = frameIds[a];
             motionB = frameIds[b];
@@ -814,6 +824,13 @@ final class GlVideo implements AutoCloseable {
             android.util.Log.w("MotionFG", "Motion estimation unavailable at this capture size; "
                     + "showing the nearest source frame instead of invalid interpolation", motionFailure);
         }
+    }
+
+    long takeEstimateStageNs(int stage) {
+        if (stage < 0 || stage >= estimateStageNs.length) return 0L;
+        long result = estimateStageNs[stage];
+        estimateStageNs[stage] = 0L;
+        return result;
     }
 
     private int motionTexture(int w, int h) {
