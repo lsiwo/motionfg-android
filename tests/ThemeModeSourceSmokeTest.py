@@ -9,6 +9,7 @@ GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 MANIFEST = (ROOT / "app/AndroidManifest.xml").read_text(encoding="utf-8")
 
 checks = {
+    "theme state is propagated to the Compose theme": "MotionFgTheme(uiState.themeMode)" in MAIN and "fun MotionFgTheme(mode: Int" in UI,
     "theme is persisted": 'prefs.edit().putInt(key, value).apply()' in MAIN and '"theme_mode"' in MAIN,
     "appearance does not restart capture": 'if (key != "theme_mode") notifyRunningService()' in MAIN,
     "two theme choices are exposed": 'R.string.theme_amoled' in UI and 'R.string.theme_light' in UI,
