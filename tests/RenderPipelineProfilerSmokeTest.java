@@ -10,6 +10,10 @@ public final class RenderPipelineProfilerSmokeTest {
         profiler.recordNs(RenderPipelineProfiler.CAPTURE_LATCH, 18_000_000L);
         profiler.recordNs(RenderPipelineProfiler.LUMA_PREFETCH, 350_000L);
         profiler.recordNs(RenderPipelineProfiler.FLOW_ESTIMATE, 4_500_000L);
+        profiler.recordNs(RenderPipelineProfiler.FLOW_COARSE_SUBMIT, 1_100_000L);
+        profiler.recordNs(RenderPipelineProfiler.SCENE_CUT_SUBMIT, 250_000L);
+        profiler.recordNs(RenderPipelineProfiler.FLOW_FINE_SUBMIT, 2_100_000L);
+        profiler.recordNs(RenderPipelineProfiler.MOTION_VALIDATE_SUBMIT, 700_000L);
         profiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT, 2_500_000L);
         profiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, 3.5f);
         profiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, Float.NaN);
@@ -28,6 +32,10 @@ public final class RenderPipelineProfilerSmokeTest {
         check(report.contains("max=18.0ms"), "maximum duration");
         check(report.contains("lumaPrefetch{n=1"), "luma prefetch measured separately");
         check(report.contains("flowEstimate{n=1"), "optical-flow estimation measured separately");
+        check(report.contains("flowCoarse{n=1"), "coarse flow submission measured separately");
+        check(report.contains("sceneCut{n=1"), "scene cut submission measured separately");
+        check(report.contains("flowFine{n=1"), "fine flow submission measured separately");
+        check(report.contains("motionValidate{n=1"), "motion validation submission measured separately");
         check(report.contains("render{n=1"), "separate render submission stage");
         check(report.contains("gpuComplete{n=1"), "GPU completion kept separate");
         check(report.contains("missed=2,replaced=3,fencesMax=2"), "pressure/fence diagnostics");
