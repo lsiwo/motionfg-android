@@ -7,8 +7,6 @@ import android.os.PerformanceHintManager
 import android.view.Display
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -47,7 +45,6 @@ class DemoActivity : ComponentActivity() {
         if (settings.hdr == RenderSettings.HDR10) {
             window.setColorMode(android.content.pm.ActivityInfo.COLOR_MODE_HDR)
         }
-        applyImmersiveMode()
         val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         engine = MotionEngine(
             assets,
@@ -113,17 +110,6 @@ class DemoActivity : ComponentActivity() {
         if (width > 0 && height > 0) {
             engine?.resizeOutput(surface, width, height, currentDisplay?.refreshRate ?: 0f)
         }
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) applyImmersiveMode()
-    }
-
-    private fun applyImmersiveMode() {
-        val controller = window.insetsController ?: return
-        controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsets.Type.systemBars())
     }
 
     private fun updateOnUi(action: () -> Unit) {
