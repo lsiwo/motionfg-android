@@ -1,6 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-  <title id="title">Motion FG</title>
-  <desc id="desc">Mint lightning bolt on a deep navy rounded square.</desc>
-  <rect x="12" y="12" width="488" height="488" rx="76" fill="#26364f"/>
-  <path d="M286 54 116 278h112l-20 180 188-246H278l8-158Z" fill="#82f0cc"/>
+<title id="title">Motion FG — Frame Generation</title><desc id="desc">Two offset display frames with a mint motion bolt, representing real-time frame generation.</desc>
+<defs><linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#203342"/><stop offset="1" stop-color="#080D13"/></linearGradient><linearGradient id="mint" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#B8FFE8"/><stop offset="1" stop-color="#54DDB5"/></linearGradient></defs>
+<rect x="16" y="16" width="480" height="480" rx="112" fill="url(#glass)"/>
+<rect x="112" y="102" width="250" height="292" rx="34" fill="none" stroke="#71908D" stroke-width="24" opacity=".8"/>
+<path d="M170 158h250v250H170" fill="none" stroke="#D8FFF2" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" opacity=".82"/>
+<path d="m282 72-132 194h91l-17 172 157-224H278l4-142Z" fill="url(#mint)"/>
+<path d="M78 320h55M66 354h55" stroke="#8CF5D2" stroke-width="16" stroke-linecap="round" opacity=".9"/>
 </svg>
