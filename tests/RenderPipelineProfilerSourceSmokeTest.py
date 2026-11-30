@@ -25,6 +25,9 @@ for token in (
     "RenderPipelineProfiler.DRAW_TICK",
     "RenderPipelineProfiler.SCHEDULER_LATENESS",
     "RenderPipelineProfiler.GPU_COMPLETION",
+    "RenderPipelineProfiler.VSYNC_DISPATCH",
+    "RenderPipelineProfiler.VSYNC_PERIOD",
+    "RenderPipelineProfiler.PRESENT_INTERVAL",
     "Pipeline profile (5s, CPU call times except gpuComplete):",
     "pipelineProfiler.recordPressure(missedDeadlines, replacedSourceFrames)",
 ):
@@ -51,6 +54,9 @@ for token in (
 
 for token in (
     "static final int GPU_COMPLETION = 11",
+    "static final int VSYNC_DISPATCH = 17",
+    "static final int VSYNC_PERIOD = 18",
+    "static final int PRESENT_INTERVAL = 19",
     "static final int FLOW_COARSE_SUBMIT = 12",
     "static final int SCENE_CUT_SUBMIT = 13",
     "static final int FLOW_FINE_SUBMIT = 14",
