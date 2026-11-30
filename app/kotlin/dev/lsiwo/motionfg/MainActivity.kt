@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onLanguage = ::applyLanguage,
                     onOpenProject = ::openProject,
+                    onOpenRootDiagnostics = { startActivity(Intent(this, RootDiagnosticsActivity::class.java)) },
                     onCanvas = ::saveCanvas
                 )
             }
