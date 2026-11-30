@@ -12,7 +12,8 @@ for token in (
     "RenderPipelineProfiler.CAPTURE_LATCH",
     "RenderPipelineProfiler.PROBE_SUBMIT",
     "RenderPipelineProfiler.CAPTURE_SUBMIT",
-    "RenderPipelineProfiler.MOTION_SUBMIT",
+    "RenderPipelineProfiler.LUMA_PREFETCH",
+    "RenderPipelineProfiler.FLOW_ESTIMATE",
     "RenderPipelineProfiler.RENDER_SUBMIT",
     "RenderPipelineProfiler.STAGE_COPY_SUBMIT",
     "RenderPipelineProfiler.SWAP_CALL",
@@ -35,7 +36,7 @@ for token in (
         raise SystemExit(f"Pending render queue telemetry guard failed: missing {token!r}")
 
 for token in (
-    "static final int GPU_COMPLETION = 10",
+    "static final int GPU_COMPLETION = 11",
     "void recordNs(int stage, long durationNs)",
     "void recordMillis(int stage, float durationMs)",
     "void recordPressure(long missed, long replaced)",
