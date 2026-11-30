@@ -46,6 +46,8 @@ public final class CaptureService extends Service {
     private static final int NOTIFICATION = 41;
 
     static boolean running;
+    static volatile int latestGameFps, latestOutputFps;
+    static volatile long latestRatesAt;
 
     private static final String TAG = "MotionFG";
 
@@ -166,6 +168,8 @@ public final class CaptureService extends Service {
             return START_NOT_STICKY;
         }
         try {
+            latestGameFps = latestOutputFps = 0;
+            latestRatesAt = 0L;
             launchNotification();
             if (!transitionTo(CaptureSessionState.State.CONSENT, "MediaProjection consent token received")) {
                 requestStop(null);
@@ -196,6 +200,9 @@ public final class CaptureService extends Service {
                     main.post(() -> stopWithMessage(reason));
                 }
                 @Override public void rates(int game, int output) {
+                    latestGameFps = game;
+                    latestOutputFps = output;
+                    latestRatesAt = System.currentTimeMillis();
                     main.post(() -> {
                         MotionOverlay overlay = MotionOverlay.getActive();
                         if (!closing && overlay != null) overlay.updateRates(game, output);
@@ -500,7 +507,8 @@ public final class CaptureService extends Service {
             int previousNice = RootAccess.outputValue(result, "OLD_NICE", Integer.MIN_VALUE);
             if (result.contains("APPLIED=1") && previousNice >= -20 && previousNice <= 19) {
                 getSharedPreferences("root_session", MODE_PRIVATE).edit()
-                        .putInt("pid", pid).putInt("tid", tid).putInt("old_nice", previousNice).commit();
+                        .putInt("pid", pid).putInt("tid", tid).putInt("old_nice", previousNice)
+                        .putBoolean("applied", true).commit();
                 Log.i(TAG, "Applied opt-in MotionFG GPU worker nice=-4; previous nice=" + previousNice);
             } else {
                 Log.w(TAG, "Root render priority was not applied; capture continues unchanged: " + result);
