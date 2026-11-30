@@ -9,6 +9,7 @@ GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 MANIFEST = (ROOT / "app/AndroidManifest.xml").read_text(encoding="utf-8")
 
 checks = {
+    "changing theme refreshes overlay without restarting capture": "MotionOverlay.getActive()?.refreshTheme()" in MAIN and "void refreshTheme()" in (ROOT / "app/java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8"),
     "in-game overlay applies the saved appearance mode": "Ui.applyTheme(this)" in (ROOT / "app/java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8") and "static void applyTheme(Context context)" in (ROOT / "app/java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8"),
     "theme state is propagated to the Compose theme": "MotionFgTheme(uiState.themeMode)" in MAIN and "fun MotionFgTheme(mode: Int" in UI,
     "theme is persisted": 'prefs.edit().putInt(key, value).apply()' in MAIN and '"theme_mode"' in MAIN,
