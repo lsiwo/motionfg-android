@@ -379,7 +379,7 @@ final class FramePacer {
 
         long staleThreshold = Math.max(targetPeriod * 3L,
                 Math.max(1L, Math.max(capturePeriod, effectiveInputPeriod()) / 2L));
-        boolean sourceAlreadyConsumed = scheduledContentTime + TIMER_TOLERANCE >= nextTime;
+        boolean sourceAlreadyConsumed = now + TIMER_TOLERANCE >= nextTime;
         boolean inputQueueStale = arrival > 0L && now > arrival
                 && now - arrival > staleThreshold;
         if (sourceAlreadyConsumed || inputQueueStale) {
