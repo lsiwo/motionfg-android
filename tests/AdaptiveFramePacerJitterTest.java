@@ -42,10 +42,16 @@ public final class AdaptiveFramePacerJitterTest {
         // B is submitted immediately after the t=2P output callback, but its
         // SurfaceTexture timestamp still belongs to t=2P.
         long frameBTime = start + 2L * period;
-        submit(pacer, frameBTime, frameBTime + 1_000_000L);
-        presentAt(pacer, start + 3L * period, "late B");
+        int slotB = submit(pacer, frameBTime, frameBTime + 1_000_000L);
+        if (!pacer.advanceFree(start + 3L * period, 4)) {
+            throw new AssertionError("Late B output deadline was not serviced");
+        }
+        if (!pacer.holdFrame || pacer.startPair || pacer.target != slotB) {
+            throw new AssertionError("Late B was not promoted as a genuine current frame");
+        }
+        pacer.presented();
 
-        // Let AB expire without C being available at this output deadline.
+        // Let B remain the latest genuine frame while C arrives just after its deadline.
         presentAt(pacer, start + 4L * period, "held B while waiting for C");
         long frameCTime = start + 4L * period;
         int slotC = submit(pacer, frameCTime, frameCTime + 1_000_000L);
@@ -53,10 +59,8 @@ public final class AdaptiveFramePacerJitterTest {
         if (!pacer.advanceFree(start + 5L * period, 4)) {
             throw new AssertionError("Late C output deadline was not serviced");
         }
-        if (pacer.holdFrame || !pacer.startPair || pacer.target != slotC
-                || !Float.isFinite(pacer.time) || pacer.time < 0.90f || pacer.time > 1f) {
-            throw new AssertionError("Late source arrival restarted at phase zero: phase="
-                    + pacer.time + ", hold=" + pacer.holdFrame + ", startPair=" + pacer.startPair);
+        if (!pacer.holdFrame || pacer.startPair || pacer.target != slotC) {
+            throw new AssertionError("Late C triggered stale motion analysis instead of direct promotion");
         }
         pacer.presented();
     }
