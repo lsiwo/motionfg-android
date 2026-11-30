@@ -4,6 +4,18 @@
 
 Motion FG is an Android frame-interpolation project for game-screen capture and offline video export. It captures the composited image through Android `MediaProjection`, estimates motion with an OpenGL ES optical-flow pipeline, and renders intermediate phases. It is not a game-engine integration and does not receive engine depth buffers or motion vectors.
 
+## Screenshots
+
+The screenshots below show the current Game dashboard, frame-generation controls, Video laboratory, and MP4 export settings.
+
+| Game dashboard | Frame generation |
+|---|---|
+| ![Game dashboard](docs/screenshots/game-dashboard.jpg) | ![Frame generation](docs/screenshots/frame-generation.jpg) |
+
+| Video laboratory | MP4 export settings |
+|---|---|
+| ![Video laboratory](docs/screenshots/video-laboratory.jpg) | ![MP4 export settings](docs/screenshots/mp4-settings.jpg) |
+
 ## Current processing modes
 
 - **Native** — preserves the full capture size where the device budget allows and uses the denser motion-analysis path.
@@ -20,6 +32,25 @@ Adaptive output targets are selectable from 15 to 240 FPS, but actual unique gen
 - Every screen-capture session requires the system `MediaProjection` consent flow. Android 14+ uses the system source chooser by default (one app or the full display), with an optional force-full-display setting. Android 13 uses full-screen capture.
 - MediaProjection supplies the finished composited image. Fast camera movement, motion blur, particles, transparency, disocclusion and scene cuts can still produce interpolation artifacts.
 - Motion FG is a classical optical-flow implementation, not NVIDIA DLSS or Lossless Scaling's trained frame-generation model. Equivalent image quality or latency is not claimed.
+
+## Runtime diagnostics and logs
+
+The app writes structured lifecycle, capture, renderer, GPU-budget, thermal-budget, and frame-pacing messages to Android Logcat under the `MotionFG` tag. The renderer also emits a periodic profiler heartbeat while a session is active. These diagnostics are intended to help distinguish capture stalls, GPU completion pressure, swap backpressure, and thermal throttling; they do not include captured screen pixels.
+
+Capture a focused log while reproducing an issue:
+
+```bash
+adb devices
+./tools/capture-motionfg-logs.sh
+```
+
+On Windows PowerShell:
+
+```powershell
+.\\tools\\capture-motionfg-logs.ps1
+```
+
+Logs are saved locally under `logs/` and are intentionally excluded from Git. Share the generated `.log` file when reporting a problem. See [diagnostics guide](docs/LOGGING.md) for filters and a safe collection checklist.
 
 ## Build
 
