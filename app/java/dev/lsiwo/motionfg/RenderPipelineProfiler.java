@@ -26,7 +26,10 @@ final class RenderPipelineProfiler {
     static final int FLOW_FINE_SUBMIT = 14;
     static final int MOTION_VALIDATE_SUBMIT = 15;
     static final int WARP_SUBMIT = 16;
-    private static final int STAGE_COUNT = 17;
+    static final int VSYNC_DISPATCH = 17;
+    static final int VSYNC_PERIOD = 18;
+    static final int PRESENT_INTERVAL = 19;
+    private static final int STAGE_COUNT = 20;
 
     private static final long[] BUCKET_LIMITS_NS = {
             250_000L, 500_000L, 1_000_000L, 2_000_000L,
@@ -35,7 +38,8 @@ final class RenderPipelineProfiler {
     private static final String[] STAGE_NAMES = {
             "latch", "probe", "capture", "lumaPrefetch", "flowEstimate", "render",
             "stageCopy", "swap", "fencePoll", "tick", "late", "gpuComplete",
-            "flowCoarse", "sceneCut", "flowFine", "motionValidate", "warpSubmit"
+            "flowCoarse", "sceneCut", "flowFine", "motionValidate", "warpSubmit",
+            "vsyncDispatch", "vsyncPeriod", "presentInterval"
     };
     private static final String[] P95_LIMITS = {
             "<=0.25", "<=0.5", "<=1", "<=2", "<=4", "<=8", "<=16", ">16"
