@@ -41,7 +41,7 @@ require_guard(
     "// Re-evaluate the winner after the sparse outer ring.",
     "extended coarse ring",
 )
-fast_ring_start = FLOW.index("if (quality == 0 && score > 0.018)")
+fast_ring_start = FLOW.index("if (quality == 0 && score > 0.018 && coarseDisplacement >= ringThreshold)")
 require_guard(
     "consider(b, vec2(x, y) * px * 8.0",
     "\n        }\n    } else {",
