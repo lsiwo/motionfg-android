@@ -3,6 +3,8 @@ package dev.lsiwo.motionfg
 import android.view.SurfaceView
 import android.content.Context
 import android.os.Build
+import android.app.Activity
+import android.view.View
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -53,6 +55,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -73,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 
@@ -116,6 +121,7 @@ private val MotionBorder: Color @Composable get() = LocalMotionPalette.current.b
 @Composable
 fun MotionFgTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val view = LocalView.current
     val mode = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("theme_mode", 0)
     val monetScheme = if (Build.VERSION.SDK_INT >= 31) {
         if (mode == 1) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
@@ -139,6 +145,22 @@ fun MotionFgTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = palette.soft,
         outline = palette.border
     )
+    SideEffect {
+        val window = (view.context as? Activity)?.window
+        if (window != null) {
+            window.statusBarColor = palette.background.toArgb()
+            window.navigationBarColor = palette.background.toArgb()
+            window.decorView.systemUiVisibility = if (mode == 1) {
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            } else {
+                0
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
+            }
+        }
+    }
     CompositionLocalProvider(LocalMotionPalette provides palette) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
