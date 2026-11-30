@@ -21,11 +21,11 @@ android {
     enableKotlin = true
 
     defaultConfig {
-        applicationId = "dev.lsiwo.motionfg"
+        applicationId = "dev.lsiwo.motionfg.root"
         minSdk = 33
         targetSdk = 35
-        versionCode = 38
-        versionName = "1.3.0"
+        versionCode = 101
+        versionName = "0.1.1"
     }
 
     // RC9 intentionally keeps its existing source layout in M1. Moving to
