@@ -416,29 +416,7 @@ internal fun MainScreen(
             }
 
             SectionCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        SectionTitle(stringResource(R.string.capture_source))
-                        Description(state.captureNote)
-                    }
-                    Text("01", color = MotionMint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-                if (state.captureScopeSelectable) {
-                    ChoiceRow(stringResource(R.string.capture_source),
-                        listOf(stringResource(R.string.capture_full_display), stringResource(R.string.capture_android_choice)),
-                        listOf(CaptureScope.FULL_DISPLAY, CaptureScope.USER_CHOICE), state.captureScope) {
-                        onIntSetting(CaptureScope.PREFERENCE, it)
-                    }
-                    Description(stringResource(R.string.capture_source_help))
-                }
-            }
-
-            SectionCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(stringResource(R.string.frame_generation))
-                    Spacer(Modifier.weight(1f))
-                    Text("02", color = MotionMint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                SectionTitle(stringResource(R.string.frame_generation))
                 ChoiceRow(stringResource(R.string.frame_generation), factorLabels(), Ui.FACTOR_VALUES.toList(), state.factor) {
                     onIntSetting(RenderSettings.FACTOR, it)
                 }
@@ -456,11 +434,7 @@ internal fun MainScreen(
             }
 
             SectionCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(stringResource(R.string.image_processing))
-                    Spacer(Modifier.weight(1f))
-                    Text("03", color = MotionMint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                SectionTitle(stringResource(R.string.image_processing))
                 ChoiceRow(stringResource(R.string.capture_profile),
                     listOf(stringResource(R.string.native_profile), stringResource(R.string.performance)),
                     listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID), state.profile) {
