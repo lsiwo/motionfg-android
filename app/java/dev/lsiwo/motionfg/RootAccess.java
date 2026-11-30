@@ -34,9 +34,9 @@ final class RootAccess {
         try {
             process = new ProcessBuilder("su", "-c", DIAGNOSTIC_SCRIPT)
                     .redirectErrorStream(true).start();
-            if (!process.waitFor(7, TimeUnit.SECONDS)) {
+            if (!process.waitFor(30, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
-                return "Root command timed out. Check Magisk superuser settings.";
+                return "Root request timed out. Check the Magisk prompt and superuser settings.";
             }
             try (InputStream input = process.getInputStream();
                  ByteArrayOutputStream output = new ByteArrayOutputStream()) {
