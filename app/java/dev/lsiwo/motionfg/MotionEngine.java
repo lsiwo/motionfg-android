@@ -404,8 +404,9 @@ final class MotionEngine {
         cancelDisplayFrame();
         if (gpu == null || window == null) return;
         gpu.discardStage();
-        // Never block eglSwapBuffers on a display refresh. SurfaceFlinger still
-        // determines when a buffer is scanned out, but generation is timer-driven.
+        // VSync is opt-in: the default interval 0 avoids an intentional EGL refresh wait.
+        // SurfaceFlinger still owns final scanout; adaptive generation is scheduled from
+        // display callbacks independently of EGL's swap interval.
         swapBackpressure.reset();
         boolean intervalApplied = gpu.egl.swapInterval(vsyncEnabled ? 1 : 0);
         swapIntervalFree = !vsyncEnabled && intervalApplied;
