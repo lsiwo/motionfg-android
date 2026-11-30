@@ -858,6 +858,14 @@ final class MotionEngine {
                     gpu.estimate(pacer.front, pacer.target);
                     pipelineProfiler.recordNs(RenderPipelineProfiler.FLOW_ESTIMATE,
                             System.nanoTime() - motionStartedNs);
+                    pipelineProfiler.recordNs(RenderPipelineProfiler.FLOW_COARSE_SUBMIT,
+                            gpu.takeEstimateStageNs(0));
+                    pipelineProfiler.recordNs(RenderPipelineProfiler.SCENE_CUT_SUBMIT,
+                            gpu.takeEstimateStageNs(1));
+                    pipelineProfiler.recordNs(RenderPipelineProfiler.FLOW_FINE_SUBMIT,
+                            gpu.takeEstimateStageNs(2));
+                    pipelineProfiler.recordNs(RenderPipelineProfiler.MOTION_VALIDATE_SUBMIT,
+                            gpu.takeEstimateStageNs(3));
                 }
                 if (draw) {
                     int previous = pacer.holdFrame ? FramePacer.NONE : pacer.front;
