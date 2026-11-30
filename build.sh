@@ -101,14 +101,14 @@ if not match:
 opening = match.group(0)
 if re.search(r"\bpackage=", opening):
     raise SystemExit("Source manifest must not define package; use Gradle namespace")
-opening = opening[:-1] + ' package="dev.lsiwo.motionfg">'
+opening = opening[:-1] + ' package="dev.lsiwo.motionfg.root">'
 source = source[:match.start()] + opening + source[match.end():]
 Path(sys.argv[2]).write_text(source, encoding="utf-8")
 PYMANIFEST
 "$tools/aapt2" link -I "$android_jar" --manifest "$build/AndroidManifest.xml" \
     --java "$build/gen" -A "$project/app/assets" \
     --min-sdk-version 33 --target-sdk-version 35 \
-    --version-code 38 --version-name "1.3.0" \
+    --version-code 101 --version-name "0.1.1" \
     -o "$build/resources.apk" "$build/compiled.zip"
 
 {
