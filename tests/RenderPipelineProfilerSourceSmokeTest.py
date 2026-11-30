@@ -12,7 +12,12 @@ for token in (
     "RenderPipelineProfiler.CAPTURE_LATCH",
     "RenderPipelineProfiler.PROBE_SUBMIT",
     "RenderPipelineProfiler.CAPTURE_SUBMIT",
-    "RenderPipelineProfiler.MOTION_SUBMIT",
+    "RenderPipelineProfiler.LUMA_PREFETCH",
+    "RenderPipelineProfiler.FLOW_ESTIMATE",
+    "RenderPipelineProfiler.FLOW_COARSE_SUBMIT",
+    "RenderPipelineProfiler.SCENE_CUT_SUBMIT",
+    "RenderPipelineProfiler.FLOW_FINE_SUBMIT",
+    "RenderPipelineProfiler.MOTION_VALIDATE_SUBMIT",
     "RenderPipelineProfiler.RENDER_SUBMIT",
     "RenderPipelineProfiler.STAGE_COPY_SUBMIT",
     "RenderPipelineProfiler.SWAP_CALL",
@@ -20,11 +25,24 @@ for token in (
     "RenderPipelineProfiler.DRAW_TICK",
     "RenderPipelineProfiler.SCHEDULER_LATENESS",
     "RenderPipelineProfiler.GPU_COMPLETION",
+    "RenderPipelineProfiler.VSYNC_DISPATCH",
+    "RenderPipelineProfiler.VSYNC_PERIOD",
+    "RenderPipelineProfiler.PRESENT_INTERVAL",
     "Pipeline profile (5s, CPU call times except gpuComplete):",
     "pipelineProfiler.recordPressure(missedDeadlines, replacedSourceFrames)",
 ):
     if token not in ENGINE:
         raise SystemExit(f"Render pipeline instrumentation guard failed: missing {token!r}")
+
+for token in (
+    "long takeEstimateStageNs(int stage)",
+    "estimateStageNs[0] = System.nanoTime() - stageStartedNs",
+    "estimateStageNs[1] = System.nanoTime() - stageStartedNs",
+    "estimateStageNs[2] = System.nanoTime() - stageStartedNs",
+    "estimateStageNs[3] = System.nanoTime() - stageStartedNs",
+):
+    if token not in VIDEO:
+        raise SystemExit(f"Per-pass motion timing guard failed: missing {token!r}")
 
 for token in (
     "int pendingRenderFenceCount()",
@@ -35,7 +53,15 @@ for token in (
         raise SystemExit(f"Pending render queue telemetry guard failed: missing {token!r}")
 
 for token in (
-    "static final int GPU_COMPLETION = 10",
+    "static final int GPU_COMPLETION = 11",
+    "static final int VSYNC_DISPATCH = 17",
+    "static final int VSYNC_PERIOD = 18",
+    "static final int PRESENT_INTERVAL = 19",
+    "static final int FLOW_COARSE_SUBMIT = 12",
+    "static final int SCENE_CUT_SUBMIT = 13",
+    "static final int FLOW_FINE_SUBMIT = 14",
+    "static final int MOTION_VALIDATE_SUBMIT = 15",
+    '"flowCoarse", "sceneCut", "flowFine", "motionValidate"',
     "void recordNs(int stage, long durationNs)",
     "void recordMillis(int stage, float durationMs)",
     "void recordPressure(long missed, long replaced)",
@@ -74,4 +100,4 @@ draw_end = ENGINE.index("private void reportPipelineHeartbeat()", draw_start)
 if "reportPipelineHeartbeat" in ENGINE[draw_start:draw_end]:
     raise SystemExit("Profiler heartbeat must not be invoked per rendered frame")
 
-print("Render pipeline profiler source guard passed: CPU submission/swap split, GPU completion separation, fixed-cadence idle heartbeat, bounded 5-second summaries, and diagnostics-only behavior.")
+print("Render pipeline profiler source guard passed: four motion passes measured separately as CPU submission times, swap split, GPU completion separation, fixed-cadence heartbeat and bounded summaries.")

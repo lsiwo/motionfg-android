@@ -430,6 +430,8 @@ internal fun MainScreen(
                 HorizontalDivider(color = MotionBorder)
                 SwitchRow(stringResource(R.string.low_latency), stringResource(R.string.shows_original_frames_immediately),
                     state.lowLatency) { onBooleanSetting(RenderSettings.LOW_LATENCY, it) }
+                SwitchRow(stringResource(R.string.force_vsync), stringResource(R.string.force_vsync_hint),
+                    state.vsync) { onBooleanSetting(RenderSettings.VSYNC, it) }
             }
 
             SectionCard {

@@ -345,7 +345,7 @@ public final class CaptureService extends Service {
         if (closing || !session.isActive() || engine == null || settings == null || settings.counter == enabled) return;
         settings = new RenderSettings(settings.fps, settings.factor, settings.motion, settings.hdr, enabled, settings.profile,
                 settings.canvasWidth, settings.canvasHeight, settings.lowLatency, settings.sdrWhite,
-                settings.adaptive, settings.targetFps);
+                settings.adaptive, settings.targetFps, settings.vsync);
         engine.setLiveSettings(settings);
         MotionOverlay overlay = MotionOverlay.getActive();
         if (overlay != null) overlay.setCounterEnabled(enabled);
@@ -369,11 +369,12 @@ public final class CaptureService extends Service {
                 .putBoolean(RenderSettings.LOW_LATENCY, changed.lowLatency)
                 .putInt(RenderSettings.SDR_WHITE, changed.sdrWhite)
                 .putBoolean(RenderSettings.ADAPTIVE, changed.adaptive)
-                .putInt(RenderSettings.TARGET_FPS, changed.targetFps).apply();
+                .putInt(RenderSettings.TARGET_FPS, changed.targetFps)
+                .putBoolean(RenderSettings.VSYNC, changed.vsync).apply();
         if (resourceChange) {
             changed = new RenderSettings(changed.fps, changed.factor, changed.motion, settings.hdr, changed.counter, changed.profile,
                     settings.canvasWidth, settings.canvasHeight, changed.lowLatency,
-                    changed.sdrWhite, changed.adaptive, changed.targetFps);
+                    changed.sdrWhite, changed.adaptive, changed.targetFps, changed.vsync);
             if (!deferredSettingsWarning) {
                 Toast.makeText(this, R.string.quality_resolution_changes_apply_next_session,
                         Toast.LENGTH_SHORT).show();

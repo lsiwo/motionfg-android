@@ -10,12 +10,12 @@ package dev.lsiwo.motionfg;
  */
 final class SwapBackpressurePolicy {
     private static final float EMA_WEIGHT = 0.25f;
-    private static final float ENTER_PERIODS = 1.50f;
-    private static final float EXIT_PERIODS = 0.65f;
-    private static final long MIN_ENTER_NS = 8_000_000L;
-    private static final long MIN_EXIT_NS = 2_000_000L;
+    private static final float ENTER_PERIODS = 0.80f;
+    private static final float EXIT_PERIODS = 0.50f;
+    private static final long MIN_ENTER_NS = 4_000_000L;
+    private static final long MIN_EXIT_NS = 1_500_000L;
     private static final long RECOVERY_DWELL_MS = 3_000L;
-    private static final int ENTER_SAMPLES = 3;
+    private static final int ENTER_SAMPLES = 2;
     private static final int EXIT_SAMPLES = 90;
 
     private float averageSwapMs;

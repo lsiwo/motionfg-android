@@ -297,8 +297,13 @@ if "CaptureProfile.values().length == 2" not in (ROOT / "tests/GenerationModePol
 motion_rebuild = glvideo.split("private void rebuildMotionAnalysis()", 1)[1].split("private void configureMotionGrid()", 1)[0]
 if "deleteTextures(fineLuma)" in motion_rebuild or "deleteTextures(coarseLuma)" in motion_rebuild:
     fail("Live mode changes should retain source luminance textures when their dimensions are unchanged")
-if "max(abs(best.x / px.x), abs(best.y / px.y)) >= 7.5" not in flow_shader or "edgeBase + vec2(x, y) * px * 8.0" not in flow_shader:
-    fail("Coarse optical-flow search does not expand when motion reaches its search border")
+if ("float ringThreshold = quality == 0 ? 5.5 : 7.5;" not in flow_shader
+        or "float coarseDisplacement = max(abs(best.x / px.x), abs(best.y / px.y));" not in flow_shader
+        or "refine == 0 && coarseDisplacement >= ringThreshold" not in flow_shader
+        or "edgeBase + vec2(x, y) * px * 8.0" not in flow_shader
+        or "coarseDisplacement = max(abs(best.x / px.x), abs(best.y / px.y));" not in flow_shader
+        or "if (quality == 0 && score > 0.018 && coarseDisplacement >= ringThreshold)" not in flow_shader):
+    fail("Coarse optical-flow search does not expand adaptively when motion reaches its search border")
 if "vec2 edgeBaseGrid = edgeBase / (px * 2.0);" not in flow_shader or "vec2 candidateGrid = edgeBaseGrid + vec2(x, y) * 4.0;" not in flow_shader or "> float(radius) + 0.25" not in flow_shader:
     fail("Expanded coarse-flow ring must skip positions already covered by the regular coarse lattice")
 if "bool rememberPriorVector(vec2 candidate, inout vec2 seen[10], inout int count)" not in flow_shader or "seenPrior[0] = vec2(0.0);" not in flow_shader or flow_shader.count("if (rememberPriorVector(priorMotion, seenPrior, seenPriorCount))") != 2:

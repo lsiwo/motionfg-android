@@ -12,23 +12,34 @@ final class RenderPipelineProfiler {
     static final int CAPTURE_LATCH = 0;
     static final int PROBE_SUBMIT = 1;
     static final int CAPTURE_SUBMIT = 2;
-    static final int MOTION_SUBMIT = 3;
-    static final int RENDER_SUBMIT = 4;
-    static final int STAGE_COPY_SUBMIT = 5;
-    static final int SWAP_CALL = 6;
-    static final int FENCE_POLL = 7;
-    static final int DRAW_TICK = 8;
-    static final int SCHEDULER_LATENESS = 9;
-    static final int GPU_COMPLETION = 10;
-    private static final int STAGE_COUNT = 11;
+    static final int LUMA_PREFETCH = 3;
+    static final int FLOW_ESTIMATE = 4;
+    static final int RENDER_SUBMIT = 5;
+    static final int STAGE_COPY_SUBMIT = 6;
+    static final int SWAP_CALL = 7;
+    static final int FENCE_POLL = 8;
+    static final int DRAW_TICK = 9;
+    static final int SCHEDULER_LATENESS = 10;
+    static final int GPU_COMPLETION = 11;
+    static final int FLOW_COARSE_SUBMIT = 12;
+    static final int SCENE_CUT_SUBMIT = 13;
+    static final int FLOW_FINE_SUBMIT = 14;
+    static final int MOTION_VALIDATE_SUBMIT = 15;
+    static final int WARP_SUBMIT = 16;
+    static final int VSYNC_DISPATCH = 17;
+    static final int VSYNC_PERIOD = 18;
+    static final int PRESENT_INTERVAL = 19;
+    private static final int STAGE_COUNT = 20;
 
     private static final long[] BUCKET_LIMITS_NS = {
             250_000L, 500_000L, 1_000_000L, 2_000_000L,
             4_000_000L, 8_000_000L, 16_000_000L
     };
     private static final String[] STAGE_NAMES = {
-            "latch", "probe", "capture", "motion", "render",
-            "stageCopy", "swap", "fencePoll", "tick", "late", "gpuComplete"
+            "latch", "probe", "capture", "lumaPrefetch", "flowEstimate", "render",
+            "stageCopy", "swap", "fencePoll", "tick", "late", "gpuComplete",
+            "flowCoarse", "sceneCut", "flowFine", "motionValidate", "warpSubmit",
+            "vsyncDispatch", "vsyncPeriod", "presentInterval"
     };
     private static final String[] P95_LIMITS = {
             "<=0.25", "<=0.5", "<=1", "<=2", "<=4", "<=8", "<=16", ">16"

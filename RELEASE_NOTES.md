@@ -1,3 +1,19 @@
+# Motion FG 1.3.0 — adaptive low-FPS motion reconstruction and frame pacing
+
+- Extend FAST optical-flow search with a bounded outer-ring rescue, gated by boundary evidence and residual motion score.
+- Detect sustained EGL swap backpressure earlier and switch to display-paced staging with hysteretic recovery.
+- Add a persistent, live VSync control in the main UI and in-game panel. Default off requests EGL swap interval 0; enabling requests interval 1.
+- Add separate telemetry for VSync dispatch, VSync period and successful presentation intervals, alongside per-pass CPU submission timings.
+- Preserve Native and Performance profiles, Android 13+ support and fresh-source-frame fallback when reconstruction cannot complete in time.
+- The compositor still controls final scanout; device drivers may reject EGL swap-interval requests.
+- The engine uses MediaProjection-composited frames and classic optical flow; it does not receive game motion vectors/depth and is not an NVIDIA DLSS implementation.
+
+See the [complete English 1.3.0 notes](release-notes/v1.3.0.en.md) and [Russian 1.3.0 notes](release-notes/v1.3.0.ru.md).
+
+**Validation:** Linux and Windows CI, Android tests, lint, build parity and runtime integrity must pass on the final release candidate. CI does not replace physical-device testing. No numerical FPS or latency uplift is claimed without matched POCO F4 GT measurements.
+
+---
+
 # Motion FG 1.2.2 — Liquid Glass UI and Android system-bar compatibility
 
 ## Interface and usability

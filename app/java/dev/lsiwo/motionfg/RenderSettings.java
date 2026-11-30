@@ -14,6 +14,7 @@ final class RenderSettings {
     static final String SDR_WHITE = "sdr_white";
     static final String ADAPTIVE = "adaptive_generation";
     static final String TARGET_FPS = "target_output_fps";
+    static final String VSYNC = "force_vsync";
     static final int DEFAULT_WHITE = 203;
     static final int DEFAULT_TARGET_FPS = 120;
     static final int MIN_TARGET_FPS = AdaptiveBudgetPolicy.MIN_FPS;
@@ -25,12 +26,19 @@ final class RenderSettings {
     static final int SDR = 0, HDR10 = 1;
 
     final int fps, factor, motion, hdr, sdrWhite, canvasWidth, canvasHeight, targetFps;
-    final boolean counter, lowLatency, adaptive;
+    final boolean counter, lowLatency, adaptive, vsync;
     final CaptureProfile profile;
 
     RenderSettings(int fps, int factor, int motion, int hdr,
             boolean counter, CaptureProfile profile, int canvasWidth, int canvasHeight,
             boolean lowLatency, int sdrWhite, boolean adaptive, int targetFps) {
+        this(fps, factor, motion, hdr, counter, profile, canvasWidth, canvasHeight,
+                lowLatency, sdrWhite, adaptive, targetFps, false);
+    }
+
+    RenderSettings(int fps, int factor, int motion, int hdr,
+            boolean counter, CaptureProfile profile, int canvasWidth, int canvasHeight,
+            boolean lowLatency, int sdrWhite, boolean adaptive, int targetFps, boolean vsync) {
         this.fps = fps == 0 || fps == 24 || fps == 30 || fps == 45
                 || fps == 60 || fps == 90 || fps == 120 ? fps : 30;
         this.factor = Math.max(1, Math.min(MAX_FACTOR, factor));
@@ -47,6 +55,7 @@ final class RenderSettings {
         this.sdrWhite = Math.max(100, Math.min(300, sdrWhite));
         this.adaptive = adaptive;
         this.targetFps = legalTarget(targetFps) ? targetFps : DEFAULT_TARGET_FPS;
+        this.vsync = vsync;
     }
 
     int profileId() { return profile.persistedId(); }
@@ -65,7 +74,7 @@ final class RenderSettings {
                 p.getBoolean(CaptureService.COUNTER, true), profile, p.getInt(CANVAS_WIDTH, 0),
                 p.getInt(CANVAS_HEIGHT, 0), p.getBoolean(LOW_LATENCY, true),
                 p.getInt(SDR_WHITE, DEFAULT_WHITE), p.getBoolean(ADAPTIVE, true),
-                p.getInt(TARGET_FPS, DEFAULT_TARGET_FPS));
+                p.getInt(TARGET_FPS, DEFAULT_TARGET_FPS), p.getBoolean(VSYNC, false));
     }
 
     static RenderSettings fromIntent(Intent i) {
@@ -75,7 +84,8 @@ final class RenderSettings {
                 i.getBooleanExtra(CaptureService.COUNTER, true), profile,
                 i.getIntExtra(CANVAS_WIDTH, 0), i.getIntExtra(CANVAS_HEIGHT, 0),
                 i.getBooleanExtra(LOW_LATENCY, true), i.getIntExtra(SDR_WHITE, DEFAULT_WHITE),
-                i.getBooleanExtra(ADAPTIVE, true), i.getIntExtra(TARGET_FPS, DEFAULT_TARGET_FPS));
+                i.getBooleanExtra(ADAPTIVE, true), i.getIntExtra(TARGET_FPS, DEFAULT_TARGET_FPS),
+                i.getBooleanExtra(VSYNC, false));
     }
 
     Intent put(Intent i) {
@@ -83,7 +93,7 @@ final class RenderSettings {
                 .putExtra(HDR, hdr).putExtra(CaptureService.COUNTER, counter)
                 .putExtra(PROFILE, profile.persistedId()).putExtra(CANVAS_WIDTH, canvasWidth)
                 .putExtra(CANVAS_HEIGHT, canvasHeight).putExtra(LOW_LATENCY, lowLatency)
-                .putExtra(SDR_WHITE, sdrWhite).putExtra(ADAPTIVE, adaptive).putExtra(TARGET_FPS, targetFps);
+                .putExtra(SDR_WHITE, sdrWhite).putExtra(ADAPTIVE, adaptive).putExtra(TARGET_FPS, targetFps).putExtra(VSYNC, vsync);
     }
 
     static String meter(int game, int output) {
