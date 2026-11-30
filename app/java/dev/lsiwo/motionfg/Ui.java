@@ -24,12 +24,12 @@ import android.widget.TextView;
 
 final class Ui {
     static final int DARK = 0xff080e18;
-    static final int CARD = 0xe91a2a3b;
-    static final int CONTROL = 0xd0263d51;
+    static final int CARD = 0xb51b2c40;
+    static final int CONTROL = 0xa92a3d52;
     static final int INK = 0xfff4f8ff;
     static final int SOFT = 0xffafc0d3;
     static final int LIME = 0xff8af0ca;
-    private static final int BORDER = 0x88618c91;
+    private static final int BORDER = 0x776b9d9a;
     static String[] factorLabels() {
         return new String[] { AppText.get(R.string.off), "×2", "×3", "×4", "×5", "×6" };
     }
@@ -240,11 +240,11 @@ final class Ui {
         LinearLayout panel = vertical(c);
         GradientDrawable backdrop = highlight
                 ? new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        new int[] { 0xff1c4847, 0xff1b3447, 0xff17283b })
+                        new int[] { 0xd92b5a58, 0xc9224054, 0xb81a2b40 })
                 : new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        new int[] { 0xe92a4052, 0xe01b2c40, 0xe8172939 });
+                        new int[] { 0xc92d4357, 0xb51e3045, 0xa918293b });
         backdrop.setCornerRadius(dp(c, 23));
-        backdrop.setStroke(dp(c, 1), highlight ? 0xff436269 : BORDER);
+        backdrop.setStroke(dp(c, 1), highlight ? 0x998af2d0 : BORDER);
         panel.setBackground(backdrop);
         panel.setElevation(dp(c, highlight ? 3 : 1));
         int pad = dp(c, 17);
