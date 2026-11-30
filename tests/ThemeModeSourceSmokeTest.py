@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Guard the persisted AMOLED/Light theme and keep appearance changes out of the renderer."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MAIN = (ROOT / "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt").read_text(encoding="utf-8")
+UI = (ROOT / "app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt").read_text(encoding="utf-8")
+GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+MANIFEST = (ROOT / "app/AndroidManifest.xml").read_text(encoding="utf-8")
+
+checks = {
+    "theme is persisted": 'prefs.edit().putInt(key, value).apply()' in MAIN and '"theme_mode"' in MAIN,
+    "appearance does not restart capture": 'if (key != "theme_mode") notifyRunningService()' in MAIN,
+    "two theme choices are exposed": 'R.string.theme_amoled' in UI and 'R.string.theme_light' in UI,
+    "Android Monet dynamic colors are used": 'dynamicLightColorScheme(context)' in UI and 'dynamicDarkColorScheme(context)' in UI,
+    "AMOLED palette uses true black": 'background = Color(0xFF000000)' in UI,
+    "system bar icon contrast follows selected theme": 'SYSTEM_UI_FLAG_LIGHT_STATUS_BAR' in UI and 'SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR' in UI,
+    "adaptive launcher icon is registered": 'android:icon="@mipmap/ic_launcher"' in MANIFEST,
+    "version is 1.2.2": 'versionCode = 37' in GRADLE and 'versionName = "1.2.2"' in GRADLE,
+}
+failed = [name for name, ok in checks.items() if not ok]
+if failed:
+    raise SystemExit("Theme source guard failed: " + ", ".join(failed))
+print("Theme source guard passed: persistent AMOLED/Light, Monet accents, system bars, adaptive icon and 1.2.2 version.")
