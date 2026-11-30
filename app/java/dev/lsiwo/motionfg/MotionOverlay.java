@@ -369,7 +369,7 @@ public final class MotionOverlay extends AccessibilityService {
             meter.setTextColor(Ui.LIME);
         }
         if (bubble != null) {
-            bubble.setTextColor(Ui.DARK);
+            bubble.setTextColor(Ui.ACCENT_INK);
             bubble.setBackground(new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(0x550d121c),
                     Ui.surface(this, Ui.LIME, Ui.BORDER, 16), null));
