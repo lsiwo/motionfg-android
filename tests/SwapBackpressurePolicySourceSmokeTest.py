@@ -24,9 +24,9 @@ if "swapBackpressure.requiresStaging()" not in ENGINE.split("private void update
     raise SystemExit("Presentation mode selection does not honor swap backpressure state")
 
 for token in (
-    "ENTER_PERIODS = 1.50f",
-    "EXIT_PERIODS = 0.65f",
-    "ENTER_SAMPLES = 3",
+    "ENTER_PERIODS = 0.80f",
+    "EXIT_PERIODS = 0.50f",
+    "ENTER_SAMPLES = 2",
     "EXIT_SAMPLES = 90",
     "RECOVERY_DWELL_MS = 3_000L",
     "averageSwapMs += EMA_WEIGHT * (sampleMs - averageSwapMs)",
