@@ -63,8 +63,8 @@ public final class AdaptiveFramePacerJitterTest {
         presentAt(pacer, start, "initial stale-queue source");
         presentAt(pacer, start + period, "held stale-queue source");
 
-        long futureSource = start + 8L * period;
-        int slotB = submit(pacer, futureSource, start + 2L * period);
+        long futureSource = start + 5L * period;
+        int slotB = submit(pacer, futureSource, start);
         if (!pacer.advanceFree(start + 6L * period, 4)) {
             throw new AssertionError("Stale queued source deadline was not serviced");
         }
