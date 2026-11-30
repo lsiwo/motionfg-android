@@ -12,13 +12,7 @@ Motion FG is an Android frame-interpolation project for game-screen capture and 
 
 The project UI is organized into four views. The screenshots below are the reference captures supplied for the 1.2 interface.
 
-| Game dashboard | Frame generation |
-|---|---|
-| ![Game dashboard](docs/screenshots/game-dashboard.webp) | ![Frame generation](docs/screenshots/frame-generation.webp) |
-
-| Video laboratory | MP4 export settings |
-|---|---|
-| ![Video laboratory](docs/screenshots/video-laboratory.webp) | ![MP4 export settings](docs/screenshots/mp4-export-settings.webp) |
+Screenshot assets are not yet present in the repository; the gallery will be enabled once the original image files are committed.
 
 
 
