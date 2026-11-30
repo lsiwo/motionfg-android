@@ -71,6 +71,18 @@ if 'completedFenceLatencySamples = 0;' not in VIDEO:
     raise SystemExit("Closing the renderer must discard pending latency aggregates")
 if 'gpu.setAdaptiveTier(combined)' not in ENGINE or 'Math.max(gpuBudget.tier(), thermalBudget.tier())' not in ENGINE:
     raise SystemExit("Combined GPU/thermal budget decisions are not applied to the motion grid")
+
+configure_start = ENGINE.index("private void configureSource()")
+configure_end = ENGINE.index("void setOutput(", configure_start)
+configure = ENGINE[configure_start:configure_end]
+if configure.index("gpu.setGeometry(candidate)") > configure.index('applyCombinedAdaptiveTier(true, "capture geometry configured")'):
+    raise SystemExit("GPU/thermal baseline must be applied only after prepared motion grids exist")
+if 'applyCombinedAdaptiveTier(true, "GPU pipeline created")' in ENGINE:
+    raise SystemExit("Do not apply motion-grid tier before source geometry exists")
+for token in ('append(",adaptiveTier=")', 'append(",preparedTiers=")',
+              'append(",gpuBudget=")', 'append(",thermalBudget=")', 'append(",staged=")'):
+    if token not in ENGINE:
+        raise SystemExit(f"Adaptive runtime telemetry missing {token!r}")
 if 'gpuBudget.resetToFloor(deviceFloor)' not in ENGINE or 'thermalBudget.resetToFloor(deviceFloor)' not in ENGINE:
     raise SystemExit("Explicit profile changes must reset adaptive controllers to the device-safe baseline")
 

@@ -1,3 +1,14 @@
+# Motion FG 1.2.1 — source-bounded pacing and stale input-queue shedding
+
+- Keep the adaptive content clock anchored to the latest genuine capture while no valid source pair is available. The scheduler no longer advances beyond available input content during a capture gap.
+- Detect source frames that have waited in the engine/render queue longer than the larger of three output periods or half the estimated source cadence. Promote such frames as genuine images rather than spending GPU time on an optical-flow pass whose result is already stale.
+- Fresh frame pairs continue through the existing bidirectional, confidence-aware motion reconstruction and normal adaptive phase progression.
+- Expand jitter regression coverage to 165 source/target combinations, including 8–45 FPS input and 15–45 FPS output; add a deterministic stale-queue test.
+- Preserve Native/Performance processing profiles and existing resolution/quality budgets; no unmeasured shader or capture-scale reductions are introduced.
+
+**Test device:** all physical-device testing and performance profiling are conducted on **POCO F4 GT**. Automated tests and Linux/Windows CI are supplementary and do not reproduce the phone's real game load. Compare the same scene on 1.2.0 and 1.2.1 at low source FPS and check GPU load, missed deadlines and device temperature. No universal stutter elimination or FPS/latency uplift is claimed before physical-device measurement.
+---
+
 # Motion FG 1.2.0
 
 Liquid Glass-inspired interface refresh, draggable FPS counter, Android System UI coexistence, display-vsync adaptive pacing with drift-free timeline commits, adaptive EGL swap-backpressure scheduling, and expanded Native/Performance stability and regression coverage. No measured FPS uplift or latency reduction is claimed before target-device profiling. Adaptive scheduling is aligned to Choreographer frame callbacks; transient Android System UI hides only generated pixels and never pauses capture.

@@ -7,8 +7,10 @@ public final class AdaptiveFramePacerJitterTest {
     private static final long SECOND = 1_000_000_000L;
 
     public static void main(String[] args) {
-        int[] targets = { 60, 90, 120, 144, 165, 180, 240 };
-        int[] sources = { 10, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
+        int[] targets = { 15, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
+        int[] sources = { 8, 10, 12, 15, 20, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
+        sourceTimestampPastOutputDeadlineSkipsMotion();
+        staleQueuedSourceSkipsMotion();
         int cases = 0;
         for (int target : targets) {
             for (int source : sources) {
@@ -18,6 +20,72 @@ public final class AdaptiveFramePacerJitterTest {
         }
         System.out.println("Adaptive jitter test passed: " + cases
                 + " input/target combinations, fixed output cadence, finite phases");
+    }
+
+    /**
+     * A callback can be delivered immediately after its source timestamp has
+     * already reached the display's current output deadline. No future motion
+     * interval exists to reconstruct, so promote the genuine frame immediately.
+     */
+    private static void sourceTimestampPastOutputDeadlineSkipsMotion() {
+        FramePacer pacer = new FramePacer(0);
+        pacer.setAdaptive(true, 60);
+        pacer.setLowLatency(false);
+        long start = 12_000_000_000L;
+        long period = SECOND / 60L;
+        submit(pacer, start, start);
+        presentAt(pacer, start, "initial source");
+        presentAt(pacer, start + period, "first held output");
+        presentAt(pacer, start + 2L * period, "second held output");
+
+        long frameBTime = start + 2L * period;
+        int slotB = submit(pacer, frameBTime, frameBTime + 1_000_000L);
+        if (!pacer.advanceFree(start + 5L * period, 4)) {
+            throw new AssertionError("Late B output deadline was not serviced");
+        }
+        if (!pacer.holdFrame || pacer.startPair || pacer.target != slotB) {
+            throw new AssertionError("Source timestamp older than two output periods must be promoted directly");
+        }
+        pacer.presented();
+    }
+
+    /**
+     * Defend against clock/queue mismatches too: an old queued frame is not worth
+     * an optical-flow pass even when its timestamp still appears slightly ahead.
+     */
+    private static void staleQueuedSourceSkipsMotion() {
+        FramePacer pacer = new FramePacer(0);
+        pacer.setAdaptive(true, 60);
+        pacer.setLowLatency(false);
+        long start = 18_000_000_000L;
+        long period = SECOND / 60L;
+        submit(pacer, start, start);
+        presentAt(pacer, start, "initial stale-queue source");
+        presentAt(pacer, start + period, "held stale-queue source");
+
+        long futureSource = start + 5L * period;
+        int slotB = submit(pacer, futureSource, start);
+        if (!pacer.advanceFree(start + 6L * period, 4)) {
+            throw new AssertionError("Stale queued source deadline was not serviced");
+        }
+        if (!pacer.holdFrame || pacer.startPair || pacer.target != slotB) {
+            throw new AssertionError("An over-age queued source must bypass motion estimation");
+        }
+        pacer.presented();
+    }
+
+    private static int submit(FramePacer pacer, long timestamp, long arrivalTime) {
+        int slot = pacer.captureSlot(3);
+        if (slot == FramePacer.NONE) throw new AssertionError("No free source slot");
+        pacer.submit(slot, timestamp, arrivalTime);
+        return slot;
+    }
+
+    private static void presentAt(FramePacer pacer, long timestamp, String label) {
+        if (!pacer.advanceFree(timestamp, 4)) {
+            throw new AssertionError("Output tick not scheduled: " + label);
+        }
+        pacer.presented();
     }
 
     private static void simulate(int sourceFps, int targetFps, long seed) {

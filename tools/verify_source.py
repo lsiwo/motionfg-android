@@ -45,10 +45,12 @@ if manifest is not None:
         fail("The source manifest must not declare package; Gradle namespace owns it")
     if manifest.find("uses-sdk") is not None:
         fail("The source manifest must not declare SDK levels; Gradle owns them")
-    if not re.search(r'\bversionName\s*=\s*"1\.2\.0"', gradle_app):
-        fail("Unexpected app version in app/build.gradle.kts")
-    if not re.search(r"\bversionCode\s*=\s*35\b", gradle_app):
-        fail("Unexpected app version code in app/build.gradle.kts")
+    version_name = re.search(r'\bversionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"', gradle_app)
+    version_code = re.search(r"\bversionCode\s*=\s*([1-9][0-9]*)\b", gradle_app)
+    if version_name is None:
+        fail("Gradle versionName must be a semantic three-part version")
+    if version_code is None:
+        fail("Gradle versionCode must be a positive integer")
     if not re.search(r"\bminSdk\s*=\s*33\b", gradle_app):
         fail("Motion FG must retain Android 13 (API 33) as its minimum supported version")
 

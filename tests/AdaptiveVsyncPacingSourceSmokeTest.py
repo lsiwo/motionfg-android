@@ -33,7 +33,7 @@ require("pacer.advanceFree(now, factor)" in ENGINE,
 # Late callbacks may skip output deadlines, but source-content phases advance
 # only one target period per successfully presented frame.
 advance_start = PACER.index("private boolean advanceAdaptive(long now)")
-advance_end = PACER.index("private void beginAdaptivePair()", advance_start)
+advance_end = PACER.index("private void beginAdaptivePair(long scheduledContentTime, long now)", advance_start)
 advance = PACER[advance_start:advance_end]
 require("pendingContentTime = scheduledContentTime;" in advance
         and "pendingOutputTime = outputAt;" in advance,
@@ -43,6 +43,10 @@ require("long scheduledContentTime = contentTime;" in advance
         "Late VSync callbacks may skip output deadlines but must not jump source-content phases")
 require("pendingMissedDeadlines = skipped;" in advance,
         "Missed display periods must be retained until presentation succeeds")
+require("private void beginAdaptivePair(long scheduledContentTime, long now)" in PACER,
+        "Source-pair promotion must receive queue age clock")
+require("now - arrival > staleThreshold" in PACER,
+        "Stale queued source frames must bypass delayed motion estimation")
 require(re.search(r"\bnextOutputAt\s*=(?!=)", advance) is None,
         "A failed output submission must not consume the next output deadline")
 presented_start = PACER.index("void presented()")

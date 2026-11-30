@@ -321,13 +321,14 @@ final class FramePacer {
             frontTime = pairTime;
             pair = NONE;
             pairDuration = 0;
-            if (pending != NONE) beginAdaptivePair();
+            if (pending != NONE) beginAdaptivePair(scheduledContentTime, now);
         }
-        if (pair == NONE && pending != NONE) beginAdaptivePair();
+        if (pair == NONE && pending != NONE) beginAdaptivePair(scheduledContentTime, now);
 
         if (pair == NONE) {
-            // No live interval. Hold the newest genuine capture and pause content time;
-            // wall-clock output pacing continues independently.
+            // No live interval is available. Hold the latest genuine capture and keep
+            // content time anchored to it; advancing without a second endpoint would
+            // let the scheduler outrun the source and skip the next useful motion pair.
             target = front;
             time = 1f;
             factor = 1;
@@ -351,9 +352,9 @@ final class FramePacer {
             }
         }
 
-        // A held frame while waiting for the next source capture must not move
-        // the content clock. Once a real pair exists, even its phase-zero frame
-        // commits one target period so interpolation can progress on later ticks.
+        // Commit content time only while a valid source pair is active. When the
+        // next capture is not available, holding the front frame must not advance
+        // beyond the last known source timestamp.
         pendingContentAdvance = pair != NONE;
         pendingOutputTime = outputAt;
         pendingContentTime = scheduledContentTime;
@@ -363,17 +364,38 @@ final class FramePacer {
     }
 
     /**
-     * Starts an interval between the front capture and the newest one. Only an interval
-     * with a non-positive span or a capture-clock discontinuity is shown as a genuine
-     * frame instead of being synthesised; every other span has a well-defined phase for
-     * the content clock, including spans shorter than one target period.
+     * Starts an interval between the front capture and the newest one. A source
+     * frame that has been sitting in the input queue for multiple output periods is
+     * no longer useful for motion reconstruction: promote that genuine frame instead
+     * of spending a full optical-flow pass on a stale pair. Fresh pairs retain the
+     * normal phase-accurate interpolation path.
      */
-    private void beginAdaptivePair() {
-        pair = pending;
-        pairTime = pendingTime;
+    private void beginAdaptivePair(long scheduledContentTime, long now) {
+        int next = pending;
+        long nextTime = pendingTime;
+        long arrival = pendingArrival;
         pending = NONE;
         pendingArrival = 0;
 
+        long staleThreshold = Math.max(targetPeriod * 3L,
+                Math.max(1L, Math.max(capturePeriod, effectiveInputPeriod()) / 2L));
+        boolean sourceAlreadyConsumed = scheduledContentTime + TIMER_TOLERANCE >= nextTime;
+        boolean displayWindowExpired = now > nextTime
+                && now - nextTime > 2L * Math.max(1L, targetPeriod);
+        boolean inputQueueStale = arrival > 0L && now > arrival
+                && now - arrival > staleThreshold;
+        if (sourceAlreadyConsumed || displayWindowExpired || inputQueueStale) {
+            front = next;
+            frontTime = nextTime;
+            pair = NONE;
+            pairDuration = 0;
+            factor = 1;
+            step = 0;
+            return;
+        }
+
+        pair = next;
+        pairTime = nextTime;
         long span = pairTime - frontTime;
         long cadence = Math.max(capturePeriod, effectiveInputPeriod());
         double ratio = span > 0 ? span / (double) Math.max(1L, targetPeriod) : 0.0;

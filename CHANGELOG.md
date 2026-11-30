@@ -1,5 +1,17 @@
 # Motion FG changes
 
+## 1.2.1 — source-bounded frame pacing and stale-queue shedding
+
+- Keep adaptive content time anchored to the last genuine source frame when no valid source pair is available. The scheduler no longer advances beyond known input content while it waits for the next capture, preserving the full future interpolation interval instead of consuming it without a second endpoint.
+- Detect input frames that have waited in the engine/render queue longer than the larger of three output periods or half the estimated source cadence. Promote those frames as genuine source images rather than launching a costly optical-flow pass on already-stale input.
+- Keep fresh source pairs on the existing bidirectional, confidence-aware reconstruction path; preserve normal phase progression, Native/Performance budgets and target cadence.
+- Expand adaptive jitter coverage to 165 source/target combinations, including 8–45 FPS input and 15–45 FPS output, and add a deterministic stale-queue regression.
+- No shader, capture-resolution or motion-search quality reductions are introduced without device A/B evidence.
+
+Test device: all physical-device testing and performance profiling are conducted on **POCO F4 GT**. Linux and Windows CI are supplementary and do not replace this handset validation.
+
+Validation: Linux and Windows CI must pass scheduler, queue-age, optical-flow regression, runtime integrity, Android lint and build parity. A POCO F4 GT run is required to establish whether queue shedding reduces visible stutter under real GPU load; no FPS uplift or complete stutter elimination is claimed before measurement.
+
 ## 1.2.0 — full interface refresh, overlay input and render stability
 
 - Rebuild the game and video dashboards with a clearer output-target hero, live/standby status, grouped settings and refreshed visual hierarchy.

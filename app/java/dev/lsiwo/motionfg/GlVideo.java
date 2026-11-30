@@ -205,7 +205,9 @@ final class GlVideo implements AutoCloseable {
     int maxTextureSize() { return textureLimit; }
     String rendererName() { return rendererName; }
     boolean hasMotionAnalysis() { return !motionUnavailable && maxAvailableAdaptiveTier >= 0; }
+    int adaptiveTier() { return adaptiveTier; }
     int minPreparedAdaptiveTier() { return Math.max(0, minAvailableAdaptiveTier); }
+    int maxPreparedAdaptiveTier() { return Math.max(0, maxAvailableAdaptiveTier); }
     ColorSignal captureSignal() { return lastSignal; }
 
     void setSdrWhite(int nits) { sdrWhite = nits; }
@@ -254,7 +256,7 @@ final class GlVideo implements AutoCloseable {
      * Change internal motion-vector density after sustained GPU overload/headroom.
      * Must be called on the GL-owning thread; no input Surface is recreated.
      */
-    int maxPreparedAdaptiveTier() { return Math.max(0, maxAvailableAdaptiveTier); }
+
 
     int setAdaptiveTier(int nextTier) {
         int highestPrepared = maxPreparedAdaptiveTier();

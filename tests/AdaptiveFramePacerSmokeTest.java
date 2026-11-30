@@ -147,19 +147,19 @@ public final class AdaptiveFramePacerSmokeTest {
 
         int nextSlot = pacer.captureSlot(3);
         long nextSource = start + sourcePeriod;
-        pacer.submit(nextSlot, nextSource, nextSource);
+        pacer.submit(nextSlot, nextSource, nextSource + 1_000_000L);
         if (!pacer.advanceFree(nextSource, 6)) {
             throw new AssertionError("The first output after the next source frame was not emitted");
         }
+        if (!pacer.holdFrame || !pacer.startPair) {
+            throw new AssertionError("A fresh source interval must start motion analysis at phase zero");
+        }
         pacer.presented();
 
-        if (!pacer.advanceFree(nextSource + outputPeriod, 6)) {
-            throw new AssertionError("First interpolation phase was not emitted");
-        }
-        if (pacer.holdFrame || pacer.target != nextSlot
+        if (!pacer.advanceFree(nextSource + outputPeriod, 6)
+                || pacer.holdFrame || pacer.target != nextSlot
                 || Math.abs(pacer.time - 0.25f) > 0.03f) {
-            throw new AssertionError("Content clock ran ahead during source wait; expected phase 0.25, got "
-                    + pacer.time + " (hold=" + pacer.holdFrame + ")");
+            throw new AssertionError("The fresh source pair must produce its first 0.25 interpolation phase");
         }
         pacer.presented();
     }
