@@ -1,20 +1,16 @@
 # Motion FG для Android
 
+[![Android 13+](https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/13) [![OpenGL ES 3.0](https://img.shields.io/badge/Graphics-OpenGL%20ES%203.0-6C8EBF)](https://www.khronos.org/opengles/) [![License](https://img.shields.io/github/license/lsiwo/motionfg-android)](LICENSE)
+
 [English](README.md) · [Сайт проекта](https://lsiwo.github.io/motionfg-android/) · [История изменений](RELEASE_NOTES.ru.md) · [Архитектура](docs/ARCHITECTURE.md) · [Сборка](BUILDING.ru.md)
 
 Motion FG — Android-проект генерации промежуточных кадров для захвата игр и экспорта видео. Приложение получает уже собранное изображение через Android `MediaProjection`, оценивает движение с помощью optical flow на OpenGL ES и формирует промежуточные фазы. Это не интеграция с игровым движком: приложение не получает настоящие игровые motion vectors или depth buffer.
 
 ## Скриншоты
 
-Ниже показаны главный экран Game, параметры генерации кадров, лаборатория Video и настройки экспорта MP4.
+В интерфейсе четыре основных раздела: главный экран Game, параметры генерации кадров, лаборатория Video и настройки экспорта MP4. Файлы скриншотов будут добавлены сюда после загрузки изображений в репозиторий.
 
-| Главный экран Game | Генерация кадров |
-|---|---|
-| ![Главный экран Game](docs/screenshots/game-dashboard.jpg) | ![Параметры генерации](docs/screenshots/frame-generation.jpg) |
-
-| Лаборатория Video | Настройки экспорта MP4 |
-|---|---|
-| ![Лаборатория Video](docs/screenshots/video-laboratory.jpg) | ![Настройки MP4](docs/screenshots/mp4-settings.jpg) |
+**Разделы интерфейса:** Game · Генерация кадров · Video laboratory · Настройки экспорта MP4.
 
 ## Два режима обработки
 
@@ -32,6 +28,10 @@ Motion FG — Android-проект генерации промежуточных
 - Каждая сессия захвата требует системного разрешения `MediaProjection`. На Android 14+ по умолчанию открывается системный выбор одного приложения или всего дисплея; при необходимости можно принудительно включить весь экран. Android 13 использует полноэкранный захват.
 - MediaProjection передаёт готовое сведённое изображение. Быстрые повороты камеры, motion blur, частицы, прозрачность, появление объектов и смена сцены всё ещё могут вызывать артефакты.
 - Motion FG использует классический optical flow, а не обученную модель генерации кадров NVIDIA DLSS или Lossless Scaling. Эквивалентное качество или задержка не заявляются.
+
+## Контрольное устройство
+
+**POCO F4 GT** — основной смартфон проекта для физических испытаний и профилирования производительности непосредственно на телефоне. Автотесты и CI на компьютерах учитываются отдельно и не выдаются за испытания на смартфоне.
 
 ## Диагностика и логи приложения
 
