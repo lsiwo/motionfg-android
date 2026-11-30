@@ -5,21 +5,21 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <application android:name=".AppText" android:localeConfig="@xml/app_languages"
+    <application android:name="dev.lsiwo.motionfg.AppText" android:localeConfig="@xml/app_languages"
         android:label="Motion FG Root 0.1.1" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false" android:theme="@style/MotionTheme">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name="dev.lsiwo.motionfg.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".RootDiagnosticsActivity" android:exported="false" />
-        <activity android:name=".DemoActivity" android:exported="false" />
-        <activity android:name=".VideoActivity" android:exported="false" />
-        <service android:name=".CaptureService" android:exported="false"
+        <activity android:name="dev.lsiwo.motionfg.RootDiagnosticsActivity" android:exported="false" />
+        <activity android:name="dev.lsiwo.motionfg.DemoActivity" android:exported="false" />
+        <activity android:name="dev.lsiwo.motionfg.VideoActivity" android:exported="false" />
+        <service android:name="dev.lsiwo.motionfg.CaptureService" android:exported="false"
             android:foregroundServiceType="mediaProjection" />
-        <service android:name=".MotionOverlay" android:label="@string/overlay_name"
+        <service android:name="dev.lsiwo.motionfg.MotionOverlay" android:label="@string/overlay_name"
             android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
