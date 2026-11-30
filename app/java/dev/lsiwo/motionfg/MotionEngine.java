@@ -213,6 +213,10 @@ final class MotionEngine {
             restartStream();
             if (!demo) listenToInput();
         }
+        // Apply the combined device/GPU/thermal floor only after the capture geometry
+        // has prepared its actual motion grids. Applying it earlier (during ensure())
+        // sees an empty grid range and can falsely log/apply tier zero on startup.
+        applyCombinedAdaptiveTier(true, "capture geometry configured");
         if (sourceReady != null) {
             int revision = ++captureRevision;
             inputResizing |= changed;
@@ -537,7 +541,6 @@ final class MotionEngine {
                 thermalBudget.resetToFloor(floor);
                 Log.i(TAG, "Selected renderer budget: " + deviceBudget.summary()
                         + ", mode=" + profile);
-                applyCombinedAdaptiveTier(true, "GPU pipeline created");
             } catch (IllegalStateException e) {
                 useFallback(e);
             }
@@ -903,6 +906,14 @@ final class MotionEngine {
                 .append(",probing=").append(probing ? 1 : 0)
                 .append(",demo=").append(demo ? 1 : 0)
                 .append(",size=").append(outputWidth).append('x').append(outputHeight)
+                .append(",source=").append(sourceWidth).append('x').append(sourceHeight)
+                .append(",adaptiveTier=").append(gpu != null ? gpu.adaptiveTier() : -1)
+                .append(",preparedTiers=").append(gpu != null
+                        ? gpu.minPreparedAdaptiveTier() + ".." + gpu.maxPreparedAdaptiveTier() : "none")
+                .append(",gpuBudget=").append(gpuBudget.tier())
+                .append(",thermalBudget=").append(thermalBudget.tier())
+                .append(",staged=").append(stageFree ? 1 : 0)
+                .append(",swapIntervalFree=").append(swapIntervalFree ? 1 : 0)
                 .append('}');
         Log.i(TAG, line.toString());
         if (!closed) handler.postDelayed(pipelineProfileHeartbeat, 5_000L);
