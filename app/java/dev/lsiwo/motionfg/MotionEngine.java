@@ -95,6 +95,7 @@ final class MotionEngine {
     private long reportedPeriod = SECOND / 60;
     private long demoStart, demoNext, lastLatched;
     private long timerDue, renderRetryAt;
+    private long lastAdaptiveVsyncNs, lastPresentedSwapNs;
     private float capacity;
     private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
     private boolean reportFps;
@@ -277,6 +278,7 @@ final class MotionEngine {
         long period = Math.round((double) SECOND / rate);
         if (period == reportedPeriod) return false;
         reportedPeriod = period;
+        lastAdaptiveVsyncNs = lastPresentedSwapNs = 0L;
         return true;
     }
 
@@ -806,6 +808,19 @@ final class MotionEngine {
     private void drawTick(long now) {
         long adpfStartedNs = System.nanoTime();
         long tickStartedNs = System.nanoTime();
+        if (adaptive && now > 0L) {
+            long dispatchNs = tickStartedNs - now;
+            if (dispatchNs > 0L && dispatchNs <= 500_000_000L) {
+                pipelineProfiler.recordNs(RenderPipelineProfiler.VSYNC_DISPATCH, dispatchNs);
+            }
+            if (lastAdaptiveVsyncNs > 0L && now > lastAdaptiveVsyncNs) {
+                long intervalNs = now - lastAdaptiveVsyncNs;
+                if (intervalNs <= 500_000_000L) {
+                    pipelineProfiler.recordNs(RenderPipelineProfiler.VSYNC_PERIOD, intervalNs);
+                }
+            }
+            lastAdaptiveVsyncNs = now;
+        }
         if (timerDue > 0L && tickStartedNs > timerDue) {
             pipelineProfiler.recordNs(RenderPipelineProfiler.SCHEDULER_LATENESS,
                     tickStartedNs - timerDue);
@@ -1060,6 +1075,7 @@ final class MotionEngine {
             long swapDurationNs = System.nanoTime() - swapStartedNs;
             pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (!swapped) return false;
+            recordPresentedInterval();
             gpu.frameDrawn();
             scheduleGpuFencePoll();
             observeSwapBackpressure(swapDurationNs);
@@ -1088,6 +1104,7 @@ final class MotionEngine {
             long swapDurationNs = System.nanoTime() - swapStartedNs;
             pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (swapped) {
+                recordPresentedInterval();
                 // Include the staged presentation copy, but exclude eglSwapBuffers'
                 // possible vsync wait from the completion-latency signal.
                 gpu.frameDrawn();
@@ -1107,6 +1124,17 @@ final class MotionEngine {
      * entering a blocked BufferQueue path when the compositor cannot consume
      * buffers at the requested cadence.
      */
+    private void recordPresentedInterval() {
+        long presentedAtNs = System.nanoTime();
+        if (lastPresentedSwapNs > 0L && presentedAtNs > lastPresentedSwapNs) {
+            long intervalNs = presentedAtNs - lastPresentedSwapNs;
+            if (intervalNs <= 500_000_000L) {
+                pipelineProfiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL, intervalNs);
+            }
+        }
+        lastPresentedSwapNs = presentedAtNs;
+    }
+
     private void observeSwapBackpressure(long swapDurationNs) {
         boolean wasStaging = swapBackpressure.requiresStaging();
         boolean requiresStaging = swapBackpressure.observe(
@@ -1327,6 +1355,7 @@ final class MotionEngine {
         handler.removeCallbacks(meter);
         handler.removeCallbacks(probePoll);
         candidateTime = lastLatched = 0;
+        lastAdaptiveVsyncNs = lastPresentedSwapNs = 0L;
         sourceFrameUsable = false;
         demoStart = demoNext = statsStart = 0;
         inputFrames = outputFrames = 0;
