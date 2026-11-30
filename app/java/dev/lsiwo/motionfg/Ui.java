@@ -29,7 +29,7 @@ final class Ui {
     static int INK = 0xfff4f8ff;
     static int SOFT = 0xffafc0d3;
     static int LIME = 0xff8af0ca;
-    private static int BORDER = 0x88618c91;
+    static int BORDER = 0x88618c91;
 
     /** Apply the same persisted appearance mode to the in-game accessibility panel. */
     static void applyTheme(Context context) {
