@@ -40,11 +40,11 @@ public final class AdaptiveFramePacerJitterTest {
 
         long frameBTime = start + 2L * period;
         int slotB = submit(pacer, frameBTime, frameBTime + 1_000_000L);
-        if (!pacer.advanceFree(start + 3L * period, 4)) {
+        if (!pacer.advanceFree(start + 5L * period, 4)) {
             throw new AssertionError("Late B output deadline was not serviced");
         }
         if (!pacer.holdFrame || pacer.startPair || pacer.target != slotB) {
-            throw new AssertionError("Source timestamp already behind VSync must be promoted directly");
+            throw new AssertionError("Source timestamp older than two output periods must be promoted directly");
         }
         pacer.presented();
     }
