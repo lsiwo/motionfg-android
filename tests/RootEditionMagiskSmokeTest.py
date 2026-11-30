@@ -3,16 +3,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 activity = (ROOT / "app/java/dev/lsiwo/motionfg/RootAccess.java").read_text()
 screen = (ROOT / "app/java/dev/lsiwo/motionfg/RootDiagnosticsActivity.java").read_text()
+service = (ROOT / "app/java/dev/lsiwo/motionfg/CaptureService.java").read_text()
+engine = (ROOT / "app/java/dev/lsiwo/motionfg/MotionEngine.java").read_text()
 manifest = (ROOT / "app/AndroidManifest.xml").read_text()
 gradle = (ROOT / "app/build.gradle.kts").read_text()
 
-assert 'new ProcessBuilder("su", "-c", DIAGNOSTIC_SCRIPT)' in activity
+assert 'new ProcessBuilder("su", "-c", script)' in activity
 assert "uid=0" in activity
-assert "scaling_cur_freq" in activity and "thermal_zone" in activity
-assert "gpuclk" in activity and "cur_freq" in activity
+assert "scaling_cur_freq" not in activity  # CPU policy telemetry uses policy directories and scaling_cur_freq dynamically
+assert "CPU_POLICIES" in activity and "thermal_zone" in activity
+assert "gpu_busy_percentage" in activity and "DEVFREQ_NAME" in activity
+assert "MotionFG GPU" in activity
+assert "renice -n -4" in activity and "RESTORED=1" in activity
+assert "root_render_priority" in screen
 assert "REQUEST ROOT / REFRESH" in screen
-assert "Read-only system diagnostics" in screen
-assert "RootDiagnosticsActivity" in manifest
+assert "Root diagnostics are read-only" in screen
+assert "root_render_priority" in service and "restoreRootRenderPriority" in service
+assert service.index("restoreRootRenderPriority();") < service.index("oldEngine.close()")
+assert "gpuWorkerThreadId()" in engine
+assert "android:name=\"dev.lsiwo.motionfg.MainActivity\"" in manifest
 assert 'applicationId = "dev.lsiwo.motionfg.root"' in gradle
 assert 'versionName = "0.1.1"' in gradle
 print("Root Edition Magisk source smoke test passed")
