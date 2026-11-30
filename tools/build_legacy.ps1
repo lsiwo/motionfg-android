@@ -113,7 +113,7 @@ try {
 
     Invoke-Checked -FilePath $Aapt2 -Arguments @(
         'link', '-I', $AndroidJar, '--manifest', $ManifestOutput,
-        '--java', $GeneratedJava, '-A', (Join-Path $ProjectRoot 'app/assets'),
+        '--java', $GeneratedJava, '--custom-package', 'dev.lsiwo.motionfg', '-A', (Join-Path $ProjectRoot 'app/assets'),
         '--min-sdk-version', '33', '--target-sdk-version', '35',
         '--version-code', '101', '--version-name', '0.1.1',
         '-o', $ResourcesApk, $Compiled
