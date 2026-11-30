@@ -30,8 +30,8 @@ for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
             f"Literal percent in profile_performance_hint must not be parsed as a format placeholder: {resource}")
 
 # Version metadata must agree across Gradle, legacy builders and release CI.
-require(re.search(r'\bversionCode\s*=\s*38\b', GRADLE) is not None, "Gradle versionCode must be 38")
-require('versionName = "0.1.1"' in GRADLE, "Gradle versionName must be 1.3.0")
+require(re.search(r'\bversionCode\s*=\s*101\b', GRADLE) is not None, "Gradle versionCode must be 101")
+require('versionName = "0.1.1"' in GRADLE, "Gradle versionName must be 0.1.1")
 require('--version-code 101 --version-name "0.1.1"' in UNIX_BUILD, "Unix legacy build version must match")
 require("'--version-code', '101', '--version-name', '0.1.1'" in WINDOWS_BUILD, "Windows legacy build version must match")
 require('tags: ["v*"]' in ANDROID_WORKFLOW, "Release workflow must support version tags")
