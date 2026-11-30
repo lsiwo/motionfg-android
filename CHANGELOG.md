@@ -1,5 +1,14 @@
 # Motion FG changes
 
+## 1.2.1 — adaptive frame-timeline continuity
+
+- Keep the adaptive content clock advancing while the renderer holds the latest genuine capture during a short source gap. A frame delivered just after a display deadline can now join the current source timeline instead of restarting the next pair at phase zero and inserting an avoidable duplicate.
+- Re-anchor the content clock only forward when a source interval is rejected as a discontinuity; the scheduler never rewinds the already-presented content timeline.
+- Add a deterministic regression for a late SurfaceTexture callback and broaden the jitter matrix to 165 source/target combinations, including 8–45 FPS inputs and 15–45 FPS output targets.
+- Preserve the existing Native/Performance profiles, optical-flow reconstruction, capture behavior, device/thermal budgets, Android 13 baseline and fallback paths. No unmeasured shader-quality or resolution changes are introduced.
+
+Validation: release CI must pass on Linux and Windows, including the expanded scheduler tests, GLES shader/source regression suite, runtime SHA-256 integrity and Android release lint/build. Physical Xiaomi testing is still required to confirm whether the reported stutter is reduced under real game load; no FPS or latency uplift is claimed before that test.
+
 ## 1.2.0 — full interface refresh, overlay input and render stability
 
 - Rebuild the game and video dashboards with a clearer output-target hero, live/standby status, grouped settings and refreshed visual hierarchy.
