@@ -28,7 +28,7 @@ final class FramePacer {
     private long contentTime;
     // Commit adaptive timeline advancement only after the output submission succeeds.
     private long pendingOutputTime, pendingContentTime, pendingMissedDeadlines;
-    private boolean adaptiveAdvancePending, pendingContentAdvance, adaptiveClockNeedsPrime;
+    private boolean adaptiveAdvancePending, pendingContentAdvance;
     private long missedOutputDeadlines, replacedPendingSourceFrames;
 
     int front, target;
@@ -49,7 +49,6 @@ final class FramePacer {
         pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
         adaptiveAdvancePending = false;
         pendingContentAdvance = false;
-        adaptiveClockNeedsPrime = true;
         phasePeriod = pairDuration = 0;
         slowCadenceCandidate = 0L;
         slowCadenceCandidateCount = 0;
@@ -325,21 +324,18 @@ final class FramePacer {
             pairDuration = 0;
             if (pending != NONE) beginAdaptivePair(scheduledContentTime);
         }
-        if (pair == NONE && pending != NONE) beginAdaptivePair(scheduledContentTime);
+        if (pair == NONE && pending != NONE) beginAdaptivePair(scheduledContentTime, now);
 
         if (pair == NONE) {
-            // No live interval: hold the newest genuine capture, but keep the content
-            // clock moving. Freezing it here makes a source frame that arrives just
-            // after a display deadline restart the next pair at phase zero, inserting
-            // an extra duplicate even though the output cadence itself stayed stable.
-            // If beginAdaptivePair rejected a discontinuous interval, re-anchor only
-            // forward to the new genuine capture; never move the content clock back.
+            // No live interval is available. Hold the latest genuine capture and keep
+            // content time anchored to it; advancing without a second endpoint would
+            // let the scheduler outrun the source and skip the next useful motion pair.
             target = front;
             time = 1f;
             factor = 1;
             step = 0;
             holdFrame = true;
-            scheduledContentTime = Math.max(scheduledContentTime, frontTime);
+            scheduledContentTime = frontTime;
         } else {
             long span = pairTime - frontTime;
             double progress = span > 0
@@ -357,11 +353,10 @@ final class FramePacer {
             }
         }
 
-        // The first presented source frame establishes the content-time origin.
-        // Subsequent held outputs advance by one target period so source gaps cannot
-        // freeze the timeline; the initial prime preserves one target interval of
-        // lookahead for motion reconstruction.
-        pendingContentAdvance = front != NONE && !adaptiveClockNeedsPrime;
+        // Commit content time only while a valid source pair is active. When the
+        // next capture is not available, holding the front frame must not advance
+        // beyond the last known source timestamp.
+        pendingContentAdvance = pair != NONE;
         pendingOutputTime = outputAt;
         pendingContentTime = scheduledContentTime;
         pendingMissedDeadlines = skipped;
@@ -370,19 +365,25 @@ final class FramePacer {
     }
 
     /**
-     * Starts an interval between the front capture and the newest one. If its timestamp
-     * is already at or behind the content instant being presented, the capture has
-     * missed its useful synthesis window: promote the genuine frame directly instead
-     * of spending a full optical-flow pass on an interval whose output would be stale.
-     * Future intervals retain continuous sub-frame phase reconstruction.
+     * Starts an interval between the front capture and the newest one. A source
+     * frame that has been sitting in the input queue for multiple output periods is
+     * no longer useful for motion reconstruction: promote that genuine frame instead
+     * of spending a full optical-flow pass on a stale pair. Fresh pairs retain the
+     * normal phase-accurate interpolation path.
      */
-    private void beginAdaptivePair(long scheduledContentTime) {
+    private void beginAdaptivePair(long scheduledContentTime, long now) {
         int next = pending;
         long nextTime = pendingTime;
+        long arrival = pendingArrival;
         pending = NONE;
         pendingArrival = 0;
 
-        if (scheduledContentTime + TIMER_TOLERANCE >= nextTime) {
+        long staleThreshold = Math.max(targetPeriod * 3L,
+                Math.max(1L, Math.max(capturePeriod, effectiveInputPeriod()) / 2L));
+        boolean sourceAlreadyConsumed = scheduledContentTime + TIMER_TOLERANCE >= nextTime;
+        boolean inputQueueStale = arrival > 0L && now > arrival
+                && now - arrival > staleThreshold;
+        if (sourceAlreadyConsumed || inputQueueStale) {
             front = next;
             frontTime = nextTime;
             pair = NONE;
@@ -476,7 +477,6 @@ final class FramePacer {
             // content instant instead of silently consuming an output deadline.
             contentTime = pendingContentAdvance
                     ? saturatingAdd(pendingContentTime, targetPeriod) : pendingContentTime;
-            adaptiveClockNeedsPrime = false;
             nextOutputAt = saturatingAdd(pendingOutputTime, targetPeriod);
             missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, pendingMissedDeadlines);
             pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
