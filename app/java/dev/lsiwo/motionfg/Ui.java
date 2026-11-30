@@ -29,6 +29,7 @@ final class Ui {
     static int INK = 0xfff4f8ff;
     static int SOFT = 0xffafc0d3;
     static int LIME = 0xff8af0ca;
+    static final int ACCENT_INK = 0xff10231e;
     static int BORDER = 0x88618c91;
 
     /** Apply the same persisted appearance mode to the in-game accessibility panel. */
@@ -149,7 +150,7 @@ final class Ui {
     }
 
     private static void buttonStyle(TextView view, boolean selected) {
-        view.setTextColor(selected ? DARK : INK);
+        view.setTextColor(selected ? ACCENT_INK : INK);
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x298ff4d4),
                 bg(view.getContext(), selected ? LIME : CONTROL, 12), null));
     }
