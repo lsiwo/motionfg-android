@@ -28,7 +28,7 @@ final class FramePacer {
     private long contentTime;
     // Commit adaptive timeline advancement only after the output submission succeeds.
     private long pendingOutputTime, pendingContentTime, pendingMissedDeadlines;
-    private boolean adaptiveAdvancePending, pendingContentAdvance;
+    private boolean adaptiveAdvancePending, pendingContentAdvance, adaptiveClockNeedsPrime;
     private long missedOutputDeadlines, replacedPendingSourceFrames;
 
     int front, target;
@@ -49,6 +49,7 @@ final class FramePacer {
         pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
         adaptiveAdvancePending = false;
         pendingContentAdvance = false;
+        adaptiveClockNeedsPrime = true;
         phasePeriod = pairDuration = 0;
         slowCadenceCandidate = 0L;
         slowCadenceCandidateCount = 0;
@@ -96,6 +97,7 @@ final class FramePacer {
         pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
         adaptiveAdvancePending = false;
         pendingContentAdvance = false;
+        adaptiveClockNeedsPrime = true;
         adaptive = enabled;
         targetPeriod = period;
         captureDue = 0;
@@ -321,9 +323,9 @@ final class FramePacer {
             frontTime = pairTime;
             pair = NONE;
             pairDuration = 0;
-            if (pending != NONE) beginAdaptivePair();
+            if (pending != NONE) beginAdaptivePair(scheduledContentTime);
         }
-        if (pair == NONE && pending != NONE) beginAdaptivePair();
+        if (pair == NONE && pending != NONE) beginAdaptivePair(scheduledContentTime);
 
         if (pair == NONE) {
             // No live interval: hold the newest genuine capture, but keep the content
@@ -355,10 +357,11 @@ final class FramePacer {
             }
         }
 
-        // Advance the content clock whenever a genuine front frame exists,
-        // including short capture gaps. This keeps the next pair aligned to the
-        // display timeline instead of replaying its first phase after a late latch.
-        pendingContentAdvance = front != NONE;
+        // The first presented source frame establishes the content-time origin.
+        // Subsequent held outputs advance by one target period so source gaps cannot
+        // freeze the timeline; the initial prime preserves one target interval of
+        // lookahead for motion reconstruction.
+        pendingContentAdvance = front != NONE && !adaptiveClockNeedsPrime;
         pendingOutputTime = outputAt;
         pendingContentTime = scheduledContentTime;
         pendingMissedDeadlines = skipped;
@@ -367,17 +370,30 @@ final class FramePacer {
     }
 
     /**
-     * Starts an interval between the front capture and the newest one. Only an interval
-     * with a non-positive span or a capture-clock discontinuity is shown as a genuine
-     * frame instead of being synthesised; every other span has a well-defined phase for
-     * the content clock, including spans shorter than one target period.
+     * Starts an interval between the front capture and the newest one. If its timestamp
+     * is already at or behind the content instant being presented, the capture has
+     * missed its useful synthesis window: promote the genuine frame directly instead
+     * of spending a full optical-flow pass on an interval whose output would be stale.
+     * Future intervals retain continuous sub-frame phase reconstruction.
      */
-    private void beginAdaptivePair() {
-        pair = pending;
-        pairTime = pendingTime;
+    private void beginAdaptivePair(long scheduledContentTime) {
+        int next = pending;
+        long nextTime = pendingTime;
         pending = NONE;
         pendingArrival = 0;
 
+        if (scheduledContentTime + TIMER_TOLERANCE >= nextTime) {
+            front = next;
+            frontTime = nextTime;
+            pair = NONE;
+            pairDuration = 0;
+            factor = 1;
+            step = 0;
+            return;
+        }
+
+        pair = next;
+        pairTime = nextTime;
         long span = pairTime - frontTime;
         long cadence = Math.max(capturePeriod, effectiveInputPeriod());
         double ratio = span > 0 ? span / (double) Math.max(1L, targetPeriod) : 0.0;
@@ -460,6 +476,7 @@ final class FramePacer {
             // content instant instead of silently consuming an output deadline.
             contentTime = pendingContentAdvance
                     ? saturatingAdd(pendingContentTime, targetPeriod) : pendingContentTime;
+            adaptiveClockNeedsPrime = false;
             nextOutputAt = saturatingAdd(pendingOutputTime, targetPeriod);
             missedOutputDeadlines = saturatingAdd(missedOutputDeadlines, pendingMissedDeadlines);
             pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
