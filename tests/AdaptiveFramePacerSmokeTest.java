@@ -154,14 +154,15 @@ public final class AdaptiveFramePacerSmokeTest {
         if (!pacer.advanceFree(nextSource, 6)) {
             throw new AssertionError("The first output after the next source frame was not emitted");
         }
-        if (pacer.holdFrame || pacer.target != nextSlot || pacer.time < 0.95f || pacer.time > 1f) {
-            throw new AssertionError("Late source did not rejoin the live content timeline: phase="
+        if (pacer.holdFrame || pacer.target != nextSlot
+                || Math.abs(pacer.time - 0.75f) > 0.04f) {
+            throw new AssertionError("Source frame did not join the current timeline; expected phase 0.75, got "
                     + pacer.time + " (hold=" + pacer.holdFrame + ")");
         }
         pacer.presented();
 
         if (!pacer.advanceFree(nextSource + outputPeriod, 6)
-                || !pacer.holdFrame || pacer.target != nextSlot) {
+                || !pacer.holdFrame || pacer.target != nextSlot || pacer.startPair) {
             throw new AssertionError("Latest genuine source was not held after its interval expired");
         }
         pacer.presented();
