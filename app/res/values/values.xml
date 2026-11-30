@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">Motion FG</string>
+    <string name="app_name" translatable="false">Motion FG Root 0.1.1</string>
     <style name="MotionTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#000000</item>
         <item name="android:colorAccent">#8CF5D2</item>
