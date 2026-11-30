@@ -58,7 +58,10 @@ assert "private long contentTime;" in PACER
 assert "contentTime = frontTime;" in PACER
 assert "pendingContentTime = scheduledContentTime;" in PACER
 assert "contentTime = pendingContentAdvance" in PACER
-assert "pendingContentAdvance = pair != NONE;" in PACER
+assert "pendingContentAdvance = front != NONE;" in PACER
+assert "scheduledContentTime = Math.max(scheduledContentTime, frontTime);" in PACER
+assert "scheduledContentTime = frontTime;" not in PACER, (
+    "A source gap must not rewind the adaptive content clock")
 assert "adaptiveClamped" not in PACER, "Fixed-multiplier phase quantization returned to adaptive output"
 assert "double progress = span > 0" in PACER
 assert "while (pair != NONE && scheduledContentTime + TIMER_TOLERANCE >= pairTime)" in PACER, (
