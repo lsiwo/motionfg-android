@@ -65,13 +65,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private val MotionBackground = Color(0xFF0C121D)
-private val MotionCard = Color(0xB8203042)
-private val MotionControl = Color(0xC52B3B50)
-private val MotionMint = Color(0xFF83EFC4)
-private val MotionInk = Color(0xFFF2F6FF)
-private val MotionSoft = Color(0xFFB0BFD4)
+private val MotionBackground = Color(0xFF080E18)
+private val MotionCard = Color(0xA91C2B40)
+private val MotionControl = Color(0xB52B3B50)
+private val MotionMint = Color(0xFF8AF2D0)
+private val MotionInk = Color(0xFFF5F7FF)
+private val MotionSoft = Color(0xFFB7C4D8)
 private val MotionBorder = Color(0x665F8190)
+private val MotionGlassTop = Color(0x42FFFFFF)
+private val MotionGlassBottom = Color(0x1200D9B4)
 
 @Composable
 fun MotionFgTheme(content: @Composable () -> Unit) {
@@ -103,7 +105,10 @@ private fun AppFrame(
         containerColor = MotionBackground,
         contentWindowInsets = WindowInsets.systemBars,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0D121C)) {
+            NavigationBar(
+                containerColor = Color(0xD9101725),
+                tonalElevation = 0.dp
+            ) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = onGame,
@@ -127,7 +132,11 @@ private fun AppFrame(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 620.dp)
-                    .background(Brush.linearGradient(listOf(Color(0xFF09111D), Color(0xFF142638), Color(0xFF0A1420))))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFF08111F), Color(0xFF14283A), Color(0xFF0A1421))
+                        )
+                    )
             ) {
                 HeaderBar()
                 LazyColumn(
@@ -155,10 +164,13 @@ private fun HeaderBar() {
             Text(stringResource(R.string.real_time_frame_engine).uppercase(), fontSize = 9.sp,
                 letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, color = MotionSoft)
         }
-        Surface(color = Color(0xFF172B36), shape = RoundedCornerShape(50),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)) {
-            Text("1.2  •  " + stringResource(R.string.beta_label), modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                color = MotionMint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+        Surface(
+            color = Color(0x5538BFA2),
+            shape = RoundedCornerShape(50),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x778AF2D0))
+        ) {
+            Text("1.2.1", modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                color = MotionMint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
         }
     }
 }
@@ -168,15 +180,30 @@ private fun SectionCard(
     highlight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = if (highlight) Color(0xFF17383A) else MotionCard),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (highlight) Color(0x8865B9A2) else MotionBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp)
+        shape = RoundedCornerShape(26.dp),
+        color = if (highlight) Color(0xB51A4142) else MotionCard,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    if (highlight) Color(0xAA8AF2D0) else MotionGlassTop,
+                    MotionBorder,
+                    MotionGlassBottom
+                )
+            )
+        ),
+        shadowElevation = 5.dp
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0x18FFFFFF), Color.Transparent, Color(0x1000E0B8))
+                    )
+                )
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content
         )
@@ -322,7 +349,6 @@ internal fun MainScreen(
                         modifier = Modifier.padding(bottom = 8.dp))
                 }
                 Description(state.goalNote)
-                Pipeline(listOf(stringResource(R.string.stage_capture), stringResource(R.string.stage_motion), stringResource(R.string.stage_reconstruction)))
                 Description(state.overlayMessage)
                 Button(onClick = onCaptureAction, modifier = Modifier.fillMaxWidth().height(54.dp)) {
                     Text(state.launchLabel, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
@@ -385,14 +411,8 @@ internal fun MainScreen(
                     listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID), state.profile) {
                     onIntSetting(RenderSettings.PROFILE, it)
                 }
-                OutlinedButton(onClick = { showCanvas = true }, modifier = Modifier.fillMaxWidth()) { Text(state.canvasLabel) }
-                SwitchRow("HDR", stringResource(R.string.hdr10_or_scrgb_output), state.hdr == RenderSettings.HDR10) {
-                    onIntSetting(RenderSettings.HDR, if (it) RenderSettings.HDR10 else RenderSettings.SDR)
-                }
-                if (state.hdr == RenderSettings.HDR10) {
-                    ChoiceRow(stringResource(R.string.sdr_white_in_hdr), Ui.sdrWhiteLabels().toList(),
-                        Ui.SDR_WHITE_VALUES.toList(), state.sdrWhite) { onIntSetting(RenderSettings.SDR_WHITE, it) }
-                }
+                Description(stringResource(if (state.profile == CaptureProfile.NATIVE_ID)
+                    R.string.profile_native_hint else R.string.profile_performance_hint))
             }
 
             SectionCard {
@@ -410,6 +430,18 @@ internal fun MainScreen(
                     }
                     SwitchRow(stringResource(R.string.fps_counter), stringResource(R.string.game_output_frames), state.counter) {
                         onBooleanSetting(CaptureService.COUNTER, it)
+                    }
+                    OutlinedButton(onClick = { showCanvas = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(state.canvasLabel)
+                    }
+                    SwitchRow("HDR", stringResource(R.string.hdr10_or_scrgb_output), state.hdr == RenderSettings.HDR10) {
+                        onIntSetting(RenderSettings.HDR, if (it) RenderSettings.HDR10 else RenderSettings.SDR)
+                    }
+                    if (state.hdr == RenderSettings.HDR10) {
+                        ChoiceRow(stringResource(R.string.sdr_white_in_hdr), Ui.sdrWhiteLabels().toList(),
+                            Ui.SDR_WHITE_VALUES.toList(), state.sdrWhite) {
+                            onIntSetting(RenderSettings.SDR_WHITE, it)
+                        }
                     }
                 }
                 OutlinedButton(onClick = onOpenDemo, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_test_scene)) }
@@ -532,7 +564,6 @@ internal fun VideoScreen(
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Text(stringResource(R.string.increase_the_frame_rate_or_resolution_and_export_to_mp4),
                     color = MotionSoft, fontSize = 12.sp, lineHeight = 18.sp)
-                Pipeline(listOf(stringResource(R.string.stage_decode), stringResource(R.string.stage_process), stringResource(R.string.stage_export)))
                 Surface(color = Color(0xFF12232F), shape = RoundedCornerShape(14.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MotionBorder)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
