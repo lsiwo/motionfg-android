@@ -208,7 +208,8 @@ class MainActivity : ComponentActivity() {
         prefs.edit().putInt(key, value).apply()
         // Appearance is UI-only: changing a theme must never restart or reconfigure
         // the live capture/renderer pipeline.
-        if (key != "theme_mode") notifyRunningService()
+        if (key == "theme_mode") MotionOverlay.getActive()?.refreshTheme()
+        else notifyRunningService()
         refreshUi()
     }
 
