@@ -1421,6 +1421,9 @@ final class MotionEngine {
         close();
     }
 
+    /** Linux TID of the dedicated EGL/GL worker; used only for the opt-in root nice hint. */
+    int gpuWorkerThreadId() { return worker.getThreadId(); }
+
     void close() {
         if (closed) return;
         surfaceActive = false;
