@@ -102,3 +102,4 @@ The repository cleanup and packaging decisions are documented in [the source cle
 ## Validation status
 
 The latest source-side validation summary and known gaps are recorded in [the M5.18 validation report](docs/history/reports/M5.18-VALIDATION-REPORT-RU.md) and [release status](RELEASE_STATUS.ru.md). Source tests do not replace Android builds, physical-device tests, matched Adreno/Mali image comparisons, or real FPS/latency/thermal measurements.
+> **Appearance:** AMOLED and Light modes are shared by the main interface and in-game quick panel. Switching themes does not restart the active capture session.
