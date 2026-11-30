@@ -21,7 +21,7 @@ assert "root_render_priority" in screen
 assert "REQUEST ROOT / REFRESH" in screen
 assert "Root diagnostics are read-only" in screen
 assert "saveRootBenchmarkSample(false)" in overlay and "saveRootBenchmarkSample(true)" in overlay
-assert "dev.lsiwo.motionfg.root".equals(getPackageName()) in overlay
+assert '"dev.lsiwo.motionfg.root".equals(getPackageName())' in overlay
 assert "showComparison()" in screen and "NOT MATCHED" in screen
 assert "root_ab_save_stock" in overlay and "root_ab_save_root" in overlay
 assert "root_ab_overlay_hint" in screen and "root_ab_compare" in screen
