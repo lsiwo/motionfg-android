@@ -15,6 +15,7 @@ assert "CPU POLICIES" in activity and "thermal_zone" in activity
 assert "gpu_busy_percentage" in activity and "DEVFREQ_NAME" in activity
 assert "MotionFG GPU" in activity
 assert "renice -n -4" in activity and "RESTORED=1" in activity
+assert '[ "$old_nice" -gt -4 ]' in activity
 assert "root_render_priority" in screen
 assert "REQUEST ROOT / REFRESH" in screen
 assert "Root diagnostics are read-only" in screen
