@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
 
         refreshUi()
         setContent {
-            MotionFgTheme {
+            MotionFgTheme(uiState.themeMode) {
                 MainScreen(
                     state = uiState,
                     onIntSetting = ::saveIntSetting,
