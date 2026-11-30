@@ -362,6 +362,7 @@ internal fun MainScreen(
     onOpenVideo: () -> Unit,
     onLanguage: (String) -> Unit,
     onOpenProject: () -> Unit,
+    onOpenRootDiagnostics: () -> Unit,
     onCanvas: (Int, Int) -> Unit
 ) {
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
@@ -479,6 +480,9 @@ internal fun MainScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { showLanguage = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.language)) }
                     OutlinedButton(onClick = { showAbout = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.about)) }
+                }
+                OutlinedButton(onClick = onOpenRootDiagnostics, modifier = Modifier.fillMaxWidth()) {
+                    Text("ROOT LAB  •  MAGISK  •  0.1.1")
                 }
             }
         }
