@@ -213,4 +213,19 @@
     <string name="appearance">Appearance</string>
     <string name="theme_amoled">AMOLED</string>
     <string name="theme_light">Light</string>
+    <string name="root_ab_overlay_title">Root A/B samples</string>
+    <string name="root_ab_overlay_hint">Save samples here without leaving the game. Save A with the priority hint off, then enable it in Root Lab, start a new capture and save B. Compare both later in Root Lab.</string>
+    <string name="root_ab_save_stock">SAVE A / STOCK</string>
+    <string name="root_ab_save_root">SAVE B / ROOT</string>
+    <string name="root_ab_compare">COMPARE A / B</string>
+    <string name="root_ab_active_profile">Capture profile:</string>
+    <string name="root_ab_profile_stock">Stock priority</string>
+    <string name="root_ab_profile_root_pending">Root priority requested, not active yet</string>
+    <string name="root_ab_profile_root_active">Root priority active on MotionFG GPU worker</string>
+    <string name="root_ab_capture_not_running">Start game capture before saving a sample.</string>
+    <string name="root_ab_profile_mismatch_stock">This session uses the Root priority hint. Disable it in Root Lab and start a new capture for sample A.</string>
+    <string name="root_ab_profile_mismatch_root">The Root priority hint is not active in this session. Enable it in Root Lab and start a new capture for sample B.</string>
+    <string name="root_ab_fps_not_ready">FPS telemetry is not ready yet. Keep the game active for a few seconds and try again.</string>
+    <string name="root_ab_sample_saved_stock">Saved A / STOCK: %1$d input / %2$d output FPS</string>
+    <string name="root_ab_sample_saved_root">Saved B / ROOT: %1$d input / %2$d output FPS</string>
 </resources>
