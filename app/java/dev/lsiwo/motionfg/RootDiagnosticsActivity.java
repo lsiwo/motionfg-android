@@ -81,6 +81,24 @@ public final class RootDiagnosticsActivity extends Activity {
         priorityNote.setPadding(0, dp(8), 0, dp(6));
         page.addView(priorityNote);
 
+        LinearLayout samples = new LinearLayout(this);
+        samples.setOrientation(LinearLayout.HORIZONTAL);
+        sampleStock = new Button(this);
+        sampleStock.setText("SAVE A / STOCK");
+        sampleRoot = new Button(this);
+        sampleRoot.setText("SAVE B / ROOT");
+        samples.addView(sampleStock, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams secondSample = new LinearLayout.LayoutParams(0, -2, 1f);
+        secondSample.leftMargin = dp(6);
+        samples.addView(sampleRoot, secondSample);
+        LinearLayout.LayoutParams sampleParams = new LinearLayout.LayoutParams(-1, -2);
+        sampleParams.topMargin = dp(6);
+        page.addView(samples, sampleParams);
+
+        compareSamples = new Button(this);
+        compareSamples.setText("COMPARE A / B");
+        page.addView(compareSamples, new LinearLayout.LayoutParams(-1, -2));
+
         status = new TextView(this);
         status.setTextColor(0xFFE6F0EC);
         status.setTextSize(12);
@@ -103,24 +121,6 @@ public final class RootDiagnosticsActivity extends Activity {
         setContentView(page);
         refresh.setOnClickListener(v -> refreshDiagnostics());
         priority.setOnClickListener(v -> togglePriority());
-
-        LinearLayout samples = new LinearLayout(this);
-        samples.setOrientation(LinearLayout.HORIZONTAL);
-        sampleStock = new Button(this);
-        sampleStock.setText("SAVE A / STOCK");
-        sampleRoot = new Button(this);
-        sampleRoot.setText("SAVE B / ROOT");
-        samples.addView(sampleStock, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams secondSample = new LinearLayout.LayoutParams(0, -2, 1f);
-        secondSample.leftMargin = dp(6);
-        samples.addView(sampleRoot, secondSample);
-        LinearLayout.LayoutParams sampleParams = new LinearLayout.LayoutParams(-1, -2);
-        sampleParams.topMargin = dp(6);
-        page.addView(samples, sampleParams);
-
-        compareSamples = new Button(this);
-        compareSamples.setText("COMPARE A / B");
-        page.addView(compareSamples, new LinearLayout.LayoutParams(-1, -2));
         sampleStock.setOnClickListener(v -> saveSample(false));
         sampleRoot.setOnClickListener(v -> saveSample(true));
         compareSamples.setOnClickListener(v -> showComparison());
