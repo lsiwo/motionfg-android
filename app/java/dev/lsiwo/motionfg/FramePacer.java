@@ -96,7 +96,6 @@ final class FramePacer {
         pendingOutputTime = pendingContentTime = pendingMissedDeadlines = 0L;
         adaptiveAdvancePending = false;
         pendingContentAdvance = false;
-        adaptiveClockNeedsPrime = true;
         adaptive = enabled;
         targetPeriod = period;
         captureDue = 0;
@@ -322,7 +321,7 @@ final class FramePacer {
             frontTime = pairTime;
             pair = NONE;
             pairDuration = 0;
-            if (pending != NONE) beginAdaptivePair(scheduledContentTime);
+            if (pending != NONE) beginAdaptivePair(scheduledContentTime, now);
         }
         if (pair == NONE && pending != NONE) beginAdaptivePair(scheduledContentTime, now);
 
