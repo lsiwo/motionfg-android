@@ -1060,6 +1060,10 @@ final class GlVideo implements AutoCloseable {
         invalidateUniformState(probe);
         invalidateUniformState(signature);
         invalidateUniformState(demoProgram);
+        invalidateUniformState(enginePyramidProgram);
+        invalidateUniformState(engineFlowProgram);
+        invalidateUniformState(engineConsistencyProgram);
+        invalidateUniformState(engineReconstructionProgram);
     }
 
     private static void invalidateUniformState(GlProgram program) {
@@ -1124,9 +1128,17 @@ final class GlVideo implements AutoCloseable {
 
     void output(int prior, int slot, float phase, int w, int h, boolean staged,
             boolean immediate) {
+        long now = System.nanoTime();
+        output(prior, slot, phase, w, h, staged, immediate,
+                now + 16_666_667L, 250_000_000L);
+    }
+
+    void output(int prior, int slot, float phase, int w, int h, boolean staged,
+            boolean immediate, long presentationDeadlineNs, long maxSourceAgeNs) {
         warpSubmitNs = 0L;
         clearGlErrors();
-        outputInternal(prior, slot, phase, w, h, staged, immediate);
+        outputInternal(prior, slot, phase, w, h, staged, immediate,
+                presentationDeadlineNs, maxSourceAgeNs);
         int error = glGetError();
         throwIfContextLost(error);
         if (error != GL_NO_ERROR) {
@@ -1136,7 +1148,7 @@ final class GlVideo implements AutoCloseable {
     }
 
     private void outputInternal(int prior, int slot, float phase, int w, int h,
-            boolean staged, boolean immediate) {
+            boolean staged, boolean immediate, long presentationDeadlineNs, long maxSourceAgeNs) {
         if (staged) {
             if (stage[0] == 0) throw new IllegalStateException("Presentation stage is unavailable");
             target(stage[0], w, h);
@@ -1145,6 +1157,19 @@ final class GlVideo implements AutoCloseable {
         }
 
         boolean generated = phase < 1f && prior >= 0 && prior < colors.length;
+        if (generated && experimentalEngineRequested && experimentalPipeline != null) {
+            int engineResult = drawExperimentalSafely(prior, slot, phase, w, h, staged,
+                    presentationDeadlineNs, maxSourceAgeNs);
+            if (engineResult == 1) return;
+            if (engineResult == 0) {
+                prepareImage(colors[slot], egl.mode);
+                draw();
+                return;
+            }
+            // On a backend fault or unsupported HDR target, disable the preview
+            // and rebuild the stable 1.3.0 motion field for this pair.
+            estimateLegacy(prior, slot);
+        }
         if (generated) {
             if (!drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)) {
                 // A failed warp never poisons the session: show the latest real
