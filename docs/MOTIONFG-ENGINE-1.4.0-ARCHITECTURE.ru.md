@@ -71,7 +71,7 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 
 - [x] E0: branch isolation and architecture contract.
 - [x] E1: deterministic reference motion solver and synthetic test suite.
-- [~] E2: GPU luma pyramid, budgeted allocation and coarse-to-fine solver.
+- [~] E2: GPU luma pyramid, GL resource owner and coarse-to-fine solver.
 - E3: confidence, forward/backward consistency and occlusion maps.
 - E4: bidirectional reconstruction and temporal quality guards.
 - E5: deadline-aware scheduler and telemetry.
@@ -99,8 +99,10 @@ The branch now contains an isolated GLES 3.0 reduction shader, `engine_pyramid.f
 
 `EnginePyramidPlan` calculates successively rounded-up level dimensions and enforces texture-size, total-pixel and R8-byte budgets before allocation. The source suite covers odd dimensions, budget truncation, 1×1 termination and invalid requests. A shader source guard checks the GLES version, fixed nine-tap footprint, edge clamping and normalization. Linux and Windows verification scripts both include the new Java and shader tests.
 
-The shader is an **isolated experimental asset**: it is not yet compiled by the live renderer or connected to `GlVideo`. No GPU execution, device timing or visual-quality result is claimed yet. Next E2 work is to add an explicitly gated GL resource owner/pass, then validate shader compilation and readback-free execution on real GLES 3.0 devices before any production routing.
+`EngineGpuPyramid` now owns reusable R8 level textures and an off-screen framebuffer, validates framebuffer completeness for every level, submits the reduction pass without CPU readback or blocking waits, and invalidates the shared framebuffer-state cache so the legacy `GlVideo` renderer must rebind its own target. The caller supplies the linked program and shared GL state caches; all operations are confined to the same GL thread/EGL context. The source guard checks allocation, pass submission, framebuffer validation, cleanup and absence of blocking readback calls.
+
+This owner and shader are still **experimental and not instantiated by the live renderer**. No actual GLES-driver execution, device timing or visual-quality result is claimed yet. Next E2 work is to instantiate the owner behind an explicit opt-in path and validate shader compilation, output correctness and memory behavior on real GLES 3.0 devices before any production routing.
 
 ## Current implementation state
 
-E0 is complete, E1 reference solver tests are complete, and E2 is in progress. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver, budgeted pyramid planner, isolated GLES reduction shader and source tests. The shader is not yet part of the live renderer; no production runtime solver, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.
+E0 is complete, E1 reference solver tests are complete, and E2 is in progress. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver, budgeted pyramid planner, isolated GLES reduction shader, reusable GL resource owner and source tests. The shader and resource owner are not yet instantiated by the live renderer; no production runtime solver, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.

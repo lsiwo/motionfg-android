@@ -147,6 +147,7 @@ try {
         'RenderProfileSetValidationSmokeTest.py',
         'M4_28RuntimeFreezeSmokeTest.py',
         'EnginePyramidShaderSmokeTest.py',
+        'EngineGpuPyramidSourceSmokeTest.py',
         'GlFramebufferStateSourceSmokeTest.py',
         'GlTextureStateSourceSmokeTest.py',
         'GlProgramStateSourceSmokeTest.py',
