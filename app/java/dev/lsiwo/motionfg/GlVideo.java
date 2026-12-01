@@ -1213,8 +1213,11 @@ final class GlVideo implements AutoCloseable {
         try {
             EngineGpuFramePipeline pipeline = experimentalPipeline;
             if (pipeline == null) return -1;
+            // The optical-flow pair is only as fresh as its older source frame.
+            // Checking slot alone would admit a stale prior frame after capture stalls.
+            long oldestSourceTimestampNs = Math.min(frameArrivalNs[prior], frameArrivalNs[slot]);
             EngineGpuFramePipeline.Result result = pipeline.buildRealtime(
-                    startedNs, presentationDeadlineNs, frameArrivalNs[slot], maxSourceAgeNs,
+                    startedNs, presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,
                     1_500_000L, 1_500_000L,
                     colors[prior], colors[slot],
                     processingProfile == CaptureProfile.PERFORMANCE ? 32 : 48,
