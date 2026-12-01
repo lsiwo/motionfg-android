@@ -159,10 +159,24 @@ final class GlContext implements AutoCloseable {
 
     boolean isContextLost() { return contextLost; }
 
-    /** True only for the EGL context currently bound to this thread. */
+    /**
+     * Poll pending GLES errors before resource teardown. A context-loss error may
+     * not have been observed by a rendering pass yet; non-context errors are
+     * drained here because the owning graph is already entering cleanup.
+     */
     static boolean isCurrentContextLost() {
         GlContext currentContext = CURRENT_CONTEXT.get();
-        return currentContext != null && currentContext.isContextLost();
+        if (currentContext == null) return false;
+        if (currentContext.isContextLost()) return true;
+        for (int i = 0; i < 8; i++) {
+            int error = android.opengl.GLES30.glGetError();
+            if (error == GL_CONTEXT_LOST) {
+                currentContext.markContextLostFromGl();
+                return true;
+            }
+            if (error == 0) return false;
+        }
+        return currentContext.isContextLost();
     }
 
     /** Mark and surface GL_CONTEXT_LOST before any owner attempts local cleanup. */

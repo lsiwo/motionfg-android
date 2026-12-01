@@ -12,6 +12,8 @@ for token in (
     "ThreadLocal<GlContext> CURRENT_CONTEXT",
     "CURRENT_CONTEXT.set(this)",
     "static boolean isCurrentContextLost()",
+    "int error = android.opengl.GLES30.glGetError()",
+    "currentContext.markContextLostFromGl()",
     "static void throwIfContextLost(int error, String operation)",
     "currentContext.markContextLostFromGl()",
     "static void checkGlError(int error, String operation)",
