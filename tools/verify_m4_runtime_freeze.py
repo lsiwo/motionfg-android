@@ -24,6 +24,7 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/EnginePyramidPlan.java",
     "app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java",
     "app/assets/shaders/engine_pyramid.frag",
+    "app/assets/shaders/engine_flow.frag",
 }
 REMOVED_RUNTIME_PATHS = {
     "app/assets/shaders/fsr_easu.frag",

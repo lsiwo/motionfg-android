@@ -71,7 +71,7 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 
 - [x] E0: branch isolation and architecture contract.
 - [x] E1: deterministic reference motion solver and synthetic test suite.
-- [~] E2: GPU luma pyramid, GL resource owner and coarse-to-fine solver.
+- [~] E2: GPU luma pyramid, GL resource owner and coarse-to-fine flow shader (dispatch owner and device validation pending).
 - E3: confidence, forward/backward consistency and occlusion maps.
 - E4: bidirectional reconstruction and temporal quality guards.
 - E5: deadline-aware scheduler and telemetry.
@@ -101,7 +101,9 @@ The branch now contains an isolated GLES 3.0 reduction shader, `engine_pyramid.f
 
 `EngineGpuPyramid` now owns reusable R8 level textures and an off-screen framebuffer, validates framebuffer completeness once during level allocation, then submits the reduction pass without per-frame completeness queries, CPU readback or blocking waits, and invalidates the shared framebuffer-state cache so the legacy `GlVideo` renderer must rebind its own target. The caller supplies the linked program and shared GL state caches; all operations are confined to the same GL thread/EGL context. The source guard checks allocation, pass submission, framebuffer validation, cleanup and absence of blocking readback calls.
 
-This owner and shader are still **experimental and not instantiated by the live renderer**. No actual GLES-driver execution, device timing or visual-quality result is claimed yet. Next E2 work is to instantiate the owner behind an explicit opt-in path and validate shader compilation, output correctness and memory behavior on real GLES 3.0 devices before any production routing.
+The new `engine_flow.frag` is an isolated GLES 3.0 tile matcher. It evaluates bounded SAD candidates on luma levels, optionally doubles and refines the previous coarser flow vector, and writes signed displacement, match confidence and photometric error to a floating-point target. Candidate loops are statically bounded to a radius of eight and patch loops to a radius of two; callers should use a larger tile on mobile hardware and choose the coarse/fine search radius from the frame budget. The accompanying numerical mirror covers known translation, prior refinement, flat-texture ambiguity, displacement bounds and edge clamping.
+
+The pyramid owner and both engine shaders remain **experimental and are not instantiated by the live renderer**. No actual GLES-driver compilation, device timing or visual-quality result is claimed yet. Next E2 work is a budgeted flow-field target/dispatch owner, followed by shader compilation, output validation and memory profiling on real GLES 3.0 devices before any production routing.
 
 ## Current implementation state
 

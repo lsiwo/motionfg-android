@@ -1,0 +1,130 @@
+#version 300 es
+precision highp float;
+precision highp int;
+
+uniform sampler2D previousLuma;
+uniform sampler2D currentLuma;
+uniform sampler2D coarseFlow;
+uniform int hasPrior;
+uniform int tileSize;
+uniform int searchRadius;
+uniform int patchRadius;
+uniform int levelScale;
+uniform int maxBaseDisplacement;
+
+out vec4 flowConfidence;
+
+// Bounded integer patch match for one motion tile.
+// RG = previous-to-current displacement in pixels of this pyramid level;
+// B = confidence; A = normalized photometric error.
+// The render target must use RGBA16F (or another signed-float format).
+ivec2 clampPixel(ivec2 point, ivec2 size) {
+    return clamp(point, ivec2(0), size - ivec2(1));
+}
+
+float patchSad(ivec2 center, ivec2 offset, ivec2 previousSize,
+        ivec2 currentSize, int radius) {
+    float error = 0.0;
+    float samples = 0.0;
+    for (int py = -2; py <= 2; ++py) {
+        if (abs(py) > radius) continue;
+        for (int px = -2; px <= 2; ++px) {
+            if (abs(px) > radius) continue;
+            ivec2 delta = ivec2(px, py);
+            float a = texelFetch(previousLuma,
+                    clampPixel(center + delta, previousSize), 0).r;
+            float b = texelFetch(currentLuma,
+                    clampPixel(center + offset + delta, currentSize), 0).r;
+            error += abs(a - b);
+            samples += 1.0;
+        }
+    }
+    return error / max(samples, 1.0);
+}
+
+float patchVariance(ivec2 center, ivec2 size, int radius) {
+    float sum = 0.0;
+    float sumSquared = 0.0;
+    float samples = 0.0;
+    for (int py = -2; py <= 2; ++py) {
+        if (abs(py) > radius) continue;
+        for (int px = -2; px <= 2; ++px) {
+            if (abs(px) > radius) continue;
+            float value = texelFetch(previousLuma,
+                    clampPixel(center + ivec2(px, py), size), 0).r;
+            sum += value;
+            sumSquared += value * value;
+            samples += 1.0;
+        }
+    }
+    float mean = sum / max(samples, 1.0);
+    return max(0.0, sumSquared / max(samples, 1.0) - mean * mean);
+}
+
+void main() {
+    ivec2 previousSize = textureSize(previousLuma, 0);
+    ivec2 currentSize = textureSize(currentLuma, 0);
+    ivec2 flowSize = ivec2(gl_FragCoord.xy);
+    ivec2 tile = flowSize;
+    int safeTileSize = clamp(tileSize, 1, 64);
+    int safePatchRadius = clamp(patchRadius, 0, 2);
+    int safeSearchRadius = clamp(searchRadius, 0, 8);
+    int safeScale = max(levelScale, 1);
+    int displacementLimit = clamp(
+            (maxBaseDisplacement + safeScale - 1) / safeScale, 0, 64);
+
+    ivec2 center = clampPixel(tile * safeTileSize
+            + ivec2(safeTileSize / 2), previousSize);
+
+    ivec2 predicted = ivec2(0);
+    if (hasPrior != 0) {
+        ivec2 coarseSize = textureSize(coarseFlow, 0);
+        vec2 normalizedTile = (vec2(tile) + vec2(0.5)) / vec2(flowSize);
+        ivec2 coarseTile = clamp(ivec2(normalizedTile * vec2(coarseSize)),
+                ivec2(0), coarseSize - ivec2(1));
+        vec2 coarseVector = texelFetch(coarseFlow, coarseTile, 0).rg;
+        predicted = ivec2(round(coarseVector * 2.0));
+    }
+    predicted = clamp(predicted, ivec2(-displacementLimit),
+            ivec2(displacementLimit));
+
+    float bestCost = 1.0e6;
+    float secondCost = 1.0e6;
+    ivec2 bestOffset = predicted;
+    bool found = false;
+
+    // Static loop bounds keep shader work predictable on mobile GPUs.
+    for (int candidateY = -8; candidateY <= 8; ++candidateY) {
+        if (abs(candidateY) > safeSearchRadius) continue;
+        for (int candidateX = -8; candidateX <= 8; ++candidateX) {
+            if (abs(candidateX) > safeSearchRadius) continue;
+            ivec2 candidate = predicted + ivec2(candidateX, candidateY);
+            if (any(greaterThan(abs(candidate), ivec2(displacementLimit)))) continue;
+            float cost = patchSad(center, candidate, previousSize,
+                    currentSize, safePatchRadius);
+            if (cost < bestCost) {
+                secondCost = bestCost;
+                bestCost = cost;
+                bestOffset = candidate;
+                found = true;
+            } else if (cost < secondCost) {
+                secondCost = cost;
+            }
+        }
+    }
+
+    if (!found) {
+        flowConfidence = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+
+    float variance = patchVariance(center, previousSize, safePatchRadius);
+    float textureConfidence = smoothstep(0.0002, 0.008, variance);
+    float uniqueness = clamp((secondCost - bestCost)
+            / max(secondCost, 0.02), 0.0, 1.0);
+    float photometricConfidence = 1.0 - smoothstep(0.04, 0.22, bestCost);
+    float confidence = clamp(textureConfidence * uniqueness
+            * photometricConfidence, 0.0, 1.0);
+
+    flowConfidence = vec4(vec2(bestOffset), confidence, bestCost);
+}
