@@ -5,9 +5,10 @@ package dev.lsiwo.motionfg;
  *
  * The caller supplies two full-resolution color/frame textures. Full-resolution
  * R8 luma extraction is owned by the measured bidirectional-flow stage and is
- * allocated from the supplied EngineGpuFrameMemoryPlan. Capture remains caller-owned.
- * This coordinator owns no GL objects and must run on the same
- * GL thread/context as every supplied GPU owner.
+ * allocated from the supplied EngineGpuFrameMemoryPlan. Capture textures and shared
+ * shader/state objects remain caller-owned. The coordinator owns the supplied GPU
+ * resource owners plus a transient GLES 3.0 warm-up sync fence, and must run on the
+ * same GL thread/context as those resources.
  *
  * Realtime mode fails closed until measured GPU costs are warm and the mandatory
  * stages plus CPU/presentation reserves fit before the deadline. Per-pass GPU
