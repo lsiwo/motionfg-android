@@ -107,6 +107,21 @@ final class EngineGpuConsistency implements AutoCloseable {
         }
     }
 
+    /** Measure both directional consistency maps as one logical GPU stage. */
+    void buildMeasured(int[] forwardFlows, int[] backwardFlows,
+            int forwardEncoding, int backwardEncoding, int maxBaseDisplacement,
+            float alpha, float beta, float minimumConfidence,
+            EngineGlesTimerQueryAdapter timerQueries) {
+        boolean measured = timerQueries != null
+                && timerQueries.begin(EngineGpuStageCostModel.CONSISTENCY);
+        try {
+            build(forwardFlows, backwardFlows, forwardEncoding, backwardEncoding,
+                    maxBaseDisplacement, alpha, beta, minimumConfidence);
+        } finally {
+            if (measured) timerQueries.end();
+        }
+    }
+
     private void drawMask(int output, EngineFlowPlan.Level level,
             int firstFlow, int secondFlow, int firstEncoding, int secondEncoding,
             float range, float alpha, float beta, float minimumConfidence) {

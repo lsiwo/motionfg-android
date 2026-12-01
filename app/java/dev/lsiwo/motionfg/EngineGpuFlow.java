@@ -127,6 +127,12 @@ final class EngineGpuFlow implements AutoCloseable {
         }
     }
 
+    boolean isConfiguredFor(EngineFlowPlan expectedPlan) {
+        ensureOpen();
+        return expectedPlan != null && plan == expectedPlan
+                && flowTextures.length == expectedPlan.levelCount();
+    }
+
     int textureAt(int level) {
         ensureOpen();
         if (level < 0 || level >= flowTextures.length) {

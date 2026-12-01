@@ -175,6 +175,7 @@ try {
         'EngineReconstructionShaderSmokeTest.py',
         'EngineGpuReconstructionSourceSmokeTest.py',
         'EngineGlesTimerQueryAdapterSourceSmokeTest.py',
+        'EngineGpuStageTimingSourceSmokeTest.py',
         'GlFramebufferStateSourceSmokeTest.py',
         'GlTextureStateSourceSmokeTest.py',
         'GlProgramStateSourceSmokeTest.py',

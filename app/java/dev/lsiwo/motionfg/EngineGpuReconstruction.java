@@ -174,6 +174,23 @@ final class EngineGpuReconstruction implements AutoCloseable {
         }
     }
 
+    /** Measure the complete bidirectional warp and blend pass as one GPU stage. */
+    int buildMeasured(int frameA, int frameB, int forwardFlow, int backwardFlow,
+            int consistencyMaskA, int consistencyMaskB,
+            int forwardEncoding, int backwardEncoding,
+            float forwardRange, float backwardRange, float phase,
+            EngineGlesTimerQueryAdapter timerQueries) {
+        boolean measured = timerQueries != null
+                && timerQueries.begin(EngineGpuStageCostModel.RECONSTRUCTION);
+        try {
+            return build(frameA, frameB, forwardFlow, backwardFlow,
+                    consistencyMaskA, consistencyMaskB, forwardEncoding, backwardEncoding,
+                    forwardRange, backwardRange, phase);
+        } finally {
+            if (measured) timerQueries.end();
+        }
+    }
+
     int outputTexture() {
         ensureOpen();
         return outputTexture;

@@ -111,6 +111,12 @@ final class EngineGpuPyramid implements AutoCloseable {
         }
     }
 
+    boolean isConfiguredFor(EnginePyramidPlan expectedPlan) {
+        ensureOpen();
+        return expectedPlan != null && plan == expectedPlan
+                && levels.length == expectedPlan.levelCount();
+    }
+
     int levelCount() {
         ensureOpen();
         return levels.length;
