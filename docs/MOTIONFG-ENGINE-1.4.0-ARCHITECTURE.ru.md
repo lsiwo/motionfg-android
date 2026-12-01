@@ -86,12 +86,12 @@ The branch now contains `ReferenceMotionSolver`, a deterministic CPU correctness
 - Builds a bounded luma pyramid (up to four levels) using 2× downsampling.
 - Searches a coarse displacement range at the coarsest level, then refines around the propagated vector at each finer level.
 - Uses normalized patch SAD and exports tile displacement, best/second-best match costs and a confidence estimate combining match separation with local texture variance.
-- Uses previous-to-current displacement convention and reports integer-pixel vectors in the original frame coordinate system.
+- Uses previous-to-current displacement convention, integer-pixel search and bounded parabolic sub-pixel refinement at the original resolution.
 - Validates dimensions, total pixel count, stride, buffer length, tile size, patch radius and a maximum 64-pixel search bound.
 
-The Java test covers a static image, known translated texture, low-texture ambiguity, configured displacement bounds, padded row stride and invalid buffers. The tests are wired into `verify.sh`.
+The Java test covers a static image, known translated texture, fractional translation, low-texture ambiguity, configured displacement bounds, padded row stride and invalid buffers. The tests are wired into `verify.sh`.
 
-This is deliberately a **reference implementation**, not the final high-throughput solver. It currently uses 8-bit grayscale, integer-pixel matching and CPU loops; it has no sub-pixel refinement, forward/backward consistency, occlusion reasoning, GLES shader implementation or runtime connection to the renderer. The reference stage establishes correctness expectations before a GPU port.
+This is deliberately a **reference implementation**, not the final high-throughput solver. It currently uses 8-bit grayscale and CPU loops; it has no forward/backward consistency, occlusion reasoning, GLES shader implementation or runtime connection to the renderer. The reference stage establishes correctness expectations before a GPU port.
 
 ## Current implementation state
 
