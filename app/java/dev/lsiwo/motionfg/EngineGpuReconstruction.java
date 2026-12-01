@@ -131,7 +131,11 @@ final class EngineGpuReconstruction implements AutoCloseable {
                 || phase < 0.0f || phase > 1.0f) {
             throw new IllegalArgumentException("Flow ranges or reconstruction phase are invalid");
         }
-        rejectOutputAlias(frameA, frameB, forwardFlow, backwardFlow, consistencyMask);
+        if (frameA == outputTexture || frameB == outputTexture
+                || forwardFlow == outputTexture || backwardFlow == outputTexture
+                || consistencyMask == outputTexture) {
+            throw new IllegalArgumentException("Reconstruction inputs must not alias output");
+        }
 
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
@@ -173,14 +177,6 @@ final class EngineGpuReconstruction implements AutoCloseable {
     boolean usesHalfFloatOutput() {
         ensureOpen();
         return outputFormat == GL_RGBA16F;
-    }
-
-    private void rejectOutputAlias(int... inputs) {
-        for (int input : inputs) {
-            if (input == outputTexture) {
-                throw new IllegalArgumentException("Reconstruction inputs must not alias output");
-            }
-        }
     }
 
     /** Probe real texture allocation and framebuffer attachment support on this EGL context. */
