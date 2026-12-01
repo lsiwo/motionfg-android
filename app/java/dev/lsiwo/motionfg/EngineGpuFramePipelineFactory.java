@@ -93,11 +93,14 @@ final class EngineGpuFramePipelineFactory {
                     bidirectionalFlow, consistency, reconstruction,
                     timerQueries, costModel, new EngineDeadlineScheduler());
         } catch (RuntimeException | Error failure) {
+            // These two owners are not children of EngineGpuBidirectionalFlow.
+            // Close them in both rollback branches, including a failure while
+            // constructing EngineGpuFramePipeline after the flow owner exists.
+            closeOnFailure(reconstruction, failure);
+            closeOnFailure(consistency, failure);
             if (bidirectionalFlow != null) {
                 closeOnFailure(bidirectionalFlow, failure);
             } else {
-                closeOnFailure(reconstruction, failure);
-                closeOnFailure(consistency, failure);
                 closeOnFailure(backwardFlow, failure);
                 closeOnFailure(forwardFlow, failure);
                 closeOnFailure(pyramidB, failure);

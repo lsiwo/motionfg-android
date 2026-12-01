@@ -67,6 +67,15 @@ if catch_body.index("closeOnFailure(reconstruction, failure)") > catch_body.inde
 if catch_body.index("closeOnFailure(bidirectionalFlow, failure)") > catch_body.index("closeOnFailure(timerQueries, failure)"):
     raise SystemExit("Timer-query resources must be released after all rendering resources")
 
+if not (
+    catch_body.index("closeOnFailure(reconstruction, failure)")
+    < catch_body.index("closeOnFailure(consistency, failure)")
+    < catch_body.index("if (bidirectionalFlow != null)")
+    < catch_body.index("closeOnFailure(bidirectionalFlow, failure)")
+    < catch_body.index("closeOnFailure(timerQueries, failure)")
+):
+    raise SystemExit("Factory rollback must always close reconstruction and consistency before the shared flow graph")
+
 if "memoryPlan.totalBytes > memoryPlan.budgetBytes" not in FACTORY:
     raise SystemExit("Factory must reject an over-budget memory plan before creating any GL resources")
 if "implements AutoCloseable" not in PIPELINE or "void abandonContext()" not in PIPELINE:
