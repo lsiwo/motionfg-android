@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SHADER = (ROOT / "app/assets/shaders/engine_reconstruct.frag").read_text(encoding="utf-8")
+CPU_REFERENCE = (ROOT / "app/java/dev/lsiwo/motionfg/EngineBidirectionalReconstruction.java").read_text(encoding="utf-8")
 
 for token in (
     "#version 300 es",
@@ -15,7 +16,7 @@ for token in (
     "uniform sampler2D consistencyB",
     "decodeMotion(value.rg, encoding, rangeValue)",
     "pixel - safePhase * forward.xy",
-    "pixel + (1.0 - safePhase) * backward.xy",
+    "pixel - (1.0 - safePhase) * backward.xy",
     "forward.z * consistencyAValue",
     "backward.z * consistencyBValue",
     "colorA * reliabilityA + colorB * reliabilityB",
@@ -26,6 +27,15 @@ for token in (
 ):
     if token not in SHADER:
         raise SystemExit(f"FAIL: reconstruction shader missing: {token}")
+
+for token in (
+    "float sourceBx = x - (1.0f - phase) * bx;",
+    "float sourceBy = y - (1.0f - phase) * by;",
+    "float gx = clamp((x - 0.5f * tileSize) / tileSize",
+    "float gy = clamp((y - 0.5f * tileSize) / tileSize",
+):
+    if token not in CPU_REFERENCE:
+        raise SystemExit(f"FAIL: CPU reconstruction convention missing: {token}")
 
 for forbidden in ("glReadPixels", "glFinish", "glClientWaitSync", "glWaitSync", "while ("):
     if forbidden in SHADER:
