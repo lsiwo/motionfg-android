@@ -55,7 +55,7 @@ final class EngineGpuReconstruction implements AutoCloseable {
 
     /**
      * Allocate the output once for this capture size. RGBA16F is preferred for
-     * HDR headroom; RGBA8 is the universal renderable fallback on GLES 3 drivers
+     * HDR headroom; RGBA8 is the lower-precision fallback when renderable on the active GLES 3 driver
      * without a usable half-float color attachment.
      */
     void configure(int requestedWidth, int requestedHeight, int requestedTileSize) {
@@ -120,9 +120,14 @@ final class EngineGpuReconstruction implements AutoCloseable {
                 || backwardFlow <= 0 || consistencyMaskA <= 0 || consistencyMaskB <= 0) {
             throw new IllegalArgumentException("All reconstruction input textures must be valid");
         }
-        if (frameA == frameB || forwardFlow == backwardFlow
-                || consistencyMaskA == consistencyMaskB) {
-            throw new IllegalArgumentException("Source frames and directional flows must be distinct");
+        if (frameA == frameB || frameA == forwardFlow || frameA == backwardFlow
+                || frameA == consistencyMaskA || frameA == consistencyMaskB
+                || frameB == forwardFlow || frameB == backwardFlow
+                || frameB == consistencyMaskA || frameB == consistencyMaskB
+                || forwardFlow == backwardFlow || forwardFlow == consistencyMaskA
+                || forwardFlow == consistencyMaskB || backwardFlow == consistencyMaskA
+                || backwardFlow == consistencyMaskB || consistencyMaskA == consistencyMaskB) {
+            throw new IllegalArgumentException("All reconstruction input textures must be distinct");
         }
         if ((forwardEncoding != 0 && forwardEncoding != 1)
                 || (backwardEncoding != 0 && backwardEncoding != 1)) {
