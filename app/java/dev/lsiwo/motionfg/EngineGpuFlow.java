@@ -5,8 +5,8 @@ import static android.opengl.GLES30.*;
 /**
  * Experimental GLES 3.0 owner for reusable MotionFG 1.4.0 flow-field targets.
  * All methods must run on the owning GL thread and EGL context. This class
- * submits coarse-to-fine passes only; it performs no readback or GPU wait and
- * is not wired into the production renderer.
+ * submits coarse-to-fine passes only; it performs no CPU readback or GPU wait
+ * and is used by the opt-in MotionFG 1.4 preview coordinator.
  */
 final class EngineGpuFlow implements AutoCloseable {
     private static final int PREVIOUS_UNIT = 0;
