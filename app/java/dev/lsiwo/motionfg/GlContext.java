@@ -197,8 +197,7 @@ final class GlContext implements AutoCloseable {
 
     /** Fail before issuing more GLES work when this thread's context is already lost. */
     static void ensureCurrentContextAlive(String operation) {
-        GlContext currentContext = CURRENT_CONTEXT.get();
-        if (currentContext != null && currentContext.isContextLost()) {
+        if (isCurrentContextLost()) {
             throw new EglException("OpenGL ES context lost before " + operation, EGL_CONTEXT_LOST);
         }
     }

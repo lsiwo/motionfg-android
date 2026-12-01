@@ -17,6 +17,7 @@ for token in (
     "static void throwIfContextLost(int error, String operation)",
     "static void checkGlError(int error, String operation)",
     "static void ensureCurrentContextAlive(String operation)",
+    "if (isCurrentContextLost())",
 ):
     if token not in context:
         raise SystemExit(f"GlContext does not propagate GL_CONTEXT_LOST: {token}")
