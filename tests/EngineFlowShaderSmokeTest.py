@@ -12,6 +12,7 @@ required = (
     "uniform sampler2D currentLuma;",
     "uniform sampler2D coarseFlow;",
     "uniform int hasPrior;",
+    "uniform int flowEncoding;",
     "uniform int tileSize;",
     "uniform int searchRadius;",
     "uniform int patchRadius;",
@@ -29,7 +30,10 @@ required = (
     "for (int py = -2; py <= 2; ++py)",
     "for (int px = -2; px <= 2; ++px)",
     "coarseVector * 2.0",
-    "flowConfidence = vec4(vec2(bestOffset), confidence, bestCost);",
+    "flowConfidence = vec4(outputMotion, confidence, clamp(bestCost, 0.0, 1.0));",
+    "(coarseVector * 255.0 - 128.0) / 127.0",
+    "outputMotion / encodeRange * 127.0 + 128.0",
+    "vec2(128.0 / 255.0)",
     "float uniqueness = secondCost < 1.0e5",
 )
 for token in required:
@@ -151,4 +155,25 @@ edge_offset, edge_error, _ = patch_match(
 assert all(abs(v) <= 4 for v in edge_offset)
 assert edge_error >= 0.0 and edge_error < float("inf")
 
-print("Engine flow numerical checks passed: translation, prior refinement, flat ambiguity, bounds and edges.")
+def encode_rgba8_axis(value, displacement_limit):
+    span = max(1, displacement_limit)
+    bounded = clamp(value, -span, span)
+    encoded_byte = round((bounded / span * 127.0) + 128.0)
+    return encoded_byte / 255.0
+
+
+def decode_rgba8_axis(sample, displacement_limit):
+    span = max(1, displacement_limit)
+    encoded_byte = sample * 255.0
+    return (encoded_byte - 128.0) / 127.0 * span
+
+
+for span in (1, 2, 4, 8, 16, 32, 64):
+    # Neutral motion has an exact zero representation in the fallback format.
+    assert decode_rgba8_axis(encode_rgba8_axis(0, span), span) == 0.0
+    for value in range(-span, span + 1):
+        restored = decode_rgba8_axis(encode_rgba8_axis(value, span), span)
+        assert abs(restored - value) <= span / 127.0 + 1e-6
+        assert -span - 1e-6 <= restored <= span + 1e-6
+
+print("Engine flow numerical checks passed: translation, prior refinement, flat ambiguity, bounds, edges and RGBA8 signed-flow encoding.")

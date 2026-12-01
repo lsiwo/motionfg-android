@@ -16,7 +16,10 @@ for token in ("BYTES_PER_CELL = 8", "MIN_TILE_SIZE = 8", "MAX_TILE_SIZE = 64",
 for token in ("final class EngineGpuFlow implements AutoCloseable",
               "void configure(EngineFlowPlan nextPlan)",
               "void build(int[] previousLuma, int[] currentLuma",
-              "GL_RGBA16F", "glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F",
+              "GL_RGBA16F", "GL_RGBA8", "supportsRenderableFormat(GL_RGBA16F)",
+              "supportsRenderableFormat(GL_RGBA8)", "glTexStorage2D(GL_TEXTURE_2D, 1, internalFormat",
+              "flowEncoding = selectedFormat == GL_RGBA8 ? 1 : 0;",
+              "flowProgram.integer(\"flowEncoding\", flowEncoding)", "String storageMode()", "boolean usesEncodedFlow()",
               "glCheckFramebufferStatus(GL_FRAMEBUFFER)", "GL_FRAMEBUFFER_COMPLETE",
               'flowProgram.texture("previousLuma"', 'flowProgram.texture("currentLuma"',
               'flowProgram.texture("coarseFlow"', 'flowProgram.vector("flowGridSize"',
@@ -37,6 +40,12 @@ start = OWNER.index("private int allocateLevel(")
 end = OWNER.index("private void bindTexture(", start)
 if "glCheckFramebufferStatus" not in OWNER[start:end]:
     raise SystemExit("FAIL: flow target completeness must be checked during allocation")
+probe_start = OWNER.index("private boolean supportsRenderableFormat(")
+if "glCheckFramebufferStatus" not in OWNER[probe_start:start]:
+    raise SystemExit("FAIL: format probes must test actual framebuffer completeness")
+if "GL_FRAMEBUFFER_COMPLETE" not in OWNER[probe_start:start]:
+    raise SystemExit("FAIL: format probes must require a complete framebuffer")
+
 for forbidden in ("glReadPixels", "glFinish", "glClientWaitSync", "glWaitSync"):
     if forbidden in OWNER:
         raise SystemExit(f"FAIL: flow owner must not block or read back pixels: {forbidden}")
