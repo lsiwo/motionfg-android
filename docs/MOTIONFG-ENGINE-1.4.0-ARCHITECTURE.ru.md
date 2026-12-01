@@ -70,7 +70,8 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 ## Milestones
 
 - [x] E0: branch isolation and architecture contract.
-- [~] E1: deterministic reference motion solver and synthetic test suite.
+- [x] E1: deterministic reference motion solver and synthetic test suite.
+- [~] E2: bounded anti-aliased GPU luminance pyramid and allocation policy.
 - E2: GPU luma pyramid and coarse-to-fine solver.
 - E3: confidence, forward/backward consistency and occlusion maps.
 - E4: bidirectional reconstruction and temporal quality guards.
@@ -93,6 +94,14 @@ The Java test covers a static image, known translated texture, fractional transl
 
 This is deliberately a **reference implementation**, not the final high-throughput solver. It currently uses 8-bit grayscale and CPU loops; it has no forward/backward consistency, occlusion reasoning, GLES shader implementation or runtime connection to the renderer. The reference stage establishes correctness expectations before a GPU port.
 
+## E2 GPU pyramid foundation — current scope
+
+The branch now contains an isolated GLES 3.0 reduction shader, `engine_pyramid.frag`. It reduces a single-channel luma texture by 2× using a clamped 3×3 binomial footprint (weights 1-2-1 in each axis, normalized by 16). Explicit integer texel fetches make odd-sized borders deterministic and avoid dependence on sampler filtering state.
+
+`EnginePyramidPlan` calculates successively rounded-up level dimensions and enforces texture-size, total-pixel and R8-byte budgets before allocation. The source suite covers odd dimensions, budget truncation, 1×1 termination and invalid requests. A shader source guard checks the GLES version, fixed nine-tap footprint, edge clamping and normalization. Linux and Windows verification scripts both include the new Java and shader tests.
+
+The shader is an **isolated experimental asset**: it is not yet compiled by the live renderer or connected to `GlVideo`. No GPU execution, device timing or visual-quality result is claimed yet. Next E2 work is to add an explicitly gated GL resource owner/pass, then validate shader compilation and readback-free execution on real GLES 3.0 devices before any production routing.
+
 ## Current implementation state
 
-E0 is complete and E1 is in progress. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver and synthetic Java tests. No production runtime solver, shader backend, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.
+E0 is complete, E1 reference solver tests are complete, and E2 is in progress. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver, budgeted pyramid planner, isolated GLES reduction shader and source tests. The shader is not yet part of the live renderer; no production runtime solver, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.
