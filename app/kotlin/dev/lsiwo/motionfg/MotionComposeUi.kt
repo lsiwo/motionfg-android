@@ -467,6 +467,11 @@ internal fun MainScreen(
                     SwitchRow(stringResource(R.string.fps_counter), stringResource(R.string.game_output_frames), state.counter) {
                         onBooleanSetting(CaptureService.COUNTER, it)
                     }
+                    HorizontalDivider(color = MotionBorder)
+                    SwitchRow(stringResource(R.string.experimental_engine_14),
+                        stringResource(R.string.experimental_engine_14_hint), state.experimentalEngine) {
+                        onBooleanSetting(RenderSettings.EXPERIMENTAL_ENGINE, it)
+                    }
                 }
                 OutlinedButton(onClick = onOpenDemo, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_test_scene)) }
             }
