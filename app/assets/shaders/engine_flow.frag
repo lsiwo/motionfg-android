@@ -11,7 +11,7 @@ uniform int searchRadius;
 uniform int patchRadius;
 uniform int levelScale;
 uniform int maxBaseDisplacement;
-uniform ivec2 flowGridSize;
+uniform vec2 flowGridSize;
 
 out vec4 flowConfidence;
 
@@ -80,7 +80,7 @@ void main() {
     if (hasPrior != 0) {
         ivec2 coarseSize = textureSize(coarseFlow, 0);
         vec2 normalizedTile = (vec2(tile) + vec2(0.5))
-                / vec2(max(flowGridSize, ivec2(1)));
+                / max(flowGridSize, vec2(1.0));
         ivec2 coarseTile = clamp(ivec2(normalizedTile * vec2(coarseSize)),
                 ivec2(0), coarseSize - ivec2(1));
         vec2 coarseVector = texelFetch(coarseFlow, coarseTile, 0).rg;

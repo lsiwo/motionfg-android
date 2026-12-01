@@ -71,7 +71,7 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 
 - [x] E0: branch isolation and architecture contract.
 - [x] E1: deterministic reference motion solver and synthetic test suite.
-- [~] E2: GPU luma pyramid, GL resource owner and coarse-to-fine flow shader (dispatch owner and device validation pending).
+- [~] E2: GPU luma pyramid, coarse-to-fine flow shader and reusable flow-field dispatch owner (real-driver validation pending).
 - E3: confidence, forward/backward consistency and occlusion maps.
 - E4: bidirectional reconstruction and temporal quality guards.
 - E5: deadline-aware scheduler and telemetry.
@@ -103,8 +103,8 @@ The branch now contains an isolated GLES 3.0 reduction shader, `engine_pyramid.f
 
 The new `engine_flow.frag` is an isolated GLES 3.0 tile matcher. It evaluates bounded SAD candidates on luma levels, optionally samples the coarser flow grid by normalized tile coordinates, doubles and refines the previous coarser flow vector, and writes signed displacement, match confidence and photometric error to a floating-point target. Candidate loops are statically bounded to a radius of eight and patch loops to a radius of two; callers should use a larger tile on mobile hardware and choose the coarse/fine search radius from the frame budget. The accompanying numerical mirror covers known translation, prior refinement, flat-texture ambiguity, displacement bounds and edge clamping.
 
-The pyramid owner and both engine shaders remain **experimental and are not instantiated by the live renderer**. No actual GLES-driver compilation, device timing or visual-quality result is claimed yet. Next E2 work is a budgeted flow-field target/dispatch owner, followed by shader compilation, output validation and memory profiling on real GLES 3.0 devices before any production routing.
+The pyramid owner, flow-field owner and engine shaders remain **experimental and are not instantiated by the live renderer**. No actual GLES-driver compilation, device timing or visual-quality result is claimed yet. `EngineFlowPlan` and `EngineGpuFlow` now preflight and allocate the signed RGBA16F motion fields, then dispatch from coarse to fine without per-frame allocation, readback or GPU waits. Next E2 work is driver-level shader compilation, framebuffer-format validation, output validation and memory/latency profiling on real GLES 3.0 devices before any production routing.
 
 ## Current implementation state
 
-E0 is complete, E1 reference solver tests are complete, and E2 is in progress. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver, budgeted pyramid planner, isolated GLES reduction shader, reusable GL resource owner and source tests. The shader and resource owner are not yet instantiated by the live renderer; no production runtime solver, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.
+E0 is complete, E1 reference solver tests are complete, and E2 is in progress. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver, budgeted pyramid and flow planners, isolated GLES reduction and flow shaders, reusable GL resource owners and source tests. The shader and resource owner are not yet instantiated by the live renderer; no production runtime solver, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.

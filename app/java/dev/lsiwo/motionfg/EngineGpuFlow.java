@@ -1,0 +1,231 @@
+package dev.lsiwo.motionfg;
+
+import static android.opengl.GLES30.*;
+
+/**
+ * Experimental GLES 3.0 owner for reusable MotionFG 1.4.0 flow-field targets.
+ * All methods must run on the owning GL thread and EGL context. This class
+ * submits coarse-to-fine passes only; it performs no readback or GPU wait and
+ * is not wired into the production renderer.
+ */
+final class EngineGpuFlow implements AutoCloseable {
+    private static final int PREVIOUS_UNIT = 0;
+    private static final int CURRENT_UNIT = 1;
+    private static final int COARSE_UNIT = 2;
+
+    private final GlProgram flowProgram;
+    private final GlTextureState textureState;
+    private final GlFramebufferState framebufferState;
+    private final int maxTextureSize;
+    private final int[] handle = new int[1];
+    private int framebuffer;
+    private int[] flowTextures = new int[0];
+    private EngineFlowPlan plan;
+    private boolean closed;
+
+    EngineGpuFlow(GlProgram flowProgram, GlTextureState textureState,
+            GlFramebufferState framebufferState, int maxTextureSize) {
+        if (flowProgram == null) throw new IllegalArgumentException("Flow program is required");
+        if (textureState == null || textureState.unitCount() <= COARSE_UNIT) {
+            throw new IllegalArgumentException("Texture units zero through two must be tracked");
+        }
+        if (framebufferState == null) throw new IllegalArgumentException("Framebuffer state cache is required");
+        if (maxTextureSize <= 0) throw new IllegalArgumentException("GPU texture-size limit must be positive");
+        this.flowProgram = flowProgram;
+        this.textureState = textureState;
+        this.framebufferState = framebufferState;
+        this.maxTextureSize = maxTextureSize;
+    }
+
+    /** Allocate all flow grids up front; no allocation occurs in build(). */
+    void configure(EngineFlowPlan nextPlan) {
+        ensureOpen();
+        if (nextPlan == null) throw new IllegalArgumentException("Flow plan is required");
+        for (int i = 0; i < nextPlan.levelCount(); i++) {
+            EngineFlowPlan.Level level = nextPlan.level(i);
+            if (level.gridWidth <= 0 || level.gridHeight <= 0
+                    || level.gridWidth > maxTextureSize || level.gridHeight > maxTextureSize) {
+                throw new IllegalArgumentException("Flow grid exceeds the GPU texture-size limit");
+            }
+        }
+        releaseLevels();
+        ensureFramebuffer();
+        flowTextures = new int[nextPlan.levelCount()];
+        plan = nextPlan;
+        try {
+            for (int i = 0; i < flowTextures.length; i++) {
+                flowTextures[i] = allocateLevel(nextPlan.level(i));
+                if (flowTextures[i] == 0) throw new IllegalStateException("Could not allocate flow grid " + i);
+            }
+        } catch (RuntimeException failure) {
+            releaseLevels();
+            throw failure;
+        } finally {
+            framebufferState.invalidateAll();
+        }
+    }
+
+    /** Arrays are source-first; dispatch walks from the coarsest level to level zero. */
+    void build(int[] previousLuma, int[] currentLuma, int coarseSearchRadius,
+            int refineSearchRadius, int patchRadius, int maxBaseDisplacement) {
+        ensureOpen();
+        if (plan == null || flowTextures.length == 0) {
+            throw new IllegalStateException("Configure flow targets before building");
+        }
+        validateInputs(previousLuma, currentLuma);
+        if (coarseSearchRadius < 0 || coarseSearchRadius > 8
+                || refineSearchRadius < 0 || refineSearchRadius > 8) {
+            throw new IllegalArgumentException("Search radii must be in [0, 8]");
+        }
+        if (patchRadius < 0 || patchRadius > 2) {
+            throw new IllegalArgumentException("Patch radius must be in [0, 2]");
+        }
+        if (maxBaseDisplacement < 0 || maxBaseDisplacement > 64) {
+            throw new IllegalArgumentException("Base displacement must be in [0, 64]");
+        }
+        try {
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            for (int i = flowTextures.length - 1; i >= 0; i--) {
+                EngineFlowPlan.Level level = plan.level(i);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                        GL_TEXTURE_2D, flowTextures[i], 0);
+                glViewport(0, 0, level.gridWidth, level.gridHeight);
+                flowProgram.use();
+                flowProgram.texture("previousLuma", PREVIOUS_UNIT, GL_TEXTURE_2D, previousLuma[i]);
+                flowProgram.texture("currentLuma", CURRENT_UNIT, GL_TEXTURE_2D, currentLuma[i]);
+                boolean hasPrior = i < flowTextures.length - 1;
+                int priorTexture = hasPrior ? flowTextures[i + 1] : previousLuma[i];
+                flowProgram.texture("coarseFlow", COARSE_UNIT, GL_TEXTURE_2D, priorTexture);
+                flowProgram.integer("hasPrior", hasPrior ? 1 : 0);
+                flowProgram.vector("flowGridSize", level.gridWidth, level.gridHeight);
+                flowProgram.integer("tileSize", plan.tileSize);
+                flowProgram.integer("searchRadius",
+                        hasPrior ? refineSearchRadius : coarseSearchRadius);
+                flowProgram.integer("patchRadius", patchRadius);
+                flowProgram.integer("levelScale", level.levelScale);
+                flowProgram.integer("maxBaseDisplacement", maxBaseDisplacement);
+                GlVideo.draw();
+            }
+            checkGlError("flow build");
+        } finally {
+            framebufferState.invalidateAll();
+        }
+    }
+
+    int textureAt(int level) {
+        ensureOpen();
+        if (level < 0 || level >= flowTextures.length) {
+            throw new IndexOutOfBoundsException("Flow level out of range: " + level);
+        }
+        return flowTextures[level];
+    }
+
+    int levelCount() {
+        ensureOpen();
+        return flowTextures.length;
+    }
+
+    private void validateInputs(int[] previousLuma, int[] currentLuma) {
+        if (previousLuma == null || currentLuma == null
+                || previousLuma.length != flowTextures.length
+                || currentLuma.length != flowTextures.length) {
+            throw new IllegalArgumentException("Previous/current luma arrays must match the flow plan");
+        }
+        for (int i = 0; i < flowTextures.length; i++) {
+            if (previousLuma[i] <= 0 || currentLuma[i] <= 0) {
+                throw new IllegalArgumentException("Luma texture handles must be valid");
+            }
+            for (int output : flowTextures) {
+                if (previousLuma[i] == output || currentLuma[i] == output) {
+                    throw new IllegalArgumentException("Luma inputs must not alias flow output textures");
+                }
+            }
+        }
+    }
+
+    private int allocateLevel(EngineFlowPlan.Level level) {
+        handle[0] = 0;
+        glGenTextures(1, handle, 0);
+        int texture = handle[0];
+        if (texture == 0) return 0;
+        try {
+            bindTexture(texture);
+            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, level.gridWidth, level.gridHeight);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            checkGlError("allocate RGBA16F flow target");
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+            int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+            if (status != GL_FRAMEBUFFER_COMPLETE) {
+                throw new IllegalStateException("Flow target is not framebuffer-complete: 0x"
+                        + Integer.toHexString(status));
+            }
+            return texture;
+        } catch (RuntimeException failure) {
+            deleteTexture(texture);
+            throw failure;
+        }
+    }
+
+    private void bindTexture(int texture) {
+        if (textureState.needsActivate(PREVIOUS_UNIT)) {
+            glActiveTexture(GL_TEXTURE0 + PREVIOUS_UNIT);
+            textureState.markActivated(PREVIOUS_UNIT);
+        }
+        if (textureState.needsBind(PREVIOUS_UNIT, GL_TEXTURE_2D, texture)) {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            textureState.markBound(PREVIOUS_UNIT, GL_TEXTURE_2D, texture);
+        }
+    }
+
+    private void ensureFramebuffer() {
+        if (framebuffer != 0) return;
+        handle[0] = 0;
+        glGenFramebuffers(1, handle, 0);
+        framebuffer = handle[0];
+        if (framebuffer == 0) throw new IllegalStateException("Could not create flow framebuffer");
+    }
+
+    private void releaseLevels() {
+        if (flowTextures.length != 0) {
+            for (int texture : flowTextures) deleteTexture(texture);
+        }
+        flowTextures = new int[0];
+        plan = null;
+    }
+
+    private void deleteTexture(int texture) {
+        if (texture == 0) return;
+        framebufferState.invalidateTexture(texture);
+        textureState.invalidateTexture(texture);
+        handle[0] = texture;
+        glDeleteTextures(1, handle, 0);
+    }
+
+    private static void checkGlError(String operation) {
+        int error = glGetError();
+        if (error != GL_NO_ERROR) {
+            throw new IllegalStateException("GLES error 0x" + Integer.toHexString(error)
+                    + " during " + operation);
+        }
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("Flow backend is closed");
+    }
+
+    @Override public void close() {
+        if (closed) return;
+        releaseLevels();
+        if (framebuffer != 0) {
+            handle[0] = framebuffer;
+            glDeleteFramebuffers(1, handle, 0);
+            framebuffer = 0;
+        }
+        framebufferState.invalidateAll();
+        closed = true;
+    }
+}
