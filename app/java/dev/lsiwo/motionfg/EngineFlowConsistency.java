@@ -15,6 +15,7 @@ final class EngineFlowConsistency {
     static final float DEFAULT_ALPHA = 0.5f;
     static final float DEFAULT_BETA = 0.01f;
     static final float DEFAULT_MIN_CONFIDENCE = 0.15f;
+    static final float MAX_VECTOR_COMPONENT = 64.0f;
 
     static final class Result {
         final int gridWidth;
@@ -58,7 +59,8 @@ final class EngineFlowConsistency {
             throw new IllegalArgumentException("Tile size must be a power of two in [8, 64]");
         }
         if (!Float.isFinite(alpha) || alpha <= 0.0f
-                || !Float.isFinite(beta) || beta < 0.0f
+                || alpha > 64.0f
+                || !Float.isFinite(beta) || beta < 0.0f || beta > 1.0f
                 || !Float.isFinite(minimumConfidence)
                 || minimumConfidence < 0.0f || minimumConfidence > 1.0f) {
             throw new IllegalArgumentException("Consistency thresholds are invalid");
@@ -150,8 +152,8 @@ final class EngineFlowConsistency {
             throw new IllegalArgumentException(name + " must match the flow grid");
         }
         for (float value : values) {
-            if (!Float.isFinite(value)) {
-                throw new IllegalArgumentException(name + " contains a non-finite value");
+            if (!Float.isFinite(value) || Math.abs(value) > MAX_VECTOR_COMPONENT) {
+                throw new IllegalArgumentException(name + " contains a non-finite or out-of-range value");
             }
         }
     }

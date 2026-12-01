@@ -106,9 +106,16 @@ final class EngineFlowConsistencyTest {
         invalidConfidence[0] = 1.5f;
         expectFailure(() -> EngineFlowConsistency.evaluate(
                 64, 48, 8, zero, zero, invalidConfidence, zero, zero, confidence));
+        float[] excessiveFlow = Arrays.copyOf(zero, count);
+        excessiveFlow[0] = 65.0f;
+        expectFailure(() -> EngineFlowConsistency.evaluate(
+                64, 48, 8, excessiveFlow, zero, confidence, zero, zero, confidence));
         expectFailure(() -> EngineFlowConsistency.evaluate(
                 64, 48, 8, zero, zero, confidence, zero, zero, confidence,
                 Float.NaN, 0.01f, 0.1f));
+        expectFailure(() -> EngineFlowConsistency.evaluate(
+                64, 48, 8, zero, zero, confidence, zero, zero, confidence,
+                0.5f, 2.0f, 0.1f));
     }
 
     private static float[] filled(int count, float value) {
