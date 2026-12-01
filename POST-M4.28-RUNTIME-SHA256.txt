@@ -89,7 +89,7 @@ cc2e8e00abe5c0f8d5a5df5b6b228cf9a3facd05fc5b8c110939f273ca707105  app/java/dev/l
 848a7d110ca324a830693fc52331736bb9c6cf22534b63128656a979f0772e20  app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java
 
 # MotionFG Engine 1.4.0: opt-in, all-or-nothing GPU pipeline factory.
-2de0d4f3ad438bb5a1d3efbc8a4b864b504f5a54ff0648796aae37a56f4b9341  app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java
+8ce45f0c1909276246df5e5f2c0371ad07d79b2d4d286349407a6fbae679ab0e  app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java
 
 
 # MotionFG Engine 1.4.0: EGL context-loss propagation and safe GPU owner teardown.
