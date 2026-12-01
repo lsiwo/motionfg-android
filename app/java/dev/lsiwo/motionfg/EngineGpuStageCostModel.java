@@ -21,10 +21,16 @@ final class EngineGpuStageCostModel {
 
     static final class Estimate {
         private Status status = Status.UNCONFIGURED;
+        private boolean aggregateFallback;
+        private long aggregatePipelineNanos;
+        private int aggregateSamples;
         private long flowNanos, consistencyNanos, reconstructionNanos, fineNanos, holeFillNanos;
         private int flowSamples, consistencySamples, reconstructionSamples, fineSamples, holeFillSamples;
         Status status() { return status; }
         boolean ready() { return status == Status.READY; }
+        boolean aggregateFallback() { return aggregateFallback; }
+        long aggregatePipelineNanos() { return aggregatePipelineNanos; }
+        int aggregateSamples() { return aggregateSamples; }
         long flowNanos() { return flowNanos; }
         long consistencyNanos() { return consistencyNanos; }
         long reconstructionNanos() { return reconstructionNanos; }
@@ -40,6 +46,8 @@ final class EngineGpuStageCostModel {
     private final long[][] windows = new long[STAGE_COUNT][WINDOW_SIZE];
     private final int[] counts = new int[STAGE_COUNT], cursors = new int[STAGE_COUNT];
     private final long[] sortScratch = new long[WINDOW_SIZE];
+    private final long[] aggregateWindow = new long[WINDOW_SIZE];
+    private int aggregateCount, aggregateCursor;
     private final Estimate estimate = new Estimate();
     private boolean configured;
     private int width, height, formatKey;
@@ -95,6 +103,23 @@ final class EngineGpuStageCostModel {
         if (counts[stage] < WINDOW_SIZE) counts[stage]++;
     }
 
+    /**
+     * Records a completed aggregate calibration from the controlled warm-up path.
+     * The duration covers the complete flow + consistency + reconstruction chain
+     * through GPU completion. It is never treated as an individual stage duration.
+     */
+    void recordAggregatePipelineDurationNanos(long durationNanos) {
+        if (!configured || durationNanos <= 0L) return;
+        if (durationNanos > MAX_SAMPLE_NANOS) {
+            clearSamples();
+            clearEstimate(Status.WARMING_UP);
+            return;
+        }
+        aggregateWindow[aggregateCursor] = durationNanos;
+        aggregateCursor = (aggregateCursor + 1) % WINDOW_SIZE;
+        if (aggregateCount < WINDOW_SIZE) aggregateCount++;
+    }
+
     /** Returns the same mutable object on every call; optional stages may be unmeasured. */
     Estimate estimate() {
         clearEstimate(configured ? Status.WARMING_UP : Status.UNCONFIGURED);
@@ -106,7 +131,15 @@ final class EngineGpuStageCostModel {
         estimate.holeFillSamples = counts[HOLE_FILL];
         if (counts[BIDIRECTIONAL_FLOW] < MIN_SAMPLES
                 || counts[CONSISTENCY] < MIN_SAMPLES
-                || counts[RECONSTRUCTION] < MIN_SAMPLES) return estimate;
+                || counts[RECONSTRUCTION] < MIN_SAMPLES) {
+            if (aggregateCount >= MIN_SAMPLES) {
+                estimate.aggregateFallback = true;
+                estimate.aggregatePipelineNanos = conservativeP95(aggregateWindow, aggregateCount);
+                estimate.aggregateSamples = aggregateCount;
+                estimate.status = Status.READY;
+            }
+            return estimate;
+        }
 
         estimate.flowNanos = conservativeP95(BIDIRECTIONAL_FLOW);
         estimate.consistencyNanos = conservativeP95(CONSISTENCY);
@@ -118,8 +151,11 @@ final class EngineGpuStageCostModel {
     }
 
     private long conservativeP95(int stage) {
-        int count = counts[stage];
-        System.arraycopy(windows[stage], 0, sortScratch, 0, count);
+        return conservativeP95(windows[stage], counts[stage]);
+    }
+
+    private long conservativeP95(long[] samples, int count) {
+        System.arraycopy(samples, 0, sortScratch, 0, count);
         // Bounded insertion sort: at most 31 samples, no per-frame allocation.
         for (int i = 1; i < count; i++) {
             long value = sortScratch[i];
@@ -142,10 +178,16 @@ final class EngineGpuStageCostModel {
             counts[stage] = 0;
             cursors[stage] = 0;
         }
+        java.util.Arrays.fill(aggregateWindow, 0L);
+        aggregateCount = 0;
+        aggregateCursor = 0;
     }
 
     private void clearEstimate(Status status) {
         estimate.status = status;
+        estimate.aggregateFallback = false;
+        estimate.aggregatePipelineNanos = 0L;
+        estimate.aggregateSamples = 0;
         estimate.flowNanos = estimate.consistencyNanos = estimate.reconstructionNanos = 0L;
         estimate.fineNanos = estimate.holeFillNanos = 0L;
         estimate.flowSamples = estimate.consistencySamples = estimate.reconstructionSamples = 0;

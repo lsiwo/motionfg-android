@@ -59,6 +59,14 @@ final class EngineDeadlineScheduler {
             throw new IllegalArgumentException("CPU submission and presentation reserves must be positive");
         }
         long reserve = saturatingAdd(cpuSubmissionReserveNanos, presentationReserveNanos);
+        if (costs.aggregateFallback()) {
+            // The aggregate sample covers the full flow + consistency + reconstruction
+            // chain through completion. Positive one-nanosecond sentinels keep the
+            // shared mandatory-stage validator conservative.
+            return plan(nowNanos, presentationDeadlineNanos, sourceTimestampNanos,
+                    maxSourceAgeNanos, costs.aggregatePipelineNanos(), 1L, 1L,
+                    0L, 0L, reserve);
+        }
         return plan(nowNanos, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos,
                 costs.flowNanos(), costs.consistencyNanos(), costs.reconstructionNanos(),
                 costs.fineNanos(), costs.holeFillNanos(), reserve);

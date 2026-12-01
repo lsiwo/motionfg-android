@@ -10,7 +10,9 @@ package dev.lsiwo.motionfg;
  * GL thread/context as every supplied GPU owner.
  *
  * Realtime mode fails closed until measured GPU costs are warm and the mandatory
- * stages plus CPU/presentation reserves fit before the deadline. All timestamps
+ * stages plus CPU/presentation reserves fit before the deadline. Drivers without
+ * per-pass timer queries use a bounded, blocking full-pipeline warm-up sample;
+ * realtime generation itself never blocks on GPU completion. All timestamps
  * must use the same System.nanoTime() monotonic clock domain. The final completion
  * timestamp is checked again after GPU submission so an overrun never returns a
  * presentable synthetic frame. Warm-up is an
@@ -107,17 +109,18 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         if (closed) throw new IllegalStateException("GPU frame pipeline session is closed");
     }
 
-    /** True only after all mandatory GPU-stage timing windows have at least eight valid samples. */
+    /** True after either all per-pass windows or the aggregate warm-up window has eight valid samples. */
     boolean timingReady() {
         ensureOpen();
         return costModel.estimate().ready();
     }
 
     /**
-     * Controlled calibration only. Runs all three measured GPU stages but never
-     * returns the synthetic texture for presentation. Call once per distinct source
-     * pair; query results from the previous pair are polled first. Returns false when
-     * the driver has no supported disjoint timer-query extension.
+     * Controlled calibration only. Runs all three GPU stages but never returns the
+     * synthetic texture for presentation. Per-pass timer queries are preferred. If
+     * unsupported, this method waits on a GLES 3.0 fence for at most 500 ms and records
+     * one conservative aggregate duration. That bounded wait is confined to this warm-up
+     * method; never call it inside a latency-sensitive game loop.
      */
     boolean calibratePairAndDiscardSynthetic(int frameA, int frameB,
             int maxBaseDisplacement,
@@ -125,14 +128,50 @@ final class EngineGpuFramePipeline implements AutoCloseable {
             float alpha, float beta, float minimumConfidence, float phase) {
         ensureOpen();
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
-        if (!timerQueries.isSupported()) return false;
         validateFrameInputs(frameA, frameB, maxBaseDisplacement,
                 coarseSearchRadius, refineSearchRadius, patchRadius,
                 alpha, beta, minimumConfidence, phase);
         int completed = timerQueries.poll();
-        runMeasuredStages(frameA, frameB,
-                maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
-                patchRadius, alpha, beta, minimumConfidence, phase);
+        if (timerQueries.isSupported()) {
+            runMeasuredStages(frameA, frameB,
+                    maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
+                    patchRadius, alpha, beta, minimumConfidence, phase);
+        } else {
+            long calibrationStartedNs = System.nanoTime();
+            runMeasuredStages(frameA, frameB,
+                    maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
+                    patchRadius, alpha, beta, minimumConfidence, phase);
+            long fence = android.opengl.GLES30.glFenceSync(
+                    android.opengl.GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (fence == 0L) {
+                costModel.recordAggregatePipelineDurationNanos(
+                        EngineGpuStageCostModel.MAX_SAMPLE_NANOS + 1L);
+                throw new IllegalStateException("Could not create aggregate GPU calibration fence");
+            }
+            int waitResult;
+            try {
+                android.opengl.GLES30.glFlush();
+                waitResult = android.opengl.GLES30.glClientWaitSync(fence,
+                        android.opengl.GLES30.GL_SYNC_FLUSH_COMMANDS_BIT,
+                        EngineGpuStageCostModel.MAX_SAMPLE_NANOS);
+            } finally {
+                android.opengl.GLES30.glDeleteSync(fence);
+            }
+            long durationNanos = System.nanoTime() - calibrationStartedNs;
+            if (waitResult == android.opengl.GLES30.GL_ALREADY_SIGNALED
+                    || waitResult == android.opengl.GLES30.GL_CONDITION_SATISFIED) {
+                costModel.recordAggregatePipelineDurationNanos(durationNanos);
+            } else {
+                // Timeout/failed wait invalidates any previous estimate; no duration is guessed.
+                costModel.recordAggregatePipelineDurationNanos(
+                        EngineGpuStageCostModel.MAX_SAMPLE_NANOS + 1L);
+                if (waitResult == android.opengl.GLES30.GL_WAIT_FAILED) {
+                    int error = android.opengl.GLES30.glGetError();
+                    throw new IllegalStateException("Aggregate GPU calibration wait failed (GL 0x"
+                            + Integer.toHexString(error) + ")");
+                }
+            }
+        }
         result.clear(completed, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
         return true;
     }
