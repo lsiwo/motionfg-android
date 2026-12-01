@@ -16,7 +16,7 @@ for token in (
     "pyramidA.build(sourceLumaA)", "pyramidB.build(sourceLumaB)",
     "forwardFlow.build(lumaA, lumaB", "backwardFlow.build(lumaB, lumaA",
     "finally", "if (measured) timerQueries.end()",
-    "private final int[] lumaA", "private final int[] lumaB",
+    "private final int[] lumaA, lumaB;",
     "new int[flowPlan.levelCount()]",
     "levelScale != (1 << i)",
     "isConfiguredFor(flowPlan)", "isConfiguredFor(pyramidPlan)",
