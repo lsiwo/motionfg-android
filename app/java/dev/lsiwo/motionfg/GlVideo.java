@@ -324,7 +324,10 @@ final class GlVideo implements AutoCloseable {
         if (budget == null) return;
         deviceBudget = budget;
         initialAdaptiveTier = budget.initialTier(processingProfile);
-        if (width > 0) rebuildMotionAnalysis();
+        if (width > 0) {
+            rebuildMotionAnalysis();
+            if (experimentalEngineRequested) configureExperimentalPipeline();
+        }
     }
 
     /** Switch processing mode in one GPU-thread transaction, without replacing MediaProjection. */
@@ -1462,6 +1465,7 @@ final class GlVideo implements AutoCloseable {
             if (!egl.isContextLost() && glGetError() == GlContext.GL_CONTEXT_LOST) {
                 egl.markContextLostFromGl();
             }
+            releaseExperimentalPipeline();
             if (egl.isContextLost()) {
                 // EGL_CONTEXT_LOST invalidates all GL objects owned by this context.
                 // Release Java/native Surface wrappers, but do not issue more GL commands.
