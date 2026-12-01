@@ -16,7 +16,7 @@ def require(condition, message):
     if not condition:
         raise AssertionError(message)
 require('static final String VSYNC = "force_vsync";' in SETTINGS, "VSync preference key")
-require("final boolean counter, lowLatency, adaptive, vsync;" in SETTINGS, "VSync state field")
+require("final boolean counter, lowLatency, adaptive, vsync, experimentalEngine;" in SETTINGS, "VSync and experimental engine state fields")
 require("p.getBoolean(VSYNC, false)" in SETTINGS, "VSync defaults to disabled")
 require("i.getBooleanExtra(VSYNC, false)" in SETTINGS and ".putExtra(VSYNC, vsync)" in SETTINGS, "VSync intent round-trip")
 require("vsyncEnabled = settings.vsync;" in ENGINE, "engine initializes VSync")
