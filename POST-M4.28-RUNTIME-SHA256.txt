@@ -4,7 +4,7 @@
 3c55b2a4f8e65acd22c16dc28daf0d74333f89d4a5a5404e5b8d85fa3b778110  app/java/dev/lsiwo/motionfg/GenerationModePolicy.java
 421d8185ecc0bbfad626c39b559afb1e63278da60378cab66f5a4ffeb7b8a28a  app/assets/shaders/reliability.frag
 4226b65be9a24d360e645fb6c873bfa94f592d15918f22c52ced382c0152f890  app/java/dev/lsiwo/motionfg/CaptureProfile.java
-cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/lsiwo/motionfg/GlContext.java
+c98bead3b06345295ae8744ddf38ad4050105e7c83db871f3e5ccb288f44755d  app/java/dev/lsiwo/motionfg/GlContext.java
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 3e2040858210c1005b6935a50ff626b7abd6184d3199aaff9aa412282047419b  app/java/dev/lsiwo/motionfg/FramePacer.java
@@ -89,7 +89,7 @@ edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/l
 848a7d110ca324a830693fc52331736bb9c6cf22534b63128656a979f0772e20  app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java
 
 # MotionFG Engine 1.4.0: opt-in, all-or-nothing GPU pipeline factory.
-5a509e947955fbeeef1dfd42447cc09b50908ee8ae71d8c3f0f1ddd643a7f253  app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java
+3ff1c0092fc00613ce7757e728b10b5e068feb73210e03fc4676bcb7c1b8ab4e  app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java
 
 
 # MotionFG Engine 1.4.0: EGL context-loss propagation and safe GPU owner teardown.
