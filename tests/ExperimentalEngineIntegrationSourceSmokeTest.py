@@ -55,6 +55,8 @@ require(VIDEO, "private int drawExperimentalSafely(", "deadline-gated frame outp
 require(VIDEO, "return 0;", "source-frame fallback while warming or missing a deadline")
 require(VIDEO, "return -1;", "legacy renderer fallback after a backend fault")
 require(VIDEO, "estimateLegacy(prior, slot)", "legacy flow reconstruction remains available")
+require(VIDEO, "motionA != frameIds[prior] || motionB != frameIds[slot]", "rebuild legacy flow after opt-out or preview fallback")
+require(VIDEO, "estimateLegacy(prior, slot);", "refresh exact source pair before legacy reconstruction")
 require(VIDEO, "frameArrivalNs[slot] = System.nanoTime()", "monotonic source timestamp")
 require(VIDEO, "releaseExperimentalPipeline();", "resource teardown on resize/close")
 
