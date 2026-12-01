@@ -15,6 +15,7 @@ final class EngineDeadlineSchedulerTest {
         overflowMustFailClosed();
         invalidCostsAreRejectedAndDecisionIsReused();
         measuredPlanRequiresWarmGpuCostsAndSeparateReserves();
+        aggregateCalibrationCanGateAWholePipelineWithoutTimerQueries();
         System.out.println("EngineDeadlineScheduler tests passed.");
     }
 
@@ -148,6 +149,32 @@ final class EngineDeadlineSchedulerTest {
         check(!d.syntheticAllowed(), "one nanosecond short must reject the measured plan");
         expectFailure(() -> scheduler.planMeasured(NOW, NOW + 10_000_000L, SOURCE, MAX_AGE,
                 costs, 0L, 2_000_000L));
+    }
+
+    private static void aggregateCalibrationCanGateAWholePipelineWithoutTimerQueries() {
+        EngineGpuStageCostModel model = new EngineGpuStageCostModel();
+        model.configure(1920, 1080, 0, 1L);
+        for (int i = 0; i < EngineGpuStageCostModel.MIN_SAMPLES; i++) {
+            model.recordAggregatePipelineDurationNanos(2_000_000L);
+        }
+        EngineGpuStageCostModel.Estimate costs = model.estimate();
+        check(costs.ready() && costs.aggregateFallback(),
+                "aggregate calibration must warm devices without timer-query support");
+
+        EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
+        EngineDeadlineScheduler.Decision decision = scheduler.planMeasured(
+                NOW, NOW + 6_500_002L, SOURCE, MAX_AGE, costs, 2_000_000L, 2_000_000L);
+        check(decision.syntheticAllowed()
+                        && decision.reason() == EngineDeadlineScheduler.Reason.READY,
+                "aggregate cost plus both reserves should fit at the exact boundary");
+        check(decision.estimatedWorkNanos() == 2_500_002L
+                        && decision.slackNanos() == 0L,
+                "aggregate pipeline duration must dominate the mandatory work estimate");
+
+        decision = scheduler.planMeasured(
+                NOW, NOW + 6_500_001L, SOURCE, MAX_AGE, costs, 2_000_000L, 2_000_000L);
+        check(!decision.syntheticAllowed(),
+                "aggregate plan must reject a deadline one nanosecond too early");
     }
 
     private static void record(EngineGpuStageCostModel model, int stage, long nanos) {

@@ -50,7 +50,12 @@ for token in (
     "consistency.isConfiguredFor(memoryPlan.flowPlan)",
     "reconstruction.isConfiguredFor(memoryPlan.pyramidPlan.sourceWidth",
     "boolean calibratePairAndDiscardSynthetic(",
-    "if (!timerQueries.isSupported()) return false",
+    "if (timerQueries.isSupported())",
+    "android.opengl.GLES30.glFenceSync(",
+    "android.opengl.GLES30.glClientWaitSync(",
+    "android.opengl.GLES30.glDeleteSync(fence)",
+    "costModel.recordAggregatePipelineDurationNanos(",
+
     "Result buildRealtime(",
     "scheduler.planMeasured(",
     "if (!decision.syntheticAllowed()) return result",
@@ -82,6 +87,10 @@ if warm.index("timerQueries.poll()") > warm.index("runMeasuredStages("):
     raise SystemExit("Calibration must harvest completed queries before submitting the next source pair")
 if "runMeasuredStages(" not in warm or "syntheticOutputReady" in warm:
     raise SystemExit("Calibration must execute measured stages but must not publish synthetic output")
+if "android.opengl.GLES30.glClientWaitSync(" not in warm:
+    raise SystemExit("Unsupported timer-query drivers require a bounded warm-up fence wait")
+if "costModel.recordAggregatePipelineDurationNanos(" not in warm:
+    raise SystemExit("Aggregate warm-up must record a measured full-pipeline duration")
 
 live_start = PIPELINE.index("Result buildRealtime(")
 live_end = PIPELINE.index("private int runMeasuredStages(", live_start)
@@ -96,6 +105,9 @@ ordered = (
 positions = [live.index(token) for token in ordered]
 if positions != sorted(positions):
     raise SystemExit("Realtime path must poll, estimate, gate, then submit GPU work")
+for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync("):
+    if forbidden in live:
+        raise SystemExit(f"Realtime generation must never block or fence-wait: {forbidden}")
 
 
 run_start = live.index("int output = runMeasuredStages(")

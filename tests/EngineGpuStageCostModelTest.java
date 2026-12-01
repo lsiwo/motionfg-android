@@ -6,6 +6,7 @@ final class EngineGpuStageCostModelTest {
         modelMustWarmUpBeforeAllowingSyntheticWork();
         estimatesUseP95PlusHeadroom();
         optionalStagesMayRemainUnavailable();
+        aggregateCalibrationIsAvailableWithoutPerPassTimers();
         rollingWindowMustReplaceOldSamples();
         disjointSamplesMustResetEveryStage();
         configurationAndContextChangesMustReset();
@@ -51,6 +52,34 @@ final class EngineGpuStageCostModelTest {
         estimate = model.estimate();
         check(estimate.fineNanos() > 0L && estimate.holeFillNanos() == 0L,
                 "only a warmed optional stage receives a nonzero estimate");
+    }
+
+    private static void aggregateCalibrationIsAvailableWithoutPerPassTimers() {
+        EngineGpuStageCostModel model = configured();
+        for (int i = 0; i < EngineGpuStageCostModel.MIN_SAMPLES; i++) {
+            model.recordAggregatePipelineDurationNanos(2_000_000L);
+        }
+        EngineGpuStageCostModel.Estimate estimate = model.estimate();
+        check(estimate.ready() && estimate.aggregateFallback(),
+                "aggregate warm-up should authorize only the complete measured pipeline");
+        check(estimate.aggregateSamples() == EngineGpuStageCostModel.MIN_SAMPLES,
+                "aggregate readiness must report its own sample count");
+        check(estimate.aggregatePipelineNanos() == 2_500_000L,
+                "aggregate p95 must include 25 percent headroom");
+        check(estimate.flowNanos() == 0L && estimate.consistencyNanos() == 0L
+                        && estimate.reconstructionNanos() == 0L,
+                "aggregate calibration must not masquerade as per-pass measurements");
+
+        recordMandatory(model, 1_000_000L, EngineGpuStageCostModel.MIN_SAMPLES);
+        estimate = model.estimate();
+        check(estimate.ready() && !estimate.aggregateFallback(),
+                "complete per-pass timing windows must take precedence over aggregate fallback");
+
+        EngineGpuStageCostModel oversized = configured();
+        oversized.recordAggregatePipelineDurationNanos(
+                EngineGpuStageCostModel.MAX_SAMPLE_NANOS + 1L);
+        check(!oversized.estimate().ready(),
+                "an over-range aggregate measurement must not produce an optimistic estimate");
     }
 
     private static void rollingWindowMustReplaceOldSamples() {
