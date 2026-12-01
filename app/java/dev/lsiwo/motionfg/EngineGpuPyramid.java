@@ -8,7 +8,7 @@ import static android.opengl.GLES30.*;
  * The caller owns the linked shader program and must create this object, use it,
  * reconfigure it and close it on the same GL thread/EGL context. This class
  * performs no CPU readback, waits or frame pacing; it only submits full-screen
- * pyramid passes. It is intentionally not connected to the production renderer.
+ * pyramid passes for the opt-in MotionFG 1.4 preview coordinator.
  */
 final class EngineGpuPyramid implements AutoCloseable {
     private static final int TEXTURE_UNIT = 0;
