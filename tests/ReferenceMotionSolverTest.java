@@ -4,6 +4,7 @@ public final class ReferenceMotionSolverTest {
     public static void main(String[] args) {
         staticFrameHasZeroMotion();
         translatedTextureHasExpectedDirection();
+        subpixelTranslationIsRefined();
         flatFrameHasLowConfidence();
         searchStaysInsideConfiguredBound();
         paddedStrideIsSupported();
@@ -35,6 +36,19 @@ public final class ReferenceMotionSolverTest {
         check(Math.abs(dx - shiftX) <= 1f, "flow must point from previous to translated current frame: dx=" + dx);
         check(Math.abs(dy - shiftY) <= 1f, "flow vertical direction mismatch: dy=" + dy);
         check(flow.confidenceAt(7, 5) > 0.10f, "textured translation should not be fully ambiguous");
+    }
+
+    private static void subpixelTranslationIsRefined() {
+        int width = 128;
+        int height = 96;
+        byte[] before = smoothTexture(width, height);
+        byte[] after = translateSubpixel(before, width, height, 3.25f, -1.5f);
+        ReferenceMotionSolver.FlowField flow = ReferenceMotionSolver.solve(
+                before, after, width, height, width, 8, 4, 10);
+        float dx = flow.dxAt(7, 5);
+        float dy = flow.dyAt(7, 5);
+        check(dx > 2.8f && dx < 3.7f, "subpixel x refinement should recover fractional motion: dx=" + dx);
+        check(dy > -2.0f && dy < -1.0f, "subpixel y refinement should recover fractional motion: dy=" + dy);
     }
 
     private static void flatFrameHasLowConfidence() {
@@ -94,6 +108,45 @@ public final class ReferenceMotionSolverTest {
             }
         }
         return frame;
+    }
+
+    private static byte[] smoothTexture(int width, int height) {
+        byte[] frame = new byte[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                double value = 128.0 + 42.0 * Math.sin(x * 0.12 + y * 0.04)
+                        + 35.0 * Math.cos(y * 0.16 - x * 0.025)
+                        + 20.0 * Math.sin((x + y) * 0.08);
+                frame[y * width + x] = (byte) Math.max(0, Math.min(255, (int) Math.round(value)));
+            }
+        }
+        return frame;
+    }
+
+    private static byte[] translateSubpixel(byte[] source, int width, int height,
+            float shiftX, float shiftY) {
+        byte[] target = new byte[source.length];
+        for (int y = 1; y < height - 1; y++) {
+            for (int x = 1; x < width - 1; x++) {
+                float sx = x - shiftX;
+                float sy = y - shiftY;
+                int x0 = (int) Math.floor(sx);
+                int y0 = (int) Math.floor(sy);
+                int x1 = x0 + 1;
+                int y1 = y0 + 1;
+                if (x0 < 0 || y0 < 0 || x1 >= width || y1 >= height) continue;
+                float fx = sx - x0;
+                float fy = sy - y0;
+                float a = source[y0 * width + x0] & 0xff;
+                float b = source[y0 * width + x1] & 0xff;
+                float c = source[y1 * width + x0] & 0xff;
+                float d = source[y1 * width + x1] & 0xff;
+                float top = a + (b - a) * fx;
+                float bottom = c + (d - c) * fx;
+                target[y * width + x] = (byte) Math.round(top + (bottom - top) * fy);
+            }
+        }
+        return target;
     }
 
     private static byte[] translate(byte[] source, int width, int height,
