@@ -844,6 +844,7 @@ final class GlVideo implements AutoCloseable {
         luma.texture("source", 0, GL_TEXTURE_2D, source);
         luma.vector("tap", 0.23f / w, 0.23f / h);
         luma.integer("monochrome", monochrome ? 1 : 0);
+        luma.integer("engineHdr", 0);
         draw();
     }
 
