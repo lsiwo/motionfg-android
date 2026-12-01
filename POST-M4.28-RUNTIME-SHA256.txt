@@ -81,3 +81,6 @@ cd858eeaae98c1f1adee350e1534d0088506cbf63ad49d865b33b113e6031329  app/java/dev/l
 
 # MotionFG Engine 1.4.0: deadline-gated top-level GPU frame coordinator.
 732809f4e553592c7f284405189a27645bbf46415c6dad80bbd5de915931bac5  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+
+# MotionFG Engine 1.4.0: worst-case full-pipeline pre-allocation memory plan.
+5a80c26c4ab0b8535097bac311bd26df66998f88dd3dd9aebd7c61201b81f0d4  app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java
