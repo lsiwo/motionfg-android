@@ -39,20 +39,20 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 7951c68290f1b2006fdb6d1c80409d3b4dee8e1974ab928ce9eca6fa474bca99  app/assets/shaders/engine_pyramid.frag
 
 # Motion FG Engine 1.4.0: GL resource owner for the budgeted GLES luma pyramid.
-572e3a5ac33530bbdcd1aa18ce49f808084f291cbb79fb7717c1755aafaadfce  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
+50da9bd78c27413203719655e86528f6aeb25c72b17d8366480e01187a226990  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
 
 # MotionFG Engine 1.4.0: bounded coarse-to-fine tile motion shader.
 14bbb630a6e7167ebca97e1f3a0182eadc402587f9b026edd23e23c3dc3387d0  app/assets/shaders/engine_flow.frag
 
 7313e639b04e36a3781375038c94c5b8bc839fe520c216c2fcde79d965861c24  app/java/dev/lsiwo/motionfg/EngineFlowPlan.java
-741353d0895bb7b4e47f7e0129df012c6b9e988d432fdb8819dff6f0596157bd  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
+24574bf8406bc7c5b5a02e2bcbcede2f98d540f658e975ca3d6dc71e8ac32c5e  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
 
 # MotionFG Engine 1.4.0: CPU reference for forward/backward flow consistency.
 52170db9946d50dbd8b3ff1296816eec6567b56768a277e92e3819a119bb64ae  app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java
 
 # MotionFG Engine 1.4.0: bounded bidirectional consistency memory and GLES reliability-mask pass.
 6cfa1dfbe96cd579ca475f277d9bd013bbace759823fe5c7503e11e7f64067ca  app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java
-c988096ec772490fc12cfb2b177964ffc33f2be146774bf995348e094cdd04a2  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
+f7d9bc847245597888efded6daecd76f9e9accaa77c9d1b6a71db9e8983018c5  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
 a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/shaders/engine_consistency.frag
 
 # MotionFG Engine 1.4.0: phase-aware bidirectional reconstruction reference.
