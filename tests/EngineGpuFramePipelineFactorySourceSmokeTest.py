@@ -75,7 +75,21 @@ if catch_body.index("closeOnFailure(reconstruction, failure)") > catch_body.inde
 if catch_body.index("closeOnFailure(bidirectionalFlow, failure)") > catch_body.index("closeOnFailure(timerQueries, failure)"):
     raise SystemExit("Timer-query resources must be released after all rendering resources")
 
-context_loss_end = catch_body.index("} else {")
+# Locate the outer context-loss branch's else, not the nested bidirectional-flow else.
+catch_open = catch_body.index("{")
+brace_depth = 0
+context_loss_end = -1
+for offset in range(catch_open, len(catch_body)):
+    character = catch_body[offset]
+    if character == "{":
+        brace_depth += 1
+    elif character == "}":
+        brace_depth -= 1
+        if brace_depth == 1 and catch_body.startswith(" else {", offset + 1):
+            context_loss_end = offset
+            break
+if context_loss_end < 0:
+    raise SystemExit("Could not locate the outer context-loss rollback else branch")
 context_loss_body = catch_body[:context_loss_end]
 normal_rollback_body = catch_body[context_loss_end:]
 if not (
