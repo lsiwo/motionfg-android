@@ -876,6 +876,34 @@ final class GlVideo implements AutoCloseable {
 
     void estimate(int a, int b) {
         for (int i = 0; i < estimateStageNs.length; i++) estimateStageNs[i] = 0L;
+        if (experimentalEngineRequested && experimentalPipeline != null) {
+            try {
+                long frameA = frameIds[a], frameB = frameIds[b];
+                if (experimentalCalibratedA == frameA && experimentalCalibratedB == frameB) return;
+                if (experimentalPipeline.timingReady()) {
+                    experimentalCalibratedA = frameA;
+                    experimentalCalibratedB = frameB;
+                    return;
+                }
+                // Controlled warm-up uses only non-blocking timer queries in the live
+                // renderer. The generated calibration texture is deliberately discarded.
+                experimentalPipeline.calibratePairAndDiscardSynthetic(
+                        colors[a], colors[b],
+                        processingProfile == CaptureProfile.PERFORMANCE ? 32 : 48,
+                        4, 2, 1, 1.5f, 0.04f, 0.22f, 0.5f);
+                experimentalCalibratedA = frameA;
+                experimentalCalibratedB = frameB;
+                return;
+            } catch (RuntimeException calibrationFailure) {
+                rethrowIfContextLost(calibrationFailure);
+                disableExperimentalEngine("non-blocking warm-up failed", calibrationFailure);
+            }
+        }
+        estimateLegacy(a, b);
+    }
+
+    private void estimateLegacy(int a, int b) {
+        for (int i = 0; i < estimateStageNs.length; i++) estimateStageNs[i] = 0L;
         if (motionUnavailable || motionA != 0 && motionA == frameIds[a] && motionB == frameIds[b]) return;
         try {
             if (fineVectors == 0 || coarseVectors == 0 || cut == 0 || confidence == 0) {
