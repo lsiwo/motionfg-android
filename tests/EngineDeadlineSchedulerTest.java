@@ -1,0 +1,139 @@
+package dev.lsiwo.motionfg;
+
+/** Deadline and quality-shedding tests for the experimental scheduler. */
+final class EngineDeadlineSchedulerTest {
+    private static final long NOW = 10_000_000_000L;
+    private static final long SOURCE = NOW - 10_000_000L;
+    private static final long MAX_AGE = 100_000_000L;
+
+    public static void main(String[] args) {
+        fullBudgetRunsAllPasses();
+        optionalPassesAreShedBeforeMandatoryWork();
+        mandatoryWorkMustFitExactly();
+        missedDeadlinesUseTheRealFrame();
+        staleAndInvalidSourceTimestampsAreRejected();
+        overflowMustFailClosed();
+        invalidCostsAreRejectedAndDecisionIsReused();
+        System.out.println("EngineDeadlineScheduler tests passed.");
+    }
+
+    private static void fullBudgetRunsAllPasses() {
+        EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
+        EngineDeadlineScheduler.Decision d = plan(scheduler, NOW + 16_000_000L,
+                2_000_000L, 2_000_000L, 3_000_000L, 2_000_000L, 1_000_000L, 2_000_000L);
+        check(d.syntheticAllowed() && d.runConsistency()
+                && d.runFineRefinement() && d.runHoleFill(),
+                "all passes should fit when the frame budget is sufficient");
+        check(d.workDeadlineNanos() == NOW + 14_000_000L,
+                "work deadline must leave the requested presentation reserve");
+        check(d.estimatedWorkNanos() == 10_000_000L && d.slackNanos() == 4_000_000L,
+                "planned work and remaining slack must be accounted exactly");
+    }
+
+    private static void optionalPassesAreShedBeforeMandatoryWork() {
+        EngineDeadlineScheduler fineFirst = new EngineDeadlineScheduler();
+        EngineDeadlineScheduler.Decision d = plan(fineFirst, NOW + 11_000_000L,
+                2_000_000L, 2_000_000L, 3_000_000L, 2_000_000L, 1_000_000L, 2_000_000L);
+        check(d.syntheticAllowed() && d.runConsistency()
+                && d.runFineRefinement() && !d.runHoleFill(),
+                "fine refinement must retain priority over optional hole filling");
+
+        EngineDeadlineScheduler holeFallback = new EngineDeadlineScheduler();
+        d = plan(holeFallback, NOW + 10_000_000L,
+                2_000_000L, 2_000_000L, 3_000_000L, 2_000_000L, 1_000_000L, 2_000_000L);
+        check(d.syntheticAllowed() && d.runConsistency()
+                && !d.runFineRefinement() && d.runHoleFill(),
+                "scheduler may keep a smaller optional pass when fine refinement does not fit");
+    }
+
+    private static void mandatoryWorkMustFitExactly() {
+        EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
+        EngineDeadlineScheduler.Decision d = plan(scheduler, NOW + 9_000_000L,
+                2_000_000L, 2_000_000L, 3_000_000L, 2_000_000L, 0L, 2_000_000L);
+        check(d.syntheticAllowed() && d.runConsistency()
+                && !d.runFineRefinement() && !d.runHoleFill(),
+                "exact mandatory-budget boundary should be accepted");
+        check(d.slackNanos() == 0L, "exact-budget plan should leave no slack");
+    }
+
+    private static void missedDeadlinesUseTheRealFrame() {
+        EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
+        EngineDeadlineScheduler.Decision d = plan(scheduler, NOW + 8_999_999L,
+                2_000_000L, 2_000_000L, 3_000_000L, 2_000_000L, 1_000_000L, 2_000_000L);
+        check(!d.syntheticAllowed() && !d.runConsistency()
+                && !d.runFineRefinement() && !d.runHoleFill()
+                && d.reason() == EngineDeadlineScheduler.Reason.MANDATORY_WORK_EXCEEDS_BUDGET,
+                "insufficient mandatory budget must choose a real-frame fallback");
+
+        d = plan(scheduler, NOW,
+                2_000_000L, 2_000_000L, 3_000_000L, 2_000_000L, 0L, 2_000_000L);
+        check(!d.syntheticAllowed()
+                && d.reason() == EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED,
+                "expired presentation deadline must not schedule synthetic output");
+    }
+
+    private static void staleAndInvalidSourceTimestampsAreRejected() {
+        EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
+        EngineDeadlineScheduler.Decision d = scheduler.plan(NOW, NOW + 20_000_000L,
+                NOW - 101_000_000L, MAX_AGE,
+                1L, 1L, 1L, 0L, 0L, 1L);
+        check(!d.syntheticAllowed()
+                && d.reason() == EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
+                "stale source frame must not be used for synthetic output");
+
+        d = scheduler.plan(NOW, NOW + 20_000_000L,
+                NOW + 1L, MAX_AGE, 1L, 1L, 1L, 0L, 0L, 1L);
+        check(!d.syntheticAllowed()
+                && d.reason() == EngineDeadlineScheduler.Reason.INVALID_SOURCE_TIMESTAMP,
+                "future source timestamp must fail closed");
+
+        d = scheduler.plan(NOW, NOW + 20_000_000L,
+                0L, MAX_AGE, 1L, 1L, 1L, 0L, 0L, 1L);
+        check(!d.syntheticAllowed()
+                && d.reason() == EngineDeadlineScheduler.Reason.INVALID_SOURCE_TIMESTAMP,
+                "missing source timestamp must fail closed");
+    }
+
+    private static void overflowMustFailClosed() {
+        EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
+        EngineDeadlineScheduler.Decision d = scheduler.plan(NOW, NOW + 16_000_000L,
+                SOURCE, MAX_AGE, Long.MAX_VALUE / 2L,
+                Long.MAX_VALUE / 2L, Long.MAX_VALUE / 2L,
+                0L, 0L, 2_000_000L);
+        check(!d.syntheticAllowed()
+                && d.reason() == EngineDeadlineScheduler.Reason.MANDATORY_WORK_EXCEEDS_BUDGET,
+                "overflowing stage estimates must not wrap into a false budget fit");
+    }
+
+    private static void invalidCostsAreRejectedAndDecisionIsReused() {
+        EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
+        EngineDeadlineScheduler.Decision first = plan(scheduler, NOW + 16_000_000L,
+                2_000_000L, 2_000_000L, 3_000_000L, 2_000_000L, 1_000_000L, 2_000_000L);
+        EngineDeadlineScheduler.Decision second = plan(scheduler, NOW + 16_000_000L,
+                2_000_000L, 2_000_000L, 3_000_000L, 2_000_000L, 1_000_000L, 2_000_000L);
+        check(first == second, "scheduler must reuse its decision object");
+
+        expectFailure(() -> scheduler.plan(NOW, NOW + 10_000_000L,
+                SOURCE, MAX_AGE, 0L, 1L, 1L, 0L, 0L, 1L));
+        expectFailure(() -> scheduler.plan(NOW, NOW + 10_000_000L,
+                SOURCE, MAX_AGE, 1L, 1L, 1L, -1L, 0L, 1L));
+    }
+
+    private static EngineDeadlineScheduler.Decision plan(EngineDeadlineScheduler scheduler,
+            long deadline, long flow, long consistency, long reconstruction,
+            long fine, long holeFill, long reserve) {
+        return scheduler.plan(NOW, deadline, SOURCE, MAX_AGE, flow, consistency,
+                reconstruction, fine, holeFill, reserve);
+    }
+
+    private static void expectFailure(Runnable action) {
+        try {
+            action.run();
+            throw new AssertionError("Invalid deadline estimates must be rejected");
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}

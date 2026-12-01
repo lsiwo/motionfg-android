@@ -66,3 +66,6 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 
 # MotionFG Engine 1.4.0: conservative temporal-history validity gate.
 df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
+
+# MotionFG Engine 1.4.0: deadline-based scheduling and optional-pass shedding.
+9aa3105f6d88c5529ce2ee82933f6d3ee129182d9d7dba2134a6cff053b7bf9b  app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java

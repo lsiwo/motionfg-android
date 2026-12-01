@@ -84,7 +84,7 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 - [~] E2: GPU luma pyramid, coarse-to-fine flow shader and reusable flow-field dispatch owner (real-driver validation pending).
 - [~] E3: CPU reference, bounded bidirectional memory plan and standalone GLES consistency-mask pass; renderer integration and real-driver validation pending.
 - [~] E4: CPU reference, isolated GLES bidirectional reconstruction shader, reusable output owner and conservative temporal-history admission policy; motion-compensated history sampling and live renderer integration pending.
-- E5: deadline-aware scheduler and telemetry.
+- [~] E5: standalone deadline scheduler and optional-pass shedding; profiler feedback and live renderer integration pending.
 - E6: opt-in application integration and A/B harness.
 - E7: Cross-vendor device matrix validation, starting with POCO F4 GT, plus regression and sustained thermal tests.
 - E8: 1.4.0 release candidate and global rollout.
@@ -140,6 +140,15 @@ The reconstruction shader and owner are still isolated experimental components. 
 
 When admitted, the policy returns a per-frame history-weight ceiling no greater than 0.12, reduced further as motion, scene change or cadence gap increases. Its mutable decision object is reused to avoid per-frame allocation. A future GPU consumer must motion-compensate history with the current flow and apply per-pixel reliability/disocclusion rejection; the returned ceiling must not be used for a raw, unwarped whole-frame blend. The policy is unit-tested but not yet connected to a renderer or GPU history texture.
 
+
+## E5 deadline scheduler — current scope
+
+`EngineDeadlineScheduler` is a pure CPU admission policy. It receives timestamps in one monotonic clock domain, a presentation deadline, the source-frame timestamp and conservative estimates for bidirectional coarse flow, consistency, reconstruction, optional fine refinement and optional hole filling. The presentation reserve is kept outside the work deadline.
+
+Synthetic output is admitted only when the source frame is not stale and the mandatory flow, consistency, reconstruction and presentation-reserve estimates fit before the deadline. Fine refinement is scheduled first from remaining budget; hole filling uses only what remains after that. If mandatory work cannot fit, or the source timestamp is invalid/stale, all synthetic passes are disabled and the caller must present a genuine source frame instead of delaying presentation.
+
+The policy uses saturating cost arithmetic, accepts exact deadline-budget boundaries, and reuses one decision object per frame. It never waits for the GPU, calls GLES or owns a frame queue. The current `RenderPipelineProfiler` provides bounded stage telemetry, but feeding measured high-percentile costs into this scheduler and wiring its decisions into the live renderer are still pending. The Java reference tests cover full-budget execution, optional-pass shedding, exact-boundary admission, deadline misses, stale/future timestamps and overflow.
+
 ## Current implementation state
 
-E0 is complete, E1 reference solver tests are complete, E2 and E3 are in progress, and E4 now has its CPU reference plus an isolated GLES reconstruction pass and reusable output owner. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver, budgeted pyramid and flow planners, isolated GLES reduction and flow shaders, reusable GL resource owners, the CPU forward/backward consistency oracle, the bidirectional flow/mask memory planner, the standalone GLES consistency-mask owner, the CPU bidirectional reconstruction reference, the isolated GLES reconstruction shader and reusable output-target owner, the temporal-history admission policy, plus source/numerical tests. The experimental shaders and resource owners are not yet instantiated by the live renderer; no production runtime solver, live flow-pair wiring, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.
+E0 is complete, E1 reference solver tests are complete, E2 and E3 are in progress, E4 now includes its CPU reference, isolated GLES reconstruction pass, reusable output owner and temporal-history admission policy, and E5 now includes a standalone deadline scheduler. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver, budgeted pyramid and flow planners, isolated GLES reduction and flow shaders, reusable GL resource owners, the CPU forward/backward consistency oracle, the bidirectional flow/mask memory planner, the standalone GLES consistency-mask owner, the CPU bidirectional reconstruction reference, isolated GLES reconstruction shader and reusable output-target owner, temporal-history admission policy, deadline scheduler, plus source/numerical tests. The experimental shaders and resource owners are not yet instantiated by the live renderer; no production runtime solver, live flow-pair wiring, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.
