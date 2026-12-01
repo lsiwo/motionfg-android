@@ -21,6 +21,8 @@ for token in (
     'reconstructionProgram.texture("consistencyB", CONSISTENCY_B_UNIT',
     "reconstructionProgram.vector(\"imageSize\", width, height)",
     "reconstructionProgram.integer(\"tileSize\", tileSize)",
+    'reconstructionProgram.integer("hdr", hdrOutput ? 1 : 0)',
+    "boolean hdrOutput",
     "return outputTexture;",
     "void releaseOutput()",
 ):

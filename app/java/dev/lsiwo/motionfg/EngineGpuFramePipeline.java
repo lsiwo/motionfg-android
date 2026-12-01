@@ -254,7 +254,8 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                 bidirectionalFlow.backwardFlow().textureAt(0),
                 consistency.textureAt(0), consistency.reverseTextureAt(0),
                 bidirectionalFlow.forwardFlowEncoding(), bidirectionalFlow.backwardFlowEncoding(),
-                flowRangeAtFullResolution, flowRangeAtFullResolution, phase, timerQueries);
+                flowRangeAtFullResolution, flowRangeAtFullResolution, phase,
+                context.mode != GlContext.SDR, timerQueries);
     }
 
     /**

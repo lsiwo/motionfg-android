@@ -111,7 +111,7 @@ final class EngineGpuReconstruction implements AutoCloseable {
     int build(int frameA, int frameB, int forwardFlow, int backwardFlow,
             int consistencyMaskA, int consistencyMaskB,
             int forwardEncoding, int backwardEncoding,
-            float forwardRange, float backwardRange, float phase) {
+            float forwardRange, float backwardRange, float phase, boolean hdrOutput) {
         ensureOpen();
         if (outputTexture == 0) {
             throw new IllegalStateException("Configure reconstruction output before building");
@@ -166,6 +166,7 @@ final class EngineGpuReconstruction implements AutoCloseable {
             reconstructionProgram.scalar("forwardRange", forwardRange);
             reconstructionProgram.scalar("backwardRange", backwardRange);
             reconstructionProgram.scalar("phase", phase);
+            reconstructionProgram.integer("hdr", hdrOutput ? 1 : 0);
             GlVideo.draw();
             checkGlError("bidirectional reconstruction");
             return outputTexture;
@@ -178,14 +179,14 @@ final class EngineGpuReconstruction implements AutoCloseable {
     int buildMeasured(int frameA, int frameB, int forwardFlow, int backwardFlow,
             int consistencyMaskA, int consistencyMaskB,
             int forwardEncoding, int backwardEncoding,
-            float forwardRange, float backwardRange, float phase,
+            float forwardRange, float backwardRange, float phase, boolean hdrOutput,
             EngineGlesTimerQueryAdapter timerQueries) {
         boolean measured = timerQueries != null
                 && timerQueries.begin(EngineGpuStageCostModel.RECONSTRUCTION);
         try {
             return build(frameA, frameB, forwardFlow, backwardFlow,
                     consistencyMaskA, consistencyMaskB, forwardEncoding, backwardEncoding,
-                    forwardRange, backwardRange, phase);
+                    forwardRange, backwardRange, phase, hdrOutput);
         } finally {
             if (measured) timerQueries.end();
         }

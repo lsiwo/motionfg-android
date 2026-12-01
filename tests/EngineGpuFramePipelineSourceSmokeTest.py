@@ -125,6 +125,7 @@ for token in (
     "bidirectionalFlow.buildFromColor(frameA, frameB",
     "consistency.buildMeasured(",
     "reconstruction.buildMeasured(",
+    "context.mode != GlContext.SDR",
     "forwardFlowTextures()",
     "backwardFlowTextures()",
     "forwardFlowEncoding()",

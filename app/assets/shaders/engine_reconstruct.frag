@@ -15,8 +15,18 @@ uniform int backwardEncoding;
 uniform float forwardRange;
 uniform float backwardRange;
 uniform float phase;
-
+uniform int hdr;
 out vec4 reconstructedFrame;
+/* COLOR_FUNCTIONS */
+
+// GlVideo stores captured SDR frames as display-referred sRGB and HDR frames
+// as PQ-encoded Rec.2020. Never blend either nonlinear signal directly.
+vec3 blendWorkingColor(vec3 a, vec3 b, float weightB) {
+    if (hdr == 0) {
+        return fromLinearSrgb(mix(toLinearSrgb(a), toLinearSrgb(b), weightB));
+    }
+    return pqEncode(mix(pqLinear(a), pqLinear(b), weightB));
+}
 
 vec2 decodeMotion(vec2 value, int encoding, float rangeValue) {
     if (encoding == 0) return value;
@@ -90,9 +100,9 @@ void main() {
 
     if (validA && validB) {
         float total = reliabilityA + reliabilityB;
+        float weightB = reliabilityB / max(total, 1.0e-5);
         reconstructedFrame = vec4(
-                (colorA * reliabilityA + colorB * reliabilityB) / max(total, 1.0e-5),
-                1.0);
+                blendWorkingColor(colorA, colorB, weightB), 1.0);
     } else if (validA) {
         reconstructedFrame = vec4(colorA, 1.0);
     } else if (validB) {
