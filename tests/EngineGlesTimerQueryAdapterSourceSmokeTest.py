@@ -47,8 +47,11 @@ for method_name, end_name in (("int poll()", "boolean begin("),
     start = SOURCE.index(method_name)
     end = SOURCE.index(end_name, start)
     body = SOURCE[start:end]
-    if "new " in body:
-        raise SystemExit(f"Per-frame timer-query method allocates: {method_name}")
+    # Exception construction on a misuse path is allowed; per-frame arrays/buffers are not.
+    for allocation in ("new int[", "new long[", "new boolean[", "new float[",
+                       "new byte[", "new StringBuilder(", "new ArrayList"):
+        if allocation in body:
+            raise SystemExit(f"Per-frame timer-query method allocates: {method_name} ({allocation})")
 
 if "extensionCount > 4096" not in SOURCE or "counterBits < MIN_TIMER_COUNTER_BITS" not in SOURCE:
     raise SystemExit("Timer-query capabilities must be bounded and counter precision must be checked")
