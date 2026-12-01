@@ -72,7 +72,9 @@ final class EngineGpuStageCostModel {
     /**
      * Records one already-completed GPU duration. A disjoint interval invalidates
      * the entire rolling window because its timer values are not trustworthy.
-     * Invalid or unbounded durations are ignored instead of entering the model.
+     * Zero/negative durations are ignored. A duration above the safe timer range
+     * invalidates every stage window so an old low estimate cannot survive a
+     * severe GPU stall and incorrectly admit another synthetic frame.
      */
     void recordGpuDurationNanos(int stage, long durationNanos, boolean disjoint) {
         if (stage < 0 || stage >= STAGE_COUNT) throw new IllegalArgumentException("Unknown GPU stage");
@@ -82,7 +84,12 @@ final class EngineGpuStageCostModel {
             clearEstimate(Status.WARMING_UP);
             return;
         }
-        if (durationNanos <= 0L || durationNanos > MAX_SAMPLE_NANOS) return;
+        if (durationNanos <= 0L) return;
+        if (durationNanos > MAX_SAMPLE_NANOS) {
+            clearSamples();
+            clearEstimate(Status.WARMING_UP);
+            return;
+        }
         windows[stage][cursors[stage]] = durationNanos;
         cursors[stage] = (cursors[stage] + 1) % WINDOW_SIZE;
         if (counts[stage] < WINDOW_SIZE) counts[stage]++;

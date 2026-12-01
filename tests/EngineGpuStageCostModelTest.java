@@ -10,6 +10,7 @@ final class EngineGpuStageCostModelTest {
         disjointSamplesMustResetEveryStage();
         configurationAndContextChangesMustReset();
         invalidMeasurementsMustNotPoisonTheModel();
+        oversizedGpuStallMustInvalidateAllStageEstimates();
         estimateObjectMustBeReused();
         System.out.println("EngineGpuStageCostModel tests passed.");
     }
@@ -91,11 +92,25 @@ final class EngineGpuStageCostModelTest {
         EngineGpuStageCostModel model = configured();
         model.recordGpuDurationNanos(EngineGpuStageCostModel.BIDIRECTIONAL_FLOW, 0L, false);
         model.recordGpuDurationNanos(EngineGpuStageCostModel.BIDIRECTIONAL_FLOW, -1L, false);
+        recordMandatory(model, 1_000_000L, EngineGpuStageCostModel.MIN_SAMPLES);
+        check(model.estimate().ready(), "valid measurements must warm the model after zero/negative samples");
+        expectFailure(() -> model.recordGpuDurationNanos(99, 1L, false));
+    }
+
+
+    private static void oversizedGpuStallMustInvalidateAllStageEstimates() {
+        EngineGpuStageCostModel model = configured();
+        recordMandatory(model, 2_000_000L, EngineGpuStageCostModel.MIN_SAMPLES);
+        check(model.estimate().ready(), "model should be ready before a severe GPU stall");
+
         model.recordGpuDurationNanos(EngineGpuStageCostModel.BIDIRECTIONAL_FLOW,
                 EngineGpuStageCostModel.MAX_SAMPLE_NANOS + 1L, false);
-        recordMandatory(model, 1_000_000L, EngineGpuStageCostModel.MIN_SAMPLES);
-        check(model.estimate().ready(), "invalid measurements must be ignored");
-        expectFailure(() -> model.recordGpuDurationNanos(99, 1L, false));
+        EngineGpuStageCostModel.Estimate estimate = model.estimate();
+        check(estimate.status() == EngineGpuStageCostModel.Status.WARMING_UP && !estimate.ready(),
+                "an over-range GPU duration must invalidate stale low estimates");
+        check(estimate.flowSamples() == 0 && estimate.consistencySamples() == 0
+                        && estimate.reconstructionSamples() == 0,
+                "a severe stall must reset every mandatory stage window");
     }
 
     private static void estimateObjectMustBeReused() {

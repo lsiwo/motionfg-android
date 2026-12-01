@@ -9,7 +9,10 @@ package dev.lsiwo.motionfg;
  * GL thread/context as every supplied GPU owner.
  *
  * Realtime mode fails closed until measured GPU costs are warm and the mandatory
- * stages plus CPU/presentation reserves fit before the deadline. Warm-up is an
+ * stages plus CPU/presentation reserves fit before the deadline. All timestamps
+ * must use the same System.nanoTime() monotonic clock domain. The final completion
+ * timestamp is checked again after GPU submission so an overrun never returns a
+ * presentable synthetic frame. Warm-up is an
  * explicit offline/controlled operation: it executes the full pipeline to collect
  * timer samples but deliberately does not publish or return the synthetic output.
  * Do not call warm-up inside a latency-sensitive game loop; display genuine source
@@ -147,6 +150,20 @@ final class EngineGpuFramePipeline {
         int output = runMeasuredStages(sourceLumaA, sourceLumaB, frameA, frameB,
                 maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
                 patchRadius, alpha, beta, minimumConfidence, phase);
+
+        long completedAtNanos = System.nanoTime();
+        if (completedAtNanos >= presentationDeadlineNanos) {
+            result.clear(completed, EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED,
+                    decision.estimatedWorkNanos(), 0L);
+            return result;
+        }
+        if (sourceTimestampNanos > completedAtNanos
+                || completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos) {
+            result.clear(completed, EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
+                    decision.estimatedWorkNanos(), 0L);
+            return result;
+        }
+
         result.ready(output, reconstruction.usesHalfFloatOutput());
         return result;
     }
@@ -184,7 +201,7 @@ final class EngineGpuFramePipeline {
                 || patchRadius < 0 || patchRadius > 2) {
             throw new IllegalArgumentException("Flow search parameters are outside the bounded shader limits");
         }
-        if (!Float.isFinite(alpha) || alpha < 0.0f || alpha > 64.0f
+        if (!Float.isFinite(alpha) || alpha <= 0.0f || alpha > 64.0f
                 || !Float.isFinite(beta) || beta < 0.0f || beta > 1.0f
                 || !Float.isFinite(minimumConfidence) || minimumConfidence < 0.0f
                 || minimumConfidence > 1.0f || !Float.isFinite(phase)

@@ -43,6 +43,11 @@ for token in (
     "scheduler.planMeasured(",
     "if (!decision.syntheticAllowed()) return result",
     "runMeasuredStages(",
+    "long completedAtNanos = System.nanoTime()",
+    "completedAtNanos >= presentationDeadlineNanos",
+    "completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos",
+    "EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED",
+    "EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD",
     "flowRangeAtFullResolution = Math.max(1, maxBaseDisplacement)",
     "bidirectionalFlow.forwardFlowTextures()",
     "bidirectionalFlow.backwardFlowTextures()",
@@ -74,6 +79,15 @@ ordered = (
 positions = [live.index(token) for token in ordered]
 if positions != sorted(positions):
     raise SystemExit("Realtime path must poll, estimate, gate, then submit GPU work")
+
+
+run_start = live.index("int output = runMeasuredStages(")
+completion_time = live.index("long completedAtNanos = System.nanoTime()", run_start)
+deadline_check = live.index("completedAtNanos >= presentationDeadlineNanos", completion_time)
+age_check = live.index("completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos", deadline_check)
+ready_publish = live.index("result.ready(output, reconstruction.usesHalfFloatOutput())", age_check)
+if not (run_start < completion_time < deadline_check < age_check < ready_publish):
+    raise SystemExit("Synthetic output must be withheld after a deadline miss or stale source frame")
 
 stage_start = PIPELINE.index("private int runMeasuredStages(")
 stage_end = PIPELINE.index("private static void validateFrameInputs(", stage_start)
