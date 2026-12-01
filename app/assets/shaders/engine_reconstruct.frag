@@ -75,7 +75,7 @@ void main() {
     float consistencyBValue = sampleGrid(consistencyB, pixel).r;
 
     vec2 sourceAPixel = pixel - safePhase * forward.xy;
-    vec2 sourceBPixel = pixel + (1.0 - safePhase) * backward.xy;
+    vec2 sourceBPixel = pixel - (1.0 - safePhase) * backward.xy;
     bool validA = insideImage(sourceAPixel) && forward.z > 0.0;
     bool validB = insideImage(sourceBPixel) && backward.z > 0.0;
     float reliabilityA = clamp(forward.z * consistencyAValue, 0.0, 1.0);
