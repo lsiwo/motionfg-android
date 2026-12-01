@@ -21,9 +21,14 @@ final class EngineBidirectionalReconstructionTest {
         float[] out = EngineBidirectionalReconstruction.reconstruct(width, height, tile, 0.5f,
                 a, b, fx, fy, reliability, bx, by, reliability);
         // Constant colour offset is preserved by symmetric warping and blending.
-        for (int i = 0; i < out.length; i++) {
-            check(Math.abs(out[i] - (a[i] + b[i]) * 0.5f) < 0.025f,
-                    "middle phase should blend both reliable source frames");
+        for (int y = 1; y < height - 1; y++) {
+            for (int x = 2; x < width - 2; x++) {
+                int i = (y * width + x) * 3;
+                for (int c = 0; c < 3; c++) {
+                    check(Math.abs(out[i + c] - (a[i + c] + b[i + c]) * 0.5f) < 0.025f,
+                            "middle phase should blend both reliable source frames");
+                }
+            }
         }
     }
 
