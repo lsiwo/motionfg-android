@@ -249,7 +249,8 @@ if "outputSourceOnly" not in glvideo or "sourceOnlyFallback" not in engine:
 if "outputInternal(prior, slot, phase" not in glvideo or "Frame reconstruction GPU pass failed" not in glvideo:
     fail("GPU output pass does not report GL errors to the safe fallback path")
 pacer = (APP / "java/dev/lsiwo/motionfg/FramePacer.java").read_text(encoding="utf-8")
-if "gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false)" not in engine \
+if "gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false," not in engine \
+        or "presentStartedNs + frameBudgetNs, maxSourceAgeNs" not in engine \
         or "lowLatency = settings.lowLatency" not in engine \
         or "fresher source supersedes forecasts" not in pacer:
     fail("Low-latency mode must reschedule toward fresher source frames without shader extrapolation")
