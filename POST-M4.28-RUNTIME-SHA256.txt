@@ -29,3 +29,7 @@ bddfff03c20ddeb81c441bf73bfcb66acd0382ef3094087a2b90c0bb682abc06  app/kotlin/dev
 429699293175791719a6b39dd7c4da0765b07f11575b427f91620a84bfcef6ff  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
 b1a7a62885238e5a744cf4605821a38f24244e991554a5ca46a73f7867bff517  app/java/dev/lsiwo/motionfg/MotionEngine.java
 6cd668a19c1543a732048cde8c1e7b40da8ca5061d89ce52e915dfb9bc75abef  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
+
+# Motion FG Engine 1.4.0: isolated work planner and CPU reference motion solver.
+e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/lsiwo/motionfg/EngineWorkPlan.java
+09d8c8cf4cf4855c6739cc1fe83bd6bdcf3dda29bf5829d68ee87dbd336f2b99  app/java/dev/lsiwo/motionfg/ReferenceMotionSolver.java
