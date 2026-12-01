@@ -19,6 +19,8 @@ Status: engineering specification and branch baseline. This is not a completed f
 - Do not branch generation quality or availability on manufacturer, model name, SoC brand or GPU marketing name. Use measured limits and verified feature support.
 - Keep OpenGL ES 3.0 as the baseline path; detect optional extensions and framebuffer renderability before allocating optional formats. Every optional path must have a lower-cost fallback.
 - If a required feature is unavailable, keep capture/UI usable and fall back safely to real-frame presentation; never crash, hang or claim synthetic output that was not produced.
+- Treat EGL context loss as invalidation of the entire GL object graph: abandon stale names without issuing delete calls through the lost context, increment the context generation, recreate all owners on the replacement context, and reject results tagged with the previous generation.
+- Build the experimental pipeline transactionally. If any allocation, format probe, timer-query setup, or owner configuration fails, tear down only resources valid in the current context and keep the legacy renderer active.
 - Validate at least two different GPU families before release; POCO F4 GT/Adreno 730 is only the first device in that matrix.
 - Keep Android-version-specific behavior behind API-isolated wrappers and test Android 14 plus later supported platform versions.
 
