@@ -89,4 +89,4 @@ edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/l
 20456f994f4341f15408a04d952e58a560b437bbfdbc1d2ec435ec7df18c7933  app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java
 
 # MotionFG Engine 1.4.0: opt-in, all-or-nothing GPU pipeline factory.
-c566867afe5fca07da2f6b47c3ca6b63c438dbcbb5c71f6380338bfaa97dfa99  app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java
+0cf9eea740bb5ffeceff4e50caebb71d3f43fe39f80ebb4781d6b99cab2ed97c  app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java
