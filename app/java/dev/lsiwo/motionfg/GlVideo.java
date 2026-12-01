@@ -889,8 +889,8 @@ final class GlVideo implements AutoCloseable {
                     experimentalCalibratedB = frameB;
                     return;
                 }
-                // Controlled warm-up uses only non-blocking timer queries in the live
-                // renderer. The generated calibration texture is deliberately discarded.
+                // Warm-up uses non-blocking timer queries or a zero-timeout GLES 3.0
+                // fence poll. The generated calibration texture is deliberately discarded.
                 experimentalPipeline.calibratePairAndDiscardSynthetic(
                         colors[a], colors[b],
                         processingProfile == CaptureProfile.PERFORMANCE ? 32 : 48,
