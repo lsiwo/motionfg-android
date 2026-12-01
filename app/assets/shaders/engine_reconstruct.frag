@@ -25,7 +25,7 @@ vec2 decodeMotion(vec2 value, int encoding, float rangeValue) {
 vec3 sampleGrid(sampler2D source, vec2 pixel) {
     ivec2 bounds = textureSize(source, 0);
     float safeTile = float(clamp(tileSize, 8, 64));
-    vec2 grid = clamp((pixel + vec2(0.5)) / safeTile - vec2(0.5),
+    vec2 grid = clamp((pixel - vec2(0.5 * safeTile)) / safeTile,
             vec2(0.0), vec2(bounds - ivec2(1)));
     ivec2 p0 = ivec2(floor(grid));
     ivec2 p1 = min(p0 + ivec2(1), bounds - ivec2(1));
@@ -40,7 +40,7 @@ vec3 sampleGrid(sampler2D source, vec2 pixel) {
 vec4 sampleFlow(sampler2D source, vec2 pixel, int encoding, float rangeValue) {
     ivec2 bounds = textureSize(source, 0);
     float safeTile = float(clamp(tileSize, 8, 64));
-    vec2 grid = clamp((pixel + vec2(0.5)) / safeTile - vec2(0.5),
+    vec2 grid = clamp((pixel - vec2(0.5 * safeTile)) / safeTile,
             vec2(0.0), vec2(bounds - ivec2(1)));
     ivec2 p0 = ivec2(floor(grid));
     ivec2 p1 = min(p0 + ivec2(1), bounds - ivec2(1));
@@ -97,7 +97,10 @@ void main() {
         reconstructedFrame = vec4(colorB, 1.0);
     } else {
         // Deterministic temporal-nearest source fallback.
-        reconstructedFrame = vec4(sampleFrame(
-                safePhase < 0.5 ? frameA : frameB, pixel), 1.0);
+        if (safePhase < 0.5) {
+            reconstructedFrame = vec4(sampleFrame(frameA, pixel), 1.0);
+        } else {
+            reconstructedFrame = vec4(sampleFrame(frameB, pixel), 1.0);
+        }
     }
 }
