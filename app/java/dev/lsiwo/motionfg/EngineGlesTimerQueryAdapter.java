@@ -53,6 +53,7 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
      */
     boolean configure(int width, int height, int formatKey, long contextGeneration) {
         ensureOpen();
+        GlContext.ensureCurrentContextAlive("timer-query configuration");
         if (width <= 0 || height <= 0 || formatKey < 0 || contextGeneration < 0L) {
             throw new IllegalArgumentException("Invalid timer-query configuration");
         }
@@ -75,6 +76,7 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
         if (!hasTimerQueryExtension()) return false;
         glGetQueryiv(TIME_ELAPSED_EXT, QUERY_COUNTER_BITS_EXT, scratch, 0);
         int queryError = glGetError();
+        GlContext.throwIfContextLost(queryError, "timer-query capability probe");
         counterBits = scratch[0];
         // The cost model discards samples above 500 ms. 30 bits guarantee at
         // least one second of range, avoiding 32-bit nanosecond wrap for accepted samples.
@@ -85,6 +87,7 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
 
         glGenQueries(QUERY_COUNT, queries, 0);
         int allocationError = glGetError();
+        GlContext.throwIfContextLost(allocationError, "timer-query allocation");
         if (allocationError != GL_NO_ERROR || containsZeroQuery()) {
             releaseQueryNames();
             drainGlErrors();
@@ -220,6 +223,10 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
     }
 
     private void releaseQueryNames() {
+        if (GlContext.isCurrentContextLost()) {
+            abandonContext();
+            return;
+        }
         if (activeQuery >= 0) {
             glEndQuery(TIME_ELAPSED_EXT);
             activeQuery = -1;
@@ -244,7 +251,9 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
 
     private static void drainGlErrors() {
         for (int i = 0; i < 8; i++) {
-            if (glGetError() == GL_NO_ERROR) return;
+            int error = glGetError();
+            GlContext.throwIfContextLost(error, "timer-query error drain");
+            if (error == GL_NO_ERROR) return;
         }
     }
 
@@ -254,6 +263,11 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
 
     @Override public void close() {
         if (closed) return;
+        if (GlContext.isCurrentContextLost()) {
+            abandonContext();
+            closed = true;
+            return;
+        }
         releaseQueryNames();
         costModel.invalidate();
         configured = false;

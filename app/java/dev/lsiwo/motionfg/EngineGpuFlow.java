@@ -205,7 +205,9 @@ final class EngineGpuFlow implements AutoCloseable {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            if (glGetError() != GL_NO_ERROR) {
+            int allocationError = glGetError();
+            GlContext.throwIfContextLost(allocationError, "flow target allocation probe");
+            if (allocationError != GL_NO_ERROR) {
                 drainGlErrors();
                 return false;
             }
@@ -214,11 +216,14 @@ final class EngineGpuFlow implements AutoCloseable {
                     GL_TEXTURE_2D, texture, 0);
             int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
             int error = glGetError();
+            GlContext.throwIfContextLost(error, "flow framebuffer probe");
             if (error != GL_NO_ERROR) {
                 drainGlErrors();
                 return false;
             }
             return status == GL_FRAMEBUFFER_COMPLETE;
+        } catch (GlContext.EglException contextFailure) {
+            throw contextFailure;
         } catch (RuntimeException unsupported) {
             drainGlErrors();
             return false;
@@ -231,7 +236,9 @@ final class EngineGpuFlow implements AutoCloseable {
 
     private static void drainGlErrors() {
         for (int i = 0; i < 8; i++) {
-            if (glGetError() == GL_NO_ERROR) return;
+            int error = glGetError();
+            GlContext.throwIfContextLost(error, "flow probe error drain");
+            if (error == GL_NO_ERROR) return;
         }
     }
 
@@ -293,16 +300,16 @@ final class EngineGpuFlow implements AutoCloseable {
         if (texture == 0) return;
         framebufferState.invalidateTexture(texture);
         textureState.invalidateTexture(texture);
+        if (GlContext.isCurrentContextLost()) {
+            handle[0] = 0;
+            return;
+        }
         handle[0] = texture;
         glDeleteTextures(1, handle, 0);
     }
 
     private static void checkGlError(String operation) {
-        int error = glGetError();
-        if (error != GL_NO_ERROR) {
-            throw new IllegalStateException("GLES error 0x" + Integer.toHexString(error)
-                    + " during " + operation);
-        }
+        GlContext.checkGlError(glGetError(), operation);
     }
 
     private void ensureOpen() {
@@ -326,6 +333,10 @@ final class EngineGpuFlow implements AutoCloseable {
 
     @Override public void close() {
         if (closed) return;
+        if (GlContext.isCurrentContextLost()) {
+            abandonContext();
+            return;
+        }
         releaseLevels();
         if (framebuffer != 0) {
             handle[0] = framebuffer;

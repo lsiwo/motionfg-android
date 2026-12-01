@@ -194,16 +194,16 @@ final class EngineGpuLumaPair implements AutoCloseable {
         if (texture == 0) return;
         framebufferState.invalidateTexture(texture);
         textureState.invalidateTexture(texture);
+        if (GlContext.isCurrentContextLost()) {
+            handle[0] = 0;
+            return;
+        }
         handle[0] = texture;
         glDeleteTextures(1, handle, 0);
     }
 
     private static void checkGlError(String operation) {
-        int error = glGetError();
-        if (error != GL_NO_ERROR) {
-            throw new IllegalStateException("GLES error 0x" + Integer.toHexString(error)
-                    + " during " + operation);
-        }
+        GlContext.checkGlError(glGetError(), operation);
     }
 
     private void ensureOpen() {
@@ -228,6 +228,10 @@ final class EngineGpuLumaPair implements AutoCloseable {
 
     @Override public void close() {
         if (closed) return;
+        if (GlContext.isCurrentContextLost()) {
+            abandonContext();
+            return;
+        }
         releaseTextures();
         if (framebuffer != 0) {
             handle[0] = framebuffer;

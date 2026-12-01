@@ -96,7 +96,8 @@ final class EngineGpuFramePipelineFactory {
         } catch (RuntimeException | Error failure) {
             // EGL_CONTEXT_LOST invalidates every GL name. Never issue delete calls
             // against that context while rolling back a partially built graph.
-            if (context.isContextLost()) {
+            if (context.isContextLost() || causedByContextLoss(failure)) {
+                context.markContextLostFromGl();
                 abandon(reconstruction);
                 abandon(consistency);
                 if (bidirectionalFlow != null) {
@@ -128,6 +129,16 @@ final class EngineGpuFramePipelineFactory {
             }
             throw failure;
         }
+    }
+
+    private static boolean causedByContextLoss(Throwable failure) {
+        for (Throwable candidate = failure; candidate != null; candidate = candidate.getCause()) {
+            if (candidate instanceof GlContext.EglException
+                    && ((GlContext.EglException) candidate).isContextLost()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void abandon(EngineGpuReconstruction resource) {

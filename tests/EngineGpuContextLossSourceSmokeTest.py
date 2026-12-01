@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Regression guards for propagating GL_CONTEXT_LOST through experimental GPU owners."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "app/java/dev/lsiwo/motionfg"
+context = (APP / "GlContext.java").read_text(encoding="utf-8")
+factory = (APP / "EngineGpuFramePipelineFactory.java").read_text(encoding="utf-8")
+pipeline = (APP / "EngineGpuFramePipeline.java").read_text(encoding="utf-8")
+
+for token in (
+    "ThreadLocal<GlContext> CURRENT_CONTEXT",
+    "CURRENT_CONTEXT.set(this)",
+    "static boolean isCurrentContextLost()",
+    "static void throwIfContextLost(int error, String operation)",
+    "currentContext.markContextLostFromGl()",
+    "static void checkGlError(int error, String operation)",
+    "static void ensureCurrentContextAlive(String operation)",
+):
+    if token not in context:
+        raise SystemExit(f"GlContext does not propagate GL_CONTEXT_LOST: {token}")
+
+owners = (
+    "EngineGpuLumaPair.java",
+    "EngineGpuPyramid.java",
+    "EngineGpuFlow.java",
+    "EngineGpuConsistency.java",
+    "EngineGpuReconstruction.java",
+)
+for filename in owners:
+    source = (APP / filename).read_text(encoding="utf-8")
+    if "GlContext.checkGlError(glGetError(), operation)" not in source:
+        raise SystemExit(f"{filename}: GLES errors do not use the shared EGL-loss conversion")
+    delete_start = source.index("private void deleteTexture(int texture)")
+    delete_end = source.index("\n    }", delete_start)
+    if "GlContext.isCurrentContextLost()" not in source[delete_start:delete_end]:
+        raise SystemExit(f"{filename}: texture cleanup can issue GLES deletes after context loss")
+    close_start = source.index("@Override public void close()")
+    close_end = source.index("\n    }", close_start)
+    if "GlContext.isCurrentContextLost()" not in source[close_start:close_end]:
+        raise SystemExit(f"{filename}: close does not abandon a lost context")
+
+flow = (APP / "EngineGpuFlow.java").read_text(encoding="utf-8")
+reconstruction = (APP / "EngineGpuReconstruction.java").read_text(encoding="utf-8")
+timer = (APP / "EngineGlesTimerQueryAdapter.java").read_text(encoding="utf-8")
+for source, token, label in (
+    (flow, 'GlContext.throwIfContextLost(error, "flow framebuffer probe")', "flow framebuffer probe"),
+    (reconstruction, 'GlContext.throwIfContextLost(error, "reconstruction framebuffer probe")', "reconstruction framebuffer probe"),
+    (timer, 'GlContext.throwIfContextLost(queryError, "timer-query capability probe")', "timer-query capability probe"),
+    (timer, 'GlContext.throwIfContextLost(allocationError, "timer-query allocation")', "timer-query allocation"),
+):
+    if token not in source:
+        raise SystemExit(f"Missing explicit context-loss propagation for {label}")
+
+if "context.isContextLost() || causedByContextLoss(failure)" not in factory:
+    raise SystemExit("Factory rollback misses context loss carried by a typed GL failure")
+if "context.markContextLostFromGl()" not in factory:
+    raise SystemExit("Factory does not persist GL context loss on its EGL owner")
+if "if (!GlContext.isCurrentContextLost())" not in pipeline or "throwIfContextLost" not in pipeline:
+    raise SystemExit("Calibration fence cleanup can touch a lost EGL context")
+
+print("GPU context-loss source checks passed: GL error propagation, early-abandon cleanup and factory rollback.")

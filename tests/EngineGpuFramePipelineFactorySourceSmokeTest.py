@@ -16,7 +16,9 @@ MEMORY = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java").re
 for token in (
     "static EngineGpuFramePipeline create(GlContext context, EngineGpuFrameMemoryPlan memoryPlan,",
     "if (context == null) throw new IllegalArgumentException(\"Owning EGL context is required\")",
-    "if (context.isContextLost())",
+    "context.isContextLost() || causedByContextLoss(failure)",
+    "context.markContextLostFromGl()",
+    "private static boolean causedByContextLoss(Throwable failure)",
     "abandon(reconstruction)",
     "abandon(consistency)",
     "bidirectionalFlow.abandonContext()",
@@ -92,8 +94,8 @@ if not (
 ):
     raise SystemExit("Normal rollback must close resources in reverse dependency order")
 
-if "if (context.isContextLost())" not in FACTORY:
-    raise SystemExit("Factory rollback must abandon GL handles after EGL context loss")
+if "context.isContextLost() || causedByContextLoss(failure)" not in FACTORY:
+    raise SystemExit("Factory rollback must recognize both EGL and typed GL context-loss failures")
 if "timerQueries.abandonContext()" not in FACTORY:
     raise SystemExit("Factory must abandon timer-query names after EGL context loss")
 if "memoryPlan.totalBytes > memoryPlan.budgetBytes" not in FACTORY:

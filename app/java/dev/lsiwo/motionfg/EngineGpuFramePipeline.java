@@ -144,6 +144,8 @@ final class EngineGpuFramePipeline implements AutoCloseable {
             long fence = android.opengl.GLES30.glFenceSync(
                     android.opengl.GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
             if (fence == 0L) {
+                GlContext.throwIfContextLost(android.opengl.GLES30.glGetError(),
+                        "aggregate GPU calibration fence creation");
                 costModel.recordAggregatePipelineDurationNanos(
                         EngineGpuStageCostModel.MAX_SAMPLE_NANOS + 1L);
                 throw new IllegalStateException("Could not create aggregate GPU calibration fence");
@@ -154,8 +156,14 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                 waitResult = android.opengl.GLES30.glClientWaitSync(fence,
                         android.opengl.GLES30.GL_SYNC_FLUSH_COMMANDS_BIT,
                         EngineGpuStageCostModel.MAX_SAMPLE_NANOS);
+                if (waitResult == android.opengl.GLES30.GL_WAIT_FAILED) {
+                    GlContext.throwIfContextLost(android.opengl.GLES30.glGetError(),
+                            "aggregate GPU calibration wait");
+                }
             } finally {
-                android.opengl.GLES30.glDeleteSync(fence);
+                if (!GlContext.isCurrentContextLost()) {
+                    android.opengl.GLES30.glDeleteSync(fence);
+                }
             }
             long durationNanos = System.nanoTime() - calibrationStartedNs;
             if (waitResult == android.opengl.GLES30.GL_ALREADY_SIGNALED
@@ -167,6 +175,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                         EngineGpuStageCostModel.MAX_SAMPLE_NANOS + 1L);
                 if (waitResult == android.opengl.GLES30.GL_WAIT_FAILED) {
                     int error = android.opengl.GLES30.glGetError();
+                    GlContext.throwIfContextLost(error, "aggregate GPU calibration wait");
                     throw new IllegalStateException("Aggregate GPU calibration wait failed (GL 0x"
                             + Integer.toHexString(error) + ")");
                 }

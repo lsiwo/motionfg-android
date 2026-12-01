@@ -223,7 +223,9 @@ final class EngineGpuReconstruction implements AutoCloseable {
             glTexStorage2D(GL_TEXTURE_2D, 1, internalFormat, 1, 1);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            if (glGetError() != GL_NO_ERROR) {
+            int allocationError = glGetError();
+            GlContext.throwIfContextLost(allocationError, "reconstruction target allocation probe");
+            if (allocationError != GL_NO_ERROR) {
                 drainGlErrors();
                 return false;
             }
@@ -232,6 +234,7 @@ final class EngineGpuReconstruction implements AutoCloseable {
                     GL_TEXTURE_2D, texture, 0);
             int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
             int error = glGetError();
+            GlContext.throwIfContextLost(error, "reconstruction framebuffer probe");
             if (error != GL_NO_ERROR) {
                 drainGlErrors();
                 return false;
@@ -297,6 +300,10 @@ final class EngineGpuReconstruction implements AutoCloseable {
         if (texture == 0) return;
         framebufferState.invalidateTexture(texture);
         textureState.invalidateTexture(texture);
+        if (GlContext.isCurrentContextLost()) {
+            handle[0] = 0;
+            return;
+        }
         handle[0] = texture;
         glDeleteTextures(1, handle, 0);
     }
@@ -309,16 +316,14 @@ final class EngineGpuReconstruction implements AutoCloseable {
 
     private static void drainGlErrors() {
         for (int i = 0; i < 8; i++) {
-            if (glGetError() == GL_NO_ERROR) return;
+            int error = glGetError();
+            GlContext.throwIfContextLost(error, "reconstruction probe error drain");
+            if (error == GL_NO_ERROR) return;
         }
     }
 
     private static void checkGlError(String operation) {
-        int error = glGetError();
-        if (error != GL_NO_ERROR) {
-            throw new IllegalStateException("GLES error 0x" + Integer.toHexString(error)
-                    + " during " + operation);
-        }
+        GlContext.checkGlError(glGetError(), operation);
     }
 
     private void ensureOpen() {
@@ -339,6 +344,10 @@ final class EngineGpuReconstruction implements AutoCloseable {
 
     @Override public void close() {
         if (closed) return;
+        if (GlContext.isCurrentContextLost()) {
+            abandonContext();
+            return;
+        }
         releaseOutput();
         if (framebuffer != 0) {
             handle[0] = framebuffer;
