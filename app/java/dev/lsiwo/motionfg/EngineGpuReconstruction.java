@@ -6,7 +6,7 @@ import static android.opengl.GLES30.*;
  * Experimental GLES 3.0 owner for a reusable bidirectional reconstruction target.
  *
  * The caller supplies full-resolution (level-zero) forward/backward flow textures
- * and their consistency mask for the same captured frame pair. All calls must run
+ * and separate A/B-coordinate consistency masks for the same captured frame pair. All calls must run
  * on the owning GL thread/EGL context. This pass performs no CPU readback, fence
  * wait, or per-frame texture allocation and is not connected to the live renderer.
  */
@@ -15,7 +15,8 @@ final class EngineGpuReconstruction implements AutoCloseable {
     private static final int FRAME_B_UNIT = 1;
     private static final int FORWARD_UNIT = 2;
     private static final int BACKWARD_UNIT = 3;
-    private static final int CONSISTENCY_UNIT = 4;
+    private static final int CONSISTENCY_A_UNIT = 4;
+    private static final int CONSISTENCY_B_UNIT = 5;
 
     private final GlProgram reconstructionProgram;
     private final GlTextureState textureState;
@@ -37,8 +38,8 @@ final class EngineGpuReconstruction implements AutoCloseable {
         if (reconstructionProgram == null) {
             throw new IllegalArgumentException("Reconstruction program is required");
         }
-        if (textureState == null || textureState.unitCount() <= CONSISTENCY_UNIT) {
-            throw new IllegalArgumentException("Texture units zero through four must be tracked");
+        if (textureState == null || textureState.unitCount() <= CONSISTENCY_B_UNIT) {
+            throw new IllegalArgumentException("Texture units zero through five must be tracked");
         }
         if (framebufferState == null) {
             throw new IllegalArgumentException("Framebuffer state cache is required");
@@ -108,17 +109,19 @@ final class EngineGpuReconstruction implements AutoCloseable {
      * The supplied range for each flow must match the codec used to produce it.
      */
     int build(int frameA, int frameB, int forwardFlow, int backwardFlow,
-            int consistencyMask, int forwardEncoding, int backwardEncoding,
+            int consistencyMaskA, int consistencyMaskB,
+            int forwardEncoding, int backwardEncoding,
             float forwardRange, float backwardRange, float phase) {
         ensureOpen();
         if (outputTexture == 0) {
             throw new IllegalStateException("Configure reconstruction output before building");
         }
         if (frameA <= 0 || frameB <= 0 || forwardFlow <= 0
-                || backwardFlow <= 0 || consistencyMask <= 0) {
+                || backwardFlow <= 0 || consistencyMaskA <= 0 || consistencyMaskB <= 0) {
             throw new IllegalArgumentException("All reconstruction input textures must be valid");
         }
-        if (frameA == frameB || forwardFlow == backwardFlow) {
+        if (frameA == frameB || forwardFlow == backwardFlow
+                || consistencyMaskA == consistencyMaskB) {
             throw new IllegalArgumentException("Source frames and directional flows must be distinct");
         }
         if ((forwardEncoding != 0 && forwardEncoding != 1)
@@ -133,7 +136,7 @@ final class EngineGpuReconstruction implements AutoCloseable {
         }
         if (frameA == outputTexture || frameB == outputTexture
                 || forwardFlow == outputTexture || backwardFlow == outputTexture
-                || consistencyMask == outputTexture) {
+                || consistencyMaskA == outputTexture || consistencyMaskB == outputTexture) {
             throw new IllegalArgumentException("Reconstruction inputs must not alias output");
         }
 
@@ -147,8 +150,10 @@ final class EngineGpuReconstruction implements AutoCloseable {
             reconstructionProgram.texture("frameB", FRAME_B_UNIT, GL_TEXTURE_2D, frameB);
             reconstructionProgram.texture("forwardFlow", FORWARD_UNIT, GL_TEXTURE_2D, forwardFlow);
             reconstructionProgram.texture("backwardFlow", BACKWARD_UNIT, GL_TEXTURE_2D, backwardFlow);
-            reconstructionProgram.texture("consistencyMask", CONSISTENCY_UNIT,
-                    GL_TEXTURE_2D, consistencyMask);
+            reconstructionProgram.texture("consistencyA", CONSISTENCY_A_UNIT,
+                    GL_TEXTURE_2D, consistencyMaskA);
+            reconstructionProgram.texture("consistencyB", CONSISTENCY_B_UNIT,
+                    GL_TEXTURE_2D, consistencyMaskB);
             reconstructionProgram.vector("imageSize", width, height);
             reconstructionProgram.integer("tileSize", tileSize);
             reconstructionProgram.integer("forwardEncoding", forwardEncoding);
