@@ -163,6 +163,7 @@ try {
         'EngineFlowShaderSmokeTest.py',
         'EngineGpuFlowSourceSmokeTest.py',
         'EngineGpuConsistencySourceSmokeTest.py',
+        'EngineReconstructionShaderSmokeTest.py',
         'GlFramebufferStateSourceSmokeTest.py',
         'GlTextureStateSourceSmokeTest.py',
         'GlProgramStateSourceSmokeTest.py',
