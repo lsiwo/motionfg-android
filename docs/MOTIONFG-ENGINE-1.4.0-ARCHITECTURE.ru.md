@@ -1,0 +1,84 @@
+# MotionFG Engine 1.4.0 — Full Custom Architecture (Low-FPS First)
+
+Status: engineering specification and branch baseline. This is not a completed frame-generation implementation or a release candidate.
+
+## Product commitments
+
+- Develop a new, fully owned generation backend in parallel with the current 1.3.0 renderer.
+- No root permission, Magisk dependency, privileged service, or root-only optimization.
+- Keep the existing renderer selectable and unchanged until the new backend passes parity and device tests.
+- Primary target: stable, artifact-resistant interpolation from 20–30 FPS input; secondary target 10–20 FPS with conservative fallback.
+- Target device for first hardware validation: POCO F4 GT, Snapdragon 8 Gen 1, Adreno 730. Keep the engine device-agnostic.
+
+"Full custom" means our own pipeline, algorithms, scheduling, and shaders. It does not imply access to hidden game-engine motion vectors, depth, camera transforms, or object geometry. MediaProjection supplies flattened images only. No claim of DLSS equivalence or unprecedented capability is made without evidence.
+
+## Engine pipeline
+
+1. **Frame Ingest** — timestamped frames, colour-space normalization, crop/rotation metadata, duplicate/gap detection, reusable GPU textures.
+2. **Scene & Cadence Analysis** — scene cuts, camera pans, flashes, HUD stability, variable frame intervals, confidence.
+3. **Hierarchical Motion Solver** — luma pyramid, coarse-to-fine block/patch matching, sub-pixel refinement, forward/backward consistency, confidence map.
+4. **Occlusion Reasoner** — disocclusion masks, motion-boundary confidence, foreground/background conflict detection.
+5. **Bidirectional Reconstruction** — phase-aware forward/backward warping, confidence-weighted blending, edge-aware hole repair, conservative source-frame fallback.
+6. **Temporal Quality Guard** — ghosting suppression, HUD protection, scene-cut reset, flicker control, temporal history validation.
+7. **Deadline Scheduler** — per-frame work budget, optional-pass shedding, no blocking readback, no stale synthetic frame when deadline is missed.
+8. **Presentation & Telemetry** — existing EGL surface initially; stage timing, p50/p95/p99 latency, missed deadlines, fallback ratio, frame interval variance.
+
+## Low-FPS strategy
+
+The engine must optimize deadline success and temporal stability before algorithm complexity.
+
+- 20–30 FPS: three-level pyramid, coarse motion first, refine only uncertain/high-motion tiles.
+- 10–20 FPS: smaller bounded search, stronger confidence thresholds, conservative occlusion handling, fewer optional refinements.
+- Below 10 FPS or large timestamp gaps: do not hallucinate across long gaps; prefer a real-frame/hold fallback.
+- Scene cuts, flashes, duplicate frames and invalid timestamps reset temporal history.
+- If the GPU budget is exceeded, shed refinement and hole-fill passes before delaying presentation.
+- A generated frame is not new captured information. Fast motion, particles, transparency, motion blur, disocclusion and animated HUD remain difficult from flattened frames.
+
+## Performance architecture
+
+- Prototype and profile GLES shader passes in the existing EGL context first.
+- Evaluate Vulkan Compute only where measurements demonstrate a specific bottleneck and interop costs are included.
+- Use persistent textures/buffers, avoid CPU readback and synchronous GPU waits.
+- Native C++/NEON is reserved for CPU-side analysis where profiling proves it worthwhile.
+- No root, clock forcing, thermal-limit modification, or game-process access.
+- Thermal adaptation reduces optional work and preserves device safety; it never disables Android thermal management.
+
+## Quality gates
+
+Every candidate is compared with the unchanged 1.3.0 backend on identical clips, resolution, refresh rate and thermal starting conditions.
+
+Report:
+- output frame intervals and achieved presentation cadence;
+- p50/p95/p99 capture-to-present latency;
+- missed/duplicated output frames;
+- motion confidence and fallback/occlusion percentages;
+- per-stage CPU/GPU timings;
+- thermal status and sustained performance over at least 15 minutes.
+
+Do not use average FPS alone. Do not claim a performance win until physical-device A/B results exist.
+
+## Release 1.4.0 gates
+
+1. Deterministic reference tests for translation, rotation, scaling, occlusion, scene cuts, flashes, duplicate frames, variable cadence and dropped inputs.
+2. Shader correctness tests and GPU timing on Adreno 730.
+3. No regression in capture lifecycle, overlay/system UI, audio/volume overlays or display refresh switching.
+4. Sustained device tests at 20–30 FPS and 10–20 FPS input.
+5. Battery/thermal and memory pressure checks.
+6. Rollback switch to legacy 1.3.0 engine.
+7. Signed release build, reproducible artifact hashes, release notes and global rollout only after all gates pass.
+
+## Milestones
+
+- E0: branch isolation and architecture contract.
+- E1: deterministic reference motion solver and synthetic test suite.
+- E2: GPU luma pyramid and coarse-to-fine solver.
+- E3: confidence, forward/backward consistency and occlusion maps.
+- E4: bidirectional reconstruction and temporal quality guards.
+- E5: deadline-aware scheduler and telemetry.
+- E6: opt-in application integration and A/B harness.
+- E7: POCO F4 GT validation, regression and sustained thermal tests.
+- E8: 1.4.0 release candidate and global rollout.
+
+## Current implementation state
+
+This branch currently contains the architecture baseline only. No new runtime solver, shader backend, application integration, APK, or 1.4.0 release is claimed by this document. The legacy 1.3.0 path remains the production baseline.
