@@ -121,6 +121,7 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
     int poll() {
         ensureOpen();
         if (!supported) return 0;
+        GlContext.ensureCurrentContextAlive("timer-query polling");
 
         glGetIntegerv(GPU_DISJOINT_EXT, scratch, 0);
         boolean disjoint = scratch[0] != 0;
@@ -147,6 +148,7 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
             pending[i] = false;
             discard[i] = false;
         }
+        GlContext.checkGlError(glGetError(), "timer-query polling");
         return completed;
     }
 
@@ -158,6 +160,7 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
         ensureOpen();
         validateStage(stage);
         if (!supported) return false;
+        GlContext.ensureCurrentContextAlive("timer-query begin");
         if (activeQuery >= 0) {
             throw new IllegalStateException("GPU timer queries cannot be nested");
         }
@@ -168,6 +171,7 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
             int index = stage * SLOTS_PER_STAGE + slot;
             if (pending[index]) continue;
             glBeginQuery(TIME_ELAPSED_EXT, queries[index]);
+            GlContext.checkGlError(glGetError(), "timer-query begin");
             activeQuery = index;
             return true;
         }
@@ -178,8 +182,10 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
     void end() {
         ensureOpen();
         if (activeQuery < 0) throw new IllegalStateException("No GPU timer query is active");
+        GlContext.ensureCurrentContextAlive("timer-query end");
         int completedIndex = activeQuery;
         glEndQuery(TIME_ELAPSED_EXT);
+        GlContext.checkGlError(glGetError(), "timer-query end");
         pending[completedIndex] = true;
         discard[completedIndex] = false;
         int stage = completedIndex / SLOTS_PER_STAGE;
@@ -209,13 +215,19 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
 
     private boolean hasTimerQueryExtension() {
         glGetIntegerv(GL_NUM_EXTENSIONS_VALUE, scratch, 0);
+        GlContext.checkGlError(glGetError(), "timer-query extension count");
         int extensionCount = scratch[0];
         if (extensionCount <= 0 || extensionCount > 4096) return false;
+        boolean found = false;
         for (int i = 0; i < extensionCount; i++) {
             String extension = glGetStringi(GL_EXTENSIONS, i);
-            if (TIMER_EXTENSION.equals(extension)) return true;
+            if (TIMER_EXTENSION.equals(extension)) {
+                found = true;
+                break;
+            }
         }
-        return false;
+        GlContext.checkGlError(glGetError(), "timer-query extension enumeration");
+        return found;
     }
 
     private boolean containsZeroQuery() {

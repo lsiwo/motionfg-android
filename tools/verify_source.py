@@ -37,6 +37,12 @@ for xml_file in (APP / "res").rglob("*.xml"):
 # structural guard aligned with the Gradle DSL rather than the source manifest.
 gradle_app = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 verify_script = (ROOT / "verify.sh").read_bytes()
+windows_verify_script = (ROOT / "tools/verify.ps1").read_bytes()
+context_loss_test_name = b"EngineGpuContextLossSourceSmokeTest.py"
+if context_loss_test_name not in verify_script:
+    fail("Linux verification suite does not register the EGL context-loss regression test")
+if context_loss_test_name not in windows_verify_script:
+    fail("Windows verification suite does not register the EGL context-loss regression test")
 if b"\r\n" in verify_script:
     fail("verify.sh must use LF line endings so Linux Bash can run the source test suite")
 

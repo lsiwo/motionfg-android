@@ -56,6 +56,21 @@ for source, token, label in (
     if token not in source:
         raise SystemExit(f"Missing explicit context-loss propagation for {label}")
 
+timer_methods = (
+    ("int poll()", "boolean begin(", "timer-query polling"),
+    ("boolean begin(", "void end()", "timer-query begin"),
+    ("void end()", "void abandonContext()", "timer-query end"),
+    ("private boolean hasTimerQueryExtension()", "private boolean containsZeroQuery()", "timer-query extension"),
+)
+for start_token, end_token, label in timer_methods:
+    start = timer.index(start_token)
+    end = timer.index(end_token, start)
+    method = timer[start:end]
+    if 'GlContext.checkGlError(glGetError(), "' not in method:
+        raise SystemExit(f"{label} does not surface GL_CONTEXT_LOST")
+    if label != "timer-query extension" and "GlContext.ensureCurrentContextAlive" not in method:
+        raise SystemExit(f"{label} does not reject a previously lost EGL context")
+
 if "context.isContextLost() || causedByContextLoss(failure)" not in factory:
     raise SystemExit("Factory rollback misses context loss carried by a typed GL failure")
 if "context.markContextLostFromGl()" not in factory:
