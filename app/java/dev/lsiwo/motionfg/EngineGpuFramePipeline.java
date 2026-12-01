@@ -138,11 +138,12 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     private void pollAggregateWarmupFence() {
         if (aggregateWarmupFence == 0L) return;
         int waitResult = android.opengl.GLES30.glClientWaitSync(aggregateWarmupFence, 0, 0L);
+        // A context loss can surface even when the sync result looks like a timeout.
+        GlContext.checkGlError(android.opengl.GLES30.glGetError(),
+                "aggregate GPU calibration fence poll");
         if (waitResult == android.opengl.GLES30.GL_TIMEOUT_EXPIRED) {
             if (System.nanoTime() - aggregateWarmupStartedNs > EngineGpuStageCostModel.MAX_SAMPLE_NANOS) {
-                android.opengl.GLES30.glDeleteSync(aggregateWarmupFence);
-                aggregateWarmupFence = 0L;
-                aggregateWarmupStartedNs = 0L;
+                deleteAggregateWarmupFence("expired aggregate GPU calibration fence deletion");
                 costModel.recordAggregatePipelineDurationNanos(
                         EngineGpuStageCostModel.MAX_SAMPLE_NANOS + 1L);
             }
@@ -151,26 +152,24 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         if (waitResult == android.opengl.GLES30.GL_ALREADY_SIGNALED
                 || waitResult == android.opengl.GLES30.GL_CONDITION_SATISFIED) {
             long durationNanos = System.nanoTime() - aggregateWarmupStartedNs;
-            android.opengl.GLES30.glDeleteSync(aggregateWarmupFence);
-            aggregateWarmupFence = 0L;
-            aggregateWarmupStartedNs = 0L;
+            deleteAggregateWarmupFence("completed aggregate GPU calibration fence deletion");
             costModel.recordAggregatePipelineDurationNanos(durationNanos);
             return;
         }
-        int error = android.opengl.GLES30.glGetError();
-        GlContext.throwIfContextLost(error, "aggregate GPU calibration fence poll");
-        android.opengl.GLES30.glDeleteSync(aggregateWarmupFence);
-        aggregateWarmupFence = 0L;
-        aggregateWarmupStartedNs = 0L;
-        costModel.recordAggregatePipelineDurationNanos(
-                EngineGpuStageCostModel.MAX_SAMPLE_NANOS + 1L);
         if (waitResult == android.opengl.GLES30.GL_WAIT_FAILED) {
-            throw new IllegalStateException("Aggregate GPU calibration fence poll failed (GL 0x"
-                    + Integer.toHexString(error) + ")");
+            throw new IllegalStateException("Aggregate GPU calibration fence poll failed");
         }
         throw new IllegalStateException("Unexpected aggregate GPU calibration fence result: " + waitResult);
     }
 
+    private void deleteAggregateWarmupFence(String operation) {
+        if (aggregateWarmupFence == 0L) return;
+        long fence = aggregateWarmupFence;
+        aggregateWarmupFence = 0L;
+        aggregateWarmupStartedNs = 0L;
+        android.opengl.GLES30.glDeleteSync(fence);
+        GlContext.checkGlError(android.opengl.GLES30.glGetError(), operation);
+    }
     /**
      * Controlled pair calibration. Per-pass GPU timer queries are preferred. When
      * the extension is missing, submit one aggregate fence and harvest it later with
@@ -316,17 +315,11 @@ final class EngineGpuFramePipeline implements AutoCloseable {
             return;
         }
         if (aggregateWarmupFence != 0L) {
-            long fence = aggregateWarmupFence;
-            aggregateWarmupFence = 0L;
-            aggregateWarmupStartedNs = 0L;
-            if (!GlContext.isCurrentContextLost()) {
-                android.opengl.GLES30.glDeleteSync(fence);
-                GlContext.throwIfContextLost(android.opengl.GLES30.glGetError(),
-                        "aggregate GPU warm-up fence cleanup");
-            } else {
+            if (GlContext.isCurrentContextLost()) {
                 abandonContext();
                 return;
             }
+            deleteAggregateWarmupFence("aggregate GPU warm-up fence cleanup");
         }
         RuntimeException failure = null;
         failure = closeOne(reconstruction, failure);
