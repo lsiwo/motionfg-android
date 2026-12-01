@@ -54,3 +54,6 @@ ebf40efef64508ee08a286243d41d2f61a6539c14c106c252302e64b531b5ea9  app/java/dev/l
 890260448ba06c3be567ddf9861c8cdbccc02095df5ab1bd8d992962007c6683  app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java
 3cdbb87e0bf0fdcb30fbd4a6eaa1b04512989f102b48b8c8f0920b00477226ce  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
 a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/shaders/engine_consistency.frag
+
+# MotionFG Engine 1.4.0: phase-aware bidirectional reconstruction reference.
+2035616a500be581e1d791751bae2cf069e536d075f39a632a9443f83b110c90  app/java/dev/lsiwo/motionfg/EngineBidirectionalReconstruction.java
