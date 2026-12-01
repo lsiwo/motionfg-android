@@ -26,8 +26,11 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/EngineFlowPlan.java",
     "app/java/dev/lsiwo/motionfg/EngineGpuFlow.java",
     "app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java",
+    "app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java",
+    "app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java",
     "app/assets/shaders/engine_pyramid.frag",
     "app/assets/shaders/engine_flow.frag",
+    "app/assets/shaders/engine_consistency.frag",
 }
 REMOVED_RUNTIME_PATHS = {
     "app/assets/shaders/fsr_easu.frag",
