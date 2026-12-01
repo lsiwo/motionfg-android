@@ -106,7 +106,7 @@ for token in (
 ):
     if token not in stages:
         raise SystemExit(f"Measured stage chain is incomplete: missing {token!r}")
-if not (stages.index("bidirectionalFlow.build(") < stages.index("consistency.buildMeasured(")
+if not (stages.index("bidirectionalFlow.buildFromColor(") < stages.index("consistency.buildMeasured(")
         < stages.index("reconstruction.buildMeasured(")):
     raise SystemExit("GPU stages must execute flow -> consistency -> reconstruction")
 
