@@ -9,8 +9,9 @@ import static android.opengl.GLES30.*;
  * exposes it. It polls QUERY_RESULT_AVAILABLE before reading a result and never
  * waits for the GPU. Query objects are preallocated in a bounded three-slot ring
  * per stage. A disjoint event invalidates the complete cost-model window and all
- * pending samples. On unsupported drivers the adapter stays disabled, allowing
- * the caller to keep the safe source-frame path rather than guessing GPU costs.
+ * pending samples. On unsupported drivers the adapter stays disabled; the
+ * frame-pipeline coordinator instead collects a conservative aggregate duration
+ * through GLES 3.0 sync objects polled with a zero timeout.
  *
  * All methods are confined to the owning GL thread/context. Call poll() once per
  * frame, then bracket each measured stage with begin(stage)/end(). Context loss
