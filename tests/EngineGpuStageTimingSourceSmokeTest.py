@@ -52,10 +52,14 @@ for source, token in (
     if token not in source:
         raise SystemExit(f"GPU owner plan identity guard is missing: {token}")
 
-for source, method in ((PAIR, "void build("), (CONSISTENCY, "void buildMeasured("),
-                       (RECONSTRUCTION, "int buildMeasured(")):
+for source, method, end_marker in (
+    (PAIR, "void build(", "EngineGpuFlow forwardFlow()"),
+    (CONSISTENCY, "void buildMeasured(", "private void drawMask("),
+    (RECONSTRUCTION, "int buildMeasured(", "int outputTexture()"),
+):
     start = source.index(method)
-    body = source[start:]
+    end = source.index(end_marker, start)
+    body = source[start:end]
     for allocation in ("new int[", "new long[", "new float["):
         if allocation in body:
             raise SystemExit(f"Per-frame GPU stage wrapper allocates an array: {method}")
