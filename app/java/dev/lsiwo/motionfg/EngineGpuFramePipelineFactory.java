@@ -91,7 +91,7 @@ final class EngineGpuFramePipelineFactory {
                     memoryPlan, lumaPair, pyramidA, pyramidB,
                     forwardFlow, backwardFlow, timerQueries);
 
-            return new EngineGpuFramePipeline(memoryPlan,
+            return new EngineGpuFramePipeline(context, memoryPlan,
                     bidirectionalFlow, consistency, reconstruction,
                     timerQueries, costModel, new EngineDeadlineScheduler());
         } catch (RuntimeException | Error failure) {

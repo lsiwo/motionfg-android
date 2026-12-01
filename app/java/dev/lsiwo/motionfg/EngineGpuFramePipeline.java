@@ -60,6 +60,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         }
     }
 
+    private final GlContext context;
     private final EngineGpuFrameMemoryPlan memoryPlan;
     private final EngineGpuBidirectionalFlow bidirectionalFlow;
     private final EngineGpuConsistency consistency;
@@ -70,16 +71,17 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     private final Result result = new Result();
     private boolean closed;
 
-    EngineGpuFramePipeline(EngineGpuFrameMemoryPlan memoryPlan,
+    EngineGpuFramePipeline(GlContext context, EngineGpuFrameMemoryPlan memoryPlan,
             EngineGpuBidirectionalFlow bidirectionalFlow,
             EngineGpuConsistency consistency, EngineGpuReconstruction reconstruction,
             EngineGlesTimerQueryAdapter timerQueries, EngineGpuStageCostModel costModel,
             EngineDeadlineScheduler scheduler) {
-        if (memoryPlan == null || bidirectionalFlow == null || consistency == null
+        if (context == null || memoryPlan == null || bidirectionalFlow == null || consistency == null
                 || reconstruction == null || timerQueries == null
                 || costModel == null || scheduler == null) {
             throw new IllegalArgumentException("Frame memory plan, GPU owners and policies are required");
         }
+        GlContext.ensureCurrent(context, "GPU frame-pipeline constructor");
         if (!bidirectionalFlow.usesMemoryPlan(memoryPlan)) {
             throw new IllegalArgumentException("Bidirectional flow must use the supplied preflight memory plan");
         }
@@ -95,6 +97,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                 memoryPlan.pyramidPlan.sourceHeight, memoryPlan.flowPlan.tileSize)) {
             throw new IllegalArgumentException("Reconstruction output must match the preflight memory plan");
         }
+        this.context = context;
         this.memoryPlan = memoryPlan;
         this.bidirectionalFlow = bidirectionalFlow;
         this.consistency = consistency;
@@ -107,6 +110,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
 
     private void ensureOpen() {
         if (closed) throw new IllegalStateException("GPU frame pipeline session is closed");
+        GlContext.ensureCurrent(context, "GPU frame pipeline");
     }
 
     /** True after either all per-pass windows or the aggregate warm-up window has eight valid samples. */
@@ -271,6 +275,17 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     /** Release resources in reverse construction order while the GL context is current. */
     @Override public void close() {
         if (closed) return;
+        if (context.isContextLost()) {
+            abandonContext();
+            return;
+        }
+        try {
+            GlContext.ensureCurrent(context, "GPU frame pipeline close");
+        } catch (GlContext.EglException lostContext) {
+            if (!lostContext.isContextLost()) throw lostContext;
+            abandonContext();
+            return;
+        }
         RuntimeException failure = null;
         failure = closeOne(reconstruction, failure);
         failure = closeOne(consistency, failure);

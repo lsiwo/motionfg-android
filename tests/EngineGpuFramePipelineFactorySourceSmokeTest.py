@@ -34,7 +34,7 @@ for token in (
     "reconstruction.configure(width, height, memoryPlan.flowPlan.tileSize)",
     "timerQueries.configure(width, height, formatKey, contextGeneration)",
     "new EngineGpuBidirectionalFlow(",
-    "return new EngineGpuFramePipeline(memoryPlan,",
+    "return new EngineGpuFramePipeline(context, memoryPlan,",
     "catch (RuntimeException | Error failure)",
     "closeOnFailure(bidirectionalFlow, failure)",
     "closeOnFailure(reconstruction, failure)",
@@ -64,7 +64,7 @@ required_order = (
     "reconstruction.configure(width, height, memoryPlan.flowPlan.tileSize)",
     "timerQueries.configure(width, height, formatKey, contextGeneration)",
     "new EngineGpuBidirectionalFlow(",
-    "return new EngineGpuFramePipeline(memoryPlan,",
+    "return new EngineGpuFramePipeline(context, memoryPlan,",
 )
 positions = [create_body.index(token) for token in required_order]
 if positions != sorted(positions):

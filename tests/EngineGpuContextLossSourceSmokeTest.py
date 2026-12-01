@@ -79,5 +79,15 @@ if "context.markContextLostFromGl()" not in factory:
     raise SystemExit("Factory does not persist GL context loss on its EGL owner")
 if "if (!GlContext.isCurrentContextLost())" not in pipeline or "throwIfContextLost" not in pipeline:
     raise SystemExit("Calibration fence cleanup can touch a lost EGL context")
+if "private final GlContext context" not in pipeline:
+    raise SystemExit("Frame pipeline does not retain its owning EGL context")
+ensure_start = pipeline.index("private void ensureOpen()")
+ensure_end = pipeline.index("\n    }", ensure_start)
+if 'GlContext.ensureCurrent(context, "GPU frame pipeline")' not in pipeline[ensure_start:ensure_end]:
+    raise SystemExit("Frame pipeline methods do not validate their owning EGL context")
+close_start = pipeline.index("@Override public void close()")
+close_end = pipeline.index("\n    }", close_start)
+if 'GlContext.ensureCurrent(context, "GPU frame pipeline close")' not in pipeline[close_start:close_end]:
+    raise SystemExit("Frame pipeline close may release resources from the wrong EGL context")
 
 print("GPU context-loss source checks passed: GL error propagation, early-abandon cleanup and factory rollback.")
