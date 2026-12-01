@@ -9,7 +9,7 @@ BUILD_END = SOURCE.index("    int outputTexture()", BUILD_START)
 BUILD = SOURCE[BUILD_START:BUILD_END]
 
 for token in (
-    "textureState.unitCount() <= CONSISTENCY_UNIT",
+    "textureState.unitCount() <= CONSISTENCY_B_UNIT",
     "supportsRenderableFormat(GL_RGBA16F)",
     "supportsRenderableFormat(GL_RGBA8)",
     "glTexStorage2D(GL_TEXTURE_2D, 1, format, requestedWidth, requestedHeight)",
@@ -17,7 +17,8 @@ for token in (
     'reconstructionProgram.texture("frameB", FRAME_B_UNIT',
     'reconstructionProgram.texture("forwardFlow", FORWARD_UNIT',
     'reconstructionProgram.texture("backwardFlow", BACKWARD_UNIT',
-    'reconstructionProgram.texture("consistencyMask", CONSISTENCY_UNIT',
+    'reconstructionProgram.texture("consistencyA", CONSISTENCY_A_UNIT',
+    'reconstructionProgram.texture("consistencyB", CONSISTENCY_B_UNIT',
     "reconstructionProgram.vector(\"imageSize\", width, height)",
     "reconstructionProgram.integer(\"tileSize\", tileSize)",
     "return outputTexture;",
