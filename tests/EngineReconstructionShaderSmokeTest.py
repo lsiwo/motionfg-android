@@ -18,7 +18,9 @@ for token in (
     "forward.z * consistency",
     "backward.z * consistency",
     "colorA * reliabilityA + colorB * reliabilityB",
-    "safePhase < 0.5 ? frameA : frameB",
+    "sampleFrame(frameA, pixel)",
+    "sampleFrame(frameB, pixel)",
+    "(pixel - vec2(0.5 * safeTile)) / safeTile",
     "texture(source, uv).rgb",
 ):
     if token not in SHADER:
@@ -28,7 +30,7 @@ for forbidden in ("glReadPixels", "glFinish", "glClientWaitSync", "glWaitSync", 
     if forbidden in SHADER:
         raise SystemExit(f"FAIL: blocking/readback operation is forbidden: {forbidden}")
 
-# Numerical contract mirrored from the shader: reliability-weighted fusion,
+# Numerical contract mirrored from the shader: exact tile-center addressing, reliability-weighted fusion,
 # single-direction fallback, and deterministic nearest-frame fallback.
 def fuse(a, b, wa, wb, valid_a=True, valid_b=True, phase=0.5):
     if valid_a and valid_b and wa + wb > 0.0:
@@ -38,6 +40,13 @@ def fuse(a, b, wa, wb, valid_a=True, valid_b=True, phase=0.5):
     if valid_b:
         return b
     return a if phase < 0.5 else b
+
+# Flow grid samples are centered at tileSize * (index + 0.5).
+for tile_size in (8, 16, 32, 64):
+    for index in (0, 1, 7):
+        center = tile_size * (index + 0.5)
+        grid_position = (center - 0.5 * tile_size) / tile_size
+        assert abs(grid_position - index) < 1e-7
 
 assert abs(fuse(0.2, 0.6, 1.0, 1.0) - 0.4) < 1e-7
 assert abs(fuse(0.2, 0.8, 1.0, 0.0, True, False) - 0.2) < 1e-7
