@@ -57,6 +57,14 @@ require(VIDEO, "return -1;", "legacy renderer fallback after a backend fault")
 require(VIDEO, "estimateLegacy(prior, slot)", "legacy flow reconstruction remains available")
 require(VIDEO, "motionA != frameIds[prior] || motionB != frameIds[slot]", "rebuild legacy flow after opt-out or preview fallback")
 require(VIDEO, "estimateLegacy(prior, slot);", "refresh exact source pair before legacy reconstruction")
+dispatch_start = VIDEO.index("private void outputInternal(")
+dispatch_end = VIDEO.index("private int drawExperimentalSafely(", dispatch_start)
+dispatch = VIDEO[dispatch_start:dispatch_end]
+refresh = dispatch.index("if (generated && (motionA != frameIds[prior] || motionB != frameIds[slot]))")
+legacy = dispatch.index("estimateLegacy(prior, slot);", refresh)
+warp = dispatch.index("drawWarpSafely(colors[prior], colors[slot]", legacy)
+if not (refresh < legacy < warp):
+    raise SystemExit("Legacy motion must be refreshed for the current source pair before fallback rendering after preview opt-out")
 require(VIDEO, "frameArrivalNs[slot] = System.nanoTime()", "monotonic source timestamp")
 require(VIDEO, "releaseExperimentalPipeline();", "resource teardown on resize/close")
 
