@@ -356,7 +356,10 @@ final class GlVideo implements AutoCloseable {
         adaptiveTier = minPreparedAdaptiveTier();
         initialAdaptiveTier = deviceBudget.initialTier(processingProfile);
         motionAnalysisDirty = true;
-        if (rebuildNow && width > 0) rebuildMotionAnalysis();
+        if (rebuildNow && width > 0) {
+            rebuildMotionAnalysis();
+            if (experimentalEngineRequested) configureExperimentalPipeline();
+        }
     }
 
     /**
@@ -630,9 +633,11 @@ final class GlVideo implements AutoCloseable {
         }
         if (stream != null && geometry == null) stream.setDefaultBufferSize(w, h);
         rebuildMotionAnalysis();
+        if (experimentalEngineRequested) configureExperimentalPipeline();
     }
 
     private void releaseSizeResources() {
+        releaseExperimentalPipeline();
         deleteTextures(colors);
         deleteTextures(fineLuma);
         deleteTextures(coarseLuma);
@@ -640,6 +645,7 @@ final class GlVideo implements AutoCloseable {
             colors[i] = fineLuma[i] = coarseLuma[i] = 0;
             lumaCurrent[i] = false;
             frameIds[i] = 0;
+            frameArrivalNs[i] = 0L;
         }
         releaseMotionGrids();
         motionUnavailable = false;
@@ -708,6 +714,7 @@ final class GlVideo implements AutoCloseable {
         draw();
         lumaCurrent[slot] = false;
         frameIds[slot] = ++sequence;
+        frameArrivalNs[slot] = System.nanoTime();
         return colors[slot];
     }
 
@@ -721,6 +728,7 @@ final class GlVideo implements AutoCloseable {
         draw();
         lumaCurrent[slot] = false;
         frameIds[slot] = ++sequence;
+        frameArrivalNs[slot] = System.nanoTime();
     }
 
     void submitProbe() {
