@@ -11,6 +11,7 @@ uniform int searchRadius;
 uniform int patchRadius;
 uniform int levelScale;
 uniform int maxBaseDisplacement;
+uniform ivec2 flowGridSize;
 
 out vec4 flowConfidence;
 
@@ -64,8 +65,7 @@ float patchVariance(ivec2 center, ivec2 size, int radius) {
 void main() {
     ivec2 previousSize = textureSize(previousLuma, 0);
     ivec2 currentSize = textureSize(currentLuma, 0);
-    ivec2 flowSize = ivec2(gl_FragCoord.xy);
-    ivec2 tile = flowSize;
+    ivec2 tile = ivec2(gl_FragCoord.xy);
     int safeTileSize = clamp(tileSize, 1, 64);
     int safePatchRadius = clamp(patchRadius, 0, 2);
     int safeSearchRadius = clamp(searchRadius, 0, 8);
@@ -79,7 +79,8 @@ void main() {
     ivec2 predicted = ivec2(0);
     if (hasPrior != 0) {
         ivec2 coarseSize = textureSize(coarseFlow, 0);
-        vec2 normalizedTile = (vec2(tile) + vec2(0.5)) / vec2(flowSize);
+        vec2 normalizedTile = (vec2(tile) + vec2(0.5))
+                / vec2(max(flowGridSize, ivec2(1)));
         ivec2 coarseTile = clamp(ivec2(normalizedTile * vec2(coarseSize)),
                 ivec2(0), coarseSize - ivec2(1));
         vec2 coarseVector = texelFetch(coarseFlow, coarseTile, 0).rg;

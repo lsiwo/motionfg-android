@@ -42,4 +42,4 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 7882678e29a6b6f552642f154b72c699b229dbef7b1e105a7b0910cfb9942f27  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
 
 # MotionFG Engine 1.4.0: bounded coarse-to-fine tile motion shader.
-85618caf7e3ff256e9961f96534e5a3bfbb2c4d2b6d9490d0bace14782ef086b  app/assets/shaders/engine_flow.frag
+06978a169fe6caee043dc0b4817c39a9ca89932bec470d352d5d3ed0f173842f  app/assets/shaders/engine_flow.frag
