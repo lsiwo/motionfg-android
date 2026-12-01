@@ -96,7 +96,7 @@ stage_start = PIPELINE.index("private int runMeasuredStages(")
 stage_end = PIPELINE.index("private static void validateFrameInputs(", stage_start)
 stages = PIPELINE[stage_start:stage_end]
 for token in (
-    "bidirectionalFlow.build(",
+    "bidirectionalFlow.buildFromColor(frameA, frameB",
     "consistency.buildMeasured(",
     "reconstruction.buildMeasured(",
     "forwardFlowTextures()",
