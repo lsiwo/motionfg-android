@@ -111,6 +111,16 @@ if "GL_TIMEOUT_EXPIRED" not in poller or "MAX_SAMPLE_NANOS" not in poller:
     raise SystemExit("Aggregate warm-up fence must reject a stalled calibration sample")
 if "costModel.recordAggregatePipelineDurationNanos(" not in poller:
     raise SystemExit("Completed aggregate fence must feed the measured duration to the cost model")
+close_start = PIPELINE.index("@Override public void close()")
+close_end = PIPELINE.index("\n    }", close_start)
+close_body = PIPELINE[close_start:close_end]
+fence_delete = close_body.index("deleteAggregateWarmupFence(\"aggregate GPU warm-up fence cleanup\")")
+fence_catch = close_body.index("catch (RuntimeException fenceCleanupFailure)", fence_delete)
+resource_close = close_body.index("failure = closeOne(reconstruction, failure)", fence_catch)
+if not (fence_delete < fence_catch < resource_close):
+    raise SystemExit("Non-context fence cleanup errors must be recorded while remaining GPU owners are still closed")
+if "failure = fenceCleanupFailure;" not in close_body or "context.isContextLost() || GlContext.isCurrentContextLost()" not in close_body:
+    raise SystemExit("Fence cleanup must aggregate ordinary GL errors but abandon immediately on EGL loss")
 
 live_start = PIPELINE.index("Result buildRealtime(")
 live_end = PIPELINE.index("private int runMeasuredStages(", live_start)
