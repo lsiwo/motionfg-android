@@ -7,6 +7,7 @@ final class EngineGpuFrameMemoryPlanTest {
         constrainedBudgetDegradesBeforeAllocation();
         oddDimensionsKeepMatchingPyramidAndFlowGeometry();
         outputAndLumaMemoryAreIncludedConservatively();
+        preferredTileSizeIsNotReportedAsDegraded();
         insufficientBudgetFailsBeforeResourceCreation();
         invalidInputsAndOverflowAreRejected();
         System.out.println("EngineGpuFrameMemoryPlan tests passed.");
@@ -66,6 +67,17 @@ final class EngineGpuFrameMemoryPlanTest {
         check(plan.totalBytes == plan.sourceLumaBytes + plan.pyramidBytes
                         + plan.flowAndConsistencyBytes + plan.reconstructionBytes,
                 "total must equal the sum of every engine-owned texture allocation");
+    }
+
+    private static void preferredTileSizeIsNotReportedAsDegraded() {
+        EngineGpuFrameMemoryPlan plan = EngineGpuFrameMemoryPlan.create(
+                1280, 720, 3, 16, 4096, 1_500_000L, 24_000_000L);
+        check(plan.preferredTileSize == 16,
+                "planner must retain the caller's preferred tile size");
+        check(plan.tileSize == 16,
+                "ample memory must preserve the preferred 16-pixel motion grid");
+        check(!plan.degraded(),
+                "a 16-pixel grid is not degraded when 16 was requested");
     }
 
     private static void insufficientBudgetFailsBeforeResourceCreation() {

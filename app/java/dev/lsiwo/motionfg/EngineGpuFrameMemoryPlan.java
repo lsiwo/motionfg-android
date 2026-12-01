@@ -23,6 +23,7 @@ final class EngineGpuFrameMemoryPlan {
     final EngineFlowPlan flowPlan;
     final EngineConsistencyPlan consistencyPlan;
     final int tileSize;
+    final int preferredTileSize;
     final int requestedPyramidLevels;
     final long sourcePixels;
     final long sourceLumaBytes;
@@ -34,13 +35,15 @@ final class EngineGpuFrameMemoryPlan {
 
     private EngineGpuFrameMemoryPlan(EnginePyramidPlan pyramidPlan,
             EngineFlowPlan flowPlan, EngineConsistencyPlan consistencyPlan,
-            int requestedPyramidLevels, long sourcePixels, long sourceLumaBytes,
+            int requestedPyramidLevels, int preferredTileSize,
+            long sourcePixels, long sourceLumaBytes,
             long pyramidBytes, long reconstructionBytes, long totalBytes,
             long budgetBytes) {
         this.pyramidPlan = pyramidPlan;
         this.flowPlan = flowPlan;
         this.consistencyPlan = consistencyPlan;
         this.tileSize = flowPlan.tileSize;
+        this.preferredTileSize = preferredTileSize;
         this.requestedPyramidLevels = requestedPyramidLevels;
         this.sourcePixels = sourcePixels;
         this.sourceLumaBytes = sourceLumaBytes;
@@ -114,7 +117,8 @@ final class EngineGpuFrameMemoryPlan {
                             "Complete GPU memory estimate overflows");
                     if (total <= maxGpuBytes) {
                         return new EngineGpuFrameMemoryPlan(pyramid, flow, consistency,
-                                requestedPyramidLevels, pixels, lumaBytes, bothPyramids,
+                                requestedPyramidLevels, preferredTileSize,
+                                pixels, lumaBytes, bothPyramids,
                                 reconstructionBytes, total, maxGpuBytes);
                     }
                 } catch (IllegalArgumentException candidateDoesNotFit) {
@@ -128,7 +132,7 @@ final class EngineGpuFrameMemoryPlan {
 
     boolean degraded() {
         return pyramidPlan.levelCount() < requestedPyramidLevels
-                || tileSize > EngineFlowPlan.MIN_TILE_SIZE;
+                || tileSize > preferredTileSize;
     }
 
     long remainingBytes() {
