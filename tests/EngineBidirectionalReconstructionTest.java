@@ -4,6 +4,7 @@ package dev.lsiwo.motionfg;
 final class EngineBidirectionalReconstructionTest {
     public static void main(String[] args) {
         matchingTranslationMustReconstructMiddlePhase();
+        reverseWarpMustUsePreviousToCurrentSign();
         reliabilityMustPreferTheVisibleDirection();
         invalidWarpsMustFallBackToTheOtherFrame();
         bothInvalidDirectionsMustUseNearestSourceFrame();
@@ -34,6 +35,42 @@ final class EngineBidirectionalReconstructionTest {
                 }
             }
         }
+    }
+
+    private static void reverseWarpMustUsePreviousToCurrentSign() {
+        int width = 32, height = 8, tile = 8, cells = width / tile;
+        float[] a = gradient(width, height, 0.0f);
+        float[] b = shiftRight(a, width, height, 2);
+        float[] forwardX = filled(cells, 2.0f);
+        float[] backwardX = filled(cells, -2.0f);
+        float[] zero = new float[cells];
+        float[] reliability = filled(cells, 1.0f);
+        float[] out = EngineBidirectionalReconstruction.reconstruct(width, height, tile, 0.5f,
+                a, b, forwardX, zero, reliability, backwardX, zero, reliability);
+        for (int y = 0; y < height; y++) {
+            for (int x = 3; x < width - 3; x++) {
+                int output = (y * width + x) * 3;
+                int expected = (y * width + x - 1) * 3;
+                for (int channel = 0; channel < 3; channel++) {
+                    check(Math.abs(out[output + channel] - a[expected + channel]) < 1e-6f,
+                            "forward and reverse warps must sample the same translated scene point");
+                }
+            }
+        }
+    }
+
+    private static float[] shiftRight(float[] source, int width, int height, int shift) {
+        float[] result = new float[source.length];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int sourceX = Math.max(0, x - shift);
+                for (int channel = 0; channel < 3; channel++) {
+                    result[(y * width + x) * 3 + channel] =
+                            source[(y * width + sourceX) * 3 + channel];
+                }
+            }
+        }
+        return result;
     }
 
     private static void reliabilityMustPreferTheVisibleDirection() {
