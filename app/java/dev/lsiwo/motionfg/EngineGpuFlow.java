@@ -87,12 +87,12 @@ final class EngineGpuFlow implements AutoCloseable {
             throw new IllegalStateException("Configure flow targets before building");
         }
         validateInputs(previousLuma, currentLuma);
-        if (coarseSearchRadius < 0 || coarseSearchRadius > 8
-                || refineSearchRadius < 0 || refineSearchRadius > 8) {
-            throw new IllegalArgumentException("Search radii must be in [0, 8]");
+        if (coarseSearchRadius < 1 || coarseSearchRadius > 8
+                || refineSearchRadius < 1 || refineSearchRadius > 8) {
+            throw new IllegalArgumentException("Search radii must be in [1, 8]");
         }
-        if (patchRadius < 0 || patchRadius > 2) {
-            throw new IllegalArgumentException("Patch radius must be in [0, 2]");
+        if (patchRadius < 1 || patchRadius > 2) {
+            throw new IllegalArgumentException("Patch radius must be in [1, 2]");
         }
         if (maxBaseDisplacement < 0 || maxBaseDisplacement > 64) {
             throw new IllegalArgumentException("Base displacement must be in [0, 64]");

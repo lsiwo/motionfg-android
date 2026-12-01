@@ -68,8 +68,8 @@ void main() {
     ivec2 currentSize = textureSize(currentLuma, 0);
     ivec2 tile = ivec2(gl_FragCoord.xy);
     int safeTileSize = clamp(tileSize, 1, 64);
-    int safePatchRadius = clamp(patchRadius, 0, 2);
-    int safeSearchRadius = clamp(searchRadius, 0, 8);
+    int safePatchRadius = clamp(patchRadius, 1, 2);
+    int safeSearchRadius = clamp(searchRadius, 1, 8);
     int safeScale = max(levelScale, 1);
     int displacementLimit = clamp(
             (maxBaseDisplacement + safeScale - 1) / safeScale, 0, 64);

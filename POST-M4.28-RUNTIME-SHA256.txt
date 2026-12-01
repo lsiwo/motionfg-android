@@ -42,10 +42,10 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 6c4f18e612fce9c7b9c780ba04c1bba9be8089bd028c35a881c2bd5745a90108  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
 
 # MotionFG Engine 1.4.0: bounded coarse-to-fine tile motion shader.
-ac1a50e4f8b31074291cca4bd9679504b4ffe1ae440e1641dadb6b66335be1ac  app/assets/shaders/engine_flow.frag
+1e2b6a1a4334101f9016ee5b9076e466dd7f7d4dc67cea16312f00880002ba51  app/assets/shaders/engine_flow.frag
 
 7313e639b04e36a3781375038c94c5b8bc839fe520c216c2fcde79d965861c24  app/java/dev/lsiwo/motionfg/EngineFlowPlan.java
-88237ca97c1a6a2764d2736da00bc3339ae3597bb9f59a4e9de4e5449ab9e1ab  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
+e97092a1206954ee720ad9996acfc9b3cb93e93b21d71a4164489add9ecf97d8  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
 
 # MotionFG Engine 1.4.0: CPU reference for forward/backward flow consistency.
 52170db9946d50dbd8b3ff1296816eec6567b56768a277e92e3819a119bb64ae  app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java
@@ -80,7 +80,7 @@ cd858eeaae98c1f1adee350e1534d0088506cbf63ad49d865b33b113e6031329  app/java/dev/l
 edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.4.0: deadline-gated top-level GPU frame coordinator.
-9ee3c8cba129b590139f1c6d94f50d10c75de26421c8dcf1fb4cea3062f0e269  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+c0b91b6965eaf4158df817e90070200ac731c05069a9a4459ae97e2e4dd8a9dd  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.4.0: worst-case full-pipeline pre-allocation memory plan.
 5a80c26c4ab0b8535097bac311bd26df66998f88dd3dd9aebd7c61201b81f0d4  app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java

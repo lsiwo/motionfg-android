@@ -45,10 +45,10 @@ for token in ("imageSizeNotAvailable", "glReadPixels", "glFinish",
     if token in SOURCE:
         raise SystemExit(f"FAIL: invalid or blocking operation in flow shader: {token}")
 
-if "clamp(searchRadius, 0, 8)" not in SOURCE:
-    raise SystemExit("FAIL: candidate search radius must be hard-bounded to eight")
-if "clamp(patchRadius, 0, 2)" not in SOURCE:
-    raise SystemExit("FAIL: patch radius must be hard-bounded to two")
+if "clamp(searchRadius, 1, 8)" not in SOURCE:
+    raise SystemExit("FAIL: candidate search radius must be hard-bounded to [1, 8]")
+if "clamp(patchRadius, 1, 2)" not in SOURCE:
+    raise SystemExit("FAIL: patch radius must be hard-bounded to [1, 2]")
 if "smoothstep(0.0002, 0.008, variance)" not in SOURCE:
     raise SystemExit("FAIL: low-texture ambiguity must reduce confidence")
 

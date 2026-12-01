@@ -255,10 +255,10 @@ final class EngineGpuFramePipeline implements AutoCloseable {
             throw new IllegalArgumentException("Color frame textures must be valid");
         }
         if (maxBaseDisplacement < 0 || maxBaseDisplacement > 64
-                || coarseSearchRadius < 0 || coarseSearchRadius > 8
-                || refineSearchRadius < 0 || refineSearchRadius > 8
-                || patchRadius < 0 || patchRadius > 2) {
-            throw new IllegalArgumentException("Flow search parameters are outside the bounded shader limits");
+                || coarseSearchRadius < 1 || coarseSearchRadius > 8
+                || refineSearchRadius < 1 || refineSearchRadius > 8
+                || patchRadius < 1 || patchRadius > 2) {
+            throw new IllegalArgumentException("Flow search radii must be [1, 8] and patch radius [1, 2]");
         }
         if (!Float.isFinite(alpha) || alpha <= 0.0f || alpha > 64.0f
                 || !Float.isFinite(beta) || beta < 0.0f || beta > 1.0f
