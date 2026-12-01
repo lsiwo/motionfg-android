@@ -107,7 +107,7 @@ Path(sys.argv[2]).write_text(source, encoding="utf-8")
 PYMANIFEST
 "$tools/aapt2" link -I "$android_jar" --manifest "$build/AndroidManifest.xml" \
     --java "$build/gen" -A "$project/app/assets" \
-    --min-sdk-version 33 --target-sdk-version 35 \
+    --min-sdk-version 34 --target-sdk-version 35 \
     --version-code 38 --version-name "1.3.0" \
     -o "$build/resources.apk" "$build/compiled.zip"
 
@@ -133,7 +133,7 @@ else
 fi
 
 (cd "$build/classes" && zip -qr "$build/java.jar" .)
-"$tools/d8" --release --min-api 33 --lib "$android_jar" --output "$build/dex" "$build/java.jar"
+"$tools/d8" --release --min-api 34 --lib "$android_jar" --output "$build/dex" "$build/java.jar"
 (
     cd "$build/dex"
     zip -q "$build/resources.apk" classes*.dex

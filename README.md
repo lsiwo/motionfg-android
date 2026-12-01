@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/branding/motionfg-logo.svg" alt="Motion FG logo" width="112" /></p>
 
-[![Android 13+](https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/13) [![OpenGL ES 3.0](https://img.shields.io/badge/Graphics-OpenGL%20ES%203.0-6C8EBF)](https://www.khronos.org/opengles/) [![License](https://img.shields.io/github/license/lsiwo/motionfg-android)](LICENSE)
+[![Android 14+](https://img.shields.io/badge/Android-14%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/14) [![OpenGL ES 3.0](https://img.shields.io/badge/Graphics-OpenGL%20ES%203.0-6C8EBF)](https://www.khronos.org/opengles/) [![License](https://img.shields.io/github/license/lsiwo/motionfg-android)](LICENSE)
 
 [Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Build guide](BUILDING.ru.md)
 
@@ -29,15 +29,15 @@ Adaptive output targets are selectable from 15 to 240 FPS, but actual unique gen
 
 ## Platform requirements and limitations
 
-- Minimum Android version: **Android 13 (API 33)**.
+- Minimum Android version for the 1.4.0 development branch: **Android 14 (API 34)**. The already published 1.3.0 release remains unchanged.
 - Frame-generation renderer: **OpenGL ES 3.0**. Devices without GLES 3.0 cannot run the interpolation pipeline.
-- Every screen-capture session requires the system `MediaProjection` consent flow. Android 14+ uses the system source chooser by default (one app or the full display), with an optional force-full-display setting. Android 13 uses full-screen capture.
+- Every screen-capture session requires the system `MediaProjection` consent flow. Android 14+ uses the system source chooser by default (one app or the full display), with an optional force-full-display setting.
 - MediaProjection supplies the finished composited image. Fast camera movement, motion blur, particles, transparency, disocclusion and scene cuts can still produce interpolation artifacts.
 - Motion FG is a classical optical-flow implementation, not NVIDIA DLSS or Lossless Scaling's trained frame-generation model. Equivalent image quality or latency is not claimed.
 
 ## Reference test device
 
-**POCO F4 GT** is the project's reference smartphone for physical-device testing and on-phone performance profiling. Automated tests and desktop CI are reported separately from handset testing.
+**POCO F4 GT** is the first physical validation device, not a hardware requirement. The engine is designed to adapt to supported Android 14+ devices across manufacturers and GPU families; capability detection and a device test matrix—not model-name whitelists—govern feature selection.
 
 ## Runtime diagnostics and logs
 

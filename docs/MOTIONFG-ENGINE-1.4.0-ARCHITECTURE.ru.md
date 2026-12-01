@@ -5,12 +5,22 @@ Status: engineering specification and branch baseline. This is not a completed f
 ## Product commitments
 
 - Develop a new, fully owned generation backend in parallel with the current 1.3.0 renderer.
+- Minimum runtime: Android 14 (API 34); support Android 14 and later, including newer API levels without a vendor or model allow-list.
 - No root permission, Magisk dependency, privileged service, or root-only optimization.
 - Keep the existing renderer selectable and unchanged until the new backend passes parity and device tests.
 - Primary target: stable, artifact-resistant interpolation from 20–30 FPS input; secondary target 10–20 FPS with conservative fallback.
-- Target device for first hardware validation: POCO F4 GT, Snapdragon 8 Gen 1, Adreno 730. Keep the engine device-agnostic.
+- First hardware validation device: POCO F4 GT (Snapdragon 8 Gen 1 / Adreno 730). This is one test-matrix entry, not the reference architecture or a minimum hardware requirement.
 
 "Full custom" means our own pipeline, algorithms, scheduling, and shaders. It does not imply access to hidden game-engine motion vectors, depth, camera transforms, or object geometry. MediaProjection supplies flattened images only. No claim of DLSS equivalence or unprecedented capability is made without evidence.
+
+## Universal platform and hardware contract
+
+- Treat Android API level, EGL capabilities, GLES extensions, maximum texture size, renderable formats, refresh rates, codec support and thermal headroom as runtime capabilities.
+- Do not branch generation quality or availability on manufacturer, model name, SoC brand or GPU marketing name. Use measured limits and verified feature support.
+- Keep OpenGL ES 3.0 as the baseline path; detect optional extensions and framebuffer renderability before allocating optional formats. Every optional path must have a lower-cost fallback.
+- If a required feature is unavailable, keep capture/UI usable and fall back safely to real-frame presentation; never crash, hang or claim synthetic output that was not produced.
+- Validate at least two different GPU families before release; POCO F4 GT/Adreno 730 is only the first device in that matrix.
+- Keep Android-version-specific behavior behind API-isolated wrappers and test Android 14 plus later supported platform versions.
 
 ## Engine pipeline
 
@@ -60,7 +70,7 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 ## Release 1.4.0 gates
 
 1. Deterministic reference tests for translation, rotation, scaling, occlusion, scene cuts, flashes, duplicate frames, variable cadence and dropped inputs.
-2. Shader correctness tests and GPU timing on Adreno 730.
+2. Shader correctness tests on multiple GLES 3.0 drivers, including GPU timing on Adreno 730 and at least one different GPU family.
 3. No regression in capture lifecycle, overlay/system UI, audio/volume overlays or display refresh switching.
 4. Sustained device tests at 20–30 FPS and 10–20 FPS input.
 5. Battery/thermal and memory pressure checks.
@@ -76,7 +86,7 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 - E4: bidirectional reconstruction and temporal quality guards.
 - E5: deadline-aware scheduler and telemetry.
 - E6: opt-in application integration and A/B harness.
-- E7: POCO F4 GT validation, regression and sustained thermal tests.
+- E7: Cross-vendor device matrix validation, starting with POCO F4 GT, plus regression and sustained thermal tests.
 - E8: 1.4.0 release candidate and global rollout.
 
 ## E1 reference solver — current scope
@@ -103,7 +113,7 @@ The branch now contains an isolated GLES 3.0 reduction shader, `engine_pyramid.f
 
 The new `engine_flow.frag` is an isolated GLES 3.0 tile matcher. It evaluates bounded SAD candidates on luma levels, optionally samples the coarser flow grid by normalized tile coordinates, doubles and refines the previous coarser flow vector, and writes signed displacement, match confidence and photometric error to a floating-point target. Candidate loops are statically bounded to a radius of eight and patch loops to a radius of two; callers should use a larger tile on mobile hardware and choose the coarse/fine search radius from the frame budget. The accompanying numerical mirror covers known translation, prior refinement, flat-texture ambiguity, displacement bounds and edge clamping.
 
-The pyramid owner, flow-field owner and engine shaders remain **experimental and are not instantiated by the live renderer**. No actual GLES-driver compilation, device timing or visual-quality result is claimed yet. `EngineFlowPlan` and `EngineGpuFlow` now preflight and allocate the signed RGBA16F motion fields, then dispatch from coarse to fine without per-frame allocation, readback or GPU waits. Next E2 work is driver-level shader compilation, framebuffer-format validation, output validation and memory/latency profiling on real GLES 3.0 devices before any production routing.
+The pyramid owner, flow-field owner and engine shaders remain **experimental and are not instantiated by the live renderer**. No actual GLES-driver compilation, device timing or visual-quality result is claimed yet. `EngineFlowPlan` and `EngineGpuFlow` currently preflight and allocate signed RGBA16F motion fields, then dispatch from coarse to fine without per-frame allocation, readback or GPU waits. RGBA16F framebuffer renderability is not guaranteed by the GLES 3.0 baseline alone: before live integration, format support must be probed and an encoded, GLES-3.0-renderable fallback implemented. Next E2 work is driver-level shader compilation, framebuffer-format validation, output validation and memory/latency profiling on real GLES 3.0 devices before any production routing.
 
 ## Current implementation state
 

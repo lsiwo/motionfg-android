@@ -51,8 +51,8 @@ if manifest is not None:
         fail("Gradle versionName must be a semantic three-part version")
     if version_code is None:
         fail("Gradle versionCode must be a positive integer")
-    if not re.search(r"\bminSdk\s*=\s*33\b", gradle_app):
-        fail("Motion FG must retain Android 13 (API 33) as its minimum supported version")
+    if not re.search(r"\bminSdk\s*=\s*34\b", gradle_app):
+        fail("Motion FG 1.4.0 must require Android 14 (API 34) or newer")
 
 string_names = []
 for root in (strings_en, strings_ru):
@@ -115,8 +115,8 @@ if "Build.VERSION.SDK_INT >= 33 ? Api33.capture(space) : SRGB" not in colors:
 if "if (capabilities == null) return false;" not in colors:
     fail("HDR display capability lookup is missing its null guard")
 
-# Android 13 has only full-display MediaProjection. API 34+ always uses the
-# system chooser; API 37 can restrict its public source filter to an app window.
+# Android 14+ is the supported baseline and uses the system chooser.
+# API 37 can additionally restrict its public source filter to an app window.
 capture_scope = (APP / "java/dev/lsiwo/motionfg/CaptureScope.java").read_text(encoding="utf-8")
 if "Build.VERSION.SDK_INT >= 37 -> Api37.createCaptureIntent(manager)" not in activity \
         or "Build.VERSION.SDK_INT >= 34 -> Api34.createCaptureIntent(manager)" not in activity \
@@ -129,45 +129,47 @@ if "PROJECTION_SOURCE_DISPLAY, false" not in activity \
     fail("API 37 must prevent full-display self-capture and enable app-window projection")
 if "if (sdkInt < 34) return FULL_DISPLAY;" not in capture_scope \
         or "return USER_CHOICE;" not in capture_scope:
-    fail("CaptureScope must force whole-display only on Android 13 and user-choice on API 34+")
+    fail("CaptureScope must use user-choice capture on every supported Android 14+ release")
 capture_overlay = (APP / "java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
 capture_exclusion = (APP / "java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java").read_text(encoding="utf-8")
 if "flags |= WindowManager.LayoutParams.FLAG_SECURE" in capture_overlay or 'screenLayout = layout(-1, -1, false, "Motion FG presentation")' not in capture_overlay:
-    fail("No Motion FG accessibility overlay may use FLAG_SECURE during Android 13 full-display projection")
+    fail("Motion FG presentation overlay must remain non-secure for system capture")
 if "surface.setSecure(false);" not in capture_overlay or "surface.setSecure(true);" in capture_overlay:
     fail("The presentation SurfaceView must remain non-secure")
 if ".setParent(parent)" not in capture_exclusion or "new Surface(child)" not in capture_exclusion \
         or "setSkipScreenshot.invoke(transaction, child, true)" not in capture_exclusion \
         or "transaction.apply()" not in capture_exclusion:
-    fail("Android 13 output must use an app-owned child SurfaceControl excluded from screen mirroring")
+    fail("Presentation output must use the app-owned child SurfaceControl excluded from screen mirroring")
 if "transaction.setBufferSize(currentControl, width, height)" not in capture_exclusion \
         or 'invoke(currentSurface, "setBuffersGeometry"' in capture_exclusion:
-    fail("Android 13 output resize must use the public SurfaceControl buffer-size API, not a missing Surface method")
+    fail("Presentation output resize must use the public SurfaceControl buffer-size API")
 if "CaptureSurfaceExclusion.create(surface," not in capture_overlay \
         or "outputSurface = excludedOutput == null ? null : excludedOutput.surface();" not in capture_overlay \
         or "outputReady && captureSafe" not in capture_overlay:
-    fail("Android 13 EGL output must use the excluded child surface and stay collapsed if exclusion fails")
+    fail("EGL output must use the excluded child surface and stay collapsed if exclusion fails")
 if "clearTransparentHost(holder.getSurface())" not in capture_overlay \
         or "render.setOutput(holder.getSurface()" in capture_overlay:
-    fail("Android 13 SurfaceView parent must stay transparent and must not receive EGL output")
+    fail("SurfaceView parent must stay transparent and must not receive EGL output")
 ui_rates = (APP / "java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8")
 if not re.search(r"OUTPUT_RATES\s*=\s*\{\s*15\s*,", ui_rates):
     fail("The live UI target-FPS presets must expose the 15 FPS floor")
 website_js = (ROOT / "website/assets/site.js").read_text(encoding="utf-8")
 website_html = (ROOT / "website/index.html").read_text(encoding="utf-8")
-if "Android 14+ required" in website_js or "Требуется Android 14+" in website_html:
-    fail("Public website must not describe Android 14 as the minimum runtime API")
+if "Android 14+" not in website_js or "Android 14+" not in website_html:
+    fail("Public website must advertise Android 14+ as the minimum supported runtime")
+if "Android 13" in website_js or "Android 13" in website_html:
+    fail("Public website must not advertise unsupported Android 13 behavior")
 if "60–240 FPS" in website_js or "60–240 FPS" in website_html:
     fail("Public website target range must include the 15 FPS adaptive floor")
 readme_ru = (ROOT / "README.ru.md").read_text(encoding="utf-8")
-if "выбери **Одно приложение** в диалоге Android и укажи игру" in readme_ru:
-    fail("Russian installation instructions must distinguish Android 13 screen capture from Android 14 single-app capture")
+if "Android 14 (API 34)" not in readme_ru:
+    fail("Russian README must document Android 14/API 34 as the minimum supported version")
 build_script = (ROOT / "build.sh").read_text(encoding="utf-8")
 legacy_windows_build = (ROOT / "tools/build_legacy.ps1").read_text(encoding="utf-8")
-if "--min-sdk-version 33" not in build_script or "--min-api 33" not in build_script:
-    fail("Legacy Linux build must package API 33 as the minimum SDK")
-if "'--min-sdk-version', '33'" not in legacy_windows_build or "'--min-api', '33'" not in legacy_windows_build:
-    fail("Legacy Windows build must package API 33 as the minimum SDK")
+if "--min-sdk-version 34" not in build_script or "--min-api 34" not in build_script:
+    fail("Legacy Linux build must package API 34 as the minimum SDK")
+if "'--min-sdk-version', '34'" not in legacy_windows_build or "'--min-api', '34'" not in legacy_windows_build:
+    fail("Legacy Windows build must package API 34 as the minimum SDK")
 
 
 settings = (APP / "java/dev/lsiwo/motionfg/RenderSettings.java").read_text(encoding="utf-8")
