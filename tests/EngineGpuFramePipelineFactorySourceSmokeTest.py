@@ -14,7 +14,13 @@ MEMORY = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java").re
 )
 
 for token in (
-    "static EngineGpuFramePipeline create(",
+    "static EngineGpuFramePipeline create(GlContext context, EngineGpuFrameMemoryPlan memoryPlan,",
+    "if (context == null) throw new IllegalArgumentException(\"Owning EGL context is required\")",
+    "if (context.isContextLost())",
+    "abandon(reconstruction)",
+    "abandon(consistency)",
+    "bidirectionalFlow.abandonContext()",
+    "timerQueries.abandonContext()",
     "EngineGpuFrameMemoryPlan memoryPlan",
     "lumaPair.configure(memoryPlan)",
     "pyramidA.configure(memoryPlan.pyramidPlan)",
@@ -76,6 +82,10 @@ if not (
 ):
     raise SystemExit("Factory rollback must always close reconstruction and consistency before the shared flow graph")
 
+if "if (context.isContextLost())" not in FACTORY:
+    raise SystemExit("Factory rollback must abandon GL handles after EGL context loss")
+if "timerQueries.abandonContext()" not in FACTORY:
+    raise SystemExit("Factory must abandon timer-query names after EGL context loss")
 if "memoryPlan.totalBytes > memoryPlan.budgetBytes" not in FACTORY:
     raise SystemExit("Factory must reject an over-budget memory plan before creating any GL resources")
 if "implements AutoCloseable" not in PIPELINE or "void abandonContext()" not in PIPELINE:
