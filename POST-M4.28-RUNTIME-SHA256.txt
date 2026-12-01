@@ -65,4 +65,4 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 078e8e3b5b351f5a5684b6b10d7a9512003c96cb9eea480ddb51b186b86a2a1e  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
 
 # MotionFG Engine 1.4.0: conservative temporal-history validity gate.
-78af57cccb034df2fb5cb876cb8fbe3c08b27c6c580e436703f619b0ab9f4327  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
+df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
