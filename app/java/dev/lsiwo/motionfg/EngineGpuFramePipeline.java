@@ -317,9 +317,17 @@ final class EngineGpuFramePipeline implements AutoCloseable {
             return;
         }
         if (aggregateWarmupFence != 0L) {
-            android.opengl.GLES30.glDeleteSync(aggregateWarmupFence);
+            long fence = aggregateWarmupFence;
             aggregateWarmupFence = 0L;
             aggregateWarmupStartedNs = 0L;
+            if (!GlContext.isCurrentContextLost()) {
+                android.opengl.GLES30.glDeleteSync(fence);
+                GlContext.throwIfContextLost(android.opengl.GLES30.glGetError(),
+                        "aggregate GPU warm-up fence cleanup");
+            } else {
+                abandonContext();
+                return;
+            }
         }
         RuntimeException failure = null;
         failure = closeOne(reconstruction, failure);
