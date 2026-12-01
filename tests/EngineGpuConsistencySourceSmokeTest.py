@@ -11,6 +11,8 @@ SHADER = (ROOT / "app/assets/shaders/engine_consistency.frag").read_text(encodin
 for token in (
     "final class EngineConsistencyPlan",
     "MASK_BYTES_PER_CELL = 4",
+    "DIRECTION_COUNT = 2",
+    "long bytesPerCell = (long) MASK_BYTES_PER_CELL * DIRECTION_COUNT",
     "flowPlan.totalBytes * 2L + maskBytes",
     "totalBytes > maxBytes",
 ):
@@ -21,6 +23,11 @@ for token in (
     "final class EngineGpuConsistency implements AutoCloseable",
     "void configure(EngineConsistencyPlan nextPlan)",
     "void build(int[] forwardFlows, int[] backwardFlows",
+    "private int[] forwardMasks",
+    "private int[] backwardMasks",
+    "int reverseTextureAt(int level)",
+    "drawMask(forwardMasks[i], level, forwardFlows[i], backwardFlows[i]",
+    "drawMask(backwardMasks[i], level, backwardFlows[i], forwardFlows[i]",
     "GL_RGBA8",
     "glCheckFramebufferStatus(GL_FRAMEBUFFER)",
     "GL_FRAMEBUFFER_COMPLETE",
@@ -29,7 +36,7 @@ for token in (
     'consistencyProgram.scalar("forwardRange"',
     'consistencyProgram.scalar("backwardRange"',
     "GlVideo.draw();",
-    'checkGlError("forward/backward consistency build");',
+    'checkGlError("bidirectional consistency build");',
     "framebufferState.invalidateAll();",
     "textureState.invalidateTexture(texture);",
     "reservedBytes()",
@@ -43,7 +50,7 @@ build_end = OWNER.index("int textureAt(", build_start)
 build = OWNER[build_start:build_end]
 if "glCheckFramebufferStatus" in build:
     raise SystemExit("FAIL: framebuffer checks must stay outside the consistency hot path")
-if build.count('checkGlError("forward/backward consistency build")') != 1:
+if build.count('checkGlError("bidirectional consistency build")') != 1:
     raise SystemExit("FAIL: expected one GL error poll after all consistency levels")
 
 for token in (
