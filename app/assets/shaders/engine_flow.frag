@@ -66,6 +66,13 @@ float patchVariance(ivec2 center, ivec2 size, int radius) {
 void main() {
     ivec2 previousSize = textureSize(previousLuma, 0);
     ivec2 currentSize = textureSize(currentLuma, 0);
+    // A geometry change invalidates this pair; never manufacture motion by
+    // clamping samples from differently sized source frames into one another.
+    if (any(notEqual(previousSize, currentSize))) {
+        vec2 neutralMotion = flowEncoding != 0 ? vec2(128.0 / 255.0) : vec2(0.0);
+        flowConfidence = vec4(neutralMotion, 0.0, 1.0);
+        return;
+    }
     ivec2 tile = ivec2(gl_FragCoord.xy);
     int safeTileSize = clamp(tileSize, 1, 64);
     int safePatchRadius = clamp(patchRadius, 1, 2);
