@@ -71,6 +71,7 @@ final class GlVideo implements AutoCloseable {
     private final int[] colors, fineLuma, coarseLuma;
     private final boolean[] lumaCurrent;
     private final long[] frameIds;
+    private final long[] frameArrivalNs;
     private final long[] renderFences = new long[2];
     private long completedRenderFrames;
     private final long[] renderFenceSubmittedNs = new long[2];
@@ -79,6 +80,12 @@ final class GlVideo implements AutoCloseable {
     private final int[] stage = new int[1];
     private long sequence;
     private long motionA, motionB;
+    private long experimentalCalibratedA, experimentalCalibratedB;
+    private long experimentalContextGeneration;
+    private boolean experimentalEngineRequested;
+    private EngineGpuFramePipeline experimentalPipeline;
+    private GlProgram enginePyramidProgram, engineFlowProgram;
+    private GlProgram engineConsistencyProgram, engineReconstructionProgram;
     private final GlTextureSizeState stageSize = new GlTextureSizeState();
     private boolean halfFlow, motionUnavailable, motionAnalysisDirty;
     private int signatureIndex;
@@ -110,6 +117,7 @@ final class GlVideo implements AutoCloseable {
         coarseLuma = new int[count];
         lumaCurrent = new boolean[count];
         frameIds = new long[count];
+        frameArrivalNs = new long[count];
         egl = new GlContext(outputMode, encoder);
         hdr = outputMode != GlContext.SDR;
         colorStorage = hdr ? GL_RGB10_A2 : GL_RGBA8;
@@ -213,6 +221,103 @@ final class GlVideo implements AutoCloseable {
     ColorSignal captureSignal() { return lastSignal; }
 
     void setSdrWhite(int nits) { sdrWhite = nits; }
+
+    /** Enable or disable the isolated MotionFG 1.4 backend on the owning GPU thread. */
+    boolean setExperimentalEngineEnabled(boolean enabled) {
+        if (!enabled) {
+            experimentalEngineRequested = false;
+            releaseExperimentalPipeline();
+            return true;
+        }
+        if (egl.mode == GlContext.SCRGB) {
+            android.util.Log.w("MotionFG", "MotionFG 1.4 is disabled for scRGB output until its linear-Rec.2020 path is validated");
+            experimentalEngineRequested = false;
+            releaseExperimentalPipeline();
+            return false;
+        }
+        experimentalEngineRequested = true;
+        try {
+            ensureExperimentalPrograms();
+            if (width > 0 && height > 0) return configureExperimentalPipeline();
+            return true; // Geometry is not allocated yet; size() will configure it.
+        } catch (IOException | RuntimeException failure) {
+            if (failure instanceof RuntimeException) rethrowIfContextLost((RuntimeException) failure);
+            disableExperimentalEngine("shader/program setup failed", failure);
+            return false;
+        }
+    }
+
+    boolean experimentalEngineActive() {
+        return experimentalEngineRequested && experimentalPipeline != null;
+    }
+
+    private void ensureExperimentalPrograms() throws IOException {
+        if (enginePyramidProgram == null) enginePyramidProgram = program("engine_pyramid.frag");
+        if (engineFlowProgram == null) engineFlowProgram = program("engine_flow.frag");
+        if (engineConsistencyProgram == null) engineConsistencyProgram = program("engine_consistency.frag");
+        if (engineReconstructionProgram == null) engineReconstructionProgram = program("engine_reconstruct.frag");
+    }
+
+    private boolean configureExperimentalPipeline() {
+        if (!experimentalEngineRequested || width <= 0 || height <= 0) return false;
+        if (egl.mode == GlContext.SCRGB) {
+            disableExperimentalEngine("scRGB output is not supported by this preview backend", null);
+            return false;
+        }
+        releaseExperimentalPipeline();
+        try {
+            GlContext.ensureCurrent(egl, "MotionFG 1.4 pipeline configuration");
+            long memoryClassBytes = Math.max(0L, (long) deviceBudget.memoryClassMb) * 1024L * 1024L;
+            long gpuBudgetBytes = memoryClassBytes > 0L
+                    ? Math.max(12L * 1024L * 1024L, Math.min(64L * 1024L * 1024L, memoryClassBytes / 12L))
+                    : 32L * 1024L * 1024L;
+            long sourcePixelBudget = deviceBudget.capturePixelBudget(processingProfile);
+            int preferredTile = processingProfile == CaptureProfile.PERFORMANCE ? 32 : 16;
+            EngineGpuFrameMemoryPlan memoryPlan = EngineGpuFrameMemoryPlan.create(
+                    width, height, 3, preferredTile, textureLimit,
+                    sourcePixelBudget, gpuBudgetBytes);
+            experimentalPipeline = EngineGpuFramePipelineFactory.create(
+                    egl, memoryPlan, luma, enginePyramidProgram, engineFlowProgram,
+                    engineConsistencyProgram, engineReconstructionProgram,
+                    textureState, framebufferState, textureLimit, experimentalContextGeneration++);
+            if (!experimentalPipeline.canWarmupWithoutBlocking()) {
+                releaseExperimentalPipeline();
+                disableExperimentalEngine("driver has no supported non-blocking GLES timer queries", null);
+                return false;
+            }
+            experimentalCalibratedA = experimentalCalibratedB = 0L;
+            android.util.Log.i("MotionFG", "MotionFG 1.4 preview ready: "
+                    + width + "x" + height + ", renderer=" + rendererName
+                    + ", tile=" + memoryPlan.tileSize + ", pyramidLevels="
+                    + memoryPlan.pyramidPlan.levelCount() + ", gpuBudget="
+                    + memoryPlan.totalBytes + "/" + memoryPlan.budgetBytes);
+            return true;
+        } catch (RuntimeException failure) {
+            rethrowIfContextLost(failure);
+            disableExperimentalEngine("GPU resource preflight/allocation failed", failure);
+            return false;
+        }
+    }
+
+    private void releaseExperimentalPipeline() {
+        EngineGpuFramePipeline pipeline = experimentalPipeline;
+        experimentalPipeline = null;
+        experimentalCalibratedA = experimentalCalibratedB = 0L;
+        if (pipeline == null) return;
+        try {
+            pipeline.close();
+        } catch (RuntimeException cleanupFailure) {
+            if (egl.isContextLost()) throw cleanupFailure;
+            android.util.Log.w("MotionFG", "MotionFG 1.4 pipeline cleanup failed", cleanupFailure);
+        }
+    }
+
+    private void disableExperimentalEngine(String reason, Throwable failure) {
+        experimentalEngineRequested = false;
+        releaseExperimentalPipeline();
+        if (failure == null) android.util.Log.w("MotionFG", "MotionFG 1.4 preview disabled: " + reason);
+        else android.util.Log.w("MotionFG", "MotionFG 1.4 preview disabled: " + reason, failure);
+    }
 
     /** Configure device-derived capture/analysis limits before the first source size is allocated. */
     void setDeviceBudget(DeviceRenderBudget budget) {
