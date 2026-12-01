@@ -21,6 +21,8 @@ required = (
     "uniform vec2 flowGridSize;",
     "textureSize(previousLuma, 0)",
     "textureSize(currentLuma, 0)",
+    "any(notEqual(previousSize, currentSize))",
+    "never manufacture motion by",
     "max(flowGridSize, vec2(1.0))",
     "texelFetch(previousLuma",
     "texelFetch(currentLuma",
