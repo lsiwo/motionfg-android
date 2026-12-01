@@ -8,7 +8,7 @@ import static android.opengl.GLES30.*;
  * The caller supplies full-resolution (level-zero) forward/backward flow textures
  * and separate A/B-coordinate consistency masks for the same captured frame pair. All calls must run
  * on the owning GL thread/EGL context. This pass performs no CPU readback, fence
- * wait, or per-frame texture allocation and is not connected to the live renderer.
+ * wait, or per-frame texture allocation and is used by the opt-in MotionFG 1.4 preview.
  */
 final class EngineGpuReconstruction implements AutoCloseable {
     private static final int FRAME_A_UNIT = 0;
