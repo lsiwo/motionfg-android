@@ -39,4 +39,4 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 7951c68290f1b2006fdb6d1c80409d3b4dee8e1974ab928ce9eca6fa474bca99  app/assets/shaders/engine_pyramid.frag
 
 # Motion FG Engine 1.4.0: GL resource owner for the budgeted GLES luma pyramid.
-a0f1202a11cff58f1b45ac9a19cd978fec1c1a619d1a3aef6eb9c9510e4d4a84  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
+7882678e29a6b6f552642f154b72c699b229dbef7b1e105a7b0910cfb9942f27  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java

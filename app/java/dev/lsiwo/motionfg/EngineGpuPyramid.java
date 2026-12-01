@@ -95,18 +95,15 @@ final class EngineGpuPyramid implements AutoCloseable {
                 EnginePyramidPlan.Level size = plan.level(i);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                         GL_TEXTURE_2D, levels[i], 0);
-                int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-                if (status != GL_FRAMEBUFFER_COMPLETE) {
-                    throw new IllegalStateException("Pyramid framebuffer incomplete at level "
-                            + i + ": 0x" + Integer.toHexString(status));
-                }
                 glViewport(0, 0, size.width, size.height);
                 reductionProgram.use();
                 reductionProgram.texture("source", TEXTURE_UNIT, GL_TEXTURE_2D, input);
                 GlVideo.draw();
-                checkGlError("pyramid level " + i);
                 input = levels[i];
             }
+            // Framebuffer completeness was validated once when each texture was allocated.
+            // Keep the frame hot path to one GL error poll after the whole pyramid is submitted.
+            checkGlError("pyramid build");
         } finally {
             // No readback/fence wait: later GPU commands remain naturally ordered.
             // Invalidate because GlVideo owns a different framebuffer target/cache view.

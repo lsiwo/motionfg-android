@@ -26,6 +26,19 @@ for token in (
     if token not in SOURCE:
         raise SystemExit(f"FAIL: GPU pyramid owner missing required operation: {token}")
 
+build_start = SOURCE.index("void build(int sourceTexture)")
+build_end = SOURCE.index("int levelCount()", build_start)
+build_body = SOURCE[build_start:build_end]
+allocation_start = SOURCE.index("private int allocateLevel(")
+allocation_end = SOURCE.index("private void bindTexture(", allocation_start)
+allocation_body = SOURCE[allocation_start:allocation_end]
+if "glCheckFramebufferStatus" in build_body:
+    raise SystemExit("FAIL: framebuffer completeness must not be queried in the per-frame pyramid pass")
+if 'checkGlError("pyramid build")' not in build_body or 'checkGlError("pyramid level " + i)' in build_body:
+    raise SystemExit("FAIL: pyramid build must poll GL errors once after submitting all levels")
+if "glCheckFramebufferStatus" not in allocation_body or "GL_FRAMEBUFFER_COMPLETE" not in allocation_body:
+    raise SystemExit("FAIL: each R8 target must be framebuffer-validated during allocation")
+
 for forbidden in ("glReadPixels", "glFinish", "glClientWaitSync", "glWaitSync"):
     if forbidden in SOURCE:
         raise SystemExit(f"FAIL: pyramid pass must not block or read back pixels: {forbidden}")
