@@ -569,6 +569,11 @@ final class MotionEngine {
                         Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                 gpu.setDeviceBudget(deviceBudget);
                 gpu.setProcessingMode(motionQuality, profile);
+                if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
+                    experimentalEngineEnabled = false;
+                    Log.w(TAG, "MotionFG 1.4 preview could not be enabled; retaining the stable renderer");
+                    if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
+                }
                 int floor = deviceBudget.initialTier(profile);
                 gpuBudget.resetToFloor(floor);
                 thermalBudget.resetToFloor(floor);
