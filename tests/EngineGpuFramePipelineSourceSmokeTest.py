@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Source guards for the opt-in deadline-gated GPU frame coordinator."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PIPELINE = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java").read_text(
+    encoding="utf-8"
+)
+PAIR = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java").read_text(
+    encoding="utf-8"
+)
+CONSISTENCY = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java").read_text(
+    encoding="utf-8"
+)
+RECONSTRUCTION = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java").read_text(
+    encoding="utf-8"
+)
+TIMER = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java").read_text(
+    encoding="utf-8"
+)
+COSTS = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java").read_text(
+    encoding="utf-8"
+)
+SCHEDULER = (ROOT / "app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java").read_text(
+    encoding="utf-8"
+)
+
+for token in (
+    "private final EngineGpuBidirectionalFlow bidirectionalFlow",
+    "private final EngineGpuConsistency consistency",
+    "private final EngineGpuReconstruction reconstruction",
+    "private final EngineGlesTimerQueryAdapter timerQueries",
+    "private final EngineGpuStageCostModel costModel",
+    "private final EngineDeadlineScheduler scheduler",
+    "private final Result result = new Result()",
+    "bidirectionalFlow.usesTimerQueries(timerQueries)",
+    "timerQueries.usesCostModel(costModel)",
+    "consistency.isConfiguredFor(bidirectionalFlow.flowPlan())",
+    "reconstruction.isConfiguredFor(bidirectionalFlow.sourceWidth()",
+    "boolean calibratePairAndDiscardSynthetic(",
+    "if (!timerQueries.isSupported()) return false",
+    "Result buildRealtime(",
+    "scheduler.planMeasured(",
+    "if (!decision.syntheticAllowed()) return result",
+    "runMeasuredStages(",
+    "flowRangeAtFullResolution = Math.max(1, maxBaseDisplacement)",
+    "bidirectionalFlow.forwardFlowTextures()",
+    "bidirectionalFlow.backwardFlowTextures()",
+    "consistency.textureAt(0)",
+    "consistency.reverseTextureAt(0)",
+    "reconstruction.usesHalfFloatOutput()",
+):
+    if token not in PIPELINE:
+        raise SystemExit(f"Frame-pipeline coordinator guard failed: missing {token!r}")
+
+warm_start = PIPELINE.index("boolean calibratePairAndDiscardSynthetic(")
+warm_end = PIPELINE.index("Result buildRealtime(", warm_start)
+warm = PIPELINE[warm_start:warm_end]
+if warm.index("timerQueries.poll()") > warm.index("runMeasuredStages("):
+    raise SystemExit("Calibration must harvest completed queries before submitting the next source pair")
+if "runMeasuredStages(" not in warm or "syntheticOutputReady" in warm:
+    raise SystemExit("Calibration must execute measured stages but must not publish synthetic output")
+
+live_start = PIPELINE.index("Result buildRealtime(")
+live_end = PIPELINE.index("private int runMeasuredStages(", live_start)
+live = PIPELINE[live_start:live_end]
+ordered = (
+    "timerQueries.poll()",
+    "costModel.estimate()",
+    "scheduler.planMeasured(",
+    "if (!decision.syntheticAllowed()) return result",
+    "runMeasuredStages(",
+)
+positions = [live.index(token) for token in ordered]
+if positions != sorted(positions):
+    raise SystemExit("Realtime path must poll, estimate, gate, then submit GPU work")
+
+stage_start = PIPELINE.index("private int runMeasuredStages(")
+stage_end = PIPELINE.index("private static void validateFrameInputs(", stage_start)
+stages = PIPELINE[stage_start:stage_end]
+for token in (
+    "bidirectionalFlow.build(",
+    "consistency.buildMeasured(",
+    "reconstruction.buildMeasured(",
+    "forwardFlowTextures()",
+    "backwardFlowTextures()",
+    "forwardFlowEncoding()",
+    "backwardFlowEncoding()",
+):
+    if token not in stages:
+        raise SystemExit(f"Measured stage chain is incomplete: missing {token!r}")
+if not (stages.index("bidirectionalFlow.build(") < stages.index("consistency.buildMeasured(")
+        < stages.index("reconstruction.buildMeasured(")):
+    raise SystemExit("GPU stages must execute flow -> consistency -> reconstruction")
+
+for source, token in (
+    (PAIR, "boolean usesTimerQueries(EngineGlesTimerQueryAdapter expected)"),
+    (PAIR, "int[] forwardFlowTextures()"),
+    (PAIR, "int[] backwardFlowTextures()"),
+    (CONSISTENCY, "boolean isConfiguredFor(EngineFlowPlan expectedPlan)"),
+    (RECONSTRUCTION, "boolean isConfiguredFor(int expectedWidth, int expectedHeight, int expectedTileSize)"),
+    (TIMER, "boolean usesCostModel(EngineGpuStageCostModel expectedModel)"),
+    (TIMER, "int poll()"),
+    (COSTS, "boolean ready()"),
+    (SCHEDULER, "Decision planMeasured("),
+):
+    if token not in source:
+        raise SystemExit(f"Coordinator contract accessor is missing: {token}")
+
+for body, name in ((warm, "calibrationPairAndDiscardSynthetic"),
+                   (live, "buildRealtime"), (stages, "runMeasuredStages")):
+    for allocation in ("new int[", "new long[", "new float[", "new StringBuilder("):
+        if allocation in body:
+            raise SystemExit(f"Per-frame pipeline method allocates: {name} ({allocation})")
+
+print("GPU frame-pipeline source checks passed: explicit non-presenting warm-up, measured-cost deadline gate before realtime passes, verified owner identity, flow/consistency/reconstruction order and reusable texture/result arrays.")

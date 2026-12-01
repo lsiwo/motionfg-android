@@ -52,7 +52,7 @@ ac1a50e4f8b31074291cca4bd9679504b4ffe1ae440e1641dadb6b66335be1ac  app/assets/sha
 
 # MotionFG Engine 1.4.0: bounded bidirectional consistency memory and GLES reliability-mask pass.
 6cfa1dfbe96cd579ca475f277d9bd013bbace759823fe5c7503e11e7f64067ca  app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java
-6eea2c4b48828769c4dc0f9d9dbda2ec03dc63392a9ff100971f77e07b53043d  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
+07f575f0d783b80b40cb5f9956fc9dc7f1cb3bd5546fa3b84cf2fc943e200ed1  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
 a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/shaders/engine_consistency.frag
 
 # MotionFG Engine 1.4.0: phase-aware bidirectional reconstruction reference.
@@ -62,7 +62,7 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 23cb3cb69841d0868f02737702039b112011ab87072a7d23612516cfa6191e67  app/assets/shaders/engine_reconstruct.frag
 
 # MotionFG Engine 1.4.0: reusable GLES bidirectional reconstruction target owner.
-a9426fea1f41322706dc35643a84dced0c1fb952eda144dbd97e4cdd7ee28b8f  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
+818985d489c19d7154f5e347ae9a0a263c835623f9902eceea17d825cde85c56  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
 
 # MotionFG Engine 1.4.0: conservative temporal-history validity gate.
 df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
@@ -74,7 +74,10 @@ cd858eeaae98c1f1adee350e1534d0088506cbf63ad49d865b33b113e6031329  app/java/dev/l
 b468c96aa6681ff697314279a3e5bc76e3955061695ca716f4296c3fbb9198c2  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
 
 # MotionFG Engine 1.4.0: optional non-blocking GLES disjoint timer-query adapter.
-7629a756f753e07478841d9ccdc2ea21d81e94cc947ca713784f06d2190456ec  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
+08060eb3bfbefce1ae9b81bec5dc71c81503f93b8152aa07cf82c2ef3b843210  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
 
 # MotionFG Engine 1.4.0: measured bidirectional flow stage coordinator.
-fda926c166b535f459a6abcf456cce9ed32d69dd0b56662faece8849c212e94e  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
+5dde61834eaa27aa4c4d07ed7633aab1c686d8c0b9c0da2de9883b69e1c76d49  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
+
+# MotionFG Engine 1.4.0: deadline-gated top-level GPU frame coordinator.
+43b0b2f009486ddd8f2b5ecaface68f5b6e7ce2209f1177abd3ab802c5f199f0  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java

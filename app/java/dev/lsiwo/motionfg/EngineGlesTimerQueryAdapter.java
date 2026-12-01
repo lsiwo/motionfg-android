@@ -99,6 +99,11 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
         return supported;
     }
 
+    boolean usesCostModel(EngineGpuStageCostModel expectedModel) {
+        ensureOpen();
+        return expectedModel != null && costModel == expectedModel;
+    }
+
     int timerCounterBits() {
         ensureOpen();
         return counterBits;

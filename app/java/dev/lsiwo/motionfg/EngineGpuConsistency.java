@@ -162,6 +162,13 @@ final class EngineGpuConsistency implements AutoCloseable {
         return backwardMasks[level];
     }
 
+    boolean isConfiguredFor(EngineFlowPlan expectedPlan) {
+        ensureOpen();
+        return expectedPlan != null && plan != null && plan.flowPlan == expectedPlan
+                && forwardMasks.length == expectedPlan.levelCount()
+                && backwardMasks.length == expectedPlan.levelCount();
+    }
+
     int levelCount() {
         ensureOpen();
         return forwardMasks.length;

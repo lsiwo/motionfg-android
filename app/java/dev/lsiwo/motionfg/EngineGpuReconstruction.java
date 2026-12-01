@@ -191,6 +191,12 @@ final class EngineGpuReconstruction implements AutoCloseable {
         }
     }
 
+    boolean isConfiguredFor(int expectedWidth, int expectedHeight, int expectedTileSize) {
+        ensureOpen();
+        return outputTexture != 0 && width == expectedWidth
+                && height == expectedHeight && tileSize == expectedTileSize;
+    }
+
     int outputTexture() {
         ensureOpen();
         return outputTexture;

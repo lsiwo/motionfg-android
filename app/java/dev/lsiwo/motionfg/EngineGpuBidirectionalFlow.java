@@ -82,6 +82,12 @@ final class EngineGpuBidirectionalFlow {
 
     int levelCount() { return flowPlan.levelCount(); }
     int tileSize() { return flowPlan.tileSize; }
+    int sourceWidth() { return pyramidPlan.sourceWidth; }
+    int sourceHeight() { return pyramidPlan.sourceHeight; }
+    EngineFlowPlan flowPlan() { return flowPlan; }
+    boolean usesTimerQueries(EngineGlesTimerQueryAdapter expected) {
+        return timerQueries != null && timerQueries == expected;
+    }
 
     private void refreshFlowTextures() {
         for (int level = 0; level < flowPlan.levelCount(); level++) {
