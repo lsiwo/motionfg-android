@@ -59,8 +59,8 @@ final class EngineBidirectionalReconstruction {
 
                 float ax = x - phase * fx;
                 float ay = y - phase * fy;
-                float sourceBx = x + (1.0f - phase) * bx;
-                float sourceBy = y + (1.0f - phase) * by;
+                float sourceBx = x - (1.0f - phase) * bx;
+                float sourceBy = y - (1.0f - phase) * by;
                 boolean validA = inside(ax, ay, width, height) && fr > 0.0f;
                 boolean validB = inside(sourceBx, sourceBy, width, height) && br > 0.0f;
                 int out = (y * width + x) * 3;
@@ -93,8 +93,8 @@ final class EngineBidirectionalReconstruction {
 
     private static float sampleGrid(float[] values, int gridWidth, int gridHeight,
             int tileSize, float x, float y) {
-        float gx = clamp((x + 0.5f) / tileSize - 0.5f, 0.0f, gridWidth - 1.0f);
-        float gy = clamp((y + 0.5f) / tileSize - 0.5f, 0.0f, gridHeight - 1.0f);
+        float gx = clamp((x - 0.5f * tileSize) / tileSize, 0.0f, gridWidth - 1.0f);
+        float gy = clamp((y - 0.5f * tileSize) / tileSize, 0.0f, gridHeight - 1.0f);
         int x0 = (int) Math.floor(gx), y0 = (int) Math.floor(gy);
         int x1 = Math.min(x0 + 1, gridWidth - 1), y1 = Math.min(y0 + 1, gridHeight - 1);
         float tx = gx - x0, ty = gy - y0;
