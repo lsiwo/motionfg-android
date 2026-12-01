@@ -33,3 +33,7 @@ b1a7a62885238e5a744cf4605821a38f24244e991554a5ca46a73f7867bff517  app/java/dev/l
 # Motion FG Engine 1.4.0: isolated work planner and CPU reference motion solver.
 e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/lsiwo/motionfg/EngineWorkPlan.java
 4e100b8cbfa88fa1b59a25a57e01804acb84688eb976ef7086820832364ef3f7  app/java/dev/lsiwo/motionfg/ReferenceMotionSolver.java
+
+# Motion FG Engine 1.4.0: bounded pyramid planner and anti-aliased GLES reduction shader.
+5ab04cdf7a70be583eeedb4fa60413ce60b3eb8a43543ec986a829ff6984e996  app/java/dev/lsiwo/motionfg/EnginePyramidPlan.java
+7951c68290f1b2006fdb6d1c80409d3b4dee8e1974ab928ce9eca6fa474bca99  app/assets/shaders/engine_pyramid.frag
