@@ -20,9 +20,20 @@ final class EngineBidirectionalReconstructionTest {
         float[] reliability = filled(cells, 1.0f);
         float[] out = EngineBidirectionalReconstruction.reconstruct(width, height, tile, 0.5f,
                 a, b, fx, fy, reliability, bx, by, reliability);
-        // Constant colour offset is preserved by symmetric warping and blending.
-        for (float value : out) check(Math.abs(value - 0.4f) < 1e-6f,
-                "middle phase should blend both reliable source frames");
+        // The leftmost pixel has no in-bounds sample in either direction and
+        // must use the deterministic nearest-frame fallback (phase tie -> B).
+        // Every other pixel has two valid warped samples and must blend to 0.4.
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                float expected = x == 0 ? 0.6f : 0.4f;
+                int pixel = (y * width + x) * 3;
+                for (int channel = 0; channel < 3; channel++) {
+                    check(Math.abs(out[pixel + channel] - expected) < 1e-6f,
+                            x == 0 ? "invalid edge warps must use source-frame fallback"
+                                    : "middle phase should blend both reliable source frames");
+                }
+            }
+        }
     }
 
     private static void reliabilityMustPreferTheVisibleDirection() {
