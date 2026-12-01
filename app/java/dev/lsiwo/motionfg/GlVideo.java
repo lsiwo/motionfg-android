@@ -1161,6 +1161,7 @@ final class GlVideo implements AutoCloseable {
         }
 
         boolean generated = phase < 1f && prior >= 0 && prior < colors.length;
+        boolean legacyEstimateSubmitted = false;
         if (generated && experimentalEngineRequested && experimentalPipeline != null) {
             int engineResult = drawExperimentalSafely(prior, slot, phase, w, h, staged,
                     presentationDeadlineNs, maxSourceAgeNs);
@@ -1173,12 +1174,20 @@ final class GlVideo implements AutoCloseable {
             // On a backend fault or unsupported HDR target, disable the preview
             // and rebuild the stable 1.3.0 motion field for this pair.
             estimateLegacy(prior, slot);
+            legacyEstimateSubmitted = true;
         }
         if (generated && (motionA != frameIds[prior] || motionB != frameIds[slot])) {
             // The preview may have owned warm-up for this pair without producing
             // legacy vectors. Recompute the exact pair before an opt-out or fallback
             // frame reaches the stable 1.3.0 renderer.
             estimateLegacy(prior, slot);
+            legacyEstimateSubmitted = true;
+        }
+        if (legacyEstimateSubmitted) {
+            // estimateLegacy renders into its own analysis FBOs. Restore the actual
+            // presentation target before the legacy warp writes the reconstructed frame.
+            if (staged) target(stage[0], w, h);
+            else bindDefaultFramebuffer(w, h);
         }
         if (generated) {
             if (!drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)) {
