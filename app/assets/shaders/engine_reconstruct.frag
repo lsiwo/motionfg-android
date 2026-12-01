@@ -6,7 +6,8 @@ uniform sampler2D frameA;
 uniform sampler2D frameB;
 uniform sampler2D forwardFlow;
 uniform sampler2D backwardFlow;
-uniform sampler2D consistencyMask;
+uniform sampler2D consistencyA;
+uniform sampler2D consistencyB;
 uniform vec2 imageSize;
 uniform int tileSize;
 uniform int forwardEncoding;
@@ -70,14 +71,15 @@ void main() {
             forwardEncoding, forwardRange);
     vec4 backward = sampleFlow(backwardFlow, pixel,
             backwardEncoding, backwardRange);
-    float consistency = sampleGrid(consistencyMask, pixel).r;
+    float consistencyAValue = sampleGrid(consistencyA, pixel).r;
+    float consistencyBValue = sampleGrid(consistencyB, pixel).r;
 
     vec2 sourceAPixel = pixel - safePhase * forward.xy;
     vec2 sourceBPixel = pixel + (1.0 - safePhase) * backward.xy;
     bool validA = insideImage(sourceAPixel) && forward.z > 0.0;
     bool validB = insideImage(sourceBPixel) && backward.z > 0.0;
-    float reliabilityA = clamp(forward.z * consistency, 0.0, 1.0);
-    float reliabilityB = clamp(backward.z * consistency, 0.0, 1.0);
+    float reliabilityA = clamp(forward.z * consistencyAValue, 0.0, 1.0);
+    float reliabilityB = clamp(backward.z * consistencyBValue, 0.0, 1.0);
     validA = validA && reliabilityA > 0.0;
     validB = validB && reliabilityB > 0.0;
 
