@@ -51,9 +51,10 @@ for token in (
     "reconstruction.isConfiguredFor(memoryPlan.pyramidPlan.sourceWidth",
     "boolean calibratePairAndDiscardSynthetic(",
     "if (timerQueries.isSupported())",
+    "pollAggregateWarmupFence()",
     "android.opengl.GLES30.glFenceSync(",
-    "android.opengl.GLES30.glClientWaitSync(",
-    "android.opengl.GLES30.glDeleteSync(fence)",
+    "android.opengl.GLES30.glFlush()",
+    "aggregateWarmupFence",
     "costModel.recordAggregatePipelineDurationNanos(",
 
     "Result buildRealtime(",
@@ -87,10 +88,17 @@ if warm.index("timerQueries.poll()") > warm.index("runMeasuredStages("):
     raise SystemExit("Calibration must harvest completed queries before submitting the next source pair")
 if "runMeasuredStages(" not in warm or "syntheticOutputReady" in warm:
     raise SystemExit("Calibration must execute measured stages but must not publish synthetic output")
-if "android.opengl.GLES30.glClientWaitSync(" not in warm:
-    raise SystemExit("Unsupported timer-query drivers require a bounded warm-up fence wait")
-if "costModel.recordAggregatePipelineDurationNanos(" not in warm:
-    raise SystemExit("Aggregate warm-up must record a measured full-pipeline duration")
+if "pollAggregateWarmupFence()" not in warm:
+    raise SystemExit("Unsupported timer-query drivers must harvest an asynchronous warm-up fence")
+poll_start = PIPELINE.index("private void pollAggregateWarmupFence()")
+poll_end = PIPELINE.index("boolean calibratePairAndDiscardSynthetic(", poll_start)
+poller = PIPELINE[poll_start:poll_end]
+if "glClientWaitSync(aggregateWarmupFence, 0, 0L)" not in poller:
+    raise SystemExit("Aggregate warm-up fence must use a zero-timeout, non-blocking poll")
+if "GL_TIMEOUT_EXPIRED" not in poller or "MAX_SAMPLE_NANOS" not in poller:
+    raise SystemExit("Aggregate warm-up fence must reject a stalled calibration sample")
+if "costModel.recordAggregatePipelineDurationNanos(" not in poller:
+    raise SystemExit("Completed aggregate fence must feed the measured duration to the cost model")
 
 live_start = PIPELINE.index("Result buildRealtime(")
 live_end = PIPELINE.index("private int runMeasuredStages(", live_start)
