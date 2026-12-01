@@ -1174,6 +1174,12 @@ final class GlVideo implements AutoCloseable {
             // and rebuild the stable 1.3.0 motion field for this pair.
             estimateLegacy(prior, slot);
         }
+        if (generated && (motionA != frameIds[prior] || motionB != frameIds[slot])) {
+            // The preview may have owned warm-up for this pair without producing
+            // legacy vectors. Recompute the exact pair before an opt-out or fallback
+            // frame reaches the stable 1.3.0 renderer.
+            estimateLegacy(prior, slot);
+        }
         if (generated) {
             if (!drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)) {
                 // A failed warp never poisons the session: show the latest real
