@@ -57,14 +57,18 @@ require(VIDEO, "return -1;", "legacy renderer fallback after a backend fault")
 require(VIDEO, "estimateLegacy(prior, slot)", "legacy flow reconstruction remains available")
 require(VIDEO, "motionA != frameIds[prior] || motionB != frameIds[slot]", "rebuild legacy flow after opt-out or preview fallback")
 require(VIDEO, "estimateLegacy(prior, slot);", "refresh exact source pair before legacy reconstruction")
+require(VIDEO, "boolean legacyEstimateSubmitted = false;", "track legacy flow refresh before output")
+require(VIDEO, "if (legacyEstimateSubmitted)", "restore presentation target after legacy flow refresh")
 dispatch_start = VIDEO.index("private void outputInternal(")
 dispatch_end = VIDEO.index("private int drawExperimentalSafely(", dispatch_start)
 dispatch = VIDEO[dispatch_start:dispatch_end]
 refresh = dispatch.index("if (generated && (motionA != frameIds[prior] || motionB != frameIds[slot]))")
 legacy = dispatch.index("estimateLegacy(prior, slot);", refresh)
-warp = dispatch.index("drawWarpSafely(colors[prior], colors[slot]", legacy)
-if not (refresh < legacy < warp):
-    raise SystemExit("Legacy motion must be refreshed for the current source pair before fallback rendering after preview opt-out")
+restore = dispatch.index("if (legacyEstimateSubmitted)", legacy)
+target = dispatch.index("if (staged) target(stage[0], w, h);", restore)
+warp = dispatch.index("drawWarpSafely(colors[prior], colors[slot]", target)
+if not (refresh < legacy < restore < target < warp):
+    raise SystemExit("Legacy fallback must refresh the exact pair, restore the presentation framebuffer, then draw the warp")
 require(VIDEO, "frameArrivalNs[slot] = System.nanoTime()", "monotonic source timestamp")
 require(VIDEO, "releaseExperimentalPipeline();", "resource teardown on resize/close")
 
