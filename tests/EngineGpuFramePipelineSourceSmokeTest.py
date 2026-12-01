@@ -38,7 +38,7 @@ for token in (
     "bidirectionalFlow.usesMemoryPlan(memoryPlan)",
     "memoryPlan.consistencyPlan.flowPlan != memoryPlan.flowPlan",
     "consistency.isConfiguredFor(memoryPlan.flowPlan)",
-    "reconstruction.isConfiguredFor(bidirectionalFlow.sourceWidth()",
+    "reconstruction.isConfiguredFor(memoryPlan.pyramidPlan.sourceWidth",
     "boolean calibratePairAndDiscardSynthetic(",
     "if (!timerQueries.isSupported()) return false",
     "Result buildRealtime(",
