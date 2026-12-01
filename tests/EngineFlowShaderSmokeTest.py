@@ -37,6 +37,13 @@ required = (
     "outputMotion / encodeRange * 127.0 + 128.0",
     "vec2(128.0 / 255.0)",
     "float uniqueness = secondCost < 1.0e5",
+    "float parabolicSubpixel(float minusCost, float centerCost, float plusCost)",
+    "return clamp(0.5 * (minusCost - plusCost) / curvature, -0.5, 0.5)",
+    "if (confidence >= 0.15)",
+    "localX > -safeSearchRadius && localX < safeSearchRadius",
+    "localY > -safeSearchRadius && localY < safeSearchRadius",
+    "refinedOffset.x += parabolicSubpixel(minusCostX, bestCost, plusCostX)",
+    "refinedOffset.y += parabolicSubpixel(minusCostY, bestCost, plusCostY)",
 )
 for token in required:
     if token not in SOURCE:
@@ -59,6 +66,23 @@ print("Engine flow shader source checks passed.")
 
 def clamp(value, low, high):
     return min(high, max(low, value))
+
+
+def parabolic_subpixel(minus_cost, center_cost, plus_cost):
+    curvature = minus_cost - 2.0 * center_cost + plus_cost
+    if curvature <= 1.0e-5:
+        return 0.0
+    return clamp(0.5 * (minus_cost - plus_cost) / curvature, -0.5, 0.5)
+
+
+for expected in (-0.45, -0.25, 0.20, 0.45):
+    # Three samples from a parabola whose minimum is at the expected offset.
+    minus = (1.0 + expected) ** 2 + 0.07
+    center = expected ** 2 + 0.07
+    plus = (1.0 - expected) ** 2 + 0.07
+    assert abs(parabolic_subpixel(minus, center, plus) - expected) < 1.0e-7
+assert parabolic_subpixel(1.0, 1.0, 1.0) == 0.0
+assert parabolic_subpixel(0.0, 1.0, 0.0) == 0.0  # concave cost curve fails closed
 
 
 def translated_pair(width, height, dx, dy, seed=7014):
@@ -178,4 +202,4 @@ for span in (1, 2, 4, 8, 16, 32, 64):
         assert abs(restored - value) <= span / 127.0 + 1e-6
         assert -span - 1e-6 <= restored <= span + 1e-6
 
-print("Engine flow numerical checks passed: translation, prior refinement, flat ambiguity, bounds, edges and RGBA8 signed-flow encoding.")
+print("Engine flow numerical checks passed: integer translation, subpixel parabolas, prior refinement, flat ambiguity, bounds, edges and RGBA8 signed-flow encoding.")

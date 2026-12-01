@@ -63,6 +63,12 @@ float patchVariance(ivec2 center, ivec2 size, int radius) {
     return max(0.0, sumSquared / max(samples, 1.0) - mean * mean);
 }
 
+float parabolicSubpixel(float minusCost, float centerCost, float plusCost) {
+    float curvature = minusCost - 2.0 * centerCost + plusCost;
+    if (curvature <= 1.0e-5) return 0.0;
+    return clamp(0.5 * (minusCost - plusCost) / curvature, -0.5, 0.5);
+}
+
 void main() {
     ivec2 previousSize = textureSize(previousLuma, 0);
     ivec2 currentSize = textureSize(currentLuma, 0);
@@ -145,7 +151,34 @@ void main() {
     float confidence = clamp(textureConfidence * uniqueness
             * photometricConfidence, 0.0, 1.0);
 
-    vec2 outputMotion = vec2(bestOffset);
+    // Refine the integer match to a subpixel minimum only when the local match
+    // is reliable and both neighboring candidates remain inside the bounded
+    // search window and displacement range. Flat/ambiguous costs return zero.
+    vec2 refinedOffset = vec2(bestOffset);
+    if (confidence >= 0.15) {
+        int localX = bestOffset.x - predicted.x;
+        if (localX > -safeSearchRadius && localX < safeSearchRadius
+                && bestOffset.x > -displacementLimit
+                && bestOffset.x < displacementLimit) {
+            float minusCostX = patchSad(center, bestOffset - ivec2(1, 0),
+                    previousSize, currentSize, safePatchRadius);
+            float plusCostX = patchSad(center, bestOffset + ivec2(1, 0),
+                    previousSize, currentSize, safePatchRadius);
+            refinedOffset.x += parabolicSubpixel(minusCostX, bestCost, plusCostX);
+        }
+        int localY = bestOffset.y - predicted.y;
+        if (localY > -safeSearchRadius && localY < safeSearchRadius
+                && bestOffset.y > -displacementLimit
+                && bestOffset.y < displacementLimit) {
+            float minusCostY = patchSad(center, bestOffset - ivec2(0, 1),
+                    previousSize, currentSize, safePatchRadius);
+            float plusCostY = patchSad(center, bestOffset + ivec2(0, 1),
+                    previousSize, currentSize, safePatchRadius);
+            refinedOffset.y += parabolicSubpixel(minusCostY, bestCost, plusCostY);
+        }
+    }
+
+    vec2 outputMotion = refinedOffset;
     if (flowEncoding != 0) {
         float encodeRange = float(max(displacementLimit, 1));
         outputMotion = (outputMotion / encodeRange * 127.0 + 128.0) / 255.0;

@@ -113,6 +113,8 @@ The branch now contains an isolated GLES 3.0 reduction shader, `engine_pyramid.f
 
 The new `engine_flow.frag` is an isolated GLES 3.0 tile matcher. It evaluates bounded SAD candidates on luma levels, optionally samples the coarser flow grid by normalized tile coordinates, doubles and refines the previous coarser flow vector, and writes signed displacement, match confidence and photometric error to a floating-point target. Candidate loops are statically bounded to a radius of eight and patch loops to a radius of two; callers should use a larger tile on mobile hardware and choose the coarse/fine search radius from the frame budget. The accompanying numerical mirror covers known translation, prior refinement, flat-texture ambiguity, displacement bounds and edge clamping.
 
+The GPU flow pass now adds confidence-gated parabolic subpixel refinement around the integer match on both axes. It only samples symmetric neighbors inside the existing search and displacement bounds; flat or concave cost curves produce zero refinement. Synthetic tests cover fractional minima from −0.45 to +0.45 pixels.
+
 ## E3 forward/backward consistency reference — current scope
 
 EngineFlowConsistency is a deterministic CPU reference for validating a forward flow field against a backward flow field. For each tile, it projects the tile centre with the forward vector, bilinearly samples the reverse field at that destination, and measures the residual length of F + B. A motion-dependent threshold combines an absolute tolerance (0.5 px) with a small motion-relative term (0.01 × combined vector magnitude). The result carries residual, reliability and a rejection mask.
