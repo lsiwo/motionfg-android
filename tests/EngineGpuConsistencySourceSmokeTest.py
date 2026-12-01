@@ -82,8 +82,8 @@ def sample(values, x, y):
     return top * (1.0 - fy) + bottom * fy
 
 field = [[0.0, 2.0, 4.0], [10.0, 12.0, 14.0]]
-assert abs(sample(field, 0.25, 0.5) - 6.0) < 1.0e-6
+assert abs(sample(field, 0.25, 0.5) - 5.5) < 1.0e-6
 assert abs(sample(field, 1.5, 0.0) - 3.0) < 1.0e-6
-assert abs(sample(field, -4.0, 50.0) - 12.0) < 1.0e-6
+assert abs(sample(field, -4.0, 50.0) - 10.0) < 1.0e-6
 
 print("Engine GPU consistency source and bilinear checks passed.")
