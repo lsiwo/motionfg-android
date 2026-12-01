@@ -282,7 +282,7 @@ final class GlVideo implements AutoCloseable {
                     textureState, framebufferState, textureLimit, experimentalContextGeneration++);
             if (!experimentalPipeline.canWarmupWithoutBlocking()) {
                 releaseExperimentalPipeline();
-                disableExperimentalEngine("driver has no supported non-blocking GLES timer queries", null);
+                disableExperimentalEngine("driver lacks non-blocking GLES 3.0 synchronization support", null);
                 return false;
             }
             experimentalCalibratedA = experimentalCalibratedB = 0L;
