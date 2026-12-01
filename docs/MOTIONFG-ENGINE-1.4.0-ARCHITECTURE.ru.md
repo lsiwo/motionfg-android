@@ -87,7 +87,7 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 - [~] E3: CPU reference, bounded bidirectional memory plan and standalone GLES consistency-mask pass; renderer integration and real-driver validation pending.
 - [~] E4: CPU reference, isolated GLES bidirectional reconstruction shader, reusable output owner and conservative temporal-history admission policy; motion-compensated history sampling and live renderer integration pending.
 - [x] E5: deadline scheduler, rolling GPU-stage cost model, optional-pass shedding, optional GLES timer-query adapter and isolated frame coordinator.
-- [~] E6: opt-in `RenderSettings`/Compose control, `MotionEngine` session wiring, `GlVideo` GPU owner graph, non-blocking timer-query warm-up, deadline-gated output and 1.3.0 rollback; source guards are being expanded, runtime correctness remains unverified.
+- [~] E6: opt-in `RenderSettings`/Compose control, `MotionEngine` session wiring, `GlVideo` GPU owner graph, timer-query or zero-timeout GLES fence warm-up, deadline-gated output and 1.3.0 rollback; source guards are being expanded, runtime correctness remains unverified.
 - E7: Cross-vendor device matrix validation, starting with POCO F4 GT, plus shader/image regression and sustained thermal tests.
 - E8: signed 1.4.0 release candidate and staged rollout only after all quality gates pass.
 
