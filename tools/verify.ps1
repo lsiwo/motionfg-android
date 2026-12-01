@@ -183,6 +183,7 @@ try {
         'EngineGpuFramePipelineSourceSmokeTest.py',
         'EngineGpuResourceLifecycleSourceSmokeTest.py',
         'EngineGpuFramePipelineFactorySourceSmokeTest.py',
+        'ExperimentalEngineIntegrationSourceSmokeTest.py',
         'EngineGpuContextLossSourceSmokeTest.py',
         'GlFramebufferStateSourceSmokeTest.py',
         'GlTextureStateSourceSmokeTest.py',
