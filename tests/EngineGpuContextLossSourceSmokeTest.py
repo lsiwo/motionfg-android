@@ -15,7 +15,6 @@ for token in (
     "int error = android.opengl.GLES30.glGetError()",
     "currentContext.markContextLostFromGl()",
     "static void throwIfContextLost(int error, String operation)",
-    "currentContext.markContextLostFromGl()",
     "static void checkGlError(int error, String operation)",
     "static void ensureCurrentContextAlive(String operation)",
 ):
@@ -37,6 +36,8 @@ for filename in owners:
     delete_end = source.index("\n    }", delete_start)
     if "GlContext.isCurrentContextLost()" not in source[delete_start:delete_end]:
         raise SystemExit(f"{filename}: texture cleanup can issue GLES deletes after context loss")
+    if "abandonContext()" not in source[delete_start:delete_end] or 'GlContext.ensureCurrentContextAlive("texture deletion")' not in source[delete_start:delete_end]:
+        raise SystemExit(f"{filename}: texture cleanup must abandon and abort after detecting context loss")
     close_start = source.index("@Override public void close()")
     close_end = source.index("\n    }", close_start)
     if "GlContext.isCurrentContextLost()" not in source[close_start:close_end]:

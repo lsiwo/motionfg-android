@@ -64,6 +64,7 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
         }
 
         releaseQueryNames();
+        GlContext.ensureCurrentContextAlive("timer-query configuration after releasing old names");
         costModel.configure(width, height, formatKey, contextGeneration);
         configuredWidth = width;
         configuredHeight = height;
@@ -230,6 +231,10 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
         if (activeQuery >= 0) {
             glEndQuery(TIME_ELAPSED_EXT);
             activeQuery = -1;
+            if (GlContext.isCurrentContextLost()) {
+                abandonContext();
+                return;
+            }
         }
         if (!allQueryNamesZero()) glDeleteQueries(QUERY_COUNT, queries, 0);
         java.util.Arrays.fill(queries, 0);

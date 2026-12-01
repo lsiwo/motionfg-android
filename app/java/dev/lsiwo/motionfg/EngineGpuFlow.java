@@ -301,7 +301,8 @@ final class EngineGpuFlow implements AutoCloseable {
         framebufferState.invalidateTexture(texture);
         textureState.invalidateTexture(texture);
         if (GlContext.isCurrentContextLost()) {
-            handle[0] = 0;
+            abandonContext();
+            GlContext.ensureCurrentContextAlive("texture deletion");
             return;
         }
         handle[0] = texture;
