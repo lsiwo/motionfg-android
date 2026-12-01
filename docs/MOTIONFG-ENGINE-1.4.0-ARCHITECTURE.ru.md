@@ -69,8 +69,8 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 
 ## Milestones
 
-- E0: branch isolation and architecture contract.
-- E1: deterministic reference motion solver and synthetic test suite.
+- [x] E0: branch isolation and architecture contract.
+- [~] E1: deterministic reference motion solver and synthetic test suite.
 - E2: GPU luma pyramid and coarse-to-fine solver.
 - E3: confidence, forward/backward consistency and occlusion maps.
 - E4: bidirectional reconstruction and temporal quality guards.
@@ -79,6 +79,20 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 - E7: POCO F4 GT validation, regression and sustained thermal tests.
 - E8: 1.4.0 release candidate and global rollout.
 
+## E1 reference solver — current scope
+
+The branch now contains `ReferenceMotionSolver`, a deterministic CPU correctness baseline:
+
+- Builds a bounded luma pyramid (up to four levels) using 2× downsampling.
+- Searches a coarse displacement range at the coarsest level, then refines around the propagated vector at each finer level.
+- Uses normalized patch SAD and exports tile displacement, best/second-best match costs and a confidence estimate combining match separation with local texture variance.
+- Uses previous-to-current displacement convention and reports integer-pixel vectors in the original frame coordinate system.
+- Validates dimensions, total pixel count, stride, buffer length, tile size, patch radius and a maximum 64-pixel search bound.
+
+The Java test covers a static image, known translated texture, low-texture ambiguity, configured displacement bounds, padded row stride and invalid buffers. The tests are wired into `verify.sh`.
+
+This is deliberately a **reference implementation**, not the final high-throughput solver. It currently uses 8-bit grayscale, integer-pixel matching and CPU loops; it has no sub-pixel refinement, forward/backward consistency, occlusion reasoning, GLES shader implementation or runtime connection to the renderer. The reference stage establishes correctness expectations before a GPU port.
+
 ## Current implementation state
 
-This branch currently contains the architecture baseline only. No new runtime solver, shader backend, application integration, APK, or 1.4.0 release is claimed by this document. The legacy 1.3.0 path remains the production baseline.
+E0 is complete and E1 is in progress. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver and synthetic Java tests. No production runtime solver, shader backend, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.
