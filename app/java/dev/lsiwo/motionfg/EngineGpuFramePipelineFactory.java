@@ -19,11 +19,12 @@ package dev.lsiwo.motionfg;
 final class EngineGpuFramePipelineFactory {
     private EngineGpuFramePipelineFactory() { }
 
-    static EngineGpuFramePipeline create(EngineGpuFrameMemoryPlan memoryPlan,
+    static EngineGpuFramePipeline create(GlContext context, EngineGpuFrameMemoryPlan memoryPlan,
             GlProgram lumaProgram, GlProgram pyramidProgram, GlProgram flowProgram,
             GlProgram consistencyProgram, GlProgram reconstructionProgram,
             GlTextureState textureState, GlFramebufferState framebufferState,
             int maxTextureSize, long contextGeneration) {
+        if (context == null) throw new IllegalArgumentException("Owning EGL context is required");
         if (memoryPlan == null) throw new IllegalArgumentException("Frame memory plan is required");
         if (textureState == null || framebufferState == null) {
             throw new IllegalArgumentException("Shared GL state caches are required");
@@ -93,23 +94,60 @@ final class EngineGpuFramePipelineFactory {
                     bidirectionalFlow, consistency, reconstruction,
                     timerQueries, costModel, new EngineDeadlineScheduler());
         } catch (RuntimeException | Error failure) {
-            // These two owners are not children of EngineGpuBidirectionalFlow.
-            // Close them in both rollback branches, including a failure while
-            // constructing EngineGpuFramePipeline after the flow owner exists.
-            closeOnFailure(reconstruction, failure);
-            closeOnFailure(consistency, failure);
-            if (bidirectionalFlow != null) {
-                closeOnFailure(bidirectionalFlow, failure);
+            // EGL_CONTEXT_LOST invalidates every GL name. Never issue delete calls
+            // against that context while rolling back a partially built graph.
+            if (context.isContextLost()) {
+                abandon(reconstruction);
+                abandon(consistency);
+                if (bidirectionalFlow != null) {
+                    bidirectionalFlow.abandonContext();
+                } else {
+                    abandon(backwardFlow);
+                    abandon(forwardFlow);
+                    abandon(pyramidB);
+                    abandon(pyramidA);
+                    abandon(lumaPair);
+                }
+                timerQueries.abandonContext();
             } else {
-                closeOnFailure(backwardFlow, failure);
-                closeOnFailure(forwardFlow, failure);
-                closeOnFailure(pyramidB, failure);
-                closeOnFailure(pyramidA, failure);
-                closeOnFailure(lumaPair, failure);
+                // These two owners are not children of EngineGpuBidirectionalFlow.
+                // Close them in both rollback branches, including a failure while
+                // constructing EngineGpuFramePipeline after the flow owner exists.
+                closeOnFailure(reconstruction, failure);
+                closeOnFailure(consistency, failure);
+                if (bidirectionalFlow != null) {
+                    closeOnFailure(bidirectionalFlow, failure);
+                } else {
+                    closeOnFailure(backwardFlow, failure);
+                    closeOnFailure(forwardFlow, failure);
+                    closeOnFailure(pyramidB, failure);
+                    closeOnFailure(pyramidA, failure);
+                    closeOnFailure(lumaPair, failure);
+                }
+                closeOnFailure(timerQueries, failure);
             }
-            closeOnFailure(timerQueries, failure);
             throw failure;
         }
+    }
+
+    private static void abandon(EngineGpuReconstruction resource) {
+        if (resource != null) resource.abandonContext();
+    }
+
+    private static void abandon(EngineGpuConsistency resource) {
+        if (resource != null) resource.abandonContext();
+    }
+
+    private static void abandon(EngineGpuFlow resource) {
+        if (resource != null) resource.abandonContext();
+    }
+
+    private static void abandon(EngineGpuPyramid resource) {
+        if (resource != null) resource.abandonContext();
+    }
+
+    private static void abandon(EngineGpuLumaPair resource) {
+        if (resource != null) resource.abandonContext();
     }
 
     private static void closeOnFailure(AutoCloseable resource, Throwable failure) {
