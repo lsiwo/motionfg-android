@@ -6,6 +6,7 @@ uniform sampler2D previousLuma;
 uniform sampler2D currentLuma;
 uniform sampler2D coarseFlow;
 uniform int hasPrior;
+uniform int flowEncoding;
 uniform int tileSize;
 uniform int searchRadius;
 uniform int patchRadius;
@@ -84,6 +85,14 @@ void main() {
         ivec2 coarseTile = clamp(ivec2(normalizedTile * vec2(coarseSize)),
                 ivec2(0), coarseSize - ivec2(1));
         vec2 coarseVector = texelFetch(coarseFlow, coarseTile, 0).rg;
+        if (flowEncoding != 0) {
+            int safeBaseDisplacement = clamp(maxBaseDisplacement, 0, 64);
+            int coarseScale = clamp(safeScale * 2, 1, 128);
+            int coarseRange = max(1,
+                    (safeBaseDisplacement + coarseScale - 1) / coarseScale);
+            coarseVector = ((coarseVector * 255.0 - 128.0) / 127.0)
+                    * float(coarseRange);
+        }
         predicted = ivec2(round(coarseVector * 2.0));
     }
     predicted = clamp(predicted, ivec2(-displacementLimit),
@@ -115,7 +124,8 @@ void main() {
     }
 
     if (!found) {
-        flowConfidence = vec4(0.0, 0.0, 0.0, 1.0);
+        vec2 neutralMotion = flowEncoding != 0 ? vec2(128.0 / 255.0) : vec2(0.0);
+        flowConfidence = vec4(neutralMotion, 0.0, 1.0);
         return;
     }
 
@@ -128,5 +138,10 @@ void main() {
     float confidence = clamp(textureConfidence * uniqueness
             * photometricConfidence, 0.0, 1.0);
 
-    flowConfidence = vec4(vec2(bestOffset), confidence, bestCost);
+    vec2 outputMotion = vec2(bestOffset);
+    if (flowEncoding != 0) {
+        float encodeRange = float(max(displacementLimit, 1));
+        outputMotion = (outputMotion / encodeRange * 127.0 + 128.0) / 255.0;
+    }
+    flowConfidence = vec4(outputMotion, confidence, clamp(bestCost, 0.0, 1.0));
 }

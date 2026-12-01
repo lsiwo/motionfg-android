@@ -20,6 +20,8 @@ final class EngineGpuFlow implements AutoCloseable {
     private final int[] handle = new int[1];
     private int framebuffer;
     private int[] flowTextures = new int[0];
+    private int flowInternalFormat;
+    private int flowEncoding;
     private EngineFlowPlan plan;
     private boolean closed;
 
@@ -49,19 +51,31 @@ final class EngineGpuFlow implements AutoCloseable {
             }
         }
         releaseLevels();
+        flowInternalFormat = 0;
+        flowEncoding = 0;
         ensureFramebuffer();
-        flowTextures = new int[nextPlan.levelCount()];
-        plan = nextPlan;
+        framebufferState.invalidateAll();
+        textureState.invalidateAll();
         try {
-            for (int i = 0; i < flowTextures.length; i++) {
-                flowTextures[i] = allocateLevel(nextPlan.level(i));
-                if (flowTextures[i] == 0) throw new IllegalStateException("Could not allocate flow grid " + i);
+            int selectedFormat = supportsRenderableFormat(GL_RGBA16F) ? GL_RGBA16F : GL_RGBA8;
+            if (selectedFormat == GL_RGBA8 && !supportsRenderableFormat(GL_RGBA8)) {
+                throw new IllegalStateException("Neither RGBA16F nor RGBA8 is framebuffer-renderable");
             }
-        } catch (RuntimeException failure) {
-            releaseLevels();
-            throw failure;
+            try {
+                allocateFlowLevels(nextPlan, selectedFormat);
+            } catch (RuntimeException highPrecisionFailure) {
+                if (selectedFormat != GL_RGBA16F || !supportsRenderableFormat(GL_RGBA8)) {
+                    throw highPrecisionFailure;
+                }
+                releaseLevels();
+                selectedFormat = GL_RGBA8;
+                allocateFlowLevels(nextPlan, selectedFormat);
+            }
+            flowInternalFormat = selectedFormat;
+            flowEncoding = selectedFormat == GL_RGBA8 ? 1 : 0;
         } finally {
             framebufferState.invalidateAll();
+            textureState.invalidateAll();
         }
     }
 
@@ -97,6 +111,7 @@ final class EngineGpuFlow implements AutoCloseable {
                 int priorTexture = hasPrior ? flowTextures[i + 1] : previousLuma[i];
                 flowProgram.texture("coarseFlow", COARSE_UNIT, GL_TEXTURE_2D, priorTexture);
                 flowProgram.integer("hasPrior", hasPrior ? 1 : 0);
+                flowProgram.integer("flowEncoding", flowEncoding);
                 flowProgram.vector("flowGridSize", level.gridWidth, level.gridHeight);
                 flowProgram.integer("tileSize", plan.tileSize);
                 flowProgram.integer("searchRadius",
@@ -125,6 +140,18 @@ final class EngineGpuFlow implements AutoCloseable {
         return flowTextures.length;
     }
 
+    String storageMode() {
+        ensureOpen();
+        if (flowInternalFormat == GL_RGBA16F) return "RGBA16F";
+        if (flowInternalFormat == GL_RGBA8) return "RGBA8_ENCODED";
+        return "UNCONFIGURED";
+    }
+
+    boolean usesEncodedFlow() {
+        ensureOpen();
+        return flowEncoding != 0;
+    }
+
     private void validateInputs(int[] previousLuma, int[] currentLuma) {
         if (previousLuma == null || currentLuma == null
                 || previousLuma.length != flowTextures.length
@@ -143,19 +170,78 @@ final class EngineGpuFlow implements AutoCloseable {
         }
     }
 
-    private int allocateLevel(EngineFlowPlan.Level level) {
+    private void allocateFlowLevels(EngineFlowPlan nextPlan, int internalFormat) {
+        plan = nextPlan;
+        flowTextures = new int[nextPlan.levelCount()];
+        try {
+            for (int i = 0; i < flowTextures.length; i++) {
+                flowTextures[i] = allocateLevel(nextPlan.level(i), internalFormat);
+                if (flowTextures[i] == 0) {
+                    throw new IllegalStateException("Could not allocate flow grid " + i);
+                }
+            }
+        } catch (RuntimeException failure) {
+            releaseLevels();
+            throw failure;
+        }
+    }
+
+    /** Probe actual attachment support on the active EGL context; setup only. */
+    private boolean supportsRenderableFormat(int internalFormat) {
+        handle[0] = 0;
+        glGenTextures(1, handle, 0);
+        int texture = handle[0];
+        if (texture == 0) return false;
+        try {
+            bindTexture(texture);
+            glTexStorage2D(GL_TEXTURE_2D, 1, internalFormat, 1, 1);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            if (glGetError() != GL_NO_ERROR) {
+                drainGlErrors();
+                return false;
+            }
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                    GL_TEXTURE_2D, texture, 0);
+            int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+            int error = glGetError();
+            if (error != GL_NO_ERROR) {
+                drainGlErrors();
+                return false;
+            }
+            return status == GL_FRAMEBUFFER_COMPLETE;
+        } catch (RuntimeException unsupported) {
+            drainGlErrors();
+            return false;
+        } finally {
+            deleteTexture(texture);
+            framebufferState.invalidateAll();
+            textureState.invalidateAll();
+        }
+    }
+
+    private static void drainGlErrors() {
+        for (int i = 0; i < 8; i++) {
+            if (glGetError() == GL_NO_ERROR) return;
+        }
+    }
+
+    private int allocateLevel(EngineFlowPlan.Level level, int internalFormat) {
         handle[0] = 0;
         glGenTextures(1, handle, 0);
         int texture = handle[0];
         if (texture == 0) return 0;
         try {
             bindTexture(texture);
-            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, level.gridWidth, level.gridHeight);
+            glTexStorage2D(GL_TEXTURE_2D, 1, internalFormat, level.gridWidth, level.gridHeight);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            checkGlError("allocate RGBA16F flow target");
+            checkGlError(internalFormat == GL_RGBA16F ? "allocate RGBA16F flow target" : "allocate RGBA8 flow target");
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
             int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
