@@ -3,12 +3,12 @@ package dev.lsiwo.motionfg;
 import static android.opengl.GLES30.*;
 
 /**
- * Experimental GLES 3.0 forward/backward consistency pass.
+ * Experimental GLES 3.0 bidirectional consistency pass.
  *
- * The caller supplies two completed flow pyramids from the same frame pair in
- * opposite directions. This owner writes one RGBA8 reliability target per
- * level. All methods run on the owning GL thread/EGL context. No readback,
- * fence wait, or production-renderer integration occurs here.
+ * The caller supplies forward and backward flow pyramids from the same frame
+ * pair. This owner writes separate RGBA8 reliability maps in A and B coordinates
+ * for every level. All methods run on the owning GL thread/EGL context. No
+ * readback, fence wait, or production-renderer integration occurs here.
  */
 final class EngineGpuConsistency implements AutoCloseable {
     private static final int FORWARD_UNIT = 0;
@@ -21,7 +21,8 @@ final class EngineGpuConsistency implements AutoCloseable {
     private final int[] handle = new int[1];
 
     private int framebuffer;
-    private int[] masks = new int[0];
+    private int[] forwardMasks = new int[0];
+    private int[] backwardMasks = new int[0];
     private EngineConsistencyPlan plan;
     private boolean closed;
 
@@ -39,7 +40,7 @@ final class EngineGpuConsistency implements AutoCloseable {
         this.maxTextureSize = maxTextureSize;
     }
 
-    /** Allocate all mask levels from the preflighted bidirectional memory plan. */
+    /** Allocate both directional mask pyramids from the preflighted memory plan. */
     void configure(EngineConsistencyPlan nextPlan) {
         ensureOpen();
         if (nextPlan == null) throw new IllegalArgumentException("Consistency plan is required");
@@ -53,14 +54,16 @@ final class EngineGpuConsistency implements AutoCloseable {
 
         releaseMasks();
         ensureFramebuffer();
-        masks = new int[nextPlan.flowPlan.levelCount()];
+        forwardMasks = new int[nextPlan.flowPlan.levelCount()];
+        backwardMasks = new int[nextPlan.flowPlan.levelCount()];
         plan = nextPlan;
         try {
-            for (int i = 0; i < masks.length; i++) {
+            for (int i = 0; i < forwardMasks.length; i++) {
                 EngineFlowPlan.Level level = plan.flowPlan.level(i);
-                masks[i] = allocateMask(level.gridWidth, level.gridHeight);
-                if (masks[i] == 0) {
-                    throw new IllegalStateException("Could not allocate consistency mask " + i);
+                forwardMasks[i] = allocateMask(level.gridWidth, level.gridHeight);
+                backwardMasks[i] = allocateMask(level.gridWidth, level.gridHeight);
+                if (forwardMasks[i] == 0 || backwardMasks[i] == 0) {
+                    throw new IllegalStateException("Could not allocate directional consistency mask " + i);
                 }
             }
         } catch (RuntimeException allocationFailure) {
@@ -75,12 +78,13 @@ final class EngineGpuConsistency implements AutoCloseable {
     /**
      * flowEncoding: 0 = RGBA16F signed vectors, 1 = per-level RGBA8 signed codec.
      * maxBaseDisplacement must match the setting used by both EngineGpuFlow builds.
+     * Each level is evaluated twice: A->B reliability and B->A reliability.
      */
     void build(int[] forwardFlows, int[] backwardFlows,
             int forwardEncoding, int backwardEncoding, int maxBaseDisplacement,
             float alpha, float beta, float minimumConfidence) {
         ensureOpen();
-        if (plan == null || masks.length == 0) {
+        if (plan == null || forwardMasks.length == 0 || backwardMasks.length == 0) {
             throw new IllegalStateException("Configure consistency targets before building");
         }
         validateInputs(forwardFlows, backwardFlows, forwardEncoding, backwardEncoding,
@@ -88,48 +92,64 @@ final class EngineGpuConsistency implements AutoCloseable {
 
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            for (int i = masks.length - 1; i >= 0; i--) {
+            for (int i = forwardMasks.length - 1; i >= 0; i--) {
                 EngineFlowPlan.Level level = plan.flowPlan.level(i);
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                        GL_TEXTURE_2D, masks[i], 0);
-                glViewport(0, 0, level.gridWidth, level.gridHeight);
-
-                consistencyProgram.use();
-                consistencyProgram.texture("forwardFlow", FORWARD_UNIT,
-                        GL_TEXTURE_2D, forwardFlows[i]);
-                consistencyProgram.texture("backwardFlow", BACKWARD_UNIT,
-                        GL_TEXTURE_2D, backwardFlows[i]);
-                consistencyProgram.vector("gridSize", level.gridWidth, level.gridHeight);
-                consistencyProgram.vector("imageSize", level.imageWidth, level.imageHeight);
-                consistencyProgram.integer("tileSize", plan.flowPlan.tileSize);
-                consistencyProgram.integer("forwardEncoding", forwardEncoding);
-                consistencyProgram.integer("backwardEncoding", backwardEncoding);
                 float range = Math.max(1,
                         (maxBaseDisplacement + level.levelScale - 1) / level.levelScale);
-                consistencyProgram.scalar("forwardRange", range);
-                consistencyProgram.scalar("backwardRange", range);
-                consistencyProgram.scalar("alpha", alpha);
-                consistencyProgram.scalar("beta", beta);
-                consistencyProgram.scalar("minimumConfidence", minimumConfidence);
-                GlVideo.draw();
+                drawMask(forwardMasks[i], level, forwardFlows[i], backwardFlows[i],
+                        forwardEncoding, backwardEncoding, range, alpha, beta, minimumConfidence);
+                drawMask(backwardMasks[i], level, backwardFlows[i], forwardFlows[i],
+                        backwardEncoding, forwardEncoding, range, alpha, beta, minimumConfidence);
             }
-            checkGlError("forward/backward consistency build");
+            checkGlError("bidirectional consistency build");
         } finally {
             framebufferState.invalidateAll();
         }
     }
 
+    private void drawMask(int output, EngineFlowPlan.Level level,
+            int firstFlow, int secondFlow, int firstEncoding, int secondEncoding,
+            float range, float alpha, float beta, float minimumConfidence) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                GL_TEXTURE_2D, output, 0);
+        glViewport(0, 0, level.gridWidth, level.gridHeight);
+        consistencyProgram.use();
+        consistencyProgram.texture("forwardFlow", FORWARD_UNIT, GL_TEXTURE_2D, firstFlow);
+        consistencyProgram.texture("backwardFlow", BACKWARD_UNIT, GL_TEXTURE_2D, secondFlow);
+        consistencyProgram.vector("gridSize", level.gridWidth, level.gridHeight);
+        consistencyProgram.vector("imageSize", level.imageWidth, level.imageHeight);
+        consistencyProgram.integer("tileSize", plan.flowPlan.tileSize);
+        consistencyProgram.integer("forwardEncoding", firstEncoding);
+        consistencyProgram.integer("backwardEncoding", secondEncoding);
+        consistencyProgram.scalar("forwardRange", range);
+        consistencyProgram.scalar("backwardRange", range);
+        consistencyProgram.scalar("alpha", alpha);
+        consistencyProgram.scalar("beta", beta);
+        consistencyProgram.scalar("minimumConfidence", minimumConfidence);
+        GlVideo.draw();
+    }
+
+    /** Reliability map in the first/forward source frame's coordinates. */
     int textureAt(int level) {
         ensureOpen();
-        if (level < 0 || level >= masks.length) {
-            throw new IndexOutOfBoundsException("Consistency level out of range: " + level);
+        if (level < 0 || level >= forwardMasks.length) {
+            throw new IndexOutOfBoundsException("Forward consistency level out of range: " + level);
         }
-        return masks[level];
+        return forwardMasks[level];
+    }
+
+    /** Reliability map in the second/backward source frame's coordinates. */
+    int reverseTextureAt(int level) {
+        ensureOpen();
+        if (level < 0 || level >= backwardMasks.length) {
+            throw new IndexOutOfBoundsException("Backward consistency level out of range: " + level);
+        }
+        return backwardMasks[level];
     }
 
     int levelCount() {
         ensureOpen();
-        return masks.length;
+        return forwardMasks.length;
     }
 
     long reservedBytes() {
@@ -140,7 +160,7 @@ final class EngineGpuConsistency implements AutoCloseable {
     private void validateInputs(int[] forwardFlows, int[] backwardFlows,
             int forwardEncoding, int backwardEncoding, int maxBaseDisplacement,
             float alpha, float beta, float minimumConfidence) {
-        int count = masks.length;
+        int count = forwardMasks.length;
         if (forwardFlows == null || backwardFlows == null
                 || forwardFlows.length != count || backwardFlows.length != count) {
             throw new IllegalArgumentException("Forward/backward textures must match the flow plan");
@@ -163,7 +183,12 @@ final class EngineGpuConsistency implements AutoCloseable {
                     || forwardFlows[i] == backwardFlows[i]) {
                 throw new IllegalArgumentException("Forward/backward texture handles must be distinct and valid");
             }
-            for (int output : masks) {
+            for (int output : forwardMasks) {
+                if (output != 0 && (forwardFlows[i] == output || backwardFlows[i] == output)) {
+                    throw new IllegalArgumentException("Flow inputs must not alias consistency outputs");
+                }
+            }
+            for (int output : backwardMasks) {
                 if (output != 0 && (forwardFlows[i] == output || backwardFlows[i] == output)) {
                     throw new IllegalArgumentException("Flow inputs must not alias consistency outputs");
                 }
@@ -222,10 +247,10 @@ final class EngineGpuConsistency implements AutoCloseable {
     }
 
     private void releaseMasks() {
-        if (masks.length != 0) {
-            for (int texture : masks) deleteTexture(texture);
-        }
-        masks = new int[0];
+        for (int texture : forwardMasks) deleteTexture(texture);
+        for (int texture : backwardMasks) deleteTexture(texture);
+        forwardMasks = new int[0];
+        backwardMasks = new int[0];
         plan = null;
     }
 
