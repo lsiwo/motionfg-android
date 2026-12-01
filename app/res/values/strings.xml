@@ -213,4 +213,6 @@
     <string name="appearance">Appearance</string>
     <string name="theme_amoled">AMOLED</string>
     <string name="theme_light">Light</string>
+    <string name="experimental_engine_14">MotionFG 1.4 experimental engine</string>
+    <string name="experimental_engine_14_hint">Opt-in preview. Uses the new GPU pipeline only when non-blocking timer queries are supported; warm-up or missed deadlines show genuine source frames. Off by default.</string>
 </resources>
