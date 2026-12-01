@@ -55,6 +55,8 @@ for token in (
     "android.opengl.GLES30.glFenceSync(",
     "android.opengl.GLES30.glFlush()",
     "aggregateWarmupFence",
+    "private void deleteAggregateWarmupFence(String operation)",
+    "GlContext.checkGlError(android.opengl.GLES30.glGetError()",
     "costModel.recordAggregatePipelineDurationNanos(",
 
     "Result buildRealtime(",
@@ -95,6 +97,16 @@ poll_end = PIPELINE.index("boolean calibratePairAndDiscardSynthetic(", poll_star
 poller = PIPELINE[poll_start:poll_end]
 if "glClientWaitSync(aggregateWarmupFence, 0, 0L)" not in poller:
     raise SystemExit("Aggregate warm-up fence must use a zero-timeout, non-blocking poll")
+wait = poller.index("glClientWaitSync(aggregateWarmupFence, 0, 0L)")
+wait_error = poller.index("GlContext.checkGlError(android.opengl.GLES30.glGetError()")
+timeout_branch = poller.index("if (waitResult == android.opengl.GLES30.GL_TIMEOUT_EXPIRED)")
+if not (wait < wait_error < timeout_branch):
+    raise SystemExit("Aggregate fence poll must surface EGL loss before branching on a timeout or attempting deletion")
+delete_start = PIPELINE.index("private void deleteAggregateWarmupFence(String operation)")
+delete_end = PIPELINE.index("boolean calibratePairAndDiscardSynthetic(", delete_start)
+delete_helper = PIPELINE[delete_start:delete_end]
+if "glDeleteSync(fence)" not in delete_helper or "GlContext.checkGlError(android.opengl.GLES30.glGetError(), operation)" not in delete_helper:
+    raise SystemExit("Aggregate fence deletion must check GL errors immediately after deleting the sync")
 if "GL_TIMEOUT_EXPIRED" not in poller or "MAX_SAMPLE_NANOS" not in poller:
     raise SystemExit("Aggregate warm-up fence must reject a stalled calibration sample")
 if "costModel.recordAggregatePipelineDurationNanos(" not in poller:
