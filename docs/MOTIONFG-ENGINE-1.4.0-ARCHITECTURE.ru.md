@@ -82,7 +82,7 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 - [x] E0: branch isolation and architecture contract.
 - [x] E1: deterministic reference motion solver and synthetic test suite.
 - [~] E2: GPU luma pyramid, coarse-to-fine flow shader and reusable flow-field dispatch owner (real-driver validation pending).
-- E3: confidence, forward/backward consistency and occlusion maps.
+- [~] E3: deterministic CPU reference for forward/backward consistency; GLES confidence and occlusion passes pending.
 - E4: bidirectional reconstruction and temporal quality guards.
 - E5: deadline-aware scheduler and telemetry.
 - E6: opt-in application integration and A/B harness.
@@ -113,8 +113,16 @@ The branch now contains an isolated GLES 3.0 reduction shader, `engine_pyramid.f
 
 The new `engine_flow.frag` is an isolated GLES 3.0 tile matcher. It evaluates bounded SAD candidates on luma levels, optionally samples the coarser flow grid by normalized tile coordinates, doubles and refines the previous coarser flow vector, and writes signed displacement, match confidence and photometric error to a floating-point target. Candidate loops are statically bounded to a radius of eight and patch loops to a radius of two; callers should use a larger tile on mobile hardware and choose the coarse/fine search radius from the frame budget. The accompanying numerical mirror covers known translation, prior refinement, flat-texture ambiguity, displacement bounds and edge clamping.
 
+## E3 forward/backward consistency reference — current scope
+
+EngineFlowConsistency is a deterministic CPU reference for validating a forward flow field against a backward flow field. For each tile, it projects the tile centre with the forward vector, bilinearly samples the reverse field at that destination, and measures the residual length of F + B. A motion-dependent threshold combines an absolute tolerance (0.5 px) with a small motion-relative term (0.01 × combined vector magnitude). The result carries residual, reliability and a rejection mask.
+
+Tiles are rejected when the projected point leaves the image, the forward/backward residual exceeds the threshold, or either direction's confidence falls below the configured floor. This mask is a conservative screen-space reliability signal; it is not a perfect semantic occlusion label. It is intended as the CPU correctness oracle for the next GLES confidence/occlusion pass.
+
+EngineFlowConsistencyTest covers static content, a consistent translated scene, inconsistent vectors, out-of-frame projection, low confidence and invalid arrays/thresholds. The test is wired into the Linux and Windows verification scripts. The reference is not yet connected to the GPU owners or production renderer.
+
 The pyramid owner, flow-field owner and engine shaders remain **experimental and are not instantiated by the live renderer**. No actual GLES-driver compilation, device timing or visual-quality result is claimed yet. `EngineFlowPlan` preflights the motion-field memory budget using the eight-byte RGBA16F worst case. `EngineGpuFlow` probes actual framebuffer renderability on the active EGL context using a 1x1 texture/FBO test, allocates RGBA16F when supported, and retries the full allocation in RGBA8 if the preferred format or any full-size target fails. RGBA8 uses a signed per-level codec with an exact zero vector; the coarse-to-fine shader decodes the prior using the previous level's displacement range and encodes the current level with its own range. The fallback has lower motion precision (up to roughly half a quantization step per axis), so it must be quality-tested on physical devices before becoming a production default. Next E2 work is driver-level shader compilation, framebuffer-format validation, output validation and memory/latency profiling on real GLES 3.0 devices before any production routing.
 
 ## Current implementation state
 
-E0 is complete, E1 reference solver tests are complete, and E2 is in progress. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver, budgeted pyramid and flow planners, isolated GLES reduction and flow shaders, reusable GL resource owners and source tests. The shader and resource owner are not yet instantiated by the live renderer; no production runtime solver, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.
+E0 is complete, E1 reference solver tests are complete, E2 is in progress, and the E3 CPU consistency reference plus synthetic tests are in place. The branch contains the architecture baseline, bounded work-planning policy, CPU reference solver, budgeted pyramid and flow planners, isolated GLES reduction and flow shaders, reusable GL resource owners, the CPU forward/backward consistency oracle and source/numerical tests. The shader and resource owner are not yet instantiated by the live renderer; no production runtime solver, application integration, APK, or 1.4.0 release is claimed. The legacy 1.3.0 path remains the production baseline.
