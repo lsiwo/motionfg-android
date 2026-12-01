@@ -8,7 +8,8 @@ import static android.opengl.GLES30.*;
  * The caller supplies forward and backward flow pyramids from the same frame
  * pair. This owner writes separate RGBA8 reliability maps in A and B coordinates
  * for every level. All methods run on the owning GL thread/EGL context. No
- * readback, fence wait, or production-renderer integration occurs here.
+ * CPU readback or blocking fence wait occurs; this pass is used by the opt-in
+ * MotionFG 1.4 preview coordinator.
  */
 final class EngineGpuConsistency implements AutoCloseable {
     private static final int FORWARD_UNIT = 0;
