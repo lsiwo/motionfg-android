@@ -68,10 +68,10 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
 
 # MotionFG Engine 1.4.0: deadline-based scheduling and optional-pass shedding.
-cd858eeaae98c1f1adee350e1534d0088506cbf63ad49d865b33b113e6031329  app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
+f0f50824a541c25a422a18d5d56dc266166e7fbbdfea8646e1741f4936362c23  app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
 
 # MotionFG Engine 1.4.0: rolling non-disjoint per-pass GPU timing model.
-4ad06c4aca16aa07e511b818c15d9716dcdba6b49fe7a5ea6ef792d1c3cfc5f6  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
+9dd90d8369ab58ce0d73097b9ab9f3c1b14266993c324bb51cf7f64691ad993b  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
 
 # MotionFG Engine 1.4.0: optional non-blocking GLES disjoint timer-query adapter.
 08060eb3bfbefce1ae9b81bec5dc71c81503f93b8152aa07cf82c2ef3b843210  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
@@ -80,7 +80,7 @@ cd858eeaae98c1f1adee350e1534d0088506cbf63ad49d865b33b113e6031329  app/java/dev/l
 edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.4.0: deadline-gated top-level GPU frame coordinator.
-c0b91b6965eaf4158df817e90070200ac731c05069a9a4459ae97e2e4dd8a9dd  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+84e23c6e63c92da0865aa366593af56563776d1793b04a62029def1f0b0ced04  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.4.0: worst-case full-pipeline pre-allocation memory plan.
 5ae2380a71849f77bdd1dbfeaf3d21512913715399025831c1d3fb01b9525996  app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java
