@@ -30,6 +30,7 @@ required = (
     "for (int px = -2; px <= 2; ++px)",
     "coarseVector * 2.0",
     "flowConfidence = vec4(vec2(bestOffset), confidence, bestCost);",
+    "float uniqueness = secondCost < 1.0e5",
 )
 for token in required:
     if token not in SOURCE:

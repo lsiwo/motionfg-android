@@ -121,8 +121,9 @@ void main() {
 
     float variance = patchVariance(center, previousSize, safePatchRadius);
     float textureConfidence = smoothstep(0.0002, 0.008, variance);
-    float uniqueness = clamp((secondCost - bestCost)
-            / max(secondCost, 0.02), 0.0, 1.0);
+    float uniqueness = secondCost < 1.0e5
+            ? clamp((secondCost - bestCost) / max(secondCost, 0.02), 0.0, 1.0)
+            : 0.0;
     float photometricConfidence = 1.0 - smoothstep(0.04, 0.22, bestCost);
     float confidence = clamp(textureConfidence * uniqueness
             * photometricConfidence, 0.0, 1.0);
