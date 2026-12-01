@@ -25,6 +25,7 @@ final class EngineGpuFramePipelineFactory {
             GlTextureState textureState, GlFramebufferState framebufferState,
             int maxTextureSize, long contextGeneration) {
         if (context == null) throw new IllegalArgumentException("Owning EGL context is required");
+        GlContext.ensureCurrent(context, "GPU frame-pipeline factory");
         if (memoryPlan == null) throw new IllegalArgumentException("Frame memory plan is required");
         if (textureState == null || framebufferState == null) {
             throw new IllegalArgumentException("Shared GL state caches are required");

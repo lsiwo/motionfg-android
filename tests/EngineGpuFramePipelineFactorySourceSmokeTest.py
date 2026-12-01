@@ -16,6 +16,7 @@ MEMORY = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java").re
 for token in (
     "static EngineGpuFramePipeline create(GlContext context, EngineGpuFrameMemoryPlan memoryPlan,",
     "if (context == null) throw new IllegalArgumentException(\"Owning EGL context is required\")",
+    "GlContext.ensureCurrent(context, \"GPU frame-pipeline factory\")",
     "context.isContextLost() || causedByContextLoss(failure)",
     "context.markContextLostFromGl()",
     "private static boolean causedByContextLoss(Throwable failure)",
@@ -53,6 +54,7 @@ create_start = FACTORY.index("static EngineGpuFramePipeline create(")
 catch_start = FACTORY.index("} catch (RuntimeException | Error failure)", create_start)
 create_body = FACTORY[create_start:catch_start]
 required_order = (
+    "GlContext.ensureCurrent(context, \"GPU frame-pipeline factory\")",
     "lumaPair.configure(memoryPlan)",
     "pyramidA.configure(memoryPlan.pyramidPlan)",
     "pyramidB.configure(memoryPlan.pyramidPlan)",

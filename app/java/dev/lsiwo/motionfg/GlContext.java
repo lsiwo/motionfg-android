@@ -195,6 +195,15 @@ final class GlContext implements AutoCloseable {
                 + " during " + operation);
     }
 
+    /** Require the exact EGL context expected by a GPU owner on the calling GL thread. */
+    static void ensureCurrent(GlContext expected, String operation) {
+        if (expected == null) throw new IllegalArgumentException("Expected EGL context is required");
+        if (CURRENT_CONTEXT.get() != expected) {
+            throw new IllegalStateException("The owning EGL context is not current on this GL thread during " + operation);
+        }
+        ensureCurrentContextAlive(operation);
+    }
+
     /** Fail before issuing more GLES work when this thread's context is already lost. */
     static void ensureCurrentContextAlive(String operation) {
         if (isCurrentContextLost()) {

@@ -16,6 +16,8 @@ for token in (
     "currentContext.markContextLostFromGl()",
     "static void throwIfContextLost(int error, String operation)",
     "static void checkGlError(int error, String operation)",
+    "static void ensureCurrent(GlContext expected, String operation)",
+    "CURRENT_CONTEXT.get() != expected",
     "static void ensureCurrentContextAlive(String operation)",
     "if (isCurrentContextLost())",
 ):
