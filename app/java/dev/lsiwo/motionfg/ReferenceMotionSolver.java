@@ -72,6 +72,8 @@ final class ReferenceMotionSolver {
     private static final class Match {
         int dx;
         int dy;
+        float subpixelX;
+        float subpixelY;
         float best = INVALID_COST;
         float second = INVALID_COST;
         boolean valid;
@@ -125,6 +127,9 @@ final class ReferenceMotionSolver {
                     int search = levelIndex == levels - 1 ? bound : 2;
                     Match match = search(a, b, x, y, radius, predictedX,
                             predictedY, search, bound);
+                    if (levelIndex == 0 && match.valid) {
+                        refineSubpixel(a, b, x, y, radius, bound, match);
+                    }
                     if (!match.valid) {
                         finalMatch = null;
                         break;
@@ -147,8 +152,8 @@ final class ReferenceMotionSolver {
                                 / Math.max(finalMatch.second, 0.015f));
                 float tileConfidence = clamp01(texture * separation);
 
-                outputDx[outputIndex] = flowX;
-                outputDy[outputIndex] = flowY;
+                outputDx[outputIndex] = flowX + finalMatch.subpixelX;
+                outputDy[outputIndex] = flowY + finalMatch.subpixelY;
                 confidence[outputIndex] = tileConfidence;
                 bestCosts[outputIndex] = finalMatch.best;
                 secondCosts[outputIndex] = finalMatch.second >= INVALID_COST
@@ -190,6 +195,29 @@ final class ReferenceMotionSolver {
             }
         }
         return result;
+    }
+
+    private static void refineSubpixel(Level previous, Level current, int x, int y,
+            int radius, int displacementBound, Match match) {
+        if (match.dx <= -displacementBound || match.dx >= displacementBound
+                || match.dy <= -displacementBound || match.dy >= displacementBound) {
+            return;
+        }
+        float left = patchCost(previous, current, x, y, match.dx - 1, match.dy, radius);
+        float right = patchCost(previous, current, x, y, match.dx + 1, match.dy, radius);
+        float up = patchCost(previous, current, x, y, match.dx, match.dy - 1, radius);
+        float down = patchCost(previous, current, x, y, match.dx, match.dy + 1, radius);
+        match.subpixelX = parabolaOffset(left, match.best, right);
+        match.subpixelY = parabolaOffset(up, match.best, down);
+    }
+
+    private static float parabolaOffset(float left, float center, float right) {
+        if (!Float.isFinite(left) || !Float.isFinite(center) || !Float.isFinite(right)
+                || left < center || right < center) return 0f;
+        float curvature = left + right - 2f * center;
+        if (curvature < 0.002f) return 0f;
+        float offset = 0.5f * (left - right) / curvature;
+        return Math.max(-0.5f, Math.min(0.5f, offset));
     }
 
     private static float patchCost(Level previous, Level current, int centerX,
