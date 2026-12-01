@@ -315,14 +315,22 @@ final class EngineGpuFramePipeline implements AutoCloseable {
             abandonContext();
             return;
         }
+        RuntimeException failure = null;
         if (aggregateWarmupFence != 0L) {
             if (GlContext.isCurrentContextLost()) {
                 abandonContext();
                 return;
             }
-            deleteAggregateWarmupFence("aggregate GPU warm-up fence cleanup");
+            try {
+                deleteAggregateWarmupFence("aggregate GPU warm-up fence cleanup");
+            } catch (RuntimeException fenceCleanupFailure) {
+                if (context.isContextLost() || GlContext.isCurrentContextLost()) {
+                    abandonContext();
+                    throw fenceCleanupFailure;
+                }
+                failure = fenceCleanupFailure;
+            }
         }
-        RuntimeException failure = null;
         failure = closeOne(reconstruction, failure);
         failure = closeOne(consistency, failure);
         failure = closeOne(bidirectionalFlow, failure);
