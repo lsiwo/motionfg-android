@@ -20,6 +20,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
     private final GlTextureState textureState;
     private final GlFramebufferState framebufferState;
     private final int maxTextureSize;
+    private final boolean pqInput;
     private final int[] textures = new int[2];
     private final int[] handle = new int[1];
 
@@ -29,7 +30,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
     private boolean closed;
 
     EngineGpuLumaPair(GlProgram lumaProgram, GlTextureState textureState,
-            GlFramebufferState framebufferState, int maxTextureSize) {
+            GlFramebufferState framebufferState, int maxTextureSize, boolean pqInput) {
         if (lumaProgram == null) throw new IllegalArgumentException("Luma extraction program is required");
         if (textureState == null || textureState.unitCount() <= SOURCE_UNIT) {
             throw new IllegalArgumentException("Texture unit zero must be tracked");
@@ -40,6 +41,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
         this.textureState = textureState;
         this.framebufferState = framebufferState;
         this.maxTextureSize = maxTextureSize;
+        this.pqInput = pqInput;
     }
 
     /** Allocate exactly two full-resolution R8 textures from the preflighted plan. */
@@ -131,6 +133,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
         lumaProgram.texture("source", SOURCE_UNIT, GL_TEXTURE_2D, source);
         lumaProgram.vector("tap", 0.23f / width, 0.23f / height);
         lumaProgram.integer("monochrome", 0);
+        lumaProgram.integer("engineHdr", pqInput ? 1 : 0);
         GlVideo.draw();
     }
 
