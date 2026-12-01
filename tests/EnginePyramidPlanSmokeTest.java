@@ -25,10 +25,10 @@ public final class EnginePyramidPlanSmokeTest {
 
     private static void pixelAndByteBudgetsAreRespected() {
         EnginePyramidPlan plan = EnginePyramidPlan.create(1920, 1080, 6,
-                4096, 300_000L, 300_000L);
+                4096, 600_000L, 600_000L);
         check(plan.levelCount() == 1, "budget should stop before a second level");
-        check(plan.totalPixels <= 300_000L, "pixel budget exceeded");
-        check(plan.totalBytes <= 300_000L, "byte budget exceeded");
+        check(plan.totalPixels <= 600_000L, "pixel budget exceeded");
+        check(plan.totalBytes <= 600_000L, "byte budget exceeded");
     }
 
     private static void tinySourceStopsNaturally() {
