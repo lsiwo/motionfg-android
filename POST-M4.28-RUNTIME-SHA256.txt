@@ -68,7 +68,7 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
 
 # MotionFG Engine 1.4.0: deadline-based scheduling and optional-pass shedding.
-7801cc8677312719b5d9f55ea07836c0bb8af6ac9293da738d1cf3a06633bc9  app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
+cd858eeaae98c1f1adee350e1534d0088506cbf63ad49d865b33b113e6031329  app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
 
 # MotionFG Engine 1.4.0: rolling non-disjoint per-pass GPU timing model.
-59176d5843785cbccd50e83fadd37176b956b315a156ca104812a6470e3cabd4  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
+b468c96aa6681ff697314279a3e5bc76e3955061695ca716f4296c3fbb9198c2  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
