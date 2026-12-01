@@ -309,6 +309,21 @@ final class EngineGpuFlow implements AutoCloseable {
         if (closed) throw new IllegalStateException("Flow backend is closed");
     }
 
+    /** Drop Java-side handles after EGL_CONTEXT_LOST without issuing GLES calls. */
+    void abandonContext() {
+        if (closed) return;
+        java.util.Arrays.fill(flowTextures, 0);
+        flowTextures = new int[0];
+        handle[0] = 0;
+        framebuffer = 0;
+        flowInternalFormat = 0;
+        flowEncoding = 0;
+        plan = null;
+        framebufferState.invalidateAll();
+        textureState.invalidateAll();
+        closed = true;
+    }
+
     @Override public void close() {
         if (closed) return;
         releaseLevels();

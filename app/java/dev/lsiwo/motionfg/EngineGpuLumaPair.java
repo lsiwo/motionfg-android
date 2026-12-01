@@ -210,6 +210,22 @@ final class EngineGpuLumaPair implements AutoCloseable {
         if (closed) throw new IllegalStateException("Luma-pair backend is closed");
     }
 
+    /**
+     * Drop Java-side handles after EGL_CONTEXT_LOST. This method deliberately
+     * performs no GLES calls; a lost context must never receive GL deletes.
+     */
+    void abandonContext() {
+        if (closed) return;
+        textures[0] = textures[1] = 0;
+        handle[0] = 0;
+        framebuffer = 0;
+        width = height = 0;
+        memoryPlan = null;
+        framebufferState.invalidateAll();
+        textureState.invalidateAll();
+        closed = true;
+    }
+
     @Override public void close() {
         if (closed) return;
         releaseTextures();

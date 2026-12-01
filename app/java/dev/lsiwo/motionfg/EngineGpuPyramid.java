@@ -216,6 +216,19 @@ final class EngineGpuPyramid implements AutoCloseable {
         if (closed) throw new IllegalStateException("Pyramid backend is closed");
     }
 
+    /** Drop Java-side handles after EGL_CONTEXT_LOST without issuing GLES calls. */
+    void abandonContext() {
+        if (closed) return;
+        java.util.Arrays.fill(levels, 0);
+        levels = new int[0];
+        handle[0] = 0;
+        framebuffer = 0;
+        plan = null;
+        framebufferState.invalidateAll();
+        textureState.invalidateAll();
+        closed = true;
+    }
+
     @Override public void close() {
         if (closed) return;
         releaseLevels();

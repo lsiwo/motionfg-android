@@ -21,7 +21,7 @@ package dev.lsiwo.motionfg;
  *
  * The Result object is reused. Read it before the next method call.
  */
-final class EngineGpuFramePipeline {
+final class EngineGpuFramePipeline implements AutoCloseable {
     static final class Result {
         private boolean syntheticOutputReady;
         private boolean halfFloatOutput;
@@ -66,6 +66,7 @@ final class EngineGpuFramePipeline {
     private final EngineGpuStageCostModel costModel;
     private final EngineDeadlineScheduler scheduler;
     private final Result result = new Result();
+    private boolean closed;
 
     EngineGpuFramePipeline(EngineGpuFrameMemoryPlan memoryPlan,
             EngineGpuBidirectionalFlow bidirectionalFlow,
@@ -102,8 +103,13 @@ final class EngineGpuFramePipeline {
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
     }
 
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("GPU frame pipeline session is closed");
+    }
+
     /** True only after all mandatory GPU-stage timing windows have at least eight valid samples. */
     boolean timingReady() {
+        ensureOpen();
         return costModel.estimate().ready();
     }
 
@@ -117,6 +123,7 @@ final class EngineGpuFramePipeline {
             int maxBaseDisplacement,
             int coarseSearchRadius, int refineSearchRadius, int patchRadius,
             float alpha, float beta, float minimumConfidence, float phase) {
+        ensureOpen();
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
         if (!timerQueries.isSupported()) return false;
         validateFrameInputs(frameA, frameB, maxBaseDisplacement,
@@ -142,6 +149,7 @@ final class EngineGpuFramePipeline {
             int frameA, int frameB,
             int maxBaseDisplacement, int coarseSearchRadius, int refineSearchRadius,
             int patchRadius, float alpha, float beta, float minimumConfidence, float phase) {
+        ensureOpen();
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
         validateFrameInputs(frameA, frameB, maxBaseDisplacement,
                 coarseSearchRadius, refineSearchRadius, patchRadius,
@@ -195,6 +203,48 @@ final class EngineGpuFramePipeline {
                 consistency.textureAt(0), consistency.reverseTextureAt(0),
                 bidirectionalFlow.forwardFlowEncoding(), bidirectionalFlow.backwardFlowEncoding(),
                 flowRangeAtFullResolution, flowRangeAtFullResolution, phase, timerQueries);
+    }
+
+    /**
+     * Abandon all owned GPU resources after EGL_CONTEXT_LOST. No GLES delete,
+     * query polling or synchronization calls are allowed on this path.
+     */
+    void abandonContext() {
+        if (closed) return;
+        timerQueries.abandonContext();
+        reconstruction.abandonContext();
+        consistency.abandonContext();
+        bidirectionalFlow.abandonContext();
+        costModel.invalidate();
+        closed = true;
+        result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
+    }
+
+    /** Release resources in reverse construction order while the GL context is current. */
+    @Override public void close() {
+        if (closed) return;
+        RuntimeException failure = null;
+        failure = closeOne(reconstruction, failure);
+        failure = closeOne(consistency, failure);
+        failure = closeOne(bidirectionalFlow, failure);
+        failure = closeOne(timerQueries, failure);
+        costModel.invalidate();
+        closed = true;
+        result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
+        if (failure != null) throw failure;
+    }
+
+    private static RuntimeException closeOne(AutoCloseable resource, RuntimeException failure) {
+        try {
+            resource.close();
+        } catch (Exception error) {
+            RuntimeException next = error instanceof RuntimeException
+                    ? (RuntimeException) error
+                    : new IllegalStateException("Could not close GPU pipeline resource", error);
+            if (failure == null) return next;
+            if (failure != next) failure.addSuppressed(next);
+        }
+        return failure;
     }
 
     private static void validateFrameInputs(int frameA, int frameB,

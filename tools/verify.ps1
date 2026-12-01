@@ -181,6 +181,7 @@ try {
         'EngineGpuStageTimingSourceSmokeTest.py',
         'EngineGpuLumaPairSourceSmokeTest.py',
         'EngineGpuFramePipelineSourceSmokeTest.py',
+        'EngineGpuResourceLifecycleSourceSmokeTest.py',
         'GlFramebufferStateSourceSmokeTest.py',
         'GlTextureStateSourceSmokeTest.py',
         'GlProgramStateSourceSmokeTest.py',

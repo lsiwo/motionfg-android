@@ -296,6 +296,21 @@ final class EngineGpuConsistency implements AutoCloseable {
         if (closed) throw new IllegalStateException("Consistency backend is closed");
     }
 
+    /** Drop Java-side handles after EGL_CONTEXT_LOST without issuing GLES calls. */
+    void abandonContext() {
+        if (closed) return;
+        java.util.Arrays.fill(forwardMasks, 0);
+        java.util.Arrays.fill(backwardMasks, 0);
+        forwardMasks = new int[0];
+        backwardMasks = new int[0];
+        handle[0] = 0;
+        framebuffer = 0;
+        plan = null;
+        framebufferState.invalidateAll();
+        textureState.invalidateAll();
+        closed = true;
+    }
+
     @Override public void close() {
         if (closed) return;
         releaseMasks();

@@ -325,6 +325,18 @@ final class EngineGpuReconstruction implements AutoCloseable {
         if (closed) throw new IllegalStateException("Reconstruction backend is closed");
     }
 
+    /** Drop Java-side handles after EGL_CONTEXT_LOST without issuing GLES calls. */
+    void abandonContext() {
+        if (closed) return;
+        handle[0] = 0;
+        framebuffer = 0;
+        outputTexture = 0;
+        width = height = tileSize = outputFormat = 0;
+        framebufferState.invalidateAll();
+        textureState.invalidateAll();
+        closed = true;
+    }
+
     @Override public void close() {
         if (closed) return;
         releaseOutput();

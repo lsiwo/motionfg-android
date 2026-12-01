@@ -7,7 +7,7 @@ package dev.lsiwo.motionfg;
  * GPU resources remain owned by the caller and must share this GL thread/context.
  * Poll timer-query completions once per source pair before calling build().
  */
-final class EngineGpuBidirectionalFlow {
+final class EngineGpuBidirectionalFlow implements AutoCloseable {
     private final EngineGpuFrameMemoryPlan memoryPlan;
     private final EnginePyramidPlan pyramidPlan;
     private final EngineFlowPlan flowPlan;
@@ -17,6 +17,7 @@ final class EngineGpuBidirectionalFlow {
     private final EngineGlesTimerQueryAdapter timerQueries;
     private final int[] lumaA, lumaB;
     private final int[] forwardTextures, backwardTextures;
+    private boolean closed;
 
     EngineGpuBidirectionalFlow(EngineGpuFrameMemoryPlan memoryPlan,
             EngineGpuLumaPair lumaPair, EngineGpuPyramid pyramidA, EngineGpuPyramid pyramidB,
@@ -60,6 +61,7 @@ final class EngineGpuBidirectionalFlow {
     /** Extract R8 luma, build both pyramids and solve both directions as one measured stage. */
     void buildFromColor(int frameA, int frameB, int coarseSearchRadius,
             int refineSearchRadius, int patchRadius, int maxBaseDisplacement) {
+        ensureOpen();
         if (frameA <= 0 || frameB <= 0) {
             throw new IllegalArgumentException("Both color frame textures must be valid");
         }
@@ -91,31 +93,77 @@ final class EngineGpuBidirectionalFlow {
         refreshFlowTextures();
     }
 
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("Bidirectional flow owner is closed");
+    }
+
     private boolean planLevelCountInvalid() {
         return flowPlan.levelCount() == 0 || pyramidPlan.levelCount() == 0;
     }
 
     boolean usesMemoryPlan(EngineGpuFrameMemoryPlan expectedPlan) {
+        ensureOpen();
         return expectedPlan != null && memoryPlan == expectedPlan;
     }
 
-    EngineGpuFrameMemoryPlan memoryPlan() { return memoryPlan; }
-    EngineGpuFlow forwardFlow() { return forwardFlow; }
-    EngineGpuFlow backwardFlow() { return backwardFlow; }
+    EngineGpuFrameMemoryPlan memoryPlan() { ensureOpen(); return memoryPlan; }
+    EngineGpuFlow forwardFlow() { ensureOpen(); return forwardFlow; }
+    EngineGpuFlow backwardFlow() { ensureOpen(); return backwardFlow; }
 
     /** Reused texture-handle arrays for EngineGpuConsistency; callers must not mutate them. */
-    int[] forwardFlowTextures() { return forwardTextures; }
-    int[] backwardFlowTextures() { return backwardTextures; }
-    int forwardFlowEncoding() { return forwardFlow.usesEncodedFlow() ? 1 : 0; }
-    int backwardFlowEncoding() { return backwardFlow.usesEncodedFlow() ? 1 : 0; }
+    int[] forwardFlowTextures() { ensureOpen(); return forwardTextures; }
+    int[] backwardFlowTextures() { ensureOpen(); return backwardTextures; }
+    int forwardFlowEncoding() { ensureOpen(); return forwardFlow.usesEncodedFlow() ? 1 : 0; }
+    int backwardFlowEncoding() { ensureOpen(); return backwardFlow.usesEncodedFlow() ? 1 : 0; }
 
-    int levelCount() { return flowPlan.levelCount(); }
-    int tileSize() { return flowPlan.tileSize; }
-    int sourceWidth() { return pyramidPlan.sourceWidth; }
-    int sourceHeight() { return pyramidPlan.sourceHeight; }
-    EngineFlowPlan flowPlan() { return flowPlan; }
+    int levelCount() { ensureOpen(); return flowPlan.levelCount(); }
+    int tileSize() { ensureOpen(); return flowPlan.tileSize; }
+    int sourceWidth() { ensureOpen(); return pyramidPlan.sourceWidth; }
+    int sourceHeight() { ensureOpen(); return pyramidPlan.sourceHeight; }
+    EngineFlowPlan flowPlan() { ensureOpen(); return flowPlan; }
     boolean usesTimerQueries(EngineGlesTimerQueryAdapter expected) {
+        ensureOpen();
         return timerQueries != null && timerQueries == expected;
+    }
+
+    /** Abandon every owned GPU resource after context loss without issuing GL calls. */
+    void abandonContext() {
+        if (closed) return;
+        backwardFlow.abandonContext();
+        forwardFlow.abandonContext();
+        pyramidB.abandonContext();
+        pyramidA.abandonContext();
+        lumaPair.abandonContext();
+        java.util.Arrays.fill(lumaA, 0);
+        java.util.Arrays.fill(lumaB, 0);
+        java.util.Arrays.fill(forwardTextures, 0);
+        java.util.Arrays.fill(backwardTextures, 0);
+        closed = true;
+    }
+
+    /** Release owned GPU resources in reverse construction order while the context is alive. */
+    @Override public void close() {
+        if (closed) return;
+        RuntimeException failure = null;
+        try { backwardFlow.close(); } catch (RuntimeException error) { failure = error; }
+        try { forwardFlow.close(); } catch (RuntimeException error) {
+            if (failure == null) failure = error; else if (failure != error) failure.addSuppressed(error);
+        }
+        try { pyramidB.close(); } catch (RuntimeException error) {
+            if (failure == null) failure = error; else if (failure != error) failure.addSuppressed(error);
+        }
+        try { pyramidA.close(); } catch (RuntimeException error) {
+            if (failure == null) failure = error; else if (failure != error) failure.addSuppressed(error);
+        }
+        try { lumaPair.close(); } catch (RuntimeException error) {
+            if (failure == null) failure = error; else if (failure != error) failure.addSuppressed(error);
+        }
+        java.util.Arrays.fill(lumaA, 0);
+        java.util.Arrays.fill(lumaB, 0);
+        java.util.Arrays.fill(forwardTextures, 0);
+        java.util.Arrays.fill(backwardTextures, 0);
+        closed = true;
+        if (failure != null) throw failure;
     }
 
     private void refreshFlowTextures() {
