@@ -71,8 +71,7 @@ Do not use average FPS alone. Do not claim a performance win until physical-devi
 
 - [x] E0: branch isolation and architecture contract.
 - [x] E1: deterministic reference motion solver and synthetic test suite.
-- [~] E2: bounded anti-aliased GPU luminance pyramid and allocation policy.
-- E2: GPU luma pyramid and coarse-to-fine solver.
+- [~] E2: GPU luma pyramid, budgeted allocation and coarse-to-fine solver.
 - E3: confidence, forward/backward consistency and occlusion maps.
 - E4: bidirectional reconstruction and temporal quality guards.
 - E5: deadline-aware scheduler and telemetry.
