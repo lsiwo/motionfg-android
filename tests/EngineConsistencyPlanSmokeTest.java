@@ -17,7 +17,7 @@ final class EngineConsistencyPlanSmokeTest {
 
         EnginePyramidPlan tinyPyramid = EnginePyramidPlan.create(1, 1, 1, 64, 16L, 16L);
         EngineFlowPlan tinyFlow = EngineFlowPlan.create(tinyPyramid, 8, 64, 2L, 16L);
-        EngineConsistencyPlan tiny = EngineConsistencyPlan.create(tinyFlow, 20L);
+        EngineConsistencyPlan tiny = EngineConsistencyPlan.create(tinyFlow, 24L);
         check(tiny.maskBytes == 8L && tiny.totalBytes == 24L, "single-cell budget must be exact");
         System.out.println("EngineConsistencyPlan smoke tests passed.");
     }
