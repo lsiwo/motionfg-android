@@ -14,6 +14,7 @@ final class EngineDeadlineSchedulerTest {
         staleAndInvalidSourceTimestampsAreRejected();
         overflowMustFailClosed();
         invalidCostsAreRejectedAndDecisionIsReused();
+        measuredPlanRequiresWarmGpuCostsAndSeparateReserves();
         System.out.println("EngineDeadlineScheduler tests passed.");
     }
 
@@ -117,6 +118,42 @@ final class EngineDeadlineSchedulerTest {
                 SOURCE, MAX_AGE, 0L, 1L, 1L, 0L, 0L, 1L));
         expectFailure(() -> scheduler.plan(NOW, NOW + 10_000_000L,
                 SOURCE, MAX_AGE, 1L, 1L, 1L, -1L, 0L, 1L));
+    }
+
+
+    private static void measuredPlanRequiresWarmGpuCostsAndSeparateReserves() {
+        EngineGpuStageCostModel model = new EngineGpuStageCostModel();
+        model.configure(1920, 1080, 0, 1L);
+        EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
+        EngineDeadlineScheduler.Decision d = scheduler.planMeasured(NOW, NOW + 10_000_000L,
+                SOURCE, MAX_AGE, model.estimate(), 2_000_000L, 2_000_000L);
+        check(!d.syntheticAllowed()
+                && d.reason() == EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP,
+                "unwarmed GPU timing model must fail closed");
+
+        record(model, EngineGpuStageCostModel.BIDIRECTIONAL_FLOW, 2_000_000L);
+        record(model, EngineGpuStageCostModel.CONSISTENCY, 1_000_000L);
+        record(model, EngineGpuStageCostModel.RECONSTRUCTION, 1_000_000L);
+        EngineGpuStageCostModel.Estimate costs = model.estimate();
+        check(costs.ready(), "mandatory GPU pass measurements must warm the model");
+        d = scheduler.planMeasured(NOW, NOW + 9_000_000L, SOURCE, MAX_AGE,
+                costs, 2_000_000L, 2_000_000L);
+        check(d.syntheticAllowed() && !d.runFineRefinement() && !d.runHoleFill(),
+                "measured mandatory stages plus separate reserves should fit exactly");
+        check(d.workDeadlineNanos() == NOW + 5_000_000L,
+                "work deadline must reserve both CPU submission and presentation time");
+
+        d = scheduler.planMeasured(NOW, NOW + 8_999_999L, SOURCE, MAX_AGE,
+                costs, 2_000_000L, 2_000_000L);
+        check(!d.syntheticAllowed(), "one nanosecond short must reject the measured plan");
+        expectFailure(() -> scheduler.planMeasured(NOW, NOW + 10_000_000L, SOURCE, MAX_AGE,
+                costs, 0L, 2_000_000L));
+    }
+
+    private static void record(EngineGpuStageCostModel model, int stage, long nanos) {
+        for (int i = 0; i < EngineGpuStageCostModel.MIN_SAMPLES; i++) {
+            model.recordGpuDurationNanos(stage, nanos, false);
+        }
     }
 
     private static EngineDeadlineScheduler.Decision plan(EngineDeadlineScheduler scheduler,

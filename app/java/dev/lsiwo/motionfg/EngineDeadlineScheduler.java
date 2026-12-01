@@ -12,6 +12,7 @@ package dev.lsiwo.motionfg;
 final class EngineDeadlineScheduler {
     enum Reason {
         READY,
+        COST_MODEL_WARMING_UP,
         DEADLINE_EXPIRED,
         INVALID_SOURCE_TIMESTAMP,
         SOURCE_TOO_OLD,
@@ -39,6 +40,29 @@ final class EngineDeadlineScheduler {
     }
 
     private final Decision decision = new Decision();
+
+    /**
+     * Plans from completed GPU timing estimates. CPU command-submission reserve
+     * and presentation reserve are separate from GPU pass durations. The cost
+     * model must be warmed up for every mandatory stage; otherwise fail closed.
+     */
+    Decision planMeasured(long nowNanos, long presentationDeadlineNanos,
+            long sourceTimestampNanos, long maxSourceAgeNanos,
+            EngineGpuStageCostModel.Estimate costs,
+            long cpuSubmissionReserveNanos, long presentationReserveNanos) {
+        clearDecision();
+        if (costs == null || !costs.ready()) {
+            decision.reason = Reason.COST_MODEL_WARMING_UP;
+            return decision;
+        }
+        if (cpuSubmissionReserveNanos <= 0L || presentationReserveNanos <= 0L) {
+            throw new IllegalArgumentException("CPU submission and presentation reserves must be positive");
+        }
+        long reserve = saturatingAdd(cpuSubmissionReserveNanos, presentationReserveNanos);
+        return plan(nowNanos, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos,
+                costs.flowNanos(), costs.consistencyNanos(), costs.reconstructionNanos(),
+                costs.fineNanos(), costs.holeFillNanos(), reserve);
+    }
 
     /**
      * All times are in the same monotonic nanosecond clock domain.
