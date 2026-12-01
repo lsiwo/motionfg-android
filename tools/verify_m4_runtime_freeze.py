@@ -25,6 +25,7 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java",
     "app/java/dev/lsiwo/motionfg/EngineFlowPlan.java",
     "app/java/dev/lsiwo/motionfg/EngineGpuFlow.java",
+    "app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java",
     "app/assets/shaders/engine_pyramid.frag",
     "app/assets/shaders/engine_flow.frag",
 }
