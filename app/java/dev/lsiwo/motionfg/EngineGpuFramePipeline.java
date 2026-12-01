@@ -113,9 +113,20 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         GlContext.ensureCurrent(context, "GPU frame pipeline");
     }
 
-    /** True after either all per-pass windows or the aggregate warm-up window has eight valid samples. */
+    /**
+     * Live application integration is allowed only when the driver exposes the
+     * non-blocking timer-query path. The aggregate fence fallback is reserved for
+     * explicit offline calibration and is never invoked by MotionEngine.
+     */
+    boolean canWarmupWithoutBlocking() {
+        ensureOpen();
+        return timerQueries.isSupported();
+    }
+
+    /** Poll completed timer queries without waiting before checking the rolling model. */
     boolean timingReady() {
         ensureOpen();
+        timerQueries.poll();
         return costModel.estimate().ready();
     }
 
