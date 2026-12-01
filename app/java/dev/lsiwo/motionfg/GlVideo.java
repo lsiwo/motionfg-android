@@ -1183,6 +1183,57 @@ final class GlVideo implements AutoCloseable {
         }
     }
 
+    /**
+     * Return 1 when the experimental frame was drawn, 0 when a genuine source frame
+     * must be shown for warm-up/deadline safety, and -1 when the legacy renderer should
+     * take over after the experimental backend was disabled.
+     */
+    private int drawExperimentalSafely(int prior, int slot, float phase, int w, int h,
+            boolean staged, long presentationDeadlineNs, long maxSourceAgeNs) {
+        long startedNs = System.nanoTime();
+        try {
+            EngineGpuFramePipeline pipeline = experimentalPipeline;
+            if (pipeline == null) return -1;
+            EngineGpuFramePipeline.Result result = pipeline.buildRealtime(
+                    startedNs, presentationDeadlineNs, frameArrivalNs[slot], maxSourceAgeNs,
+                    1_500_000L, 1_500_000L,
+                    colors[prior], colors[slot],
+                    processingProfile == CaptureProfile.PERFORMANCE ? 32 : 48,
+                    4, 2, 1, 1.5f, 0.04f, 0.22f, phase);
+            if (!result.syntheticOutputReady()) {
+                warpSubmitNs = System.nanoTime() - startedNs;
+                return 0;
+            }
+            if (egl.mode != GlContext.SDR && !result.usesHalfFloatOutput()) {
+                disableExperimentalEngine("HDR reconstruction target is not half-float renderable", null);
+                return -1;
+            }
+            // The engine renders into its private reusable FBO. Rebind the actual
+            // presentation target before sampling that texture into the EGL surface.
+            if (staged) {
+                if (stage[0] == 0) throw new IllegalStateException("Presentation stage is unavailable");
+                target(stage[0], w, h);
+            } else {
+                bindDefaultFramebuffer(w, h);
+            }
+            prepareImage(result.outputTexture(), egl.mode);
+            draw();
+            int error = glGetError();
+            throwIfContextLost(error);
+            if (error != GL_NO_ERROR) {
+                throw new IllegalStateException("MotionFG 1.4 presentation failed (GL 0x"
+                        + Integer.toHexString(error) + ")");
+            }
+            warpSubmitNs = System.nanoTime() - startedNs;
+            return 1;
+        } catch (RuntimeException failure) {
+            rethrowIfContextLost(failure);
+            disableExperimentalEngine("frame-generation submission failed", failure);
+            warpSubmitNs = System.nanoTime() - startedNs;
+            return -1;
+        }
+    }
+
     boolean ensureStage(int w, int h) {
         if (stageSize.matches(w, h)) return stage[0] != 0;
         discardStage();
