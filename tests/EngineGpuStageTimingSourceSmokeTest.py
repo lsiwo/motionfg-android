@@ -64,7 +64,7 @@ for source, token in (
         raise SystemExit(f"GPU owner plan identity guard is missing: {token}")
 
 for source, method, end_marker in (
-    (PAIR, "void build(", "EngineGpuFlow forwardFlow()"),
+    (PAIR, "void buildFromColor(", "private void buildFromLuma("),
     (CONSISTENCY, "void buildMeasured(", "private void drawMask("),
     (RECONSTRUCTION, "int buildMeasured(", "int outputTexture()"),
 ):
