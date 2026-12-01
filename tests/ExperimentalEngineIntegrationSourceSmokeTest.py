@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Source contract for the opt-in MotionFG 1.4 renderer integration."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+def read(relative: str) -> str:
+    return (ROOT / relative).read_text(encoding="utf-8")
+
+SETTINGS = read("app/java/dev/lsiwo/motionfg/RenderSettings.java")
+ACTIVITY = read("app/kotlin/dev/lsiwo/motionfg/MainActivity.kt")
+UI = read("app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt")
+ENGINE = read("app/java/dev/lsiwo/motionfg/MotionEngine.java")
+VIDEO = read("app/java/dev/lsiwo/motionfg/GlVideo.java")
+PIPELINE = read("app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java")
+FACTORY = read("app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java")
+LUMA_PAIR = read("app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java")
+LUMA_SHADER = read("app/assets/shaders/luma.frag")
+
+def require(source: str, token: str, description: str) -> None:
+    if token not in source:
+        raise SystemExit(f"Experimental engine integration guard failed: {description}; missing {token!r}")
+
+# The preview must be opt-in and survive preferences/service intent round-trips.
+require(SETTINGS, 'static final String EXPERIMENTAL_ENGINE = "experimental_motionfg_engine_14"', "preference key")
+require(SETTINGS, "p.getBoolean(EXPERIMENTAL_ENGINE, false)", "preview defaults off in preferences")
+require(SETTINGS, "i.getBooleanExtra(EXPERIMENTAL_ENGINE, false)", "preview defaults off in service intents")
+require(SETTINGS, ".putExtra(VSYNC, vsync).putExtra(EXPERIMENTAL_ENGINE, experimentalEngine)", "preview intent round-trip")
+require(ACTIVITY, "experimentalEngine = settings.experimentalEngine", "activity state binding")
+require(UI, "RenderSettings.EXPERIMENTAL_ENGINE", "user-facing engine switch")
+require(UI, "state.experimentalEngine", "controlled switch state")
+
+# Both cold start and active-session preference changes must reach the GPU thread.
+require(ENGINE, "experimentalEngineEnabled = settings.experimentalEngine && !demo", "session startup setting")
+require(ENGINE, "if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true))", "initial EGL context setup")
+require(ENGINE, "changed.experimentalEngine && !demo", "live settings update")
+require(ENGINE, "gpu.setExperimentalEngineEnabled(experimentalEngineEnabled)", "live backend switch")
+require(ENGINE, "GPU context recovered", "context recovery path")
+require(ENGINE, "presentStartedNs + frameBudgetNs, maxSourceAgeNs", "absolute output deadline propagation")
+
+# GlVideo owns all experimental GL resources and keeps the 1.3.0 renderer as rollback.
+require(VIDEO, "boolean setExperimentalEngineEnabled(boolean enabled)", "GPU-thread-only backend switch")
+require(VIDEO, "EngineGpuFrameMemoryPlan.create(", "pre-allocation memory budget")
+require(VIDEO, "EngineGpuFramePipelineFactory.create(", "all-or-nothing GPU resource construction")
+require(VIDEO, "experimentalPipeline.canWarmupWithoutBlocking()", "non-blocking query support gate")
+require(VIDEO, "calibratePairAndDiscardSynthetic(", "source-pair calibration")
+require(VIDEO, "private int drawExperimentalSafely(", "deadline-gated frame output")
+require(VIDEO, "return 0;", "source-frame fallback while warming or missing a deadline")
+require(VIDEO, "return -1;", "legacy renderer fallback after a backend fault")
+require(VIDEO, "estimateLegacy(prior, slot)", "legacy flow reconstruction remains available")
+require(VIDEO, "frameArrivalNs[slot] = System.nanoTime()", "monotonic source timestamp")
+require(VIDEO, "releaseExperimentalPipeline();", "resource teardown on resize/close")
+
+# No GPU wait is permitted in live engine submission. Blocking is kept out of its hot path.
+live_start = VIDEO.index("private int drawExperimentalSafely(")
+live_end = VIDEO.index("boolean ensureStage(", live_start)
+live_output = VIDEO[live_start:live_end]
+for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync("):
+    if forbidden in live_output:
+        raise SystemExit(f"Live MotionFG 1.4 output must not block on GPU completion: {forbidden}")
+realtime_start = PIPELINE.index("Result buildRealtime(")
+realtime_end = PIPELINE.index("private int runMeasuredStages(", realtime_start)
+realtime = PIPELINE[realtime_start:realtime_end]
+for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync("):
+    if forbidden in realtime:
+        raise SystemExit(f"Realtime frame pipeline must not wait on GPU: {forbidden}")
+
+# PQ motion extraction uses decoded linear BT.2020; legacy 1.3.0 resets the shader mode.
+require(LUMA_PAIR, "private final boolean pqInput", "source transfer metadata")
+require(LUMA_PAIR, 'lumaProgram.integer("engineHdr", pqInput ? 1 : 0)', "PQ luma mode")
+require(LUMA_SHADER, "pqLinear(a)", "PQ decoding before flow estimation")
+require(LUMA_SHADER, "luminance2020(average)", "linear BT.2020 luma")
+require(VIDEO, 'luma.integer("engineHdr", 0)', "legacy luma state reset")
+require(FACTORY, "context.mode == GlContext.PQ", "PQ transfer selection")
+
+print("Experimental MotionFG 1.4 integration source checks passed: opt-in persistence, startup/live/recovery wiring, deadline gate, non-blocking hot path, legacy fallback and PQ luminance.")
