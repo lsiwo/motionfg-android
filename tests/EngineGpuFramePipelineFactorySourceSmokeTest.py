@@ -73,14 +73,24 @@ if catch_body.index("closeOnFailure(reconstruction, failure)") > catch_body.inde
 if catch_body.index("closeOnFailure(bidirectionalFlow, failure)") > catch_body.index("closeOnFailure(timerQueries, failure)"):
     raise SystemExit("Timer-query resources must be released after all rendering resources")
 
+context_loss_end = catch_body.index("} else {")
+context_loss_body = catch_body[:context_loss_end]
+normal_rollback_body = catch_body[context_loss_end:]
 if not (
-    catch_body.index("closeOnFailure(reconstruction, failure)")
-    < catch_body.index("closeOnFailure(consistency, failure)")
-    < catch_body.index("if (bidirectionalFlow != null)")
-    < catch_body.index("closeOnFailure(bidirectionalFlow, failure)")
-    < catch_body.index("closeOnFailure(timerQueries, failure)")
+    "abandon(reconstruction)" in context_loss_body
+    and "abandon(consistency)" in context_loss_body
+    and "bidirectionalFlow.abandonContext()" in context_loss_body
+    and "timerQueries.abandonContext()" in context_loss_body
 ):
-    raise SystemExit("Factory rollback must always close reconstruction and consistency before the shared flow graph")
+    raise SystemExit("Context-loss rollback must abandon every GL owner without deletion calls")
+if not (
+    normal_rollback_body.index("closeOnFailure(reconstruction, failure)")
+    < normal_rollback_body.index("closeOnFailure(consistency, failure)")
+    < normal_rollback_body.index("if (bidirectionalFlow != null)")
+    < normal_rollback_body.index("closeOnFailure(bidirectionalFlow, failure)")
+    < normal_rollback_body.index("closeOnFailure(timerQueries, failure)")
+):
+    raise SystemExit("Normal rollback must close resources in reverse dependency order")
 
 if "if (context.isContextLost())" not in FACTORY:
     raise SystemExit("Factory rollback must abandon GL handles after EGL context loss")
