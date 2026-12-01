@@ -55,7 +55,8 @@ final class EngineGpuFramePipelineFactory {
 
         try {
             lumaPair = new EngineGpuLumaPair(
-                    lumaProgram, textureState, framebufferState, maxTextureSize);
+                    lumaProgram, textureState, framebufferState, maxTextureSize,
+                    context.mode == GlContext.PQ);
             lumaPair.configure(memoryPlan);
 
             pyramidA = new EngineGpuPyramid(
