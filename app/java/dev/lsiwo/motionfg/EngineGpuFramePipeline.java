@@ -10,16 +10,15 @@ package dev.lsiwo.motionfg;
  * GL thread/context as every supplied GPU owner.
  *
  * Realtime mode fails closed until measured GPU costs are warm and the mandatory
- * stages plus CPU/presentation reserves fit before the deadline. Drivers without
- * per-pass timer queries use a bounded, blocking full-pipeline warm-up sample;
- * realtime generation itself never blocks on GPU completion. All timestamps
- * must use the same System.nanoTime() monotonic clock domain. The final completion
- * timestamp is checked again after GPU submission so an overrun never returns a
- * presentable synthetic frame. Warm-up is an
- * explicit offline/controlled operation: it executes the full pipeline to collect
- * timer samples but deliberately does not publish or return the synthetic output.
- * Do not call warm-up inside a latency-sensitive game loop; display genuine source
- * frames while collecting samples in a controlled calibration session.
+ * stages plus CPU/presentation reserves fit before the deadline. Per-pass GPU
+ * timer queries are preferred; drivers without the extension use a GLES 3.0 sync
+ * fence polled with timeout=0 on later frame boundaries. Neither warm-up nor realtime
+ * generation waits synchronously for GPU completion. All timestamps use the same
+ * System.nanoTime() monotonic clock domain. The final completion timestamp is checked
+ * again after GPU submission so an overrun never returns a presentable synthetic frame.
+ * Warm-up executes the full pipeline to collect timing samples but deliberately does
+ * not publish the synthetic output; genuine source frames remain visible until the
+ * rolling cost model is ready.
  *
  * The Result object is reused. Read it before the next method call.
  */
