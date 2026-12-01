@@ -19,6 +19,8 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/CaptureScope.java",
     "app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java",
     "app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java",
+    "app/java/dev/lsiwo/motionfg/EngineWorkPlan.java",
+    "app/java/dev/lsiwo/motionfg/ReferenceMotionSolver.java",
 }
 REMOVED_RUNTIME_PATHS = {
     "app/assets/shaders/fsr_easu.frag",
