@@ -39,20 +39,20 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 7951c68290f1b2006fdb6d1c80409d3b4dee8e1974ab928ce9eca6fa474bca99  app/assets/shaders/engine_pyramid.frag
 
 # Motion FG Engine 1.4.0: GL resource owner for the budgeted GLES luma pyramid.
-f4565665a1014518d3e09ae191ed098de9bae32708465f2ce0594df8ed5249a8  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
+572e3a5ac33530bbdcd1aa18ce49f808084f291cbb79fb7717c1755aafaadfce  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
 
 # MotionFG Engine 1.4.0: bounded coarse-to-fine tile motion shader.
 14bbb630a6e7167ebca97e1f3a0182eadc402587f9b026edd23e23c3dc3387d0  app/assets/shaders/engine_flow.frag
 
 7313e639b04e36a3781375038c94c5b8bc839fe520c216c2fcde79d965861c24  app/java/dev/lsiwo/motionfg/EngineFlowPlan.java
-889e30b96caf910c04b05468eecf3d9c1f01e95235720448ce47a1524995b893  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
+741353d0895bb7b4e47f7e0129df012c6b9e988d432fdb8819dff6f0596157bd  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
 
 # MotionFG Engine 1.4.0: CPU reference for forward/backward flow consistency.
 52170db9946d50dbd8b3ff1296816eec6567b56768a277e92e3819a119bb64ae  app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java
 
 # MotionFG Engine 1.4.0: bounded bidirectional consistency memory and GLES reliability-mask pass.
 6cfa1dfbe96cd579ca475f277d9bd013bbace759823fe5c7503e11e7f64067ca  app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java
-c942e94cac118697be2a4329574a9e815c12b4bc6ed9eb212cf70d86a0f00bcd  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
+c988096ec772490fc12cfb2b177964ffc33f2be146774bf995348e094cdd04a2  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
 a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/shaders/engine_consistency.frag
 
 # MotionFG Engine 1.4.0: phase-aware bidirectional reconstruction reference.
@@ -62,7 +62,7 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 23cb3cb69841d0868f02737702039b112011ab87072a7d23612516cfa6191e67  app/assets/shaders/engine_reconstruct.frag
 
 # MotionFG Engine 1.4.0: reusable GLES bidirectional reconstruction target owner.
-ea8202419260d44f5e986bc52d46d62de40d5b0fbd01d0ffadfa6ddba5392995  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
+d7151e2e6e64e3de693bc2da0c6cfa5e277711bcceece8f8320137183b75a381  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
 
 # MotionFG Engine 1.4.0: conservative temporal-history validity gate.
 df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
@@ -74,22 +74,22 @@ f0f50824a541c25a422a18d5d56dc266166e7fbbdfea8646e1741f4936362c23  app/java/dev/l
 9dd90d8369ab58ce0d73097b9ab9f3c1b14266993c324bb51cf7f64691ad993b  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
 
 # MotionFG Engine 1.4.0: optional non-blocking GLES disjoint timer-query adapter.
-5be9f608728945f63f36c0d75b5cc1e1e142c7150cae8b8462419da549ba150b  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
+8e88891c38c6af02c726c8ca006756de1b379e85aaf695442470dc48a1e94100  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
 
 # MotionFG Engine 1.4.0: measured bidirectional flow stage coordinator.
 edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.4.0: deadline-gated top-level GPU frame coordinator.
-7605655a5ea5724fd1b84c35b7c256c5fa0395bb81564e51e5094edc822ce71b  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+0ad1756d823f91443b42ad2fa80665d987422aa3b2d51d09ec4b24f65f3c3113  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.4.0: worst-case full-pipeline pre-allocation memory plan.
 5ae2380a71849f77bdd1dbfeaf3d21512913715399025831c1d3fb01b9525996  app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java
 
 # MotionFG Engine 1.4.0: preallocated full-resolution color-to-R8 luma pair.
-32b17798369337765b460edea2dbfa4b46bb256effef4141f544df0fe561a7f4  app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java
+848a7d110ca324a830693fc52331736bb9c6cf22534b63128656a979f0772e20  app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java
 
 # MotionFG Engine 1.4.0: opt-in, all-or-nothing GPU pipeline factory.
-49f0d24261821093720bbeef03e7e4a9f55b923053239599e72eab05a6f9e3c3  app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java
+5a509e947955fbeeef1dfd42447cc09b50908ee8ae71d8c3f0f1ddd643a7f253  app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java
 
 
 # MotionFG Engine 1.4.0: EGL context-loss propagation and safe GPU owner teardown.
