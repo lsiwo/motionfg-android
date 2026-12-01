@@ -77,8 +77,15 @@ if "context.isContextLost() || causedByContextLoss(failure)" not in factory:
     raise SystemExit("Factory rollback misses context loss carried by a typed GL failure")
 if "context.markContextLostFromGl()" not in factory:
     raise SystemExit("Factory does not persist GL context loss on its EGL owner")
-if "if (!GlContext.isCurrentContextLost())" not in pipeline or "throwIfContextLost" not in pipeline:
-    raise SystemExit("Calibration fence cleanup can touch a lost EGL context")
+close_start = pipeline.index("@Override public void close()")
+close_end = pipeline.index("\n    }", close_start)
+close_body = pipeline[close_start:close_end]
+if "if (context.isContextLost())" not in close_body and "if (GlContext.isCurrentContextLost())" not in close_body:
+    raise SystemExit("Frame pipeline close must abandon resources before issuing GL calls on a lost context")
+if "deleteAggregateWarmupFence(\"aggregate GPU warm-up fence cleanup\")" not in close_body:
+    raise SystemExit("Frame pipeline close must release a pending calibration fence on a live context")
+if "GlContext.checkGlError(android.opengl.GLES30.glGetError(), operation)" not in pipeline:
+    raise SystemExit("Calibration fence deletion must surface EGL loss after glDeleteSync")
 if "private final GlContext context" not in pipeline:
     raise SystemExit("Frame pipeline does not retain its owning EGL context")
 ensure_start = pipeline.index("private void ensureOpen()")
