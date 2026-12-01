@@ -8,34 +8,43 @@ package dev.lsiwo.motionfg;
  * Poll timer-query completions once per source pair before calling build().
  */
 final class EngineGpuBidirectionalFlow {
+    private final EngineGpuFrameMemoryPlan memoryPlan;
     private final EnginePyramidPlan pyramidPlan;
     private final EngineFlowPlan flowPlan;
+    private final EngineGpuLumaPair lumaPair;
     private final EngineGpuPyramid pyramidA, pyramidB;
     private final EngineGpuFlow forwardFlow, backwardFlow;
     private final EngineGlesTimerQueryAdapter timerQueries;
     private final int[] lumaA, lumaB;
     private final int[] forwardTextures, backwardTextures;
 
-    EngineGpuBidirectionalFlow(EnginePyramidPlan pyramidPlan, EngineFlowPlan flowPlan,
-            EngineGpuPyramid pyramidA, EngineGpuPyramid pyramidB,
+    EngineGpuBidirectionalFlow(EngineGpuFrameMemoryPlan memoryPlan,
+            EngineGpuLumaPair lumaPair, EngineGpuPyramid pyramidA, EngineGpuPyramid pyramidB,
             EngineGpuFlow forwardFlow, EngineGpuFlow backwardFlow,
             EngineGlesTimerQueryAdapter timerQueries) {
-        if (pyramidPlan == null || flowPlan == null || pyramidA == null || pyramidB == null
+        if (memoryPlan == null || lumaPair == null || pyramidA == null || pyramidB == null
                 || forwardFlow == null || backwardFlow == null) {
-            throw new IllegalArgumentException("Bidirectional flow plans and GPU owners are required");
+            throw new IllegalArgumentException("Frame memory plan, luma owner and GPU owners are required");
+        }
+        EnginePyramidPlan pyramidPlan = memoryPlan.pyramidPlan;
+        EngineFlowPlan flowPlan = memoryPlan.flowPlan;
+        if (!lumaPair.isConfiguredFor(memoryPlan)) {
+            throw new IllegalArgumentException("Full-resolution luma targets must use the supplied memory plan");
         }
         if (pyramidA == pyramidB || forwardFlow == backwardFlow) {
             throw new IllegalArgumentException("A/B pyramids and forward/backward flow owners must be distinct");
         }
         if (!pyramidA.isConfiguredFor(pyramidPlan) || !pyramidB.isConfiguredFor(pyramidPlan)) {
-            throw new IllegalArgumentException("Both luma pyramids must use the supplied pyramid plan");
+            throw new IllegalArgumentException("Both luma pyramids must use the supplied memory plan");
         }
         if (!forwardFlow.isConfiguredFor(flowPlan) || !backwardFlow.isConfiguredFor(flowPlan)) {
-            throw new IllegalArgumentException("Both flow owners must use the supplied flow plan");
+            throw new IllegalArgumentException("Both flow owners must use the supplied memory plan");
         }
         validatePlans(pyramidPlan, flowPlan);
+        this.memoryPlan = memoryPlan;
         this.pyramidPlan = pyramidPlan;
         this.flowPlan = flowPlan;
+        this.lumaPair = lumaPair;
         this.pyramidA = pyramidA;
         this.pyramidB = pyramidB;
         this.forwardFlow = forwardFlow;
@@ -48,29 +57,49 @@ final class EngineGpuBidirectionalFlow {
         refreshFlowTextures();
     }
 
-    /** Source textures are full-resolution R8 luma; search settings are symmetric. */
-    void build(int sourceLumaA, int sourceLumaB, int coarseSearchRadius,
+    /** Extract R8 luma, build both pyramids and solve both directions as one measured stage. */
+    void buildFromColor(int frameA, int frameB, int coarseSearchRadius,
             int refineSearchRadius, int patchRadius, int maxBaseDisplacement) {
-        if (sourceLumaA <= 0 || sourceLumaB <= 0) {
-            throw new IllegalArgumentException("Both source luma textures must be valid");
+        if (frameA <= 0 || frameB <= 0) {
+            throw new IllegalArgumentException("Both color frame textures must be valid");
         }
         boolean measured = timerQueries != null
                 && timerQueries.begin(EngineGpuStageCostModel.BIDIRECTIONAL_FLOW);
         try {
-            pyramidA.build(sourceLumaA);
-            pyramidB.build(sourceLumaB);
-            fillLumaLevels(sourceLumaA, pyramidA, lumaA);
-            fillLumaLevels(sourceLumaB, pyramidB, lumaB);
-            forwardFlow.build(lumaA, lumaB, coarseSearchRadius,
+            lumaPair.build(frameA, frameB);
+            buildFromLuma(lumaPair.textureA(), lumaPair.textureB(), coarseSearchRadius,
                     refineSearchRadius, patchRadius, maxBaseDisplacement);
-            backwardFlow.build(lumaB, lumaA, coarseSearchRadius,
-                    refineSearchRadius, patchRadius, maxBaseDisplacement);
-            refreshFlowTextures();
         } finally {
             if (measured) timerQueries.end();
         }
     }
 
+    private void buildFromLuma(int sourceLumaA, int sourceLumaB, int coarseSearchRadius,
+            int refineSearchRadius, int patchRadius, int maxBaseDisplacement) {
+        if (sourceLumaA <= 0 || sourceLumaB <= 0) {
+            throw new IllegalArgumentException("Both source luma textures must be valid");
+        }
+        if (planLevelCountInvalid()) throw new IllegalStateException("Flow owners are not configured");
+        pyramidA.build(sourceLumaA);
+        pyramidB.build(sourceLumaB);
+        fillLumaLevels(sourceLumaA, pyramidA, lumaA);
+        fillLumaLevels(sourceLumaB, pyramidB, lumaB);
+        forwardFlow.build(lumaA, lumaB, coarseSearchRadius,
+                refineSearchRadius, patchRadius, maxBaseDisplacement);
+        backwardFlow.build(lumaB, lumaA, coarseSearchRadius,
+                refineSearchRadius, patchRadius, maxBaseDisplacement);
+        refreshFlowTextures();
+    }
+
+    private boolean planLevelCountInvalid() {
+        return flowPlan.levelCount() == 0 || pyramidPlan.levelCount() == 0;
+    }
+
+    boolean usesMemoryPlan(EngineGpuFrameMemoryPlan expectedPlan) {
+        return expectedPlan != null && memoryPlan == expectedPlan;
+    }
+
+    EngineGpuFrameMemoryPlan memoryPlan() { return memoryPlan; }
     EngineGpuFlow forwardFlow() { return forwardFlow; }
     EngineGpuFlow backwardFlow() { return backwardFlow; }
 

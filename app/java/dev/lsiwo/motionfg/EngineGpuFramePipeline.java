@@ -3,9 +3,10 @@ package dev.lsiwo.motionfg;
 /**
  * Opt-in coordinator for the isolated 1.4.0 GPU frame-generation path.
  *
- * The caller supplies both full-resolution R8 luma textures and the matching
- * full-resolution color/frame textures. Luma extraction/capture remains owned
- * by the caller. This coordinator owns no GL objects and must run on the same
+ * The caller supplies two full-resolution color/frame textures. Full-resolution
+ * R8 luma extraction is owned by the measured bidirectional-flow stage and is
+ * allocated from the supplied EngineGpuFrameMemoryPlan. Capture remains caller-owned.
+ * This coordinator owns no GL objects and must run on the same
  * GL thread/context as every supplied GPU owner.
  *
  * Realtime mode fails closed until measured GPU costs are warm and the mandatory
@@ -57,6 +58,7 @@ final class EngineGpuFramePipeline {
         }
     }
 
+    private final EngineGpuFrameMemoryPlan memoryPlan;
     private final EngineGpuBidirectionalFlow bidirectionalFlow;
     private final EngineGpuConsistency consistency;
     private final EngineGpuReconstruction reconstruction;
@@ -65,25 +67,32 @@ final class EngineGpuFramePipeline {
     private final EngineDeadlineScheduler scheduler;
     private final Result result = new Result();
 
-    EngineGpuFramePipeline(EngineGpuBidirectionalFlow bidirectionalFlow,
+    EngineGpuFramePipeline(EngineGpuFrameMemoryPlan memoryPlan,
+            EngineGpuBidirectionalFlow bidirectionalFlow,
             EngineGpuConsistency consistency, EngineGpuReconstruction reconstruction,
             EngineGlesTimerQueryAdapter timerQueries, EngineGpuStageCostModel costModel,
             EngineDeadlineScheduler scheduler) {
-        if (bidirectionalFlow == null || consistency == null || reconstruction == null
-                || timerQueries == null || costModel == null || scheduler == null) {
-            throw new IllegalArgumentException("All frame-pipeline owners and policies are required");
+        if (memoryPlan == null || bidirectionalFlow == null || consistency == null
+                || reconstruction == null || timerQueries == null
+                || costModel == null || scheduler == null) {
+            throw new IllegalArgumentException("Frame memory plan, GPU owners and policies are required");
+        }
+        if (!bidirectionalFlow.usesMemoryPlan(memoryPlan)) {
+            throw new IllegalArgumentException("Bidirectional flow must use the supplied preflight memory plan");
         }
         if (!bidirectionalFlow.usesTimerQueries(timerQueries)
                 || !timerQueries.usesCostModel(costModel)) {
             throw new IllegalArgumentException("Flow owner, timer adapter and cost model must share one timer pipeline");
         }
-        if (!consistency.isConfiguredFor(bidirectionalFlow.flowPlan())) {
-            throw new IllegalArgumentException("Consistency targets must match the bidirectional flow plan");
+        if (memoryPlan.consistencyPlan.flowPlan != memoryPlan.flowPlan
+                || !consistency.isConfiguredFor(memoryPlan.flowPlan)) {
+            throw new IllegalArgumentException("Consistency targets must use the supplied flow memory plan");
         }
-        if (!reconstruction.isConfiguredFor(bidirectionalFlow.sourceWidth(),
-                bidirectionalFlow.sourceHeight(), bidirectionalFlow.tileSize())) {
-            throw new IllegalArgumentException("Reconstruction output must match the flow source geometry");
+        if (!reconstruction.isConfiguredFor(memoryPlan.pyramidPlan.sourceWidth,
+                memoryPlan.pyramidPlan.sourceHeight, memoryPlan.flowPlan.tileSize)) {
+            throw new IllegalArgumentException("Reconstruction output must match the preflight memory plan");
         }
+        this.memoryPlan = memoryPlan;
         this.bidirectionalFlow = bidirectionalFlow;
         this.consistency = consistency;
         this.reconstruction = reconstruction;
@@ -104,17 +113,17 @@ final class EngineGpuFramePipeline {
      * pair; query results from the previous pair are polled first. Returns false when
      * the driver has no supported disjoint timer-query extension.
      */
-    boolean calibratePairAndDiscardSynthetic(int sourceLumaA, int sourceLumaB,
-            int frameA, int frameB, int maxBaseDisplacement,
+    boolean calibratePairAndDiscardSynthetic(int frameA, int frameB,
+            int maxBaseDisplacement,
             int coarseSearchRadius, int refineSearchRadius, int patchRadius,
             float alpha, float beta, float minimumConfidence, float phase) {
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
         if (!timerQueries.isSupported()) return false;
-        validateFrameInputs(sourceLumaA, sourceLumaB, frameA, frameB,
-                maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
-                patchRadius, alpha, beta, minimumConfidence, phase);
+        validateFrameInputs(frameA, frameB, maxBaseDisplacement,
+                coarseSearchRadius, refineSearchRadius, patchRadius,
+                alpha, beta, minimumConfidence, phase);
         int completed = timerQueries.poll();
-        runMeasuredStages(sourceLumaA, sourceLumaB, frameA, frameB,
+        runMeasuredStages(frameA, frameB,
                 maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
                 patchRadius, alpha, beta, minimumConfidence, phase);
         result.clear(completed, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
@@ -130,13 +139,13 @@ final class EngineGpuFramePipeline {
     Result buildRealtime(long nowNanos, long presentationDeadlineNanos,
             long sourceTimestampNanos, long maxSourceAgeNanos,
             long cpuSubmissionReserveNanos, long presentationReserveNanos,
-            int sourceLumaA, int sourceLumaB, int frameA, int frameB,
+            int frameA, int frameB,
             int maxBaseDisplacement, int coarseSearchRadius, int refineSearchRadius,
             int patchRadius, float alpha, float beta, float minimumConfidence, float phase) {
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
-        validateFrameInputs(sourceLumaA, sourceLumaB, frameA, frameB,
-                maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
-                patchRadius, alpha, beta, minimumConfidence, phase);
+        validateFrameInputs(frameA, frameB, maxBaseDisplacement,
+                coarseSearchRadius, refineSearchRadius, patchRadius,
+                alpha, beta, minimumConfidence, phase);
 
         int completed = timerQueries.poll();
         EngineGpuStageCostModel.Estimate estimate = costModel.estimate();
@@ -147,7 +156,7 @@ final class EngineGpuFramePipeline {
                 decision.estimatedWorkNanos(), decision.slackNanos());
         if (!decision.syntheticAllowed()) return result;
 
-        int output = runMeasuredStages(sourceLumaA, sourceLumaB, frameA, frameB,
+        int output = runMeasuredStages(frameA, frameB,
                 maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
                 patchRadius, alpha, beta, minimumConfidence, phase);
 
@@ -168,10 +177,10 @@ final class EngineGpuFramePipeline {
         return result;
     }
 
-    private int runMeasuredStages(int sourceLumaA, int sourceLumaB, int frameA, int frameB,
+    private int runMeasuredStages(int frameA, int frameB,
             int maxBaseDisplacement, int coarseSearchRadius, int refineSearchRadius,
             int patchRadius, float alpha, float beta, float minimumConfidence, float phase) {
-        bidirectionalFlow.build(sourceLumaA, sourceLumaB, coarseSearchRadius,
+        bidirectionalFlow.buildFromColor(frameA, frameB, coarseSearchRadius,
                 refineSearchRadius, patchRadius, maxBaseDisplacement);
 
         consistency.buildMeasured(bidirectionalFlow.forwardFlowTextures(),
@@ -188,12 +197,12 @@ final class EngineGpuFramePipeline {
                 flowRangeAtFullResolution, flowRangeAtFullResolution, phase, timerQueries);
     }
 
-    private static void validateFrameInputs(int sourceLumaA, int sourceLumaB,
-            int frameA, int frameB, int maxBaseDisplacement,
+    private static void validateFrameInputs(int frameA, int frameB,
+            int maxBaseDisplacement,
             int coarseSearchRadius, int refineSearchRadius, int patchRadius,
             float alpha, float beta, float minimumConfidence, float phase) {
-        if (sourceLumaA <= 0 || sourceLumaB <= 0 || frameA <= 0 || frameB <= 0) {
-            throw new IllegalArgumentException("Source luma and frame textures must be valid");
+        if (frameA <= 0 || frameB <= 0) {
+            throw new IllegalArgumentException("Color frame textures must be valid");
         }
         if (maxBaseDisplacement < 0 || maxBaseDisplacement > 64
                 || coarseSearchRadius < 0 || coarseSearchRadius > 8

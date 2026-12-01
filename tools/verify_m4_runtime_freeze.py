@@ -37,6 +37,7 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java",
     "app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java",
     "app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java",
+    "app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java",
     "app/assets/shaders/engine_pyramid.frag",
     "app/assets/shaders/engine_flow.frag",
     "app/assets/shaders/engine_consistency.frag",

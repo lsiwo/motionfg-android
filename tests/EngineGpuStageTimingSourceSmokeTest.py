@@ -11,8 +11,11 @@ RECONSTRUCTION = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.ja
 
 for token in (
     "EngineGpuPyramid pyramidA", "EngineGpuPyramid pyramidB",
+    "EngineGpuLumaPair lumaPair",
     "EngineGpuFlow forwardFlow", "EngineGpuFlow backwardFlow",
+    "EngineGpuFrameMemoryPlan memoryPlan",
     "EngineGpuStageCostModel.BIDIRECTIONAL_FLOW",
+    "lumaPair.build(frameA, frameB)",
     "pyramidA.build(sourceLumaA)", "pyramidB.build(sourceLumaB)",
     "forwardFlow.build(lumaA, lumaB", "backwardFlow.build(lumaB, lumaA",
     "finally", "if (measured) timerQueries.end()",
@@ -30,11 +33,13 @@ for token in (
     if token not in PAIR:
         raise SystemExit(f"Bidirectional-flow measurement guard failed: missing {token!r}")
 
-pair_start = PAIR.index("void build(")
+pair_start = PAIR.index("void buildFromColor(")
 pair_end = PAIR.index("EngineGpuFlow forwardFlow()", pair_start)
 pair_body = PAIR[pair_start:pair_end]
-if pair_body.index("timerQueries.begin(EngineGpuStageCostModel.BIDIRECTIONAL_FLOW)") > pair_body.index("pyramidA.build"):
-    raise SystemExit("Bidirectional-flow timer must begin before both pyramid builds")
+if pair_body.index("timerQueries.begin(EngineGpuStageCostModel.BIDIRECTIONAL_FLOW)") > pair_body.index("lumaPair.build(frameA, frameB)"):
+    raise SystemExit("Bidirectional-flow timer must include full-resolution luma extraction")
+if pair_body.index("lumaPair.build(frameA, frameB)") > pair_body.index("pyramidA.build"):
+    raise SystemExit("Luma extraction must precede both source pyramids")
 if pair_body.index("forwardFlow.build") > pair_body.index("backwardFlow.build"):
     raise SystemExit("Both flow directions must be built inside the same measured stage")
 

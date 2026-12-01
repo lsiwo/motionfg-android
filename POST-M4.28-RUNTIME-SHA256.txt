@@ -77,10 +77,13 @@ cd858eeaae98c1f1adee350e1534d0088506cbf63ad49d865b33b113e6031329  app/java/dev/l
 08060eb3bfbefce1ae9b81bec5dc71c81503f93b8152aa07cf82c2ef3b843210  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
 
 # MotionFG Engine 1.4.0: measured bidirectional flow stage coordinator.
-5dde61834eaa27aa4c4d07ed7633aab1c686d8c0b9c0da2de9883b69e1c76d49  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
+aea9a6b6275617b7e62ad7a698d33ec9147f71b6b9176921c4f13ee76d3e8ec8  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.4.0: deadline-gated top-level GPU frame coordinator.
-732809f4e553592c7f284405189a27645bbf46415c6dad80bbd5de915931bac5  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+00f095247cd39517a679295b5e962b60086eb9efd9036360bbeefb2d12cd34ad  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.4.0: worst-case full-pipeline pre-allocation memory plan.
 5a80c26c4ab0b8535097bac311bd26df66998f88dd3dd9aebd7c61201b81f0d4  app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java
+
+# MotionFG Engine 1.4.0: preallocated full-resolution color-to-R8 luma pair.
+37019253ea22061c9b7bbec97284c51af6c4574be809c089666e281adb4824cf  app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java
