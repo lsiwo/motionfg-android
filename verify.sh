@@ -19,6 +19,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/ReferenceMotionSolver.java" \
   "$project/app/java/dev/lsiwo/motionfg/EnginePyramidPlan.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineFlowPlan.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java" \
   "$project/app/java/dev/lsiwo/motionfg/CaptureProfile.java" \
   "$project/app/java/dev/lsiwo/motionfg/GenerationModePolicy.java" \
@@ -47,6 +48,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/ReferenceMotionSolverTest.java" \
   "$project/tests/EnginePyramidPlanSmokeTest.java" \
   "$project/tests/EngineFlowPlanSmokeTest.java" \
+  "$project/tests/EngineConsistencyPlanSmokeTest.java" \
   "$project/tests/EngineFlowConsistencyTest.java" \
   "$project/tests/GenerationModePolicySmokeTest.java" \
   "$project/tests/DeviceRenderBudgetSmokeTest.java" \
@@ -71,6 +73,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.EngineWorkPlanSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.ReferenceMotionSolverTest
 java -cp "$tmp" dev.lsiwo.motionfg.EnginePyramidPlanSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineFlowPlanSmokeTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineConsistencyPlanSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineFlowConsistencyTest
 java -cp "$tmp" dev.lsiwo.motionfg.GenerationModePolicySmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.DeviceRenderBudgetSmokeTest
@@ -117,6 +120,7 @@ python3 "$project/tests/EnginePyramidShaderSmokeTest.py"
 python3 "$project/tests/EngineGpuPyramidSourceSmokeTest.py"
 python3 "$project/tests/EngineFlowShaderSmokeTest.py"
 python3 "$project/tests/EngineGpuFlowSourceSmokeTest.py"
+python3 "$project/tests/EngineGpuConsistencySourceSmokeTest.py"
 python3 "$project/tests/GlFramebufferStateSourceSmokeTest.py"
 python3 "$project/tests/GlTextureStateSourceSmokeTest.py"
 python3 "$project/tests/GlProgramStateSourceSmokeTest.py"
