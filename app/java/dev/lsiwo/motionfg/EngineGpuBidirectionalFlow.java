@@ -14,6 +14,7 @@ final class EngineGpuBidirectionalFlow {
     private final EngineGpuFlow forwardFlow, backwardFlow;
     private final EngineGlesTimerQueryAdapter timerQueries;
     private final int[] lumaA, lumaB;
+    private final int[] forwardTextures, backwardTextures;
 
     EngineGpuBidirectionalFlow(EnginePyramidPlan pyramidPlan, EngineFlowPlan flowPlan,
             EngineGpuPyramid pyramidA, EngineGpuPyramid pyramidB,
@@ -42,6 +43,9 @@ final class EngineGpuBidirectionalFlow {
         this.timerQueries = timerQueries;
         lumaA = new int[flowPlan.levelCount()];
         lumaB = new int[flowPlan.levelCount()];
+        forwardTextures = new int[flowPlan.levelCount()];
+        backwardTextures = new int[flowPlan.levelCount()];
+        refreshFlowTextures();
     }
 
     /** Source textures are full-resolution R8 luma; search settings are symmetric. */
@@ -61,6 +65,7 @@ final class EngineGpuBidirectionalFlow {
                     refineSearchRadius, patchRadius, maxBaseDisplacement);
             backwardFlow.build(lumaB, lumaA, coarseSearchRadius,
                     refineSearchRadius, patchRadius, maxBaseDisplacement);
+            refreshFlowTextures();
         } finally {
             if (measured) timerQueries.end();
         }
@@ -68,8 +73,22 @@ final class EngineGpuBidirectionalFlow {
 
     EngineGpuFlow forwardFlow() { return forwardFlow; }
     EngineGpuFlow backwardFlow() { return backwardFlow; }
+
+    /** Reused texture-handle arrays for EngineGpuConsistency; callers must not mutate them. */
+    int[] forwardFlowTextures() { return forwardTextures; }
+    int[] backwardFlowTextures() { return backwardTextures; }
+    int forwardFlowEncoding() { return forwardFlow.usesEncodedFlow() ? 1 : 0; }
+    int backwardFlowEncoding() { return backwardFlow.usesEncodedFlow() ? 1 : 0; }
+
     int levelCount() { return flowPlan.levelCount(); }
     int tileSize() { return flowPlan.tileSize; }
+
+    private void refreshFlowTextures() {
+        for (int level = 0; level < flowPlan.levelCount(); level++) {
+            forwardTextures[level] = forwardFlow.textureAt(level);
+            backwardTextures[level] = backwardFlow.textureAt(level);
+        }
+    }
 
     private void fillLumaLevels(int sourceTexture, EngineGpuPyramid pyramid, int[] destination) {
         destination[0] = sourceTexture;

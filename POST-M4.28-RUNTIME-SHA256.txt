@@ -77,4 +77,4 @@ b468c96aa6681ff697314279a3e5bc76e3955061695ca716f4296c3fbb9198c2  app/java/dev/l
 7629a756f753e07478841d9ccdc2ea21d81e94cc947ca713784f06d2190456ec  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
 
 # MotionFG Engine 1.4.0: measured bidirectional flow stage coordinator.
-102e841d0ee1462ad61076221cc940440010ce520653e74ab33652e5435346f5  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
+fda926c166b535f459a6abcf456cce9ed32d69dd0b56662faece8849c212e94e  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
