@@ -6,9 +6,9 @@
 - Android SDK Platform 37.
 - Android SDK Build Tools 36.0.0.
 - Доступ в интернет при первой сборке: Gradle Wrapper загружает Gradle 9.8.0, затем Gradle получает плагины и зависимости.
-- Для установки на телефон — Android 13 / API 33 или новее.
+- Для установки на телефон — Android 14 / API 34 или новее.
 
-Версии проекта: Gradle 9.8.0, Android Gradle Plugin 9.5.2, Compose compiler plugin 2.4.10, `compileSdk=37`, `buildToolsVersion=36.0.0`, `minSdk=33`, `targetSdk=35`, `versionName=1.3.0`, `versionCode=38`.
+Версии проекта: Gradle 9.8.0, Android Gradle Plugin 9.5.2, Compose compiler plugin 2.4.10, `compileSdk=37`, `buildToolsVersion=36.0.0`, `minSdk=34`, `targetSdk=35`, `versionName=1.3.0`, `versionCode=38`.
 
 ## Установка Android SDK
 

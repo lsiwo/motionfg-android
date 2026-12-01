@@ -66,7 +66,7 @@ final class MotionEngine {
     private int appliedAdaptiveTier;
     private int pendingAdaptiveTier = -1;
     private final boolean demo;
-    private boolean showFps, adaptive;
+    private boolean showFps, adaptive, experimentalEngineEnabled;
     private int targetFps;
     private final Choreographer.FrameCallback displayFrame = ignored -> presentLatest();
     // Adaptive output is clocked from the display's vsync callbacks rather than
@@ -141,6 +141,7 @@ final class MotionEngine {
         targetFps = settings.targetFps;
         lowLatency = settings.lowLatency;
         vsyncEnabled = settings.vsync;
+        experimentalEngineEnabled = settings.experimentalEngine && !demo;
         pacer = new FramePacer(demo ? 30 : settings.fps);
         pacer.setLowLatency(lowLatency);
         pacer.setAdaptive(adaptive, targetFps);
@@ -186,6 +187,11 @@ final class MotionEngine {
                     fixedW, fixedH, gpu.maxTextureSize(), pixelBudget);
             try {
                 changed = gpu.setGeometry(candidate);
+                if (experimentalEngineEnabled && !gpu.experimentalEngineActive()) {
+                    experimentalEngineEnabled = false;
+                    Log.w(TAG, "MotionFG 1.4 preview unavailable for this capture size; using the stable renderer");
+                    if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
+                }
                 boolean motionReady = gpu.hasMotionAnalysis();
                 if (!motionReady && attempt < reductions.length - 1) {
                     throw new GlVideo.AllocationException("Optical-flow buffers did not fit at "
@@ -350,6 +356,16 @@ final class MotionEngine {
         pacer.setAdaptive(adaptive, effectiveTargetFps());
         boolean vsyncChanged = vsyncEnabled != changed.vsync;
         vsyncEnabled = changed.vsync;
+        boolean experimentalEngineChanged = experimentalEngineEnabled != (changed.experimentalEngine && !demo);
+        experimentalEngineEnabled = changed.experimentalEngine && !demo;
+        if (experimentalEngineChanged && gpu != null) {
+            boolean accepted = gpu.setExperimentalEngineEnabled(experimentalEngineEnabled);
+            if (experimentalEngineEnabled && !accepted) {
+                experimentalEngineEnabled = false;
+                Log.w(TAG, "MotionFG 1.4 preview is unavailable on the active GPU; using the stable renderer");
+                if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
+            }
+        }
         if (vsyncChanged && gpu != null && window != null) {
             updateSwapMode();
             updatePresentationMode(Math.max(1, pacer.factor()));
@@ -553,6 +569,11 @@ final class MotionEngine {
                         Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                 gpu.setDeviceBudget(deviceBudget);
                 gpu.setProcessingMode(motionQuality, profile);
+                if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
+                    experimentalEngineEnabled = false;
+                    Log.w(TAG, "MotionFG 1.4 preview could not be enabled; retaining the stable renderer");
+                    if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
+                }
                 int floor = deviceBudget.initialTier(profile);
                 gpuBudget.resetToFloor(floor);
                 thermalBudget.resetToFloor(floor);
@@ -948,6 +969,7 @@ final class MotionEngine {
                 .append(",adaptiveTier=").append(gpu != null ? gpu.adaptiveTier() : -1)
                 .append(",preparedTiers=").append(gpu != null
                         ? gpu.minPreparedAdaptiveTier() + ".." + gpu.maxPreparedAdaptiveTier() : "none")
+                .append(",engine14=").append(gpu != null && gpu.experimentalEngineActive() ? 1 : 0)
                 .append(",gpuBudget=").append(gpuBudget.tier())
                 .append(",thermalBudget=").append(thermalBudget.tier())
                 .append(",staged=").append(stageFree ? 1 : 0)
@@ -1071,7 +1093,13 @@ final class MotionEngine {
                 // Predicting beyond the newest captured frame creates large silhouette
                 // ghosts on camera pans, particles and occlusions. Low-latency mode now
                 // changes scheduling only; reconstruction always stays between two real frames.
-                gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false);
+                long presentStartedNs = System.nanoTime();
+                long frameBudgetNs = SECOND / Math.max(15, effectiveTargetFps());
+                int inputRate = captureFps > 0 ? captureFps : 30;
+                long inputIntervalNs = SECOND / Math.max(10, inputRate);
+                long maxSourceAgeNs = Math.min(250_000_000L, Math.max(120_000_000L, inputIntervalNs * 3L));
+                gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false,
+                        presentStartedNs + frameBudgetNs, maxSourceAgeNs);
             } catch (RuntimeException generationFailure) {
                 sourceOnlyFallback = true;
                 gpu.disableMotionForSession();
@@ -1262,6 +1290,11 @@ final class MotionEngine {
                             Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                     gpu.setDeviceBudget(deviceBudget);
                     gpu.setProcessingMode(motionQuality, profile);
+                    if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
+                        experimentalEngineEnabled = false;
+                        Log.w(TAG, "MotionFG 1.4 preview could not be enabled; retaining the stable renderer");
+                        if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
+                    }
                     int floor = deviceBudget.initialTier(profile);
                     gpuBudget.resetToFloor(floor);
                     thermalBudget.resetToFloor(floor);

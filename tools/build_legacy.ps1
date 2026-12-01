@@ -114,7 +114,7 @@ try {
     Invoke-Checked -FilePath $Aapt2 -Arguments @(
         'link', '-I', $AndroidJar, '--manifest', $ManifestOutput,
         '--java', $GeneratedJava, '-A', (Join-Path $ProjectRoot 'app/assets'),
-        '--min-sdk-version', '33', '--target-sdk-version', '35',
+        '--min-sdk-version', '34', '--target-sdk-version', '35',
         '--version-code', '38', '--version-name', '1.3.0',
         '-o', $ResourcesApk, $Compiled
     )
@@ -139,7 +139,7 @@ try {
     Invoke-Checked -FilePath $Javac -Arguments $JavacArgs
 
     Invoke-Checked -FilePath $Jar -Arguments @('-cf', $JavaJar, '-C', $ClassesDir, '.')
-    Invoke-Checked -FilePath $D8 -Arguments @('--release', '--min-api', '33', '--lib', $AndroidJar, '--output', $DexDir, $JavaJar)
+    Invoke-Checked -FilePath $D8 -Arguments @('--release', '--min-api', '34', '--lib', $AndroidJar, '--output', $DexDir, $JavaJar)
 
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem

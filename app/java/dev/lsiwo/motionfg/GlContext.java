@@ -19,6 +19,7 @@ final class GlContext implements AutoCloseable {
     private static final int COMPONENT_FLOAT = 0x333b;
     static final int GL_CONTEXT_LOST = 0x0507;
     private static int references;
+    private static final ThreadLocal<GlContext> CURRENT_CONTEXT = new ThreadLocal<>();
     private boolean contextLost;
 
     /** EGL failures retain their numeric code so the render loop can distinguish
@@ -158,6 +159,58 @@ final class GlContext implements AutoCloseable {
 
     boolean isContextLost() { return contextLost; }
 
+    /**
+     * Poll pending GLES errors before resource teardown. A context-loss error may
+     * not have been observed by a rendering pass yet; non-context errors are
+     * drained here because the owning graph is already entering cleanup.
+     */
+    static boolean isCurrentContextLost() {
+        GlContext currentContext = CURRENT_CONTEXT.get();
+        if (currentContext == null) return false;
+        if (currentContext.isContextLost()) return true;
+        for (int i = 0; i < 8; i++) {
+            int error = android.opengl.GLES30.glGetError();
+            if (error == GL_CONTEXT_LOST) {
+                currentContext.markContextLostFromGl();
+                return true;
+            }
+            if (error == 0) return false;
+        }
+        return currentContext.isContextLost();
+    }
+
+    /** Mark and surface GL_CONTEXT_LOST before any owner attempts local cleanup. */
+    static void throwIfContextLost(int error, String operation) {
+        if (error != GL_CONTEXT_LOST) return;
+        GlContext currentContext = CURRENT_CONTEXT.get();
+        if (currentContext != null) currentContext.markContextLostFromGl();
+        throw new EglException("OpenGL ES context lost during " + operation, EGL_CONTEXT_LOST);
+    }
+
+    /** Shared error conversion used by the experimental GPU owners. */
+    static void checkGlError(int error, String operation) {
+        if (error == 0) return;
+        throwIfContextLost(error, operation);
+        throw new IllegalStateException("GLES error 0x" + Integer.toHexString(error)
+                + " during " + operation);
+    }
+
+    /** Require the exact EGL context expected by a GPU owner on the calling GL thread. */
+    static void ensureCurrent(GlContext expected, String operation) {
+        if (expected == null) throw new IllegalArgumentException("Expected EGL context is required");
+        if (CURRENT_CONTEXT.get() != expected) {
+            throw new IllegalStateException("The owning EGL context is not current on this GL thread during " + operation);
+        }
+        ensureCurrentContextAlive(operation);
+    }
+
+    /** Fail before issuing more GLES work when this thread's context is already lost. */
+    static void ensureCurrentContextAlive(String operation) {
+        if (isCurrentContextLost()) {
+            throw new EglException("OpenGL ES context lost before " + operation, EGL_CONTEXT_LOST);
+        }
+    }
+
     void markContextLostFromGl() {
         contextLost = true;
     }
@@ -195,6 +248,7 @@ final class GlContext implements AutoCloseable {
         if (surface == EGL_NO_SURFACE) throw new IllegalStateException(AppText.get(R.string.no_egl_surface));
         if (surface != current && !eglMakeCurrent(display, surface, surface, context)) throw error(AppText.get(R.string.switching_egl_surfaces));
         current = surface;
+        CURRENT_CONTEXT.set(this);
     }
 
     void detach() {
@@ -238,6 +292,7 @@ final class GlContext implements AutoCloseable {
             display = EGL_NO_DISPLAY;
             context = EGL_NO_CONTEXT;
             target = offscreen = current = EGL_NO_SURFACE;
+            if (CURRENT_CONTEXT.get() == this) CURRENT_CONTEXT.remove();
             releaseDisplay(closingDisplay);
             eglReleaseThread();
         }

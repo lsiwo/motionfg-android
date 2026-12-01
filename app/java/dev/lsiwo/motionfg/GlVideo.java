@@ -71,6 +71,7 @@ final class GlVideo implements AutoCloseable {
     private final int[] colors, fineLuma, coarseLuma;
     private final boolean[] lumaCurrent;
     private final long[] frameIds;
+    private final long[] frameArrivalNs;
     private final long[] renderFences = new long[2];
     private long completedRenderFrames;
     private final long[] renderFenceSubmittedNs = new long[2];
@@ -79,6 +80,12 @@ final class GlVideo implements AutoCloseable {
     private final int[] stage = new int[1];
     private long sequence;
     private long motionA, motionB;
+    private long experimentalCalibratedA, experimentalCalibratedB;
+    private long experimentalContextGeneration;
+    private boolean experimentalEngineRequested;
+    private EngineGpuFramePipeline experimentalPipeline;
+    private GlProgram enginePyramidProgram, engineFlowProgram;
+    private GlProgram engineConsistencyProgram, engineReconstructionProgram;
     private final GlTextureSizeState stageSize = new GlTextureSizeState();
     private boolean halfFlow, motionUnavailable, motionAnalysisDirty;
     private int signatureIndex;
@@ -110,6 +117,7 @@ final class GlVideo implements AutoCloseable {
         coarseLuma = new int[count];
         lumaCurrent = new boolean[count];
         frameIds = new long[count];
+        frameArrivalNs = new long[count];
         egl = new GlContext(outputMode, encoder);
         hdr = outputMode != GlContext.SDR;
         colorStorage = hdr ? GL_RGB10_A2 : GL_RGBA8;
@@ -214,12 +222,112 @@ final class GlVideo implements AutoCloseable {
 
     void setSdrWhite(int nits) { sdrWhite = nits; }
 
+    /** Enable or disable the isolated MotionFG 1.4 backend on the owning GPU thread. */
+    boolean setExperimentalEngineEnabled(boolean enabled) {
+        if (!enabled) {
+            experimentalEngineRequested = false;
+            releaseExperimentalPipeline();
+            return true;
+        }
+        if (egl.mode == GlContext.SCRGB) {
+            android.util.Log.w("MotionFG", "MotionFG 1.4 is disabled for scRGB output until its linear-Rec.2020 path is validated");
+            experimentalEngineRequested = false;
+            releaseExperimentalPipeline();
+            return false;
+        }
+        experimentalEngineRequested = true;
+        try {
+            ensureExperimentalPrograms();
+            if (width > 0 && height > 0) return configureExperimentalPipeline();
+            return true; // Geometry is not allocated yet; size() will configure it.
+        } catch (IOException | RuntimeException failure) {
+            if (failure instanceof RuntimeException) rethrowIfContextLost((RuntimeException) failure);
+            disableExperimentalEngine("shader/program setup failed", failure);
+            return false;
+        }
+    }
+
+    boolean experimentalEngineActive() {
+        return experimentalEngineRequested && experimentalPipeline != null;
+    }
+
+    private void ensureExperimentalPrograms() throws IOException {
+        if (enginePyramidProgram == null) enginePyramidProgram = program("engine_pyramid.frag");
+        if (engineFlowProgram == null) engineFlowProgram = program("engine_flow.frag");
+        if (engineConsistencyProgram == null) engineConsistencyProgram = program("engine_consistency.frag");
+        if (engineReconstructionProgram == null) engineReconstructionProgram = program("engine_reconstruct.frag");
+    }
+
+    private boolean configureExperimentalPipeline() {
+        if (!experimentalEngineRequested || width <= 0 || height <= 0) return false;
+        if (egl.mode == GlContext.SCRGB) {
+            disableExperimentalEngine("scRGB output is not supported by this preview backend", null);
+            return false;
+        }
+        releaseExperimentalPipeline();
+        try {
+            GlContext.ensureCurrent(egl, "MotionFG 1.4 pipeline configuration");
+            long memoryClassBytes = Math.max(0L, (long) deviceBudget.memoryClassMb) * 1024L * 1024L;
+            long gpuBudgetBytes = memoryClassBytes > 0L
+                    ? Math.max(12L * 1024L * 1024L, Math.min(64L * 1024L * 1024L, memoryClassBytes / 12L))
+                    : 32L * 1024L * 1024L;
+            long sourcePixelBudget = deviceBudget.capturePixelBudget(processingProfile);
+            int preferredTile = processingProfile == CaptureProfile.PERFORMANCE ? 32 : 16;
+            EngineGpuFrameMemoryPlan memoryPlan = EngineGpuFrameMemoryPlan.create(
+                    width, height, 3, preferredTile, textureLimit,
+                    sourcePixelBudget, gpuBudgetBytes);
+            experimentalPipeline = EngineGpuFramePipelineFactory.create(
+                    egl, memoryPlan, luma, enginePyramidProgram, engineFlowProgram,
+                    engineConsistencyProgram, engineReconstructionProgram,
+                    textureState, framebufferState, textureLimit, experimentalContextGeneration++);
+            if (!experimentalPipeline.canWarmupWithoutBlocking()) {
+                releaseExperimentalPipeline();
+                disableExperimentalEngine("driver lacks non-blocking GLES 3.0 synchronization support", null);
+                return false;
+            }
+            experimentalCalibratedA = experimentalCalibratedB = 0L;
+            android.util.Log.i("MotionFG", "MotionFG 1.4 preview ready: "
+                    + width + "x" + height + ", renderer=" + rendererName
+                    + ", tile=" + memoryPlan.tileSize + ", pyramidLevels="
+                    + memoryPlan.pyramidPlan.levelCount() + ", gpuBudget="
+                    + memoryPlan.totalBytes + "/" + memoryPlan.budgetBytes);
+            return true;
+        } catch (RuntimeException failure) {
+            rethrowIfContextLost(failure);
+            disableExperimentalEngine("GPU resource preflight/allocation failed", failure);
+            return false;
+        }
+    }
+
+    private void releaseExperimentalPipeline() {
+        EngineGpuFramePipeline pipeline = experimentalPipeline;
+        experimentalPipeline = null;
+        experimentalCalibratedA = experimentalCalibratedB = 0L;
+        if (pipeline == null) return;
+        try {
+            pipeline.close();
+        } catch (RuntimeException cleanupFailure) {
+            if (egl.isContextLost()) throw cleanupFailure;
+            android.util.Log.w("MotionFG", "MotionFG 1.4 pipeline cleanup failed", cleanupFailure);
+        }
+    }
+
+    private void disableExperimentalEngine(String reason, Throwable failure) {
+        experimentalEngineRequested = false;
+        releaseExperimentalPipeline();
+        if (failure == null) android.util.Log.w("MotionFG", "MotionFG 1.4 preview disabled: " + reason);
+        else android.util.Log.w("MotionFG", "MotionFG 1.4 preview disabled: " + reason, failure);
+    }
+
     /** Configure device-derived capture/analysis limits before the first source size is allocated. */
     void setDeviceBudget(DeviceRenderBudget budget) {
         if (budget == null) return;
         deviceBudget = budget;
         initialAdaptiveTier = budget.initialTier(processingProfile);
-        if (width > 0) rebuildMotionAnalysis();
+        if (width > 0) {
+            rebuildMotionAnalysis();
+            if (experimentalEngineRequested) configureExperimentalPipeline();
+        }
     }
 
     /** Switch processing mode in one GPU-thread transaction, without replacing MediaProjection. */
@@ -251,7 +359,10 @@ final class GlVideo implements AutoCloseable {
         adaptiveTier = minPreparedAdaptiveTier();
         initialAdaptiveTier = deviceBudget.initialTier(processingProfile);
         motionAnalysisDirty = true;
-        if (rebuildNow && width > 0) rebuildMotionAnalysis();
+        if (rebuildNow && width > 0) {
+            rebuildMotionAnalysis();
+            if (experimentalEngineRequested) configureExperimentalPipeline();
+        }
     }
 
     /**
@@ -525,9 +636,11 @@ final class GlVideo implements AutoCloseable {
         }
         if (stream != null && geometry == null) stream.setDefaultBufferSize(w, h);
         rebuildMotionAnalysis();
+        if (experimentalEngineRequested) configureExperimentalPipeline();
     }
 
     private void releaseSizeResources() {
+        releaseExperimentalPipeline();
         deleteTextures(colors);
         deleteTextures(fineLuma);
         deleteTextures(coarseLuma);
@@ -535,6 +648,7 @@ final class GlVideo implements AutoCloseable {
             colors[i] = fineLuma[i] = coarseLuma[i] = 0;
             lumaCurrent[i] = false;
             frameIds[i] = 0;
+            frameArrivalNs[i] = 0L;
         }
         releaseMotionGrids();
         motionUnavailable = false;
@@ -603,6 +717,7 @@ final class GlVideo implements AutoCloseable {
         draw();
         lumaCurrent[slot] = false;
         frameIds[slot] = ++sequence;
+        frameArrivalNs[slot] = System.nanoTime();
         return colors[slot];
     }
 
@@ -616,6 +731,7 @@ final class GlVideo implements AutoCloseable {
         draw();
         lumaCurrent[slot] = false;
         frameIds[slot] = ++sequence;
+        frameArrivalNs[slot] = System.nanoTime();
     }
 
     void submitProbe() {
@@ -728,6 +844,7 @@ final class GlVideo implements AutoCloseable {
         luma.texture("source", 0, GL_TEXTURE_2D, source);
         luma.vector("tap", 0.23f / w, 0.23f / h);
         luma.integer("monochrome", monochrome ? 1 : 0);
+        luma.integer("engineHdr", 0);
         draw();
     }
 
@@ -762,6 +879,34 @@ final class GlVideo implements AutoCloseable {
     }
 
     void estimate(int a, int b) {
+        for (int i = 0; i < estimateStageNs.length; i++) estimateStageNs[i] = 0L;
+        if (experimentalEngineRequested && experimentalPipeline != null) {
+            try {
+                long frameA = frameIds[a], frameB = frameIds[b];
+                if (experimentalCalibratedA == frameA && experimentalCalibratedB == frameB) return;
+                if (experimentalPipeline.timingReady()) {
+                    experimentalCalibratedA = frameA;
+                    experimentalCalibratedB = frameB;
+                    return;
+                }
+                // Warm-up uses non-blocking timer queries or a zero-timeout GLES 3.0
+                // fence poll. The generated calibration texture is deliberately discarded.
+                experimentalPipeline.calibratePairAndDiscardSynthetic(
+                        colors[a], colors[b],
+                        processingProfile == CaptureProfile.PERFORMANCE ? 32 : 48,
+                        4, 2, 1, 1.5f, 0.04f, 0.22f, 0.5f);
+                experimentalCalibratedA = frameA;
+                experimentalCalibratedB = frameB;
+                return;
+            } catch (RuntimeException calibrationFailure) {
+                rethrowIfContextLost(calibrationFailure);
+                disableExperimentalEngine("non-blocking warm-up failed", calibrationFailure);
+            }
+        }
+        estimateLegacy(a, b);
+    }
+
+    private void estimateLegacy(int a, int b) {
         for (int i = 0; i < estimateStageNs.length; i++) estimateStageNs[i] = 0L;
         if (motionUnavailable || motionA != 0 && motionA == frameIds[a] && motionB == frameIds[b]) return;
         try {
@@ -919,6 +1064,10 @@ final class GlVideo implements AutoCloseable {
         invalidateUniformState(probe);
         invalidateUniformState(signature);
         invalidateUniformState(demoProgram);
+        invalidateUniformState(enginePyramidProgram);
+        invalidateUniformState(engineFlowProgram);
+        invalidateUniformState(engineConsistencyProgram);
+        invalidateUniformState(engineReconstructionProgram);
     }
 
     private static void invalidateUniformState(GlProgram program) {
@@ -983,9 +1132,17 @@ final class GlVideo implements AutoCloseable {
 
     void output(int prior, int slot, float phase, int w, int h, boolean staged,
             boolean immediate) {
+        long now = System.nanoTime();
+        output(prior, slot, phase, w, h, staged, immediate,
+                now + 16_666_667L, 250_000_000L);
+    }
+
+    void output(int prior, int slot, float phase, int w, int h, boolean staged,
+            boolean immediate, long presentationDeadlineNs, long maxSourceAgeNs) {
         warpSubmitNs = 0L;
         clearGlErrors();
-        outputInternal(prior, slot, phase, w, h, staged, immediate);
+        outputInternal(prior, slot, phase, w, h, staged, immediate,
+                presentationDeadlineNs, maxSourceAgeNs);
         int error = glGetError();
         throwIfContextLost(error);
         if (error != GL_NO_ERROR) {
@@ -995,7 +1152,7 @@ final class GlVideo implements AutoCloseable {
     }
 
     private void outputInternal(int prior, int slot, float phase, int w, int h,
-            boolean staged, boolean immediate) {
+            boolean staged, boolean immediate, long presentationDeadlineNs, long maxSourceAgeNs) {
         if (staged) {
             if (stage[0] == 0) throw new IllegalStateException("Presentation stage is unavailable");
             target(stage[0], w, h);
@@ -1004,6 +1161,34 @@ final class GlVideo implements AutoCloseable {
         }
 
         boolean generated = phase < 1f && prior >= 0 && prior < colors.length;
+        boolean legacyEstimateSubmitted = false;
+        if (generated && experimentalEngineRequested && experimentalPipeline != null) {
+            int engineResult = drawExperimentalSafely(prior, slot, phase, w, h, staged,
+                    presentationDeadlineNs, maxSourceAgeNs);
+            if (engineResult == 1) return;
+            if (engineResult == 0) {
+                prepareImage(colors[slot], egl.mode);
+                draw();
+                return;
+            }
+            // On a backend fault or unsupported HDR target, disable the preview
+            // and rebuild the stable 1.3.0 motion field for this pair.
+            estimateLegacy(prior, slot);
+            legacyEstimateSubmitted = true;
+        }
+        if (generated && (motionA != frameIds[prior] || motionB != frameIds[slot])) {
+            // The preview may have owned warm-up for this pair without producing
+            // legacy vectors. Recompute the exact pair before an opt-out or fallback
+            // frame reaches the stable 1.3.0 renderer.
+            estimateLegacy(prior, slot);
+            legacyEstimateSubmitted = true;
+        }
+        if (legacyEstimateSubmitted) {
+            // estimateLegacy renders into its own analysis FBOs. Restore the actual
+            // presentation target before the legacy warp writes the reconstructed frame.
+            if (staged) target(stage[0], w, h);
+            else bindDefaultFramebuffer(w, h);
+        }
         if (generated) {
             if (!drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)) {
                 // A failed warp never poisons the session: show the latest real
@@ -1014,6 +1199,60 @@ final class GlVideo implements AutoCloseable {
         } else {
             prepareImage(colors[slot], egl.mode);
             draw();
+        }
+    }
+
+    /**
+     * Return 1 when the experimental frame was drawn, 0 when a genuine source frame
+     * must be shown for warm-up/deadline safety, and -1 when the legacy renderer should
+     * take over after the experimental backend was disabled.
+     */
+    private int drawExperimentalSafely(int prior, int slot, float phase, int w, int h,
+            boolean staged, long presentationDeadlineNs, long maxSourceAgeNs) {
+        long startedNs = System.nanoTime();
+        try {
+            EngineGpuFramePipeline pipeline = experimentalPipeline;
+            if (pipeline == null) return -1;
+            // The optical-flow pair is only as fresh as its older source frame.
+            // Checking slot alone would admit a stale prior frame after capture stalls.
+            long oldestSourceTimestampNs = Math.min(frameArrivalNs[prior], frameArrivalNs[slot]);
+            EngineGpuFramePipeline.Result result = pipeline.buildRealtime(
+                    startedNs, presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,
+                    1_500_000L, 1_500_000L,
+                    colors[prior], colors[slot],
+                    processingProfile == CaptureProfile.PERFORMANCE ? 32 : 48,
+                    4, 2, 1, 1.5f, 0.04f, 0.22f, phase);
+            if (!result.syntheticOutputReady()) {
+                warpSubmitNs = System.nanoTime() - startedNs;
+                return 0;
+            }
+            if (egl.mode != GlContext.SDR && !result.usesHalfFloatOutput()) {
+                disableExperimentalEngine("HDR reconstruction target is not half-float renderable", null);
+                return -1;
+            }
+            // The engine renders into its private reusable FBO. Rebind the actual
+            // presentation target before sampling that texture into the EGL surface.
+            if (staged) {
+                if (stage[0] == 0) throw new IllegalStateException("Presentation stage is unavailable");
+                target(stage[0], w, h);
+            } else {
+                bindDefaultFramebuffer(w, h);
+            }
+            prepareImage(result.outputTexture(), egl.mode);
+            draw();
+            int error = glGetError();
+            throwIfContextLost(error);
+            if (error != GL_NO_ERROR) {
+                throw new IllegalStateException("MotionFG 1.4 presentation failed (GL 0x"
+                        + Integer.toHexString(error) + ")");
+            }
+            warpSubmitNs = System.nanoTime() - startedNs;
+            return 1;
+        } catch (RuntimeException failure) {
+            rethrowIfContextLost(failure);
+            disableExperimentalEngine("frame-generation submission failed", failure);
+            warpSubmitNs = System.nanoTime() - startedNs;
+            return -1;
         }
     }
 
@@ -1245,6 +1484,7 @@ final class GlVideo implements AutoCloseable {
             if (!egl.isContextLost() && glGetError() == GlContext.GL_CONTEXT_LOST) {
                 egl.markContextLostFromGl();
             }
+            releaseExperimentalPipeline();
             if (egl.isContextLost()) {
                 // EGL_CONTEXT_LOST invalidates all GL objects owned by this context.
                 // Release Java/native Surface wrappers, but do not issue more GL commands.

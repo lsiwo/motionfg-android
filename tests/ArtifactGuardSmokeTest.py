@@ -18,7 +18,8 @@ required = [
     ("smoothstep(0.024, 0.125, error)", reliability),
     ("texture(image, uv).rgb", present),
     ("displayColor(source, hdr, hdrWindow)", present),
-    ("gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false)", engine),
+    ("gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false,", engine),
+    ("presentStartedNs + frameBudgetNs, maxSourceAgeNs", engine),
     ("sourceOnlyFallback", engine),
 ]
 for needle, source in required:
