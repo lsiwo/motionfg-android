@@ -24,8 +24,8 @@ android {
         applicationId = "dev.lsiwo.motionfg"
         minSdk = 34
         targetSdk = 35
-        versionCode = 38
-        versionName = "1.3.0"
+        versionCode = 39
+        versionName = "1.4.0-rc.1"
     }
 
     // RC9 intentionally keeps its existing source layout in M1. Moving to
