@@ -189,7 +189,7 @@ final class MotionEngine {
                 changed = gpu.setGeometry(candidate);
                 if (experimentalEngineEnabled && !gpu.experimentalEngineActive()) {
                     experimentalEngineEnabled = false;
-                    Log.w(TAG, "MotionFG 1.4 preview unavailable for this capture size; using the stable renderer");
+                    Log.w(TAG, "Motion FG 1.4 unavailable for this capture size; using the stable renderer");
                     if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
                 }
                 boolean motionReady = gpu.hasMotionAnalysis();
@@ -362,7 +362,7 @@ final class MotionEngine {
             boolean accepted = gpu.setExperimentalEngineEnabled(experimentalEngineEnabled);
             if (experimentalEngineEnabled && !accepted) {
                 experimentalEngineEnabled = false;
-                Log.w(TAG, "MotionFG 1.4 preview is unavailable on the active GPU; using the stable renderer");
+                Log.w(TAG, "Motion FG 1.4 is unavailable on the active GPU; using the stable renderer");
                 if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
             }
         }
@@ -571,7 +571,7 @@ final class MotionEngine {
                 gpu.setProcessingMode(motionQuality, profile);
                 if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
                     experimentalEngineEnabled = false;
-                    Log.w(TAG, "MotionFG 1.4 preview could not be enabled; retaining the stable renderer");
+                    Log.w(TAG, "Motion FG 1.4 could not be enabled; retaining the stable renderer");
                     if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
                 }
                 int floor = deviceBudget.initialTier(profile);
@@ -1292,7 +1292,7 @@ final class MotionEngine {
                     gpu.setProcessingMode(motionQuality, profile);
                     if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
                         experimentalEngineEnabled = false;
-                        Log.w(TAG, "MotionFG 1.4 preview could not be enabled; retaining the stable renderer");
+                        Log.w(TAG, "Motion FG 1.4 could not be enabled; retaining the stable renderer");
                         if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
                     }
                     int floor = deviceBudget.initialTier(profile);

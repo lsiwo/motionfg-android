@@ -230,7 +230,7 @@ final class GlVideo implements AutoCloseable {
             return true;
         }
         if (egl.mode == GlContext.SCRGB) {
-            android.util.Log.w("MotionFG", "MotionFG 1.4 is disabled for scRGB output until its linear-Rec.2020 path is validated");
+            android.util.Log.w("MotionFG", "Motion FG 1.4 uses the stable renderer for scRGB output; its linear-Rec.2020 path is not enabled");
             experimentalEngineRequested = false;
             releaseExperimentalPipeline();
             return false;
@@ -261,7 +261,7 @@ final class GlVideo implements AutoCloseable {
     private boolean configureExperimentalPipeline() {
         if (!experimentalEngineRequested || width <= 0 || height <= 0) return false;
         if (egl.mode == GlContext.SCRGB) {
-            disableExperimentalEngine("scRGB output is not supported by this preview backend", null);
+            disableExperimentalEngine("scRGB output is not supported by the 1.4 backend", null);
             return false;
         }
         releaseExperimentalPipeline();
@@ -286,7 +286,7 @@ final class GlVideo implements AutoCloseable {
                 return false;
             }
             experimentalCalibratedA = experimentalCalibratedB = 0L;
-            android.util.Log.i("MotionFG", "MotionFG 1.4 preview ready: "
+            android.util.Log.i("MotionFG", "Motion FG 1.4 engine active: "
                     + width + "x" + height + ", renderer=" + rendererName
                     + ", tile=" + memoryPlan.tileSize + ", pyramidLevels="
                     + memoryPlan.pyramidPlan.levelCount() + ", gpuBudget="
@@ -315,8 +315,8 @@ final class GlVideo implements AutoCloseable {
     private void disableExperimentalEngine(String reason, Throwable failure) {
         experimentalEngineRequested = false;
         releaseExperimentalPipeline();
-        if (failure == null) android.util.Log.w("MotionFG", "MotionFG 1.4 preview disabled: " + reason);
-        else android.util.Log.w("MotionFG", "MotionFG 1.4 preview disabled: " + reason, failure);
+        if (failure == null) android.util.Log.w("MotionFG", "Motion FG 1.4 engine disabled: " + reason);
+        else android.util.Log.w("MotionFG", "Motion FG 1.4 engine disabled: " + reason, failure);
     }
 
     /** Configure device-derived capture/analysis limits before the first source size is allocated. */
@@ -1171,13 +1171,13 @@ final class GlVideo implements AutoCloseable {
                 draw();
                 return;
             }
-            // On a backend fault or unsupported HDR target, disable the preview
+            // On a backend fault or unsupported HDR target, disable the 1.4 engine
             // and rebuild the stable 1.3.0 motion field for this pair.
             estimateLegacy(prior, slot);
             legacyEstimateSubmitted = true;
         }
         if (generated && (motionA != frameIds[prior] || motionB != frameIds[slot])) {
-            // The preview may have owned warm-up for this pair without producing
+            // The 1.4 engine may have owned warm-up for this pair without producing
             // legacy vectors. Recompute the exact pair before an opt-out or fallback
             // frame reaches the stable 1.3.0 renderer.
             estimateLegacy(prior, slot);

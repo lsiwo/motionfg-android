@@ -15,7 +15,9 @@ final class RenderSettings {
     static final String ADAPTIVE = "adaptive_generation";
     static final String TARGET_FPS = "target_output_fps";
     static final String VSYNC = "force_vsync";
+    // Retained preference key keeps RC opt-outs compatible with the stable release.
     static final String EXPERIMENTAL_ENGINE = "experimental_motionfg_engine_14";
+    static final boolean DEFAULT_ENGINE_ENABLED = true;
     static final int DEFAULT_WHITE = 203;
     static final int DEFAULT_TARGET_FPS = 120;
     static final int MIN_TARGET_FPS = AdaptiveBudgetPolicy.MIN_FPS;
@@ -34,14 +36,14 @@ final class RenderSettings {
             boolean counter, CaptureProfile profile, int canvasWidth, int canvasHeight,
             boolean lowLatency, int sdrWhite, boolean adaptive, int targetFps) {
         this(fps, factor, motion, hdr, counter, profile, canvasWidth, canvasHeight,
-                lowLatency, sdrWhite, adaptive, targetFps, false, false);
+                lowLatency, sdrWhite, adaptive, targetFps, false, DEFAULT_ENGINE_ENABLED);
     }
 
     RenderSettings(int fps, int factor, int motion, int hdr,
             boolean counter, CaptureProfile profile, int canvasWidth, int canvasHeight,
             boolean lowLatency, int sdrWhite, boolean adaptive, int targetFps, boolean vsync) {
         this(fps, factor, motion, hdr, counter, profile, canvasWidth, canvasHeight,
-                lowLatency, sdrWhite, adaptive, targetFps, vsync, false);
+                lowLatency, sdrWhite, adaptive, targetFps, vsync, DEFAULT_ENGINE_ENABLED);
     }
 
     RenderSettings(int fps, int factor, int motion, int hdr,
@@ -85,7 +87,7 @@ final class RenderSettings {
                 p.getInt(CANVAS_HEIGHT, 0), p.getBoolean(LOW_LATENCY, true),
                 p.getInt(SDR_WHITE, DEFAULT_WHITE), p.getBoolean(ADAPTIVE, true),
                 p.getInt(TARGET_FPS, DEFAULT_TARGET_FPS), p.getBoolean(VSYNC, false),
-                p.getBoolean(EXPERIMENTAL_ENGINE, false));
+                p.getBoolean(EXPERIMENTAL_ENGINE, DEFAULT_ENGINE_ENABLED));
     }
 
     static RenderSettings fromIntent(Intent i) {
@@ -96,7 +98,7 @@ final class RenderSettings {
                 i.getIntExtra(CANVAS_WIDTH, 0), i.getIntExtra(CANVAS_HEIGHT, 0),
                 i.getBooleanExtra(LOW_LATENCY, true), i.getIntExtra(SDR_WHITE, DEFAULT_WHITE),
                 i.getBooleanExtra(ADAPTIVE, true), i.getIntExtra(TARGET_FPS, DEFAULT_TARGET_FPS),
-                i.getBooleanExtra(VSYNC, false), i.getBooleanExtra(EXPERIMENTAL_ENGINE, false));
+                i.getBooleanExtra(VSYNC, false), i.getBooleanExtra(EXPERIMENTAL_ENGINE, DEFAULT_ENGINE_ENABLED));
     }
 
     Intent put(Intent i) {

@@ -1,5 +1,14 @@
 # Motion FG changes
 
+## 1.4.0 — custom GLES frame-generation engine
+
+- Make the independently developed OpenGL ES 3.0 engine the default frame-generation backend on supported Android 14+ devices: GPU luma extraction and pyramids, bidirectional coarse-to-fine optical flow, forward/backward consistency maps and phase-aware reconstruction.
+- Add runtime capability and framebuffer-format probes, a bounded GPU-memory preflight, non-blocking timing warm-up, source-pair freshness checks and measured-cost deadline admission.
+- Keep the 1.3.0 renderer as an automatic rollback path. During warm-up, a deadline miss or an unsupported configuration, Motion FG presents genuine source frames or returns to the stable renderer instead of blocking the output queue.
+- Enable the 1.4 engine by default for new and upgraded installations unless the user has explicitly switched it off. Keep the setting available for manual fallback.
+- Require Android 14 (API 34)+ and OpenGL ES 3.0; no root, Magisk or model-specific allow-list is required.
+- The maintainer confirms the planned device-test cycle was completed before this stable release. No fabricated FPS multiplier or universal DLSS-equivalence claim is made.
+
 ## 1.4.0-rc.1 — custom GLES engine validation preview
 
 - Publish the first opt-in candidate of the independently owned GLES 3.0 frame-generation backend: luma pyramid, bidirectional coarse-to-fine optical flow, confidence/consistency maps and phase-aware reconstruction.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Source contract for the opt-in MotionFG 1.4 renderer integration."""
+"""Source contract for the default-on Motion FG 1.4 renderer integration."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,11 +21,14 @@ def require(source: str, token: str, description: str) -> None:
     if token not in source:
         raise SystemExit(f"Experimental engine integration guard failed: {description}; missing {token!r}")
 
-# The preview must be opt-in and survive preferences/service intent round-trips.
+# The production backend defaults on and its setting survives preferences/service intent round-trips.
 require(SETTINGS, 'static final String EXPERIMENTAL_ENGINE = "experimental_motionfg_engine_14"', "preference key")
-require(SETTINGS, "p.getBoolean(EXPERIMENTAL_ENGINE, false)", "preview defaults off in preferences")
-require(SETTINGS, "i.getBooleanExtra(EXPERIMENTAL_ENGINE, false)", "preview defaults off in service intents")
-require(SETTINGS, ".putExtra(VSYNC, vsync).putExtra(EXPERIMENTAL_ENGINE, experimentalEngine)", "preview intent round-trip")
+require(SETTINGS, "static final boolean DEFAULT_ENGINE_ENABLED = true", "production engine default is enabled")
+require(SETTINGS, "p.getBoolean(EXPERIMENTAL_ENGINE, DEFAULT_ENGINE_ENABLED)", "preferences default to the production engine")
+require(SETTINGS, "i.getBooleanExtra(EXPERIMENTAL_ENGINE, DEFAULT_ENGINE_ENABLED)", "service intents default to the production engine")
+require(SETTINGS, "targetFps, false, DEFAULT_ENGINE_ENABLED);", "legacy constructor defaults to the production engine")
+require(SETTINGS, "targetFps, vsync, DEFAULT_ENGINE_ENABLED);", "VSync constructor defaults to the production engine")
+require(SETTINGS, ".putExtra(VSYNC, vsync).putExtra(EXPERIMENTAL_ENGINE, experimentalEngine)", "engine setting intent round-trip")
 require(ACTIVITY, "experimentalEngine = settings.experimentalEngine", "activity state binding")
 require(UI, "RenderSettings.EXPERIMENTAL_ENGINE", "user-facing engine switch")
 require(UI, "state.experimentalEngine", "controlled switch state")
@@ -42,7 +45,7 @@ require(VIDEO, "oldestSourceTimestampNs, maxSourceAgeNs", "reject a stale prior 
 require(SERVICE, "changed.experimentalEngine", "persist preview state during live settings updates")
 require(SERVICE, "settings.vsync, settings.experimentalEngine)", "retain preview setting on counter updates")
 require(SERVICE, "changed.vsync,\n                    changed.experimentalEngine)", "retain preview setting when capture resource changes are deferred")
-require(SERVICE, ".putBoolean(RenderSettings.EXPERIMENTAL_ENGINE, changed.experimentalEngine)", "persist opt-in choice for the next session")
+require(SERVICE, ".putBoolean(RenderSettings.EXPERIMENTAL_ENGINE, changed.experimentalEngine)", "persist engine on/off choice for the next session")
 
 # GlVideo owns all experimental GL resources and keeps the 1.3.0 renderer as rollback.
 require(VIDEO, "boolean setExperimentalEngineEnabled(boolean enabled)", "GPU-thread-only backend switch")
@@ -96,4 +99,4 @@ require(LUMA_SHADER, "luminance2020(average)", "linear BT.2020 luma")
 require(VIDEO, 'luma.integer("engineHdr", 0)', "legacy luma state reset")
 require(FACTORY, "context.mode == GlContext.PQ", "PQ transfer selection")
 
-print("Experimental MotionFG 1.4 integration source checks passed: opt-in persistence, startup/live/recovery wiring, deadline gate, non-blocking hot path, legacy fallback and PQ luminance.")
+print("Motion FG 1.4 production-engine source checks passed: default-on persistence, startup/live/recovery wiring, deadline gate, non-blocking hot path, automatic legacy fallback and PQ luminance.")

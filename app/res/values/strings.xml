@@ -213,7 +213,7 @@
     <string name="appearance">Appearance</string>
     <string name="theme_amoled">AMOLED</string>
     <string name="theme_light">Light</string>
-    <string name="experimental_engine_14">MotionFG 1.4 experimental engine</string>
-    <string name="experimental_engine_14_hint">Opt-in preview. Uses non-blocking GPU timing through timer queries or zero-timeout GLES 3.0 fences. Warm-up or missed deadlines show genuine source frames. Off by default.</string>
-    <string name="experimental_engine_unavailable">The experimental engine is unavailable on this device or capture size. The stable renderer remains active.</string>
+    <string name="experimental_engine_14">Motion FG 1.4 GPU engine</string>
+    <string name="experimental_engine_14_hint">Primary frame-generation backend, enabled by default. Uses capability checks, a bounded GPU memory budget and non-blocking timing. During warm-up or missed deadlines, genuine source frames are shown; unsupported configurations return to the stable renderer.</string>
+    <string name="experimental_engine_unavailable">Motion FG 1.4 cannot run with the current GPU capabilities or capture size. The stable renderer remains active.</string>
 </resources>

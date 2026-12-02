@@ -1,3 +1,16 @@
+# Motion FG 1.4.0 — custom GPU frame-generation engine
+
+- Make the custom OpenGL ES 3.0 backend the default on supported Android 14+ devices.
+- Run GPU luma pyramids, bidirectional coarse-to-fine optical flow, forward/backward consistency maps and phase-aware reconstruction.
+- Preflight GPU memory and framebuffer formats, warm up timing without blocking, and reject stale/late synthetic output.
+- Keep the stable 1.3.0 renderer as automatic fallback; show real source frames while the 1.4 pipeline warms up or misses a deadline.
+- Enable the engine by default for new installs and upgrades unless the user explicitly opted out. The setting remains available.
+- Maintainer-confirmed device-test cycle completed before release. No unmeasured FPS multiplier or DLSS-equivalence claim is made.
+
+See the [complete English 1.4.0 notes](release-notes/v1.4.0.en.md) and [Russian notes](release-notes/v1.4.0.ru.md).
+
+---
+
 # Motion FG 1.3.0 — adaptive low-FPS motion reconstruction and frame pacing
 
 - Extend FAST optical-flow search with a bounded outer-ring rescue, gated by boundary evidence and residual motion score.
