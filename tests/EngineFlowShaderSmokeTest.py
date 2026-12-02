@@ -203,3 +203,65 @@ for span in (1, 2, 4, 8, 16, 32, 64):
         assert -span - 1e-6 <= restored <= span + 1e-6
 
 print("Engine flow numerical checks passed: integer translation, subpixel parabolas, prior refinement, flat ambiguity, bounds, edges and RGBA8 signed-flow encoding.")
+
+
+# M1.4.5: exact top-two SAD pruning preserves the exhaustive search result.
+for token in (
+    "int radius, float cutoff)",
+    "float expectedSamples = float((radius * 2 + 1) * (radius * 2 + 1));",
+    "error > cutoff * expectedSamples",
+    "currentSize, safePatchRadius, secondCost);",
+    "safePatchRadius, 1.0e6)",
+):
+    if token not in SOURCE:
+        raise SystemExit(f"FAIL: exact bounded SAD pruning is missing: {token}")
+
+def patch_match_pruned(previous, current, center, radius, search_radius,
+                       displacement_limit, prior=(0, 0)):
+    height, width = len(previous), len(previous[0])
+    best, second = float("inf"), float("inf")
+    best_offset = tuple(prior)
+    taps = 0
+    sample_count = (radius * 2 + 1) ** 2
+    for oy in range(-search_radius, search_radius + 1):
+        for ox in range(-search_radius, search_radius + 1):
+            dx, dy = prior[0] + ox, prior[1] + oy
+            if abs(dx) > displacement_limit or abs(dy) > displacement_limit:
+                continue
+            error, abandoned = 0.0, False
+            for py in range(-radius, radius + 1):
+                if abandoned:
+                    break
+                for px in range(-radius, radius + 1):
+                    ax, ay = clamp(center[0] + px, 0, width - 1), clamp(center[1] + py, 0, height - 1)
+                    bx, by = clamp(center[0] + dx + px, 0, width - 1), clamp(center[1] + dy + py, 0, height - 1)
+                    error += abs(previous[ay][ax] - current[by][bx])
+                    taps += 2
+                    if second < 1.0e5 and error > second * sample_count:
+                        abandoned = True
+                        break
+            if abandoned:
+                continue
+            cost = error / sample_count
+            if cost < best:
+                second, best = best, cost
+                best_offset = (dx, dy)
+            elif cost < second:
+                second = cost
+    values = [previous[clamp(center[1]+py, 0, height-1)][clamp(center[0]+px, 0, width-1)]
+              for py in range(-radius, radius+1) for px in range(-radius, radius+1)]
+    mean = sum(values) / len(values)
+    variance = sum(v*v for v in values) / len(values) - mean*mean
+    texture = clamp((variance - 0.0002) / (0.008 - 0.0002), 0.0, 1.0)
+    uniqueness = 0.0 if second == float("inf") else clamp((second-best)/max(second,0.02),0.0,1.0)
+    confidence = texture * uniqueness * (1.0 - clamp((best-0.04)/(0.22-0.04),0.0,1.0))
+    full_taps = (2*search_radius+1)**2 * sample_count * 2
+    return best_offset, best, confidence, taps, full_taps
+
+pruned = patch_match_pruned(previous, current, (30,24), radius=2,
+                            search_radius=4, displacement_limit=8)
+exhaustive = patch_match(previous, current, (30,24), radius=2,
+                         search_radius=4, displacement_limit=8)
+assert pruned[:3] == exhaustive, (pruned[:3], exhaustive)
+assert pruned[3] < pruned[4], (pruned[3], pruned[4])
+print("Engine flow exact SAD pruning passed: the best/second-best result is unchanged with fewer candidate texture fetches.")
