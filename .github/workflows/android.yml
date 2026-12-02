@@ -195,11 +195,11 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK"
 
           # A new certificate would make this APK impossible to install as an
-          # update over the already published 1.2.2 package. Compare the signer
-          # digest against the public previous release before publishing.
-          PREVIOUS_APK="$RUNNER_TEMP/MotionFG-Android-1.2.2.apk"
+          # update over the already published 1.3.0 package. Compare the signer
+          # digest against the current stable release before publishing.
+          PREVIOUS_APK="$RUNNER_TEMP/MotionFG-Android-1.3.0.apk"
           curl -fsSL --retry 3 \
-            https://github.com/lsiwo/motionfg-android/releases/download/v1.2.2/MotionFG-Android-1.2.2.apk \
+            https://github.com/lsiwo/motionfg-android/releases/download/v1.3.0/MotionFG-Android-1.3.0.apk \
             -o "$PREVIOUS_APK"
           "$APKSIGNER" verify "$PREVIOUS_APK"
           cert_sha256() {
@@ -214,7 +214,7 @@ jobs:
             echo "Release signing certificate does not match v1.2.2; refusing to publish an incompatible update." >&2
             exit 1
           fi
-          echo "Release signing certificate matches v1.2.2: $CURRENT_CERT"
+          echo "Release signing certificate matches v1.3.0: $CURRENT_CERT"
           cp "$APK" "MotionFG-Android-${VERSION}.apk"
 
       - name: Publish bilingual GitHub Release
