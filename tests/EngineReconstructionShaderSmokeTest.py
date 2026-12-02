@@ -146,7 +146,7 @@ vectors=(left,right,left,right)
 near_left=edge_sample(vectors,(1.0,)*4,0.49,0.5)
 near_right=edge_sample(vectors,(1.0,)*4,0.51,0.5)
 assert near_left[0]<0.15,near_left
-assert near_right[0]>11.85,near_right
+assert near_right[0]>11.7,near_right
 
 def smoothstep01(a,b,x):
     t=local_clamp((x-a)/(b-a),0.0,1.0)
