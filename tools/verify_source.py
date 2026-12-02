@@ -51,10 +51,15 @@ if manifest is not None:
         fail("The source manifest must not declare package; Gradle namespace owns it")
     if manifest.find("uses-sdk") is not None:
         fail("The source manifest must not declare SDK levels; Gradle owns them")
-    version_name = re.search(r'\bversionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"', gradle_app)
+    semver_identifier = r"(?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
+    semver_version = (
+        r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+        + r"(?:-" + semver_identifier + r"(?:\." + semver_identifier + r")*)?"
+    )
+    version_name = re.search(r'\bversionName\s*=\s*"(' + semver_version + r')"', gradle_app)
     version_code = re.search(r"\bversionCode\s*=\s*([1-9][0-9]*)\b", gradle_app)
     if version_name is None:
-        fail("Gradle versionName must be a semantic three-part version")
+        fail("Gradle versionName must be SemVer X.Y.Z with an optional prerelease identifier")
     if version_code is None:
         fail("Gradle versionCode must be a positive integer")
     if not re.search(r"\bminSdk\s*=\s*34\b", gradle_app):
