@@ -182,6 +182,11 @@ if "--min-sdk-version 34" not in build_script or "--min-api 34" not in build_scr
 if "'--min-sdk-version', '34'" not in legacy_windows_build or "'--min-api', '34'" not in legacy_windows_build:
     fail("Legacy Windows build must package API 34 as the minimum SDK")
 
+if 'version_code=$(sed -nE' not in build_script or '--version-code "$version_code" --version-name "$version_name"' not in build_script:
+    fail("Legacy Linux build must derive versionCode/versionName from app/build.gradle.kts")
+if "$VersionCodeMatch = [regex]::Match" not in legacy_windows_build or "'--version-code', $VersionCode, '--version-name', $VersionName," not in legacy_windows_build:
+    fail("Legacy Windows build must derive versionCode/versionName from app/build.gradle.kts")
+
 
 settings = (APP / "java/dev/lsiwo/motionfg/RenderSettings.java").read_text(encoding="utf-8")
 ui = (APP / "java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8")

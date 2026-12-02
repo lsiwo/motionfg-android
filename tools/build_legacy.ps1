@@ -109,13 +109,22 @@ try {
     $Replacement = $Opening.Substring(0, $Opening.Length - 1) + ' package="dev.lsiwo.motionfg">'
     $ManifestText = $ManifestText.Substring(0, $ManifestMatch.Index) + $Replacement + $ManifestText.Substring($ManifestMatch.Index + $ManifestMatch.Length)
     $Utf8NoBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
+    # Keep package metadata aligned with the Gradle source of truth for build parity.
+    $GradleBuildText = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot 'app/build.gradle.kts'), [System.Text.Encoding]::UTF8)
+    $VersionCodeMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionCode\s*=\s*(?<value>[1-9][0-9]*)\s*$')
+    $VersionNameMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionName\s*=\s*"(?<value>[^"]+)"\s*$')
+    if (-not $VersionCodeMatch.Success -or -not $VersionNameMatch.Success) {
+        throw 'Cannot read versionCode/versionName from app/build.gradle.kts.'
+    }
+    $VersionCode = $VersionCodeMatch.Groups['value'].Value
+    $VersionName = $VersionNameMatch.Groups['value'].Value
     [System.IO.File]::WriteAllText($ManifestOutput, $ManifestText, $Utf8NoBom)
 
     Invoke-Checked -FilePath $Aapt2 -Arguments @(
         'link', '-I', $AndroidJar, '--manifest', $ManifestOutput,
         '--java', $GeneratedJava, '-A', (Join-Path $ProjectRoot 'app/assets'),
         '--min-sdk-version', '34', '--target-sdk-version', '35',
-        '--version-code', '38', '--version-name', '1.3.0',
+        '--version-code', $VersionCode, '--version-name', $VersionName,
         '-o', $ResourcesApk, $Compiled
     )
 
