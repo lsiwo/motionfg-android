@@ -6,9 +6,9 @@
 
 [Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Build guide](BUILDING.ru.md)
 
-**Current version: 1.3.0** — adaptive low-FPS motion reconstruction, earlier EGL backpressure handling, optional VSync control (off by default), Liquid Glass-inspired Material You UI, persistent AMOLED/Light themes, and a redesigned adaptive launcher icon. See [1.3.0 release notes](release-notes/v1.3.0.en.md).
+**Current version: 1.4.0** — the custom OpenGL ES 3.0 frame-generation backend is the default renderer on supported Android 14+ devices. It combines GPU luma pyramids, bidirectional optical flow, confidence/consistency maps, phase-aware reconstruction and deadline-aware scheduling. The 1.3.0 renderer remains the automatic fallback. See [1.4.0 release notes](release-notes/v1.4.0.en.md).
 
-**Public test candidate:** [Motion FG 1.4.0-rc.1](https://github.com/lsiwo/motionfg-android/tree/release/1.4.0-rc.1) — opt-in custom GLES engine preview; not a stable release. The 1.3.0 renderer remains the default and rollback path.
+**Engine behavior:** enabled by default; users can switch it off in settings. Capability, memory and output-format checks run before activation. During warm-up or a missed deadline the app presents a genuine source frame; unsupported configurations and runtime faults return to the stable renderer.
 
 Motion FG is an Android frame-interpolation project for game-screen capture and offline video export. It captures the composited image through Android `MediaProjection`, estimates motion with an OpenGL ES optical-flow pipeline, and renders intermediate phases. It is not a game-engine integration and does not receive engine depth buffers or motion vectors.
 
@@ -31,7 +31,7 @@ Adaptive output targets are selectable from 15 to 240 FPS, but actual unique gen
 
 ## Platform requirements and limitations
 
-- Minimum Android version for the 1.4.0 development branch: **Android 14 (API 34)**. The already published 1.3.0 release remains unchanged.
+- Minimum Android version: **Android 14 (API 34)**. The 1.4.0 engine uses runtime capability checks rather than manufacturer/model allow-lists.
 - Frame-generation renderer: **OpenGL ES 3.0**. Devices without GLES 3.0 cannot run the interpolation pipeline.
 - Every screen-capture session requires the system `MediaProjection` consent flow. Android 14+ uses the system source chooser by default (one app or the full display), with an optional force-full-display setting.
 - MediaProjection supplies the finished composited image. Fast camera movement, motion blur, particles, transparency, disocclusion and scene cuts can still produce interpolation artifacts.

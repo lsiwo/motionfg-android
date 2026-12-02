@@ -24,12 +24,12 @@ android {
         applicationId = "dev.lsiwo.motionfg"
         minSdk = 34
         targetSdk = 35
-        versionCode = 39
-        versionName = "1.4.0-rc.1"
+        versionCode = 40
+        versionName = "1.4.0"
     }
 
-    // RC9 intentionally keeps its existing source layout in M1. Moving to
-    // app/src/main is a separate release-structure change, not a build migration.
+    // The release keeps the verified source layout. Moving to app/src/main is
+    // a separate release-structure change, not a build migration.
     sourceSets {
         getByName("main") {
             manifest.srcFile("AndroidManifest.xml")
