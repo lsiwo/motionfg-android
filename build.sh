@@ -105,10 +105,19 @@ opening = opening[:-1] + ' package="dev.lsiwo.motionfg">'
 source = source[:match.start()] + opening + source[match.end():]
 Path(sys.argv[2]).write_text(source, encoding="utf-8")
 PYMANIFEST
+
+# Keep the legacy parity APK's package metadata in lockstep with the Gradle source of truth.
+version_code=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([1-9][0-9]*)[[:space:]]*$/\1/p' "$project/app/build.gradle.kts" | head -n1)
+version_name=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' "$project/app/build.gradle.kts" | head -n1)
+if [[ -z "$version_code" || -z "$version_name" ]]; then
+    printf '%s\n' 'Cannot read versionCode/versionName from app/build.gradle.kts.' >&2
+    exit 1
+fi
+
 "$tools/aapt2" link -I "$android_jar" --manifest "$build/AndroidManifest.xml" \
     --java "$build/gen" -A "$project/app/assets" \
-    --min-sdk-version 33 --target-sdk-version 35 \
-    --version-code 38 --version-name "1.3.0" \
+    --min-sdk-version 34 --target-sdk-version 35 \
+    --version-code "$version_code" --version-name "$version_name" \
     -o "$build/resources.apk" "$build/compiled.zip"
 
 {
@@ -133,7 +142,7 @@ else
 fi
 
 (cd "$build/classes" && zip -qr "$build/java.jar" .)
-"$tools/d8" --release --min-api 33 --lib "$android_jar" --output "$build/dex" "$build/java.jar"
+"$tools/d8" --release --min-api 34 --lib "$android_jar" --output "$build/dex" "$build/java.jar"
 (
     cd "$build/dex"
     zip -q "$build/resources.apk" classes*.dex

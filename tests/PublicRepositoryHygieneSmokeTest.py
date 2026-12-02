@@ -29,14 +29,22 @@ for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
     require(hint is not None and hint.attrib.get("formatted") == "false" and "%" in (hint.text or ""),
             f"Literal percent in profile_performance_hint must not be parsed as a format placeholder: {resource}")
 
-# Version metadata must agree across Gradle, legacy builders and release CI.
-require(re.search(r'\bversionCode\s*=\s*38\b', GRADLE) is not None, "Gradle versionCode must be 38")
-require('versionName = "1.3.0"' in GRADLE, "Gradle versionName must be 1.3.0")
-require('--version-code 38 --version-name "1.3.0"' in UNIX_BUILD, "Unix legacy build version must match")
-require("'--version-code', '38', '--version-name', '1.3.0'" in WINDOWS_BUILD, "Windows legacy build version must match")
+# Version metadata has one source of truth; parity builders must consume it dynamically.
+require(re.search(r'(?m)^\s*versionCode\s*=\s*40\s*$', GRADLE) is not None,
+        "Gradle versionCode must be 40 for Motion FG 1.4.0")
+require('versionName = "1.4.0"' in GRADLE,
+        "Gradle versionName must be 1.4.0")
+require('version_code=$(sed -nE' in UNIX_BUILD and
+        '--version-code "$version_code" --version-name "$version_name"' in UNIX_BUILD,
+        "Unix legacy build must derive version metadata from Gradle")
+require("$VersionCodeMatch = [regex]::Match" in WINDOWS_BUILD and
+        "'--version-code', $VersionCode, '--version-name', $VersionName," in WINDOWS_BUILD,
+        "Windows legacy build must derive version metadata from Gradle")
 require('tags: ["v*"]' in ANDROID_WORKFLOW, "Release workflow must support version tags")
 require("startsWith(github.ref, 'refs/tags/v')" in ANDROID_WORKFLOW and "startsWith(github.event.head_commit.message, '[release]')" in ANDROID_WORKFLOW,
-        "Release workflow must support verified tag and explicit main release runs")
+        "Release workflow must support verified tag and explicit release-branch runs")
+require("startsWith(github.ref, 'refs/heads/release/')" in ANDROID_WORKFLOW and "RELEASE_FLAGS+=(--prerelease)" in ANDROID_WORKFLOW,
+        "Release workflow must publish release branches as prereleases")
 require(':app:assembleRelease' in ANDROID_WORKFLOW and 'apksigner' in ANDROID_WORKFLOW, "Release workflow must build and verify a signed APK")
 require('gh release create "$RELEASE_TAG"' in ANDROID_WORKFLOW and '--target "$GITHUB_SHA"' in ANDROID_WORKFLOW,
         "Release workflow must publish the verified APK under the resolved version tag")

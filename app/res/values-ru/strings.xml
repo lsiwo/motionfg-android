@@ -213,4 +213,7 @@
     <string name="appearance">Оформление</string>
     <string name="theme_amoled">AMOLED</string>
     <string name="theme_light">Светлая</string>
+    <string name="experimental_engine_14">GPU-движок Motion FG 1.4</string>
+    <string name="experimental_engine_14_hint">Основной движок генерации кадров, включён по умолчанию. Перед запуском проверяются возможности GPU и бюджет памяти; измерение времени не блокирует рендеринг. Во время прогрева и при пропуске дедлайна показываются исходные кадры; неподдерживаемые конфигурации автоматически переходят на стабильный рендерер.</string>
+    <string name="experimental_engine_unavailable">Движок Motion FG 1.4 не поддерживается текущими возможностями GPU или разрешением захвата. Продолжает работать стабильный рендерер.</string>
 </resources>

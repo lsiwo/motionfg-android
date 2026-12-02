@@ -22,14 +22,14 @@ android {
 
     defaultConfig {
         applicationId = "dev.lsiwo.motionfg"
-        minSdk = 33
+        minSdk = 34
         targetSdk = 35
-        versionCode = 38
-        versionName = "1.3.0"
+        versionCode = 40
+        versionName = "1.4.0"
     }
 
-    // RC9 intentionally keeps its existing source layout in M1. Moving to
-    // app/src/main is a separate release-structure change, not a build migration.
+    // The release keeps the verified source layout. Moving to app/src/main is
+    // a separate release-structure change, not a build migration.
     sourceSets {
         getByName("main") {
             manifest.srcFile("AndroidManifest.xml")
@@ -46,7 +46,7 @@ android {
 
     // Compose 1.12.x artifacts contain JVM 11 bytecode. AGP 9 built-in Kotlin
     // follows targetCompatibility, so Java and Kotlin must target the same JVM.
-    // Runtime baseline is Android 13 (API 33); renderer source remains Java and uses no Java 11 APIs.
+    // Runtime baseline is Android 14 (API 34)+; device-specific behavior is capability-probed at runtime.
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
