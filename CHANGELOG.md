@@ -1,5 +1,13 @@
 # Motion FG changes
 
+## 1.4.0-rc.1 — custom GLES engine validation preview
+
+- Publish the first opt-in candidate of the independently owned GLES 3.0 frame-generation backend: luma pyramid, bidirectional coarse-to-fine optical flow, confidence/consistency maps and phase-aware reconstruction.
+- Add bounded GPU-memory preflight, runtime framebuffer-format probes, non-blocking timing warm-up and a measured-cost deadline gate. When the pipeline is cold, input is stale or mandatory work cannot fit, preserve real source-frame output.
+- Keep the 1.3.0 renderer as the default production path and rollback backend; the 1.4 engine is disabled by default and is enabled explicitly in settings.
+- Require Android 14 (API 34)+ and OpenGL ES 3.0; no root or model-specific allow-list is used.
+- This is a device-validation preview. Cross-vendor GLES shader execution, visual A/B, sustained thermal/power testing and measured latency/FPS comparisons remain open. No performance uplift or DLSS parity is claimed.
+
 ## 1.2.1 — source-bounded frame pacing and stale-queue shedding
 
 - Keep adaptive content time anchored to the last genuine source frame when no valid source pair is available. The scheduler no longer advances beyond known input content while it waits for the next capture, preserving the full future interpolation interval instead of consuming it without a second endpoint.
