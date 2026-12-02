@@ -8,7 +8,7 @@
 
 **Current version: 1.3.0** — adaptive low-FPS motion reconstruction, earlier EGL backpressure handling, optional VSync control (off by default), Liquid Glass-inspired Material You UI, persistent AMOLED/Light themes, and a redesigned adaptive launcher icon. See [1.3.0 release notes](release-notes/v1.3.0.en.md).
 
-**Public test candidate:** [Motion FG 1.4.0-rc.1](https://github.com/lsiwo/motionfg-android/releases/tag/v1.4.0-rc.1) — opt-in custom GLES engine preview; not a stable release. The 1.3.0 renderer remains the default and rollback path.
+**Public test candidate:** [Motion FG 1.4.0-rc.1](https://github.com/lsiwo/motionfg-android/tree/release/1.4.0-rc.1) — opt-in custom GLES engine preview; not a stable release. The 1.3.0 renderer remains the default and rollback path.
 
 Motion FG is an Android frame-interpolation project for game-screen capture and offline video export. It captures the composited image through Android `MediaProjection`, estimates motion with an OpenGL ES optical-flow pipeline, and renders intermediate phases. It is not a game-engine integration and does not receive engine depth buffers or motion vectors.
 
