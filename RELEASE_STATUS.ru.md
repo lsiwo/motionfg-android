@@ -4,6 +4,8 @@
 
 Релиз: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.4.0>
 
+Релизный workflow запущен из стабильной ветки `release/1.4.0` после слияния в `main`.
+
 - Версия приложения: `1.4.0`; `versionCode`: 40.
 - Код релиза объединён в `main` коммитом `3a93f1e4ff5307df73444e59281cc37cd3d39f1a`.
 - Минимальная ОС: Android 14 (API 34); графический API: OpenGL ES 3.0.
