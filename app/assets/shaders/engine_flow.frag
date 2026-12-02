@@ -25,9 +25,10 @@ ivec2 clampPixel(ivec2 point, ivec2 size) {
 }
 
 float patchSad(ivec2 center, ivec2 offset, ivec2 previousSize,
-        ivec2 currentSize, int radius) {
+        ivec2 currentSize, int radius, float cutoff) {
     float error = 0.0;
     float samples = 0.0;
+    float expectedSamples = float((radius * 2 + 1) * (radius * 2 + 1));
     for (int py = -2; py <= 2; ++py) {
         if (abs(py) > radius) continue;
         for (int px = -2; px <= 2; ++px) {
@@ -39,6 +40,12 @@ float patchSad(ivec2 center, ivec2 offset, ivec2 previousSize,
                     clampPixel(center + offset + delta, currentSize), 0).r;
             error += abs(a - b);
             samples += 1.0;
+            // SAD terms are non-negative. Once the partial sum exceeds the
+            // current second-best complete-patch cost, this candidate cannot
+            // enter the best-two set; skip its remaining texture fetches.
+            if (cutoff < 1.0e5 && error > cutoff * expectedSamples) {
+                return cutoff + 1.0e-5;
+            }
         }
     }
     return error / max(samples, 1.0);
@@ -124,7 +131,7 @@ void main() {
             ivec2 candidate = predicted + ivec2(candidateX, candidateY);
             if (any(greaterThan(abs(candidate), ivec2(displacementLimit)))) continue;
             float cost = patchSad(center, candidate, previousSize,
-                    currentSize, safePatchRadius);
+                    currentSize, safePatchRadius, secondCost);
             if (cost < bestCost) {
                 secondCost = bestCost;
                 bestCost = cost;
@@ -161,9 +168,9 @@ void main() {
                 && bestOffset.x > -displacementLimit
                 && bestOffset.x < displacementLimit) {
             float minusCostX = patchSad(center, bestOffset - ivec2(1, 0),
-                    previousSize, currentSize, safePatchRadius);
+                    previousSize, currentSize, safePatchRadius, 1.0e6);
             float plusCostX = patchSad(center, bestOffset + ivec2(1, 0),
-                    previousSize, currentSize, safePatchRadius);
+                    previousSize, currentSize, safePatchRadius, 1.0e6);
             refinedOffset.x += parabolicSubpixel(minusCostX, bestCost, plusCostX);
         }
         int localY = bestOffset.y - predicted.y;
@@ -171,9 +178,9 @@ void main() {
                 && bestOffset.y > -displacementLimit
                 && bestOffset.y < displacementLimit) {
             float minusCostY = patchSad(center, bestOffset - ivec2(0, 1),
-                    previousSize, currentSize, safePatchRadius);
+                    previousSize, currentSize, safePatchRadius, 1.0e6);
             float plusCostY = patchSad(center, bestOffset + ivec2(0, 1),
-                    previousSize, currentSize, safePatchRadius);
+                    previousSize, currentSize, safePatchRadius, 1.0e6);
             refinedOffset.y += parabolicSubpixel(minusCostY, bestCost, plusCostY);
         }
     }

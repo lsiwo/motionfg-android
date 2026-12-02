@@ -17,8 +17,8 @@ for token in (
     "uniform int hdr;",
     "/* COLOR_FUNCTIONS */",
     "vec3 blendWorkingColor(vec3 a, vec3 b, float weightB)",
-    "fromLinearSrgb(mix(toLinearSrgb(a), toLinearSrgb(b), weightB))",
-    "pqEncode(mix(pqLinear(a), pqLinear(b), weightB))",
+    "fromLinearSrgb(mix(workingColor(a), workingColor(b), weightB))",
+    "pqEncode(mix(workingColor(a), workingColor(b), weightB))",
     "blendWorkingColor(colorA, colorB, weightB)",
     "decodeMotion(value.rg, encoding, rangeValue)",
     "pixel - safePhase * forward.xy",
@@ -103,3 +103,74 @@ assert abs(blend_encoded(0.25, 0.25, 0.37, False) - 0.25) < 1e-7
 assert abs(blend_encoded(0.25, 0.25, 0.37, True) - 0.25) < 1e-7
 
 print("Engine bidirectional reconstruction shader source and transfer-correct fusion checks passed.")
+
+
+# M1.4.5: confidence- and motion-edge-aware flow upsampling.
+for token in (
+    "float flowEdgeWeight(vec2 candidate, vec2 guide)",
+    "float flowSampleWeight(vec4 value, float spatialWeight, vec2 guide)",
+    "confidenceWeight = mix(0.05, 1.0, clamp(value.b, 0.0, 1.0))",
+    "vec3 workingColor(vec3 color)",
+    "float relativeColorDisagreement(vec3 a, vec3 b)",
+    "smoothstep(0.08, 0.40, disagreement)",
+    "reliabilityB *= agreement",
+    "reliabilityA *= agreement",
+):
+    if token not in SHADER:
+        raise SystemExit(f"FAIL: M1.4.5 quality guard is missing: {token}")
+
+def local_clamp(value, low, high):
+    return min(high, max(low, value))
+
+def edge_weight(candidate, guide):
+    dx, dy = candidate[0]-guide[0], candidate[1]-guide[1]
+    scale = 1.5 + 0.08 * (guide[0]**2 + guide[1]**2)**0.5
+    return 1.0 / (1.0 + 2.0*(dx*dx+dy*dy)/(scale*scale))
+
+def edge_sample(vectors, confidences, fx, fy):
+    # Ordering: 00, 10, 01, 11.
+    nearest_x, nearest_y = (0 if fx<=0.5 else 1), (0 if fy<=0.5 else 1)
+    guide = vectors[nearest_y*2+nearest_x]
+    spatial=((1-fx)*(1-fy), fx*(1-fy), (1-fx)*fy, fx*fy)
+    sx=sy=total=0.0
+    for v,c,w0 in zip(vectors,confidences,spatial):
+        w=w0*(0.05+0.95*local_clamp(c,0.0,1.0))*edge_weight(v,guide)
+        sx+=v[0]*w; sy+=v[1]*w; total+=w
+    return guide if total<=1.0e-5 else (sx/total,sy/total)
+
+uniform=(3.25,-1.5)
+assert all(abs(a-b)<1.0e-7 for a,b in zip(
+    edge_sample((uniform,)*4,(1.0,)*4,0.37,0.61),uniform))
+left,right=(0.0,0.0),(12.0,0.0)
+vectors=(left,right,left,right)
+near_left=edge_sample(vectors,(1.0,)*4,0.49,0.5)
+near_right=edge_sample(vectors,(1.0,)*4,0.51,0.5)
+assert near_left[0]<0.15,near_left
+assert near_right[0]>11.85,near_right
+
+def smoothstep01(a,b,x):
+    t=local_clamp((x-a)/(b-a),0.0,1.0)
+    return t*t*(3.0-2.0*t)
+
+def color_disagreement(a,b):
+    la=0.2126*a[0]+0.7152*a[1]+0.0722*a[2]
+    lb=0.2126*b[0]+0.7152*b[1]+0.0722*b[2]
+    chroma=sum(((a[i]-la)-(b[i]-lb))**2 for i in range(3))**0.5
+    return local_clamp(max(abs(la-lb),0.5*chroma)/max(la,lb,0.02),0.0,1.0)
+
+def confidence_gate(ra,rb,phase,agreement):
+    if ra>rb*1.15: rb*=agreement
+    elif rb>ra*1.15: ra*=agreement
+    elif phase<0.5: rb*=agreement
+    else: ra*=agreement
+    return ra,rb
+
+assert color_disagreement((0.2,0.3,0.4),(0.2,0.3,0.4))==0.0
+conflict=color_disagreement((0.0,0.0,0.0),(1.0,1.0,1.0))
+assert conflict==1.0
+agreement=1.0-smoothstep01(0.08,0.40,conflict)
+assert confidence_gate(0.9,0.7,0.75,agreement)==(0.9,0.0)
+assert confidence_gate(0.8,0.8,0.25,agreement)==(0.8,0.0)
+assert confidence_gate(0.8,0.8,0.75,agreement)==(0.0,0.8)
+assert confidence_gate(0.8,0.8,0.5,1.0)==(0.8,0.8)
+print("Engine reconstruction quality tests passed: edge-aware flow and linear-light color conflict gating.")

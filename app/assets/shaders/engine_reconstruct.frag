@@ -20,12 +20,28 @@ out vec4 reconstructedFrame;
 /* COLOR_FUNCTIONS */
 
 // GlVideo stores captured SDR frames as display-referred sRGB and HDR frames
-// as PQ-encoded Rec.2020. Never blend either nonlinear signal directly.
+// as PQ-encoded Rec.2020. Compare and blend in their linear working spaces.
+vec3 workingColor(vec3 color) {
+    return hdr == 0 ? toLinearSrgb(color) : pqLinear(color);
+}
+
+float relativeColorDisagreement(vec3 a, vec3 b) {
+    vec3 workingA = workingColor(a);
+    vec3 workingB = workingColor(b);
+    float lumaA = hdr == 0 ? luminance709(workingA) : luminance2020(workingA);
+    float lumaB = hdr == 0 ? luminance709(workingB) : luminance2020(workingB);
+    float chromaDifference = length((workingA - vec3(lumaA))
+            - (workingB - vec3(lumaB)));
+    float referenceLuma = max(max(lumaA, lumaB), 0.02);
+    float difference = max(abs(lumaA - lumaB), 0.5 * chromaDifference);
+    return clamp(difference / referenceLuma, 0.0, 1.0);
+}
+
 vec3 blendWorkingColor(vec3 a, vec3 b, float weightB) {
     if (hdr == 0) {
-        return fromLinearSrgb(mix(toLinearSrgb(a), toLinearSrgb(b), weightB));
+        return fromLinearSrgb(mix(workingColor(a), workingColor(b), weightB));
     }
-    return pqEncode(mix(pqLinear(a), pqLinear(b), weightB));
+    return pqEncode(mix(workingColor(a), workingColor(b), weightB));
 }
 
 vec2 decodeMotion(vec2 value, int encoding, float rangeValue) {
@@ -48,6 +64,24 @@ vec3 sampleGrid(sampler2D source, vec2 pixel) {
     return mix(top, bottom, f.y);
 }
 
+vec4 decodeFlowSample(vec4 value, int encoding, float rangeValue) {
+    value.rg = decodeMotion(value.rg, encoding, rangeValue);
+    return value;
+}
+
+float flowEdgeWeight(vec2 candidate, vec2 guide) {
+    // Preserve a sharp motion boundary instead of averaging two objects'
+    // vectors into an intermediate vector that belongs to neither object.
+    vec2 delta = candidate - guide;
+    float scale = 1.5 + 0.08 * length(guide);
+    return 1.0 / (1.0 + 2.0 * dot(delta, delta) / (scale * scale));
+}
+
+float flowSampleWeight(vec4 value, float spatialWeight, vec2 guide) {
+    float confidenceWeight = mix(0.05, 1.0, clamp(value.b, 0.0, 1.0));
+    return spatialWeight * confidenceWeight * flowEdgeWeight(value.rg, guide);
+}
+
 vec4 sampleFlow(sampler2D source, vec2 pixel, int encoding, float rangeValue) {
     ivec2 bounds = textureSize(source, 0);
     float safeTile = float(clamp(tileSize, 8, 64));
@@ -56,12 +90,32 @@ vec4 sampleFlow(sampler2D source, vec2 pixel, int encoding, float rangeValue) {
     ivec2 p0 = ivec2(floor(grid));
     ivec2 p1 = min(p0 + ivec2(1), bounds - ivec2(1));
     vec2 f = grid - vec2(p0);
-    vec4 top = mix(texelFetch(source, ivec2(p0.x, p0.y), 0),
-            texelFetch(source, ivec2(p1.x, p0.y), 0), f.x);
-    vec4 bottom = mix(texelFetch(source, ivec2(p0.x, p1.y), 0),
-            texelFetch(source, ivec2(p1.x, p1.y), 0), f.x);
-    vec4 value = mix(top, bottom, f.y);
-    return vec4(decodeMotion(value.rg, encoding, rangeValue), value.ba);
+
+    // Keep four bilinear taps, but make interpolation confidence- and
+    // motion-edge-aware. The nearest grid vector is the local motion guide.
+    vec4 value00 = decodeFlowSample(texelFetch(source, ivec2(p0.x, p0.y), 0),
+            encoding, rangeValue);
+    vec4 value10 = decodeFlowSample(texelFetch(source, ivec2(p1.x, p0.y), 0),
+            encoding, rangeValue);
+    vec4 value01 = decodeFlowSample(texelFetch(source, ivec2(p0.x, p1.y), 0),
+            encoding, rangeValue);
+    vec4 value11 = decodeFlowSample(texelFetch(source, ivec2(p1.x, p1.y), 0),
+            encoding, rangeValue);
+    vec4 guide = f.x <= 0.5
+            ? (f.y <= 0.5 ? value00 : value01)
+            : (f.y <= 0.5 ? value10 : value11);
+
+    float weight00 = flowSampleWeight(value00, (1.0 - f.x) * (1.0 - f.y), guide.rg);
+    float weight10 = flowSampleWeight(value10, f.x * (1.0 - f.y), guide.rg);
+    float weight01 = flowSampleWeight(value01, (1.0 - f.x) * f.y, guide.rg);
+    float weight11 = flowSampleWeight(value11, f.x * f.y, guide.rg);
+    float totalWeight = weight00 + weight10 + weight01 + weight11;
+    if (totalWeight <= 1.0e-5) return guide;
+
+    vec4 blended = (value00 * weight00 + value10 * weight10
+            + value01 * weight01 + value11 * weight11) / totalWeight;
+    return vec4(blended.rg, clamp(blended.b, 0.0, 1.0),
+            clamp(blended.a, 0.0, 1.0));
 }
 
 vec3 sampleFrame(sampler2D source, vec2 pixel) {
@@ -99,6 +153,20 @@ void main() {
     if (validB) colorB = sampleFrame(frameB, sourceBPixel);
 
     if (validA && validB) {
+        // Large disagreement between two motion-compensated samples often
+        // signals an occlusion boundary. Keep the more reliable direction;
+        // on near-ties, keep the temporally nearer source frame.
+        float disagreement = relativeColorDisagreement(colorA, colorB);
+        float agreement = 1.0 - smoothstep(0.08, 0.40, disagreement);
+        if (reliabilityA > reliabilityB * 1.15) {
+            reliabilityB *= agreement;
+        } else if (reliabilityB > reliabilityA * 1.15) {
+            reliabilityA *= agreement;
+        } else if (safePhase < 0.5) {
+            reliabilityB *= agreement;
+        } else {
+            reliabilityA *= agreement;
+        }
         float total = reliabilityA + reliabilityB;
         float weightB = reliabilityB / max(total, 1.0e-5);
         reconstructedFrame = vec4(
