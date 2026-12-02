@@ -24,8 +24,8 @@ assert "fromLinearSrgb(mix(toLinearSrgb(a), toLinearSrgb(b), t))" in SHADER, \
     "Production SDR interpolation is not wired to linear-light blending"
 assert "pqEncode(mix(pqLinear(a), pqLinear(b), t))" in SHADER, \
     "HDR interpolation must remain linearized in PQ space"
-assert "fromLinearSrgb(mix(toLinearSrgb(a), toLinearSrgb(b), weightB))" in ENGINE_SHADER, \
+assert "fromLinearSrgb(mix(workingColor(a), workingColor(b), weightB))" in ENGINE_SHADER, \
     "Experimental SDR reconstruction must blend in linear light"
-assert "pqEncode(mix(pqLinear(a), pqLinear(b), weightB))" in ENGINE_SHADER, \
+assert "pqEncode(mix(workingColor(a), workingColor(b), weightB))" in ENGINE_SHADER, \
     "Experimental HDR reconstruction must blend in linear-light PQ space"
 print(f"Interpolation color smoke test passed; SDR black/white midpoint = {midpoint:.6f} sRGB.")
