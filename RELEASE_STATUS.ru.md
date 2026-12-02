@@ -11,6 +11,8 @@
 
 ## Тестовый кандидат: 1.4.0-rc.1
 
+Публикационная ветка: `release/1.4.0-rc.1-publish`.
+
 <https://github.com/lsiwo/motionfg-android/releases/tag/v1.4.0-rc.1>
 
 - `versionCode`: 39; минимальная версия Android: 14 (API 34); графический API: OpenGL ES 3.0.
