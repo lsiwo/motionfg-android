@@ -23,7 +23,7 @@ checks = [
     ("SurfaceView stays visible", "surface.setVisibility(View.VISIBLE);", overlay, True),
     ("SurfaceView no longer becomes invisible", "surface.setVisibility(show ? View.VISIBLE : View.INVISIBLE)", overlay, False),
     ("external setting changes refresh panel contents in place", "rebuildPanelContents();", overlay, True),
-    ("live panel root is preserved", "panel.removeAllViews();", overlay, True),
+    ("live panel root is preserved", "target.removeAllViews();", overlay, True),
     ("live settings are coalesced on GPU thread", "handler.postDelayed(applyPendingLiveSettings, 16L)", engine, True),
     ("independent motion precision selector is removed", "this::selectMotionQuality", overlay, False),
     ("optional bubble does not abort capture", "Quick-settings bubble unavailable", overlay, True),
@@ -36,7 +36,7 @@ if "closePanel();\n            openPanel();" in overlay:
 if "private void rebuildPanelContents()" not in overlay:
     raise SystemExit("Settings panel refresh must rebuild child controls without replacing the overlay window")
 refresh = overlay.split("private void rebuildPanelContents()", 1)[1].split("private void populatePanelContents(Context c)", 1)[0]
-if "panel.removeAllViews();" not in refresh or "closePanel()" in refresh or "windows.addView(panel" in refresh:
+if "target.removeAllViews();" not in refresh or "closePanel()" in refresh or "windows.addView(panel" in refresh:
     raise SystemExit("Panel refresh must preserve its attached WindowManager root")
 rebuild = gpu.split("private void rebuildMotionAnalysis()", 1)[1].split("private void configureMotionGrid()", 1)[0]
 if "deleteTextures(fineLuma)" in rebuild or "deleteTextures(coarseLuma)" in rebuild:
