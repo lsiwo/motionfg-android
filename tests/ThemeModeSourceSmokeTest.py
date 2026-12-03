@@ -19,7 +19,7 @@ checks = {
     "AMOLED palette uses true black": 'background = Color(0xFF000000)' in UI,
     "system bar icon contrast follows selected theme": 'SYSTEM_UI_FLAG_LIGHT_STATUS_BAR' in UI and 'SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR' in UI,
     "adaptive launcher icon is registered": 'android:icon="@mipmap/ic_launcher"' in MANIFEST,
-    "version is 1.2.2": 'versionCode = 37' in GRADLE and 'versionName = "1.2.2"' in GRADLE,
+    "version is 1.4.7": 'versionCode = 47' in GRADLE and 'versionName = "1.4.7"' in GRADLE,
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
