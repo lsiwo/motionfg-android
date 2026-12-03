@@ -670,6 +670,9 @@ public final class MotionOverlay extends AccessibilityService {
                 profile.profile, profile.canvasWidth, profile.canvasHeight,
                 profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps, profile.vsync);
         commitSettings(previous, requested);
+        // HDR exposes dependent white-level controls. Rebuild only the panel's
+        // children so the attached overlay root and EGL output remain untouched.
+        if (profile.hdr == requested.hdr && panel != null) rebuildPanelContents();
     }
 
     private void updateGenerationControls() {
