@@ -86,13 +86,12 @@ for token in (
 ):
     require(token in populate, f"Quick in-game controls missing: {token}")
 for token in (
-    "CaptureService.FPS", "profile.vsync", "profile.hdr",
-    "profile.canvasWidth", "R.string.force_vsync",
+    "R.string.capture_fps_limit", "profile.fps", "profile.vsync",
+    "profile.hdr == RenderSettings.HDR10", "profile.canvasWidth",
+    "R.string.force_vsync",
 ):
-    # The advanced section contains the low-frequency settings; it must not
-    # become part of the default compact panel.
-    require(token in advanced_block or token in populate,
-            f"Advanced in-game option missing: {token}")
+    require(token in advanced_block,
+            f"Advanced in-game option must stay behind the disclosure: {token}")
 require('TextView advancedToggle = Ui.button(c' in populate
         and "panelAdvancedExpanded = !panelAdvancedExpanded" in populate,
         "In-game panel must expose an explicit Advanced toggle")
