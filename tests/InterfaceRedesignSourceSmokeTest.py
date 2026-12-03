@@ -65,6 +65,8 @@ require("name=\"advanced_controls_hint\"" in STRINGS_EN
 # restart the MediaProjection/GL pipeline when appearance changes.
 require("MotionFgTheme(uiState.themeMode)" in MAIN,
         "Saved theme must reach the Compose UI")
+require("R.string.quality_resolution_changes_apply_next_session" in advanced,
+        "HDR and canvas controls must disclose that they only apply next session")
 require('if (key == "theme_mode") MotionOverlay.getActive()?.refreshTheme()' in MAIN,
         "Theme changes must refresh the overlay without restarting capture")
 
@@ -88,8 +90,8 @@ for token in (
 for token in (
     "R.string.capture_fps_limit", "profile.fps", "profile.vsync",
     "profile.hdr == RenderSettings.HDR10", "profile.canvasWidth",
-    "R.string.force_vsync", "this::selectCounter", "this::selectHdr",
-    "R.string.fps_counter", "R.string.hdr10_or_scrgb_output",
+    "R.string.force_vsync", "this::selectCounter",
+    "R.string.fps_counter", "R.string.quality_resolution_changes_apply_next_session",
 ):
     require(token in advanced_block,
             f"Advanced in-game option must stay behind the disclosure: {token}")
