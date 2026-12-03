@@ -21,8 +21,9 @@ e589c180939ac3dc00a4efa85a22ec0700a419e2c4bdec965e25319b1836d2a7  app/kotlin/dev
 fc8a887c1a6490f0244af4ec21597b91f2e6217a01fd13ff80ae29e74cf185e2  app/kotlin/dev/lsiwo/motionfg/DemoActivity.kt
 
 c782b2c3208a227726322de79f01d0dface7e2ebc24e91ecaa28786ef4666fbd  app/java/dev/lsiwo/motionfg/CaptureService.java
-ff2180e3ea84ee8b71037531885d03e6a87ed83b478a4ca6a55c1177a8cc794c  app/java/dev/lsiwo/motionfg/MotionOverlay.java
-1eb95ba3cd1a48a0a04423c583ba3f06615acb2160fb441324ee272dbaf710e7  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
+# Motion FG 1.4.7: redesigned Compose screens and in-game quick settings; rendering/capture pipeline remains unchanged.
+843d016c1ff32693fb37124d164fe60b7df81284a4f9f5cbb25df4d17bdf423c  app/java/dev/lsiwo/motionfg/MotionOverlay.java
+15ac397026304b714872c95eeb2acb03f2eed96706c6bdb7f4d27857fe68f71c  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
 8025e05ea074c741530d96e4bf7889d00479eed3ce94c0d1bf5f765ed4ea0325  app/java/dev/lsiwo/motionfg/CaptureScope.java
 c4bc98463a2d99d75ffc80faa8407e4b9593e52e221407b33092867fe258da18  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 804f1a775052ad9151a4ee8844558e7d45fd31779de66dad5da6265d5014c25a  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
