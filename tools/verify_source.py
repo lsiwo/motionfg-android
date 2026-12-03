@@ -227,7 +227,7 @@ if "engine.setSuspended(comparing);" not in capture_overlay \
         or "main.postDelayed(inspectSystemUi, 90L);" not in capture_overlay \
         or "private boolean hasBlockingSystemUiWindow()" not in capture_overlay \
         or "item.isActive()" in capture_overlay or "item.isFocused()" in capture_overlay \
-        or "bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);" not in capture_overlay:
+        or "bubble.setVisibility(shadeOpening || systemUiVisible ? View.GONE : View.VISIBLE);" not in capture_overlay:
     fail("Transient System UI must be debounced, ignore persistent focused bars, and yield only generated output")
 service = (APP / "java/dev/lsiwo/motionfg/CaptureService.java").read_text(encoding="utf-8")
 if "COUNTER_CHANGED.equals(request.getAction())" not in service:
