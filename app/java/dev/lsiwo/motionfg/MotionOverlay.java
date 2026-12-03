@@ -659,6 +659,7 @@ public final class MotionOverlay extends AccessibilityService {
                 profile.hdr, enabled, profile.profile, profile.canvasWidth, profile.canvasHeight,
                 profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps, profile.vsync);
         commitSettings(previous, requested);
+        applyOutputVisibility();
     }
 
     private void updateGenerationControls() {
