@@ -612,9 +612,17 @@ public final class MotionOverlay extends AccessibilityService {
                     Ui.INPUT_RATES, profile.fps, value -> apply(profile.profile, value,
                             profile.factor, profile.lowLatency, profile.sdrWhite)), 5);
             Ui.divider(advanced, 8);
+            Ui.add(advanced, Ui.switchRow(c, AppText.get(R.string.fps_counter),
+                    AppText.get(R.string.game_output_frames),
+                    Ui.switcher(c, AppText.get(R.string.fps_counter), profile.counter, this::selectCounter)), 7);
             Ui.add(advanced, Ui.switchRow(c, AppText.get(R.string.force_vsync),
                     AppText.get(R.string.force_vsync_hint),
                     Ui.switcher(c, AppText.get(R.string.force_vsync), profile.vsync, this::selectVsync)), 7);
+            Ui.divider(advanced, 8);
+            Ui.add(advanced, Ui.switchRow(c, AppText.get(R.string.hdr10_or_scrgb_output),
+                    AppText.get(R.string.hdr10_or_scrgb_output),
+                    Ui.switcher(c, AppText.get(R.string.hdr10_or_scrgb_output),
+                            profile.hdr == RenderSettings.HDR10, this::selectHdr)), 7);
             if (profile.hdr == RenderSettings.HDR10) {
                 Ui.divider(advanced, 8);
                 Ui.add(advanced, Ui.text(c, AppText.get(R.string.sdr_white_in_hdr), 12, Ui.SOFT, true), 7);
@@ -644,6 +652,23 @@ public final class MotionOverlay extends AccessibilityService {
         RenderSettings requested = new RenderSettings(profile.fps, profile.factor, profile.motion,
                 profile.hdr, profile.counter, profile.profile, profile.canvasWidth, profile.canvasHeight,
                 profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps, enabled);
+        commitSettings(previous, requested);
+    }
+
+    private void selectCounter(boolean enabled) {
+        RenderSettings previous = profile;
+        RenderSettings requested = new RenderSettings(profile.fps, profile.factor, profile.motion,
+                profile.hdr, enabled, profile.profile, profile.canvasWidth, profile.canvasHeight,
+                profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps, profile.vsync);
+        commitSettings(previous, requested);
+    }
+
+    private void selectHdr(boolean enabled) {
+        RenderSettings previous = profile;
+        RenderSettings requested = new RenderSettings(profile.fps, profile.factor, profile.motion,
+                enabled ? RenderSettings.HDR10 : RenderSettings.SDR, profile.counter,
+                profile.profile, profile.canvasWidth, profile.canvasHeight,
+                profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps, profile.vsync);
         commitSettings(previous, requested);
     }
 
