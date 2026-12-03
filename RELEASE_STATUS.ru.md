@@ -1,40 +1,59 @@
 # Статус Motion FG
 
-## Версия 1.4.5 — опубликована
+## Версия 1.4.7 — опубликована
 
-Стабильный APK **Motion FG 1.4.5** опубликован 2 декабря 2026 года: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.4.5>
+Стабильный APK **Motion FG 1.4.7** опубликован 3 декабря 2026 года: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.4.7>
 
-- APK: <https://github.com/lsiwo/motionfg-android/releases/download/v1.4.5/MotionFG-Android-1.4.5.apk>
-- SHA-256 APK: `35655bde9f7a7eb1f90b10e30d0883cf2ab96fd91243b124cba1d2129ea1a6c5`.
-- Размер APK: 23 323 187 байт.
-- Версия приложения: `1.4.5`; `versionCode`: 45.
-- Исходный код релиза: <https://github.com/lsiwo/motionfg-android/commit/a53bc7e35464991006ba98dd18668d109d3372d0>
+- APK: <https://github.com/lsiwo/motionfg-android/releases/download/v1.4.7/MotionFG-Android-1.4.7.apk>
+- SHA-256 APK: `c448d0f807c65e3c1440c1d90207fad3271ae1bdb883bc4a870538ac40a3552c`.
+- Размер APK: 23 324 147 байт.
+- Версия приложения: `1.4.7`; `versionCode`: 47.
+- Исходный код релиза: <https://github.com/lsiwo/motionfg-android/commit/221bfe93bdf251e580646d4828a969277fba235a>
 - Минимальная ОС: Android 14 (API 34); графический API: OpenGL ES 3.0.
 - Root, Magisk и привилегированные службы не требуются.
 - Рендерер 1.3.0 сохранён как fallback.
 - Release APK успешно собран и подписан; сертификат совпал с опубликованной версией 1.3.0: `7937af1ab713990462b10bbcb311b0e17f1fda50f010435fadc7933640be08ec`.
 
-## Изменения движка в 1.4.5
+## Изменения интерфейса в 1.4.7
 
-- Edge-aware интерполяция четырёх соседних векторов движения учитывает confidence и подавляет смешивание несовместимых foreground/background-векторов на границах объектов.
-- Перед fusion сравнивается расхождение двух motion-compensated сэмплов в линейном рабочем цветовом пространстве: linear sRGB для SDR и linearized PQ/Rec.2020 для HDR. Конфликтующий, менее надёжный временной вклад ослабляется — это направлено на уменьшение ghosting и двойных контуров при окклюзиях.
-- Optical-flow patch search использует точное раннее прекращение SAD-кандидатов, которые уже не могут войти в top-2. Контрольная регрессия подтвердила неизменность лучшего вектора и confidence при сокращении выборок в тестовом случае с 4050 до 3140.
-- Не добавлены полноразмерные render-target, CPU readback или синхронные ожидания GPU. Сохраняются адаптивный планировщик по дедлайнам и fallback на исходный кадр при недостатке времени.
+### Основное приложение
+- Перестроены экраны Game и Video: отдельные стабильные keyed элементы настоящего Compose LazyColumn вместо одной большой колонки внутри единственного lazy-элемента.
+- Game screen показывает состояние сессии, цель выходного FPS, краткую информацию о захвате и основное действие запуска/остановки.
+- Режим генерации и профиль Native/Performance стали самостоятельными секциями с пояснениями.
+- Редкие настройки перенесены в раскрываемый Advanced: лимит входного FPS, счётчик, VSync, HDR/уровень белого, custom canvas и experimental engine.
+- Сохранены AMOLED/Light и Android Monet динамические акценты. Изменение темы не перезапускает MediaProjection или renderer.
 
-## Проверка 1.4.5
+### Игровой overlay
+- Quick panel сфокусирована на сравнении с оригиналом, адаптивной генерации, множителе/цели FPS, низкой задержке, профиле качества и live readout.
+- Лимит входного FPS, VSync, счётчик FPS, HDR white и дополнительные сведения находятся в Advanced.
+- Исправлена гонка отложенного восстановления scroll position после закрытия/повторного открытия панели.
+- FG-пузырёк запоминает положение между сессиями.
+- При изменении ориентации/конфигурации активные bubble, FPS meter и панель заново позиционируются в безопасных границах экрана.
+- Во время Android notification shade, quick settings и других transient System UI плавающая touchable-кнопка уступает системному интерфейсу и возвращается после его закрытия.
+- Обновление быстрых настроек перестраивает только дочерние элементы текущего окна. Корневое окно панели и EGL output не пересоздаются.
+- Полноэкранный SurfaceView остаётся некликабельным, поэтому касания игры проходят сквозь него.
+
+### Производительность и поведение настроек
+- Не добавлены backdrop blur, постоянно работающие glass-анимации, новые GPU shader passes или изменения render pipeline.
+- Передача управления Android System UI меняет compositor visibility и не должна перезапускать MediaProjection/EGL.
+- FPS counter можно менять в активной сессии.
+- HDR и изменение размера/canvas требуют пересоздания ресурсов и поэтому честно помечены как применяемые при следующем запуске сессии; UI не обещает мгновенное переключение, которого сервис не выполняет.
+
+## Проверка 1.4.7
 
 - GitHub Actions завершился успешно: Linux и Windows source suite, Android unit tests, lint, build parity и release build.
-- Новые численные smoke-тесты прошли: exact SAD pruning, edge-aware flow interpolation и линейная фотометрическая проверка конфликтующих реконструированных сэмплов.
+- Добавлены source-регрессии для keyed lazy sections, основных/расширенных настроек, темы, pass-through окна, сохранения положения bubble, конфигурационного reflow, безопасного callback панели и передачи касаний Android System UI.
 - Release signing проверена сравнением сертификата с 1.3.0; SHA-256 сертификата совпадает.
-- Workflow: <https://github.com/lsiwo/motionfg-android/actions/runs/46962608870>
+- Workflow: <https://github.com/lsiwo/motionfg-android/actions/runs/47062474741>
+- Изменения интерфейса: <https://github.com/lsiwo/motionfg-android/pull/31>
 
-CI и численные smoke-тесты не заменяют длительную проверку на физических телефонах. После установки 1.4.5 отдельно нужно сравнить с 1.3.0 качество в движении, артефакты на окклюзиях/HUD, фактический FPS, capture-to-present latency и нагрев на разных GPU. Для новой 1.4.5 здесь не заявляется неподтверждённый универсальный коэффициент прироста FPS.
+Автоматические проверки не заменяют физическое тестирование. После установки 1.4.7 отдельно нужно проверить на POCO F4 GT и устройстве с другим GPU: касания игры, поворот/изменение конфигурации, масштаб шрифта, notification shade/quick settings/панель громкости, восстановление bubble, отсутствие чёрного изображения и перезапуска захвата, а также frame pacing при открытии и закрытии панели.
 
-## Предыдущая стабильная версия: 1.4.0
+## Предыдущая стабильная версия: 1.4.5
 
-- Релиз: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.4.0>
-- APK: <https://github.com/lsiwo/motionfg-android/releases/download/v1.4.0/MotionFG-Android-1.4.0.apk>
-- SHA-256 APK: `d87eafd8e6d607078d3786d4df05e34d4148085bfd761caa6de422874408f063`.
+- Релиз: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.4.5>
+- APK: <https://github.com/lsiwo/motionfg-android/releases/download/v1.4.5/MotionFG-Android-1.4.5.apk>
+- SHA-256 APK: `35655bde9f7a7eb1f90b10e30d0883cf2ab96fd91243b124cba1d2129ea1a6c5`.
 
 ## Архитектурные ограничения
 
