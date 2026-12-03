@@ -6,7 +6,7 @@
 
 [Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Build guide](BUILDING.ru.md)
 
-**Current version: 1.4.5** — the custom GLES 3.0 frame-generation engine adds edge-aware motion interpolation, a photometric anti-ghosting guard and exact early termination of uncompetitive SAD search work. Deadline scheduling, runtime capability checks and the 1.3.0 fallback remain in place. See the [1.4.5 release notes](release-notes/v1.4.5.en.md).
+**Current version: 1.4.7** — a full redesign of the Compose and in-game interfaces, with keyed lazy sections, a compact game dashboard, a quick/advanced overlay, persistent theme and safer Android System UI handoff. The GLES 3.0 engine, runtime capability checks and 1.3.0 fallback remain in place. See the [1.4.7 release notes](release-notes/v1.4.7.en.md).
 
 **Engine behavior:** enabled by default; users can switch it off in settings. Capability, memory and output-format checks run before activation. During warm-up or a missed deadline the app presents a genuine source frame; unsupported configurations and runtime faults return to the stable renderer.
 
