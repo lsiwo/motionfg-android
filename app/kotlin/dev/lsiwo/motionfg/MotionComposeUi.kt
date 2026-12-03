@@ -609,6 +609,7 @@ internal fun MainScreen(
                         onClick = { showCanvas = true },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(state.canvasLabel) }
+                    Description(stringResource(R.string.quality_resolution_changes_apply_next_session))
 
                     if (state.captureScopeSelectable) {
                         ChoiceRow(
