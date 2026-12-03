@@ -68,8 +68,8 @@ require("item.isActive()" not in window_probe and "item.isFocused()" not in wind
         "Persistent focused status/navigation bars must not be mistaken for transient panels")
 require("bounds.height() >= displayHeight * 0.30f" in window_probe,
         "Generic System UI windows must cover a substantial display area before hiding output")
-require("bubble.setVisibility(shadeOpening ? View.GONE : View.VISIBLE);" in OVERLAY,
-        "The in-game controls must remain visible when System UI detection is active")
+require("bubble.setVisibility(shadeOpening || systemUiVisible ? View.GONE : View.VISIBLE);" in OVERLAY,
+        "The touchable in-game bubble must yield to System UI and be restored afterwards")
 require("systemUiVisible = visible;" in OVERLAY,
         "Detected System UI visibility must be applied to the overlay state")
 visibility_start = OVERLAY.index("private void applyOutputVisibility()")

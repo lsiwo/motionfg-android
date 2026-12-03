@@ -213,6 +213,8 @@ try {
         'GenerationLimitSmokeTest.py',
         'CaptureLatencyPathSourceSmokeTest.py',
         'OverlayLiveSettingsAndSystemUiSmokeTest.py',
+        'ThemeModeSourceSmokeTest.py',
+        'InterfaceRedesignSourceSmokeTest.py',
         'PublicRepositoryHygieneSmokeTest.py',
         'OverlayLifecycleSourceSmokeTest.py',
         'MotionEngineSurfaceDetachSourceSmokeTest.py',
