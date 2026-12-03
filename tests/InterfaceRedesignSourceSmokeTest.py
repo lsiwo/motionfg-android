@@ -88,7 +88,8 @@ for token in (
 for token in (
     "R.string.capture_fps_limit", "profile.fps", "profile.vsync",
     "profile.hdr == RenderSettings.HDR10", "profile.canvasWidth",
-    "R.string.force_vsync",
+    "R.string.force_vsync", "this::selectCounter", "this::selectHdr",
+    "R.string.fps_counter", "R.string.hdr10_or_scrgb_output",
 ):
     require(token in advanced_block,
             f"Advanced in-game option must stay behind the disclosure: {token}")
