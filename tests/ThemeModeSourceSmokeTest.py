@@ -13,7 +13,10 @@ checks = {
     "in-game overlay applies the saved appearance mode": "Ui.applyTheme(this)" in (ROOT / "app/java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8") and "static void applyTheme(Context context)" in (ROOT / "app/java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8"),
     "theme state is propagated to the Compose theme": "MotionFgTheme(uiState.themeMode)" in MAIN and "fun MotionFgTheme(mode: Int" in UI,
     "theme is persisted": 'prefs.edit().putInt(key, value).apply()' in MAIN and '"theme_mode"' in MAIN,
-    "appearance does not restart capture": 'if (key != "theme_mode") notifyRunningService()' in MAIN,
+    "appearance does not restart capture": (
+        'if (key == "theme_mode") MotionOverlay.getActive()?.refreshTheme()' in MAIN
+        and 'else notifyRunningService()' in MAIN
+    ),
     "two theme choices are exposed": 'R.string.theme_amoled' in UI and 'R.string.theme_light' in UI,
     "Android Monet dynamic colors are used": 'dynamicLightColorScheme(context)' in UI and 'dynamicDarkColorScheme(context)' in UI,
     "AMOLED palette uses true black": 'background = Color(0xFF000000)' in UI,
@@ -24,4 +27,4 @@ checks = {
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("Theme source guard failed: " + ", ".join(failed))
-print("Theme source guard passed: persistent AMOLED/Light, Monet accents, system bars, adaptive icon and 1.2.2 version.")
+print("Theme source guard passed: persistent AMOLED/Light, Monet accents, system bars, adaptive icon and 1.4.7 version.")
