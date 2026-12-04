@@ -124,6 +124,13 @@ final class EngineGpuConsistency implements AutoCloseable {
             consistencyProgram.scalar(alphaLocation, alpha);
             consistencyProgram.scalar(betaLocation, beta);
             consistencyProgram.scalar(minimumConfidenceLocation, minimumConfidence);
+            // The common case stores both directions in the same texture format.
+            // Upload the shared codec once; mixed-format fallbacks stay directional.
+            boolean sharedEncoding = forwardEncoding == backwardEncoding;
+            if (sharedEncoding) {
+                consistencyProgram.integer(forwardEncodingLocation, forwardEncoding);
+                consistencyProgram.integer(backwardEncodingLocation, backwardEncoding);
+            }
             for (int i = forwardMasks.length - 1; i >= 0; i--) {
                 EngineFlowPlan.Level level = plan.flowPlan.level(i);
                 float range = Math.max(1,
@@ -134,9 +141,9 @@ final class EngineGpuConsistency implements AutoCloseable {
                 consistencyProgram.scalar(forwardRangeLocation, range);
                 consistencyProgram.scalar(backwardRangeLocation, range);
                 drawMask(forwardMasks[i], level, forwardFlows[i], backwardFlows[i],
-                        forwardEncoding, backwardEncoding);
+                        forwardEncoding, backwardEncoding, sharedEncoding);
                 drawMask(backwardMasks[i], level, backwardFlows[i], forwardFlows[i],
-                        backwardEncoding, forwardEncoding);
+                        backwardEncoding, forwardEncoding, sharedEncoding);
             }
             checkGlError("bidirectional consistency build");
         } finally {
@@ -160,14 +167,17 @@ final class EngineGpuConsistency implements AutoCloseable {
     }
 
     private void drawMask(int output, EngineFlowPlan.Level level,
-            int firstFlow, int secondFlow, int firstEncoding, int secondEncoding) {
+            int firstFlow, int secondFlow, int firstEncoding, int secondEncoding,
+            boolean sharedEncoding) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                 GL_TEXTURE_2D, output, 0);
         glViewport(0, 0, level.gridWidth, level.gridHeight);
         consistencyProgram.bindTexture(FORWARD_UNIT, GL_TEXTURE_2D, firstFlow);
         consistencyProgram.bindTexture(BACKWARD_UNIT, GL_TEXTURE_2D, secondFlow);
-        consistencyProgram.integer(forwardEncodingLocation, firstEncoding);
-        consistencyProgram.integer(backwardEncodingLocation, secondEncoding);
+        if (!sharedEncoding) {
+            consistencyProgram.integer(forwardEncodingLocation, firstEncoding);
+            consistencyProgram.integer(backwardEncodingLocation, secondEncoding);
+        }
         GlVideo.draw();
     }
 

@@ -74,6 +74,18 @@ for token in ("consistencyProgram.scalar(alphaLocation, alpha)",
               "consistencyProgram.scalar(minimumConfidenceLocation, minimumConfidence)"):
     if token not in build:
         raise SystemExit(f"FAIL: per-build consistency thresholds must remain dynamic: {token}")
+if "boolean sharedEncoding = forwardEncoding == backwardEncoding;" not in build:
+    raise SystemExit("FAIL: consistency build must detect matching flow codecs")
+if build.count("consistencyProgram.integer(forwardEncodingLocation, forwardEncoding);") != 1:
+    raise SystemExit("FAIL: matching forward codec must be uploaded once per build")
+if build.count("consistencyProgram.integer(backwardEncodingLocation, backwardEncoding);") != 1:
+    raise SystemExit("FAIL: matching backward codec must be uploaded once per build")
+shared_start = build.index("if (sharedEncoding) {")
+shared_branch = build.split("if (sharedEncoding) {", 1)[1].split("}", 1)[0]
+for token in ("consistencyProgram.integer(forwardEncodingLocation, forwardEncoding);",
+              "consistencyProgram.integer(backwardEncodingLocation, backwardEncoding);"):
+    if token not in shared_branch:
+        raise SystemExit(f"FAIL: matching codecs must be set inside shared branch: {token}")
 for token in (
     "consistencyProgram.vector(gridSizeLocation, level.gridWidth, level.gridHeight)",
     "consistencyProgram.vector(imageSizeLocation, level.imageWidth, level.imageHeight)",
@@ -97,6 +109,13 @@ if any(f'consistencyProgram.{method}("' in build for method in ("texture", "inte
     raise SystemExit("FAIL: consistency hot path must use pre-resolved integer uniform locations")
 draw_mask_start = OWNER.index("private void drawMask(")
 draw_mask_end = OWNER.index("int textureAt(", draw_mask_start)
+
+if "if (!sharedEncoding)" not in draw_mask:
+    raise SystemExit("FAIL: mixed RGBA8/RGBA16F formats must keep per-direction codec updates")
+for token in ("consistencyProgram.integer(forwardEncodingLocation, firstEncoding);",
+              "consistencyProgram.integer(backwardEncodingLocation, secondEncoding);"):
+    if draw_mask.count(token) != 1:
+        raise SystemExit(f"FAIL: mixed-codec fallback must set each direction once: {token}")
 if "consistencyProgram.use();" in OWNER[draw_mask_start:draw_mask_end]:
     raise SystemExit("FAIL: drawMask must reuse the program bound by build()")
 

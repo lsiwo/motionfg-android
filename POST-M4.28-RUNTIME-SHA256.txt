@@ -54,7 +54,7 @@ f3e791c2d840031e1b22c3d200816d0a84ebde3fc647223f1fd3310c9edf6490  app/java/dev/l
 
 # MotionFG Engine 1.4.0: bounded bidirectional consistency memory and GLES reliability-mask pass.
 6cfa1dfbe96cd579ca475f277d9bd013bbace759823fe5c7503e11e7f64067ca  app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java
-e500e224e6413c31d412ab7212f3ad9238343860e937541eee48366254b3cac6  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
+308f231bad7efd92a99248f605ae880be5bd342c380f0be09419c52fa21a8a71  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
 a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/shaders/engine_consistency.frag
 
 # MotionFG Engine 1.4.0: phase-aware bidirectional reconstruction reference.
