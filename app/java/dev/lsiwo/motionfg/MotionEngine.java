@@ -1057,7 +1057,12 @@ final class MotionEngine {
     private void scheduleGpuFencePoll() {
         if (fencePollPending || closed || gpu == null || !gpu.hasPendingRenderFences()) return;
         fencePollPending = true;
-        handler.postDelayed(fencePoll, 2L);
+        // Poll often enough to observe completion within a fraction of the output
+        // budget, while avoiding a fixed high-frequency wakeup on slower displays.
+        long budgetQuarterMs = Math.round(
+                AdaptiveBudgetPolicy.frameBudgetMs(effectiveTargetFps()) * 0.25f);
+        long pollDelayMs = Math.max(2L, Math.min(4L, budgetQuarterMs));
+        handler.postDelayed(fencePoll, pollDelayMs);
     }
 
     private void pollGpuCompletion() {
