@@ -93,6 +93,8 @@ final class EngineGpuConsistency implements AutoCloseable {
 
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            // Both directional masks and every level use the same linked program.
+            consistencyProgram.use();
             for (int i = forwardMasks.length - 1; i >= 0; i--) {
                 EngineFlowPlan.Level level = plan.flowPlan.level(i);
                 float range = Math.max(1,
@@ -129,7 +131,6 @@ final class EngineGpuConsistency implements AutoCloseable {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                 GL_TEXTURE_2D, output, 0);
         glViewport(0, 0, level.gridWidth, level.gridHeight);
-        consistencyProgram.use();
         consistencyProgram.texture("forwardFlow", FORWARD_UNIT, GL_TEXTURE_2D, firstFlow);
         consistencyProgram.texture("backwardFlow", BACKWARD_UNIT, GL_TEXTURE_2D, secondFlow);
         consistencyProgram.vector("gridSize", level.gridWidth, level.gridHeight);
