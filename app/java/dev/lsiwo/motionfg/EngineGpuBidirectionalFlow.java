@@ -82,10 +82,17 @@ final class EngineGpuBidirectionalFlow implements AutoCloseable {
             throw new IllegalArgumentException("Both source luma textures must be valid");
         }
         if (planLevelCountInvalid()) throw new IllegalStateException("Flow owners are not configured");
-        pyramidA.build(sourceLumaA);
-        pyramidB.build(sourceLumaB);
-        fillLumaLevels(sourceLumaA, pyramidA, lumaA);
-        fillLumaLevels(sourceLumaB, pyramidB, lumaB);
+        if (sourceLumaA == sourceLumaB) {
+            // The same GL texture is the same image: reuse its already-built pyramid for both directions.
+            pyramidA.build(sourceLumaA);
+            fillLumaLevels(sourceLumaA, pyramidA, lumaA);
+            System.arraycopy(lumaA, 0, lumaB, 0, lumaA.length);
+        } else {
+            pyramidA.build(sourceLumaA);
+            pyramidB.build(sourceLumaB);
+            fillLumaLevels(sourceLumaA, pyramidA, lumaA);
+            fillLumaLevels(sourceLumaB, pyramidB, lumaB);
+        }
         forwardFlow.build(lumaA, lumaB, coarseSearchRadius,
                 refineSearchRadius, patchRadius, maxBaseDisplacement);
         backwardFlow.build(lumaB, lumaA, coarseSearchRadius,
