@@ -105,6 +105,24 @@ capture_body = VIDEO[capture_start:capture_end]
 if any(f'p.{method}("' in capture_body for method in ("texture", "integer", "scalar", "vector", "matrix4")):
     raise SystemExit("capture() must not perform string-based uniform lookups per frame")
 
+# The optional per-source-frame signature/probe path uses its own resolved uniform locations.
+for token in ('signatureTransformLocation = signature.location("transform")',
+              'probeCurrentFrameLocation = probe.location("currentFrame")',
+              'probePreviousFrameLocation = probe.location("previousFrame")',
+              'probeTestBlackLocation = probe.location("testBlack")',
+              'probeLevelLocation = probe.location("level")',
+              'signature.matrix4(signatureTransformLocation, matrix, 0)',
+              'probe.integer(probeTestBlackLocation, testBlack)',
+              'probe.scalar(probeLevelLocation, level)'):
+    if token not in VIDEO:
+        raise SystemExit(f"Signature/probe uniform cache missing: {token}")
+probe_start = VIDEO.index("void submitProbe(")
+probe_end = VIDEO.index("int pollProbe()", probe_start)
+probe_body = VIDEO[probe_start:probe_end]
+for program_name in ("signature", "probe"):
+    if any(f'{program_name}.{method}("' in probe_body for method in ("texture", "integer", "scalar", "vector", "matrix4")):
+        raise SystemExit(f"{program_name} path must not perform string-based uniform lookups per source frame")
+
 # Motion-analysis shaders also cache locations once per GL program.
 for token in ('lumaSourceLocation = luma.location("source")',
               'flowBeforeLocation = flow.location("before")',

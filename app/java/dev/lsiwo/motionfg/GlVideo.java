@@ -73,6 +73,9 @@ final class GlVideo implements AutoCloseable {
     private int warpPhaseLocation, warpQualityLocation, warpHdrLocation;
     private int warpHdrWindowLocation, warpPredictiveLocation;
     private int presentImageLocation, presentHdrLocation, presentHdrWindowLocation;
+    private int signatureSourceLocation = -1, signatureTransformLocation = -1;
+    private int probeCurrentFrameLocation = -1, probePreviousFrameLocation = -1;
+    private int probeTestBlackLocation = -1, probeLevelLocation = -1;
     private int lumaSourceLocation, lumaTapLocation, lumaMonochromeLocation, lumaEngineHdrLocation;
     private int flowBeforeLocation, flowAfterLocation, flowPriorLocation, flowSceneLocation;
     private int flowSpanLocation, flowQualityLocation, flowRefineLocation, flowCompactFlowLocation;
@@ -249,6 +252,16 @@ final class GlVideo implements AutoCloseable {
             }
             probe = probeProgram;
             signature = signatureProgram;
+            if (signature != null) {
+                signatureSourceLocation = signature.location("source");
+                signatureTransformLocation = signature.location("transform");
+            }
+            if (probe != null) {
+                probeCurrentFrameLocation = probe.location("currentFrame");
+                probePreviousFrameLocation = probe.location("previousFrame");
+                probeTestBlackLocation = probe.location("testBlack");
+                probeLevelLocation = probe.location("level");
+            }
             scratch[0] = 0;
             glGenFramebuffers(1, scratch, 0);
             framebuffer = scratch[0];
@@ -815,14 +828,14 @@ final class GlVideo implements AutoCloseable {
         int current = signatures[signatureIndex];
         target(current, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
         signature.use();
-        signature.texture("source", 0, GL_TEXTURE_EXTERNAL_OES, externalTexture);
-        signature.matrix4("transform", matrix, 0);
+        signature.texture(signatureSourceLocation, 0, GL_TEXTURE_EXTERNAL_OES, externalTexture);
+        signature.matrix4(signatureTransformLocation, matrix, 0);
         draw();
 
         target(queryTexture, SIGNATURE_WIDTH, SIGNATURE_HEIGHT);
         probe.use();
-        probe.texture("currentFrame", 0, GL_TEXTURE_2D, current);
-        probe.texture("previousFrame", 1, GL_TEXTURE_2D, signatures[1 - signatureIndex]);
+        probe.texture(probeCurrentFrameLocation, 0, GL_TEXTURE_2D, current);
+        probe.texture(probePreviousFrameLocation, 1, GL_TEXTURE_2D, signatures[1 - signatureIndex]);
         glColorMask(false, false, false, false);
         try {
             drawProbeQuery(queries[0], 1, 0.0079f);
@@ -840,8 +853,8 @@ final class GlVideo implements AutoCloseable {
 
     /** Always closes the active query, including when a uniform update or draw fails. */
     private void drawProbeQuery(int query, int testBlack, float level) {
-        probe.integer("testBlack", testBlack);
-        probe.scalar("level", level);
+        probe.integer(probeTestBlackLocation, testBlack);
+        probe.scalar(probeLevelLocation, level);
         glBeginQuery(GL_ANY_SAMPLES_PASSED, query);
         try {
             draw();

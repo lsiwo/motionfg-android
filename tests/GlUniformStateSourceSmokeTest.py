@@ -45,7 +45,7 @@ for gl_call, commit in (("glUniform1i(uniformLocation, value)", "markIntWritten(
         raise SystemExit(f"Uniform cache must commit only after {gl_call}")
 if "samplerUnits" in PROGRAM:
     raise SystemExit("Sampler uniform caching must use the shared per-program integer uniform cache")
-if "p.matrix4(\"transform\", matrix, 0);" not in VIDEO or "signature.matrix4(\"transform\", matrix, 0);" not in VIDEO:
+if "p.matrix4(locations.transform, matrix, 0);" not in VIDEO or "signature.matrix4(signatureTransformLocation, matrix, 0);" not in VIDEO:
     raise SystemExit("Both capture and signature transform matrix updates must use the uniform cache")
 if "glUniformMatrix4fv" in VIDEO:
     raise SystemExit("GlVideo must not write matrix uniforms outside GlProgram")
