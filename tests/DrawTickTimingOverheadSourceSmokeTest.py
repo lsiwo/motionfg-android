@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep drawTick's monotonic timing reads to one sample at entry and one at exit."""
+"""Guard inactive draw ticks before clock sampling and keep active timing reads shared."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -8,6 +8,9 @@ start = ENGINE.index("private void drawTick(long now) {")
 end = ENGINE.index("\n    /**", start)
 body = ENGINE[start:end]
 entry = body[:body.index("        if (adaptive && now > 0L)")]
+assert "requested = false;" in entry
+assert entry.index("requested = false;") < entry.index("System.nanoTime()")
+assert "if (closed || !surfaceActive || suspended || window == null) return;" in entry
 assert entry.count("System.nanoTime()") == 1, (
     "drawTick must reuse one entry timestamp for tick and ADPF timing")
 assert "long tickStartedNs = System.nanoTime();" in entry
