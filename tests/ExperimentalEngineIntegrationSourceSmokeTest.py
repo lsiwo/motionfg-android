@@ -93,7 +93,7 @@ for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync("):
 
 # PQ motion extraction uses decoded linear BT.2020; legacy 1.3.0 resets the shader mode.
 require(LUMA_PAIR, "private final boolean pqInput", "source transfer metadata")
-require(LUMA_PAIR, 'lumaProgram.integer("engineHdr", pqInput ? 1 : 0)', "PQ luma mode")
+require(LUMA_PAIR, "lumaProgram.integer(engineHdrLocation, pqInput ? 1 : 0)", "PQ luma mode")
 require(LUMA_SHADER, "pqLinear(a)", "PQ decoding before flow estimation")
 require(LUMA_SHADER, "luminance2020(average)", "linear BT.2020 luma")
 require(VIDEO, 'luma.integer(lumaEngineHdrLocation, 0)', "legacy luma state reset")
