@@ -22,4 +22,6 @@ assert "tickFinishedNs - tickStartedNs" in finally_body
 assert "tickFinishedNs - adpfStartedNs" in finally_body
 assert "System.nanoTime() - tickStartedNs" not in finally_body
 assert "System.nanoTime() - adpfStartedNs" not in finally_body
-print("drawTick timing guard passed: shared entry/exit clock samples avoid two redundant monotonic reads per tick.")
+assert "if (gpu != null) gpu.finishTimingPollCycle();" in finally_body, (
+    "drawTick must close the GPU timing-poll reuse window every frame")
+print("drawTick timing guard passed: shared entry/exit clock samples and bounded GPU poll reuse.")

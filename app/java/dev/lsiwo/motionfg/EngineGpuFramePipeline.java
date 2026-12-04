@@ -155,6 +155,15 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         return completed;
     }
 
+    /**
+     * Close the current draw-tick poll window. The next frame must perform a fresh
+     * non-blocking poll even when this frame displayed only a genuine source image.
+     */
+    void finishTimingPollCycle() {
+        completionPollPending = false;
+        completedQueriesPendingRealtime = 0;
+    }
+
     /** Poll completed timings/fences without waiting before checking the rolling model. */
     boolean timingReady() {
         ensureOpen();

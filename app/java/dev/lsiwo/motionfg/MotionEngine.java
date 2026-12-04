@@ -934,6 +934,7 @@ final class MotionEngine {
             long tickFinishedNs = System.nanoTime();
             pipelineProfiler.recordNs(RenderPipelineProfiler.DRAW_TICK, tickFinishedNs - tickStartedNs);
             reportPerformanceHintDuration(tickFinishedNs - adpfStartedNs);
+            if (gpu != null) gpu.finishTimingPollCycle();
             if (!waiting) gpuBusySince = 0;
         }
     }

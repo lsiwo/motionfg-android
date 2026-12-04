@@ -9,7 +9,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 3e2040858210c1005b6935a50ff626b7abd6184d3199aaff9aa412282047419b  app/java/dev/lsiwo/motionfg/FramePacer.java
-e10cae3917640f2701b6ffc1e6fcca30959ae11bcbaba12a7d1d8483319a0b4f  app/java/dev/lsiwo/motionfg/GlVideo.java
+1392b412fdc6806207a207403c51a73b2d5f860e03d6dbcc9131b8ae22c56a63  app/java/dev/lsiwo/motionfg/GlVideo.java
 6aa76798e8ada94986e4feb1fe8bd92043e57a226fa7d9f79e96a1bbe3863150  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
@@ -29,7 +29,7 @@ f7fe2046c991cc8a4a63b29f15fefb621caed6f094ebe0c92f5d35fd98b51dbc  app/kotlin/dev
 c4bc98463a2d99d75ffc80faa8407e4b9593e52e221407b33092867fe258da18  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 804f1a775052ad9151a4ee8844558e7d45fd31779de66dad5da6265d5014c25a  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
 429699293175791719a6b39dd7c4da0765b07f11575b427f91620a84bfcef6ff  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
-2c685afb35942a749faae8d3ed431dc045ac19add5f59ae97ecffed46dcbfbe3  app/java/dev/lsiwo/motionfg/MotionEngine.java
+88876df8bae3a6747580d6e50661d6abb8f482b4749fb7907bf8a0bbd3855673  app/java/dev/lsiwo/motionfg/MotionEngine.java
 6cd668a19c1543a732048cde8c1e7b40da8ca5061d89ce52e915dfb9bc75abef  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
 
 # Motion FG Engine 1.4.0: isolated work planner and CPU reference motion solver.
@@ -82,7 +82,7 @@ ff8cb3d7a860a36a52c47b1ea9d664c9d0cb450e50b1f174921c480dc433cf76  app/java/dev/l
 7e629f5db3b745bc80e183d0c31c8b1dfb7f00a220ddeb45a512ecf03120ed91  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.4.0: deadline-gated top-level GPU frame coordinator.
-641e9730180146d15e46a44fb07e7026c0537805364974eaf7a7ada384583593  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+2bdcab08097c249e41c72eee6d396a851bbab64c3006e8e1512e2c8bbedbb0a5  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.4.0: worst-case full-pipeline pre-allocation memory plan.
 5ae2380a71849f77bdd1dbfeaf3d21512913715399025831c1d3fb01b9525996  app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java

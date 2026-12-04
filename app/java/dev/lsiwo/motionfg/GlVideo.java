@@ -1225,6 +1225,12 @@ final class GlVideo implements AutoCloseable {
         }
     }
 
+    /** End the timing-poll reuse window for the current MotionEngine draw tick. */
+    void finishTimingPollCycle() {
+        EngineGpuFramePipeline pipeline = experimentalPipeline;
+        if (pipeline != null) pipeline.finishTimingPollCycle();
+    }
+
     void output(int prior, int slot, float phase, int w, int h, boolean staged,
             boolean immediate) {
         long now = System.nanoTime();

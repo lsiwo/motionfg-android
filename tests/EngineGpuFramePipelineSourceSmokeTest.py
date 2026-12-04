@@ -52,6 +52,7 @@ for token in (
     "boolean calibratePairAndDiscardSynthetic(",
     "private int pollCompletedTimingsAhead()",
     "private int pollCompletedTimingsForRealtime()",
+    "void finishTimingPollCycle()",
     "if (timerQueries.isSupported())",
     "pollAggregateWarmupFence()",
     "android.opengl.GLES30.glFenceSync(",
@@ -224,6 +225,12 @@ for body, name in ((warm, "calibrationPairAndDiscardSynthetic"),
     for allocation in ("new int[", "new long[", "new float[", "new StringBuilder("):
         if allocation in body:
             raise SystemExit(f"Per-frame pipeline method allocates: {name} ({allocation})")
+
+finish_start = PIPELINE.index("void finishTimingPollCycle()")
+finish_end = PIPELINE.index("boolean timingReady()", finish_start)
+finish = PIPELINE[finish_start:finish_end]
+if "completionPollPending = false;" not in finish or "completedQueriesPendingRealtime = 0;" not in finish:
+    raise SystemExit("End-of-tick cleanup must reset the pending poll marker and carried query count")
 
 timing_start = PIPELINE.index("boolean timingReady()")
 timing_end = PIPELINE.index("private void pollAggregateWarmupFence()", timing_start)
