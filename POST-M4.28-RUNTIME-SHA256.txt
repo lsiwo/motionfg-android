@@ -1,4 +1,4 @@
-# Motion FG 1.2.0: M5.20 adaptive EGL swap-backpressure runtime delta.
+# Motion FG 1.4.9: approved per-frame timing overhead reduction and adaptive EGL runtime pins.
 0f9acf9e0d3141ccca3572e01864be820cb16bc7ede6347c8bbf192cdbc22242  app/java/dev/lsiwo/motionfg/ThermalBudgetController.java
 214db3b0a9a4cb7cb30bdd859f9a4787ecce136504f3f8cd17d2dd03248e57a7  app/assets/shaders/scene.frag
 3c55b2a4f8e65acd22c16dc28daf0d74333f89d4a5a5404e5b8d85fa3b778110  app/java/dev/lsiwo/motionfg/GenerationModePolicy.java
@@ -28,7 +28,7 @@ f7fe2046c991cc8a4a63b29f15fefb621caed6f094ebe0c92f5d35fd98b51dbc  app/kotlin/dev
 c4bc98463a2d99d75ffc80faa8407e4b9593e52e221407b33092867fe258da18  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 804f1a775052ad9151a4ee8844558e7d45fd31779de66dad5da6265d5014c25a  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
 429699293175791719a6b39dd7c4da0765b07f11575b427f91620a84bfcef6ff  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
-f51f94ac2c85bebe4d16b7746bb70368dac2061b491cac8ddb7e13a22ebcc1fd  app/java/dev/lsiwo/motionfg/MotionEngine.java
+f934053daf03bae23b8b12c692bb9f8905f8d9796bc252b2a442c8d546a60694  app/java/dev/lsiwo/motionfg/MotionEngine.java
 6cd668a19c1543a732048cde8c1e7b40da8ca5061d89ce52e915dfb9bc75abef  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
 
 # Motion FG Engine 1.4.0: isolated work planner and CPU reference motion solver.
