@@ -36,6 +36,8 @@ if "glCheckFramebufferStatus" in build_body:
     raise SystemExit("FAIL: framebuffer completeness must not be queried in the per-frame pyramid pass")
 if 'checkGlError("pyramid build")' not in build_body or 'checkGlError("pyramid level " + i)' in build_body:
     raise SystemExit("FAIL: pyramid build must poll GL errors once after submitting all levels")
+if build_body.count("reductionProgram.use();") != 1 or build_body.index("reductionProgram.use();") > build_body.index("for (int i = 0; i < levels.length"):
+    raise SystemExit("FAIL: reduction program must be bound once before the pyramid level loop")
 if "glCheckFramebufferStatus" not in allocation_body or "GL_FRAMEBUFFER_COMPLETE" not in allocation_body:
     raise SystemExit("FAIL: each R8 target must be framebuffer-validated during allocation")
 
