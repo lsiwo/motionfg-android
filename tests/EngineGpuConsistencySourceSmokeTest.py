@@ -52,6 +52,8 @@ if "glCheckFramebufferStatus" in build:
     raise SystemExit("FAIL: framebuffer checks must stay outside the consistency hot path")
 if build.count('checkGlError("bidirectional consistency build")') != 1:
     raise SystemExit("FAIL: expected one GL error poll after all consistency levels")
+if build.count("consistencyProgram.use();") != 1 or build.index("consistencyProgram.use();") > build.index("for (int i = forwardMasks.length - 1"):
+    raise SystemExit("FAIL: consistency program must be bound once before the level loop")
 
 for token in (
     "#version 300 es",
