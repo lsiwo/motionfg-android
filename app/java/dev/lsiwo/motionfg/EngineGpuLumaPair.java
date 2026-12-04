@@ -27,6 +27,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
     private int framebuffer;
     private int width, height;
     private EngineGpuFrameMemoryPlan memoryPlan;
+    private boolean textureBAliasesA;
     private boolean closed;
 
     EngineGpuLumaPair(GlProgram lumaProgram, GlTextureState textureState,
@@ -97,8 +98,15 @@ final class EngineGpuLumaPair implements AutoCloseable {
 
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            lumaProgram.use();
+            textureBAliasesA = false;
             drawLuma(textures[0], frameA);
-            drawLuma(textures[1], frameB);
+            if (frameA == frameB) {
+                // A repeated/static source handle contains identical pixels; reuse its luma target.
+                textureBAliasesA = true;
+            } else {
+                drawLuma(textures[1], frameB);
+            }
             checkGlError("full-resolution luma pair build");
         } finally {
             framebufferState.invalidateAll();
@@ -114,7 +122,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
     int textureB() {
         ensureOpen();
         if (textures[1] == 0) throw new IllegalStateException("Luma pair is not configured");
-        return textures[1];
+        return textureBAliasesA ? textures[0] : textures[1];
     }
 
     boolean isConfiguredFor(EngineGpuFrameMemoryPlan expectedPlan) {
@@ -129,7 +137,6 @@ final class EngineGpuLumaPair implements AutoCloseable {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                 GL_TEXTURE_2D, output, 0);
         glViewport(0, 0, width, height);
-        lumaProgram.use();
         lumaProgram.texture("source", SOURCE_UNIT, GL_TEXTURE_2D, source);
         lumaProgram.vector("tap", 0.23f / width, 0.23f / height);
         lumaProgram.integer("monochrome", 0);
@@ -191,6 +198,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
         textures[0] = textures[1] = 0;
         width = height = 0;
         memoryPlan = null;
+        textureBAliasesA = false;
     }
 
     private void deleteTexture(int texture) {
@@ -225,6 +233,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
         framebuffer = 0;
         width = height = 0;
         memoryPlan = null;
+        textureBAliasesA = false;
         framebufferState.invalidateAll();
         textureState.invalidateAll();
         closed = true;
