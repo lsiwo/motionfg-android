@@ -26,9 +26,9 @@ assert "if (compactFlow == 0 || quality == 0) return decodeFlow(texture(motion, 
 assert "decodeFlow(texelFetch(motion" in INTERPOLATE
 assert "private int compactFlowEncoding() { return halfFlow ? 0 : 1; }" in GLVIDEO
 for token in (
-    'flow.integer("compactFlow", compactFlowEncoding());',
-    'scene.integer("compactFlow", compactFlowEncoding());',
-    'validateMotion.integer("compactFlow", compactFlowEncoding());',
+    'flow.integer(flowCompactFlowLocation, compactFlowEncoding());',
+    'scene.integer(sceneCompactFlowLocation, compactFlowEncoding());',
+    'validateMotion.integer(validateCompactFlowLocation, compactFlowEncoding());',
     'warp.integer(warpCompactFlowLocation, compactFlowEncoding());',
 ):
     assert token in GLVIDEO, f"Missing flow codec wiring: {token}"
