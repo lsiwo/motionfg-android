@@ -19,6 +19,12 @@ final class EngineGpuConsistency implements AutoCloseable {
     private final GlTextureState textureState;
     private final GlFramebufferState framebufferState;
     private final int maxTextureSize;
+    private int forwardFlowLocation = -1, backwardFlowLocation = -1;
+    private int gridSizeLocation = -1, imageSizeLocation = -1, tileSizeLocation = -1;
+    private int forwardEncodingLocation = -1, backwardEncodingLocation = -1;
+    private int forwardRangeLocation = -1, backwardRangeLocation = -1;
+    private int alphaLocation = -1, betaLocation = -1, minimumConfidenceLocation = -1;
+    private boolean uniformLocationsReady;
     private final int[] handle = new int[1];
 
     private int framebuffer;
@@ -45,6 +51,21 @@ final class EngineGpuConsistency implements AutoCloseable {
     void configure(EngineConsistencyPlan nextPlan) {
         ensureOpen();
         if (nextPlan == null) throw new IllegalArgumentException("Consistency plan is required");
+        if (!uniformLocationsReady) {
+            forwardFlowLocation = consistencyProgram.location("forwardFlow");
+            backwardFlowLocation = consistencyProgram.location("backwardFlow");
+            gridSizeLocation = consistencyProgram.location("gridSize");
+            imageSizeLocation = consistencyProgram.location("imageSize");
+            tileSizeLocation = consistencyProgram.location("tileSize");
+            forwardEncodingLocation = consistencyProgram.location("forwardEncoding");
+            backwardEncodingLocation = consistencyProgram.location("backwardEncoding");
+            forwardRangeLocation = consistencyProgram.location("forwardRange");
+            backwardRangeLocation = consistencyProgram.location("backwardRange");
+            alphaLocation = consistencyProgram.location("alpha");
+            betaLocation = consistencyProgram.location("beta");
+            minimumConfidenceLocation = consistencyProgram.location("minimumConfidence");
+            uniformLocationsReady = true;
+        }
         for (int i = 0; i < nextPlan.flowPlan.levelCount(); i++) {
             EngineFlowPlan.Level level = nextPlan.flowPlan.level(i);
             if (level.gridWidth <= 0 || level.gridHeight <= 0
@@ -93,16 +114,22 @@ final class EngineGpuConsistency implements AutoCloseable {
 
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            // Both directional masks and every level use the same linked program.
+            // Both directions use fixed sampler units and shared confidence thresholds.
             consistencyProgram.use();
+            consistencyProgram.integer(forwardFlowLocation, FORWARD_UNIT);
+            consistencyProgram.integer(backwardFlowLocation, BACKWARD_UNIT);
+            consistencyProgram.integer(tileSizeLocation, plan.flowPlan.tileSize);
+            consistencyProgram.scalar(alphaLocation, alpha);
+            consistencyProgram.scalar(betaLocation, beta);
+            consistencyProgram.scalar(minimumConfidenceLocation, minimumConfidence);
             for (int i = forwardMasks.length - 1; i >= 0; i--) {
                 EngineFlowPlan.Level level = plan.flowPlan.level(i);
                 float range = Math.max(1,
                         (maxBaseDisplacement + level.levelScale - 1) / level.levelScale);
                 drawMask(forwardMasks[i], level, forwardFlows[i], backwardFlows[i],
-                        forwardEncoding, backwardEncoding, range, alpha, beta, minimumConfidence);
+                        forwardEncoding, backwardEncoding, range);
                 drawMask(backwardMasks[i], level, backwardFlows[i], forwardFlows[i],
-                        backwardEncoding, forwardEncoding, range, alpha, beta, minimumConfidence);
+                        backwardEncoding, forwardEncoding, range);
             }
             checkGlError("bidirectional consistency build");
         } finally {
@@ -127,22 +154,18 @@ final class EngineGpuConsistency implements AutoCloseable {
 
     private void drawMask(int output, EngineFlowPlan.Level level,
             int firstFlow, int secondFlow, int firstEncoding, int secondEncoding,
-            float range, float alpha, float beta, float minimumConfidence) {
+            float range) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                 GL_TEXTURE_2D, output, 0);
         glViewport(0, 0, level.gridWidth, level.gridHeight);
-        consistencyProgram.texture("forwardFlow", FORWARD_UNIT, GL_TEXTURE_2D, firstFlow);
-        consistencyProgram.texture("backwardFlow", BACKWARD_UNIT, GL_TEXTURE_2D, secondFlow);
-        consistencyProgram.vector("gridSize", level.gridWidth, level.gridHeight);
-        consistencyProgram.vector("imageSize", level.imageWidth, level.imageHeight);
-        consistencyProgram.integer("tileSize", plan.flowPlan.tileSize);
-        consistencyProgram.integer("forwardEncoding", firstEncoding);
-        consistencyProgram.integer("backwardEncoding", secondEncoding);
-        consistencyProgram.scalar("forwardRange", range);
-        consistencyProgram.scalar("backwardRange", range);
-        consistencyProgram.scalar("alpha", alpha);
-        consistencyProgram.scalar("beta", beta);
-        consistencyProgram.scalar("minimumConfidence", minimumConfidence);
+        consistencyProgram.bindTexture(FORWARD_UNIT, GL_TEXTURE_2D, firstFlow);
+        consistencyProgram.bindTexture(BACKWARD_UNIT, GL_TEXTURE_2D, secondFlow);
+        consistencyProgram.vector(gridSizeLocation, level.gridWidth, level.gridHeight);
+        consistencyProgram.vector(imageSizeLocation, level.imageWidth, level.imageHeight);
+        consistencyProgram.integer(forwardEncodingLocation, firstEncoding);
+        consistencyProgram.integer(backwardEncodingLocation, secondEncoding);
+        consistencyProgram.scalar(forwardRangeLocation, range);
+        consistencyProgram.scalar(backwardRangeLocation, range);
         GlVideo.draw();
     }
 

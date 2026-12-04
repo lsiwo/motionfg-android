@@ -17,6 +17,11 @@ final class EngineGpuFlow implements AutoCloseable {
     private final GlTextureState textureState;
     private final GlFramebufferState framebufferState;
     private final int maxTextureSize;
+    private int previousLumaLocation = -1, currentLumaLocation = -1, coarseFlowLocation = -1;
+    private int hasPriorLocation = -1, flowEncodingLocation = -1, flowGridSizeLocation = -1;
+    private int tileSizeLocation = -1, searchRadiusLocation = -1, patchRadiusLocation = -1;
+    private int levelScaleLocation = -1, maxBaseDisplacementLocation = -1;
+    private boolean uniformLocationsReady;
     private final int[] handle = new int[1];
     private int framebuffer;
     private int[] flowTextures = new int[0];
@@ -43,6 +48,20 @@ final class EngineGpuFlow implements AutoCloseable {
     void configure(EngineFlowPlan nextPlan) {
         ensureOpen();
         if (nextPlan == null) throw new IllegalArgumentException("Flow plan is required");
+        if (!uniformLocationsReady) {
+            previousLumaLocation = flowProgram.location("previousLuma");
+            currentLumaLocation = flowProgram.location("currentLuma");
+            coarseFlowLocation = flowProgram.location("coarseFlow");
+            hasPriorLocation = flowProgram.location("hasPrior");
+            flowEncodingLocation = flowProgram.location("flowEncoding");
+            flowGridSizeLocation = flowProgram.location("flowGridSize");
+            tileSizeLocation = flowProgram.location("tileSize");
+            searchRadiusLocation = flowProgram.location("searchRadius");
+            patchRadiusLocation = flowProgram.location("patchRadius");
+            levelScaleLocation = flowProgram.location("levelScale");
+            maxBaseDisplacementLocation = flowProgram.location("maxBaseDisplacement");
+            uniformLocationsReady = true;
+        }
         for (int i = 0; i < nextPlan.levelCount(); i++) {
             EngineFlowPlan.Level level = nextPlan.level(i);
             if (level.gridWidth <= 0 || level.gridHeight <= 0
@@ -99,27 +118,30 @@ final class EngineGpuFlow implements AutoCloseable {
         }
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            // The linked program is constant for the complete coarse-to-fine pass chain.
+            // The linked program and sampler units are constant for this complete pass chain.
             flowProgram.use();
+            flowProgram.integer(previousLumaLocation, PREVIOUS_UNIT);
+            flowProgram.integer(currentLumaLocation, CURRENT_UNIT);
+            flowProgram.integer(coarseFlowLocation, COARSE_UNIT);
+            flowProgram.integer(flowEncodingLocation, flowEncoding);
+            flowProgram.integer(tileSizeLocation, plan.tileSize);
+            flowProgram.integer(patchRadiusLocation, patchRadius);
+            flowProgram.integer(maxBaseDisplacementLocation, maxBaseDisplacement);
             for (int i = flowTextures.length - 1; i >= 0; i--) {
                 EngineFlowPlan.Level level = plan.level(i);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                         GL_TEXTURE_2D, flowTextures[i], 0);
                 glViewport(0, 0, level.gridWidth, level.gridHeight);
-                flowProgram.texture("previousLuma", PREVIOUS_UNIT, GL_TEXTURE_2D, previousLuma[i]);
-                flowProgram.texture("currentLuma", CURRENT_UNIT, GL_TEXTURE_2D, currentLuma[i]);
+                flowProgram.bindTexture(PREVIOUS_UNIT, GL_TEXTURE_2D, previousLuma[i]);
+                flowProgram.bindTexture(CURRENT_UNIT, GL_TEXTURE_2D, currentLuma[i]);
                 boolean hasPrior = i < flowTextures.length - 1;
                 int priorTexture = hasPrior ? flowTextures[i + 1] : previousLuma[i];
-                flowProgram.texture("coarseFlow", COARSE_UNIT, GL_TEXTURE_2D, priorTexture);
-                flowProgram.integer("hasPrior", hasPrior ? 1 : 0);
-                flowProgram.integer("flowEncoding", flowEncoding);
-                flowProgram.vector("flowGridSize", level.gridWidth, level.gridHeight);
-                flowProgram.integer("tileSize", plan.tileSize);
-                flowProgram.integer("searchRadius",
+                flowProgram.bindTexture(COARSE_UNIT, GL_TEXTURE_2D, priorTexture);
+                flowProgram.integer(hasPriorLocation, hasPrior ? 1 : 0);
+                flowProgram.vector(flowGridSizeLocation, level.gridWidth, level.gridHeight);
+                flowProgram.integer(searchRadiusLocation,
                         hasPrior ? refineSearchRadius : coarseSearchRadius);
-                flowProgram.integer("patchRadius", patchRadius);
-                flowProgram.integer("levelScale", level.levelScale);
-                flowProgram.integer("maxBaseDisplacement", maxBaseDisplacement);
+                flowProgram.integer(levelScaleLocation, level.levelScale);
                 GlVideo.draw();
             }
             checkGlError("flow build");

@@ -1,5 +1,5 @@
-# Motion FG 1.4.9: approved per-frame timing overhead reduction and adaptive EGL runtime pins.
-552f4e006749fb78b599f5a1b451408dfbf90c8521e76881ba417d5617889134  app/java/dev/lsiwo/motionfg/GlProgram.java
+# Motion FG 1.4.9: cached GPU uniform locations, pass-constant binding reduction, timing overhead and adaptive EGL runtime pins.
+90c8bc4c47204b5a8a796658837bdfef40315f245a79c85af7db29115436df30  app/java/dev/lsiwo/motionfg/GlProgram.java
 0f9acf9e0d3141ccca3572e01864be820cb16bc7ede6347c8bbf192cdbc22242  app/java/dev/lsiwo/motionfg/ThermalBudgetController.java
 214db3b0a9a4cb7cb30bdd859f9a4787ecce136504f3f8cd17d2dd03248e57a7  app/assets/shaders/scene.frag
 3c55b2a4f8e65acd22c16dc28daf0d74333f89d4a5a5404e5b8d85fa3b778110  app/java/dev/lsiwo/motionfg/GenerationModePolicy.java
@@ -41,20 +41,20 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 7951c68290f1b2006fdb6d1c80409d3b4dee8e1974ab928ce9eca6fa474bca99  app/assets/shaders/engine_pyramid.frag
 
 # Motion FG Engine 1.4.0: GL resource owner for the budgeted GLES luma pyramid.
-00025fe3be459372378e67aa1f890a529a4deeda835afaf519e5d459ab597dca  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
+72159e2507fd1a96df2ef7b77bdd33ac40e7fff0cf469f215a63e73778aa9bdd  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
 
 # MotionFG Engine 1.4.0: bounded coarse-to-fine tile motion shader.
 6029b86040367607a128f15cfcd2a8dbaa39c1196ff7986f865efe2009e7e04e  app/assets/shaders/engine_flow.frag
 
 7313e639b04e36a3781375038c94c5b8bc839fe520c216c2fcde79d965861c24  app/java/dev/lsiwo/motionfg/EngineFlowPlan.java
-930c8bc0ebe7a0e18b48b041ec2007b55278586780b06c563c5efd90c0e1316a  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
+8f123b3d160d624bd2f9be417fc62d65a7565d8c09ffef4f4574a68e66b795fd  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
 
 # MotionFG Engine 1.4.0: CPU reference for forward/backward flow consistency.
 52170db9946d50dbd8b3ff1296816eec6567b56768a277e92e3819a119bb64ae  app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java
 
 # MotionFG Engine 1.4.0: bounded bidirectional consistency memory and GLES reliability-mask pass.
 6cfa1dfbe96cd579ca475f277d9bd013bbace759823fe5c7503e11e7f64067ca  app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java
-83648983378e64cddf76921ffdc7c3c31c78d6d97c6098248d09abbeac2d3b86  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
+895caf7d2dcec7eea6f0c1b21430d34a6d68a6bd24096501271b82edd1e6ab04  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
 a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/shaders/engine_consistency.frag
 
 # MotionFG Engine 1.4.0: phase-aware bidirectional reconstruction reference.

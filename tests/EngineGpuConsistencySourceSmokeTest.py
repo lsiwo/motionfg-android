@@ -31,10 +31,17 @@ for token in (
     "GL_RGBA8",
     "glCheckFramebufferStatus(GL_FRAMEBUFFER)",
     "GL_FRAMEBUFFER_COMPLETE",
-    'consistencyProgram.texture("forwardFlow"',
-    'consistencyProgram.texture("backwardFlow"',
-    'consistencyProgram.scalar("forwardRange"',
-    'consistencyProgram.scalar("backwardRange"',
+    'consistencyProgram.location("forwardFlow"',
+    'consistencyProgram.location("backwardFlow"',
+    'consistencyProgram.integer(forwardFlowLocation, FORWARD_UNIT)',
+    'consistencyProgram.integer(backwardFlowLocation, BACKWARD_UNIT)',
+    'consistencyProgram.bindTexture(FORWARD_UNIT, GL_TEXTURE_2D, firstFlow)',
+    'consistencyProgram.bindTexture(BACKWARD_UNIT, GL_TEXTURE_2D, secondFlow)',
+    'consistencyProgram.scalar(forwardRangeLocation, range)',
+    'consistencyProgram.scalar(backwardRangeLocation, range)',
+    'consistencyProgram.scalar(alphaLocation, alpha)',
+    'consistencyProgram.scalar(betaLocation, beta)',
+    'consistencyProgram.scalar(minimumConfidenceLocation, minimumConfidence)',
     "GlVideo.draw();",
     'checkGlError("bidirectional consistency build");',
     "framebufferState.invalidateAll();",
@@ -54,6 +61,16 @@ if build.count('checkGlError("bidirectional consistency build")') != 1:
     raise SystemExit("FAIL: expected one GL error poll after all consistency levels")
 if build.count("consistencyProgram.use();") != 1 or build.index("consistencyProgram.use();") > build.index("for (int i = forwardMasks.length - 1"):
     raise SystemExit("FAIL: consistency program must be bound once before the level loop")
+for token in ("consistencyProgram.integer(forwardFlowLocation, FORWARD_UNIT)",
+              "consistencyProgram.integer(backwardFlowLocation, BACKWARD_UNIT)",
+              "consistencyProgram.integer(tileSizeLocation, plan.flowPlan.tileSize)",
+              "consistencyProgram.scalar(alphaLocation, alpha)",
+              "consistencyProgram.scalar(betaLocation, beta)",
+              "consistencyProgram.scalar(minimumConfidenceLocation, minimumConfidence)"):
+    if token not in build:
+        raise SystemExit(f"FAIL: shared consistency uniforms must be set once before pass loops: {token}")
+if any(f'consistencyProgram.{method}("' in build for method in ("texture", "integer", "vector", "scalar")):
+    raise SystemExit("FAIL: consistency hot path must use pre-resolved integer uniform locations")
 draw_mask_start = OWNER.index("private void drawMask(")
 draw_mask_end = OWNER.index("int textureAt(", draw_mask_start)
 if "consistencyProgram.use();" in OWNER[draw_mask_start:draw_mask_end]:

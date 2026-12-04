@@ -20,6 +20,16 @@ if "programState.needsUse(program)" not in use_method or "glUseProgram(program)"
     raise SystemExit("GlProgram.use must suppress only redundant active-program switches")
 if PROGRAM.count("glUseProgram(") != 1:
     raise SystemExit("All renderer glUseProgram calls must remain centralized in GlProgram.use")
+for token in ("void texture(int uniformLocation, int unit, int target, int id)",
+              "void bindTexture(int unit, int target, int id)",
+              "void integer(int uniformLocation, int value)",
+              "void scalar(int uniformLocation, float value)",
+              "void vector(int uniformLocation, float x, float y)",
+              "integer(location(name), value);",
+              "scalar(location(name), value);",
+              "vector(location(name), x, y);"):
+    if token not in PROGRAM:
+        raise SystemExit(f"GlProgram must expose cached integer-location operations: {token}")
 for token in ("boolean needsUse(int program)", "void markUsed(int program)", "invalidateProgram(int program)",
               "void invalidateAll()", "String drainSummary()", "useSkipped="):
     if token not in STATE:

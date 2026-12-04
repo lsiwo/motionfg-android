@@ -97,6 +97,17 @@ final class GlProgram {
     }
 
     void texture(String name, int unit, int target, int id) {
+        texture(location(name), unit, target, id);
+    }
+
+    /** Bind a texture and update its sampler using a previously resolved GL location. */
+    void texture(int uniformLocation, int unit, int target, int id) {
+        bindTexture(unit, target, id);
+        integer(uniformLocation, unit);
+    }
+
+    /** Bind-only path for passes that assign sampler units once and change only texture handles. */
+    void bindTexture(int unit, int target, int id) {
         if (textureState.needsActivate(unit)) {
             glActiveTexture(GL_TEXTURE0 + unit);
             textureState.markActivated(unit);
@@ -105,11 +116,13 @@ final class GlProgram {
             glBindTexture(target, id);
             textureState.markBound(unit, target, id);
         }
-        integer(name, unit);
     }
 
     void integer(String name, int value) {
-        int uniformLocation = location(name);
+        integer(location(name), value);
+    }
+
+    void integer(int uniformLocation, int value) {
         if (uniformState.needsIntWrite(uniformLocation, value)) {
             glUniform1i(uniformLocation, value);
             uniformState.markIntWritten(uniformLocation, value);
@@ -117,7 +130,10 @@ final class GlProgram {
     }
 
     void scalar(String name, float value) {
-        int uniformLocation = location(name);
+        scalar(location(name), value);
+    }
+
+    void scalar(int uniformLocation, float value) {
         if (uniformState.needsFloatWrite(uniformLocation, value)) {
             glUniform1f(uniformLocation, value);
             uniformState.markFloatWritten(uniformLocation, value);
@@ -125,7 +141,10 @@ final class GlProgram {
     }
 
     void vector(String name, float x, float y) {
-        int uniformLocation = location(name);
+        vector(location(name), x, y);
+    }
+
+    void vector(int uniformLocation, float x, float y) {
         if (uniformState.needsVec2Write(uniformLocation, x, y)) {
             glUniform2f(uniformLocation, x, y);
             uniformState.markVec2Written(uniformLocation, x, y);

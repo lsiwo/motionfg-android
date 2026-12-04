@@ -16,6 +16,8 @@ final class EngineGpuPyramid implements AutoCloseable {
     private final GlTextureState textureState;
     private final GlFramebufferState framebufferState;
     private final int maxTextureSize;
+    private int sourceLocation = -1;
+    private boolean uniformLocationReady;
     private final int[] handle = new int[1];
     private int framebuffer;
     private int[] levels = new int[0];
@@ -40,6 +42,10 @@ final class EngineGpuPyramid implements AutoCloseable {
     void configure(EnginePyramidPlan nextPlan) {
         ensureOpen();
         if (nextPlan == null) throw new IllegalArgumentException("Pyramid plan is required");
+        if (!uniformLocationReady) {
+            sourceLocation = reductionProgram.location("source");
+            uniformLocationReady = true;
+        }
         if (nextPlan.levelCount() == 0) {
             throw new IllegalArgumentException("Pyramid plan contains no downsample levels");
         }
@@ -91,14 +97,15 @@ final class EngineGpuPyramid implements AutoCloseable {
         int input = sourceTexture;
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            // The same linked reduction program is used for every pyramid level.
+            // The same linked reduction program and sampler unit serve every level.
             reductionProgram.use();
+            reductionProgram.integer(sourceLocation, TEXTURE_UNIT);
             for (int i = 0; i < levels.length; i++) {
                 EnginePyramidPlan.Level size = plan.level(i);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                         GL_TEXTURE_2D, levels[i], 0);
                 glViewport(0, 0, size.width, size.height);
-                reductionProgram.texture("source", TEXTURE_UNIT, GL_TEXTURE_2D, input);
+                reductionProgram.bindTexture(TEXTURE_UNIT, GL_TEXTURE_2D, input);
                 GlVideo.draw();
                 input = levels[i];
             }

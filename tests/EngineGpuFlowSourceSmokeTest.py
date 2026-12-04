@@ -19,11 +19,19 @@ for token in ("final class EngineGpuFlow implements AutoCloseable",
               "GL_RGBA16F", "GL_RGBA8", "supportsRenderableFormat(GL_RGBA16F)",
               "supportsRenderableFormat(GL_RGBA8)", "glTexStorage2D(GL_TEXTURE_2D, 1, internalFormat",
               "flowEncoding = selectedFormat == GL_RGBA8 ? 1 : 0;",
-              "flowProgram.integer(\"flowEncoding\", flowEncoding)", "String storageMode()", "boolean usesEncodedFlow()",
+              'flowProgram.location("previousLuma")', 'flowProgram.location("currentLuma")',
+              'flowProgram.location("coarseFlow")', 'flowProgram.location("flowGridSize")',
+              "flowProgram.integer(flowEncodingLocation, flowEncoding)",
+              "flowProgram.integer(tileSizeLocation, plan.tileSize)",
+              "flowProgram.integer(patchRadiusLocation, patchRadius)",
+              "flowProgram.integer(maxBaseDisplacementLocation, maxBaseDisplacement)",
+              "flowProgram.bindTexture(PREVIOUS_UNIT, GL_TEXTURE_2D, previousLuma[i])",
+              "flowProgram.bindTexture(CURRENT_UNIT, GL_TEXTURE_2D, currentLuma[i])",
+              "flowProgram.bindTexture(COARSE_UNIT, GL_TEXTURE_2D, priorTexture)",
+              "flowProgram.vector(flowGridSizeLocation, level.gridWidth, level.gridHeight)",
+              "flowProgram.integer(levelScaleLocation, level.levelScale)",
               "glCheckFramebufferStatus(GL_FRAMEBUFFER)", "GL_FRAMEBUFFER_COMPLETE",
-              'flowProgram.texture("previousLuma"', 'flowProgram.texture("currentLuma"',
-              'flowProgram.texture("coarseFlow"', 'flowProgram.vector("flowGridSize"',
-              'flowProgram.integer("levelScale"', "GlVideo.draw();",
+              "GlVideo.draw();",
               'checkGlError("flow build");', "framebufferState.invalidateAll();",
               "textureState.invalidateTexture(texture);", "void close()"):
     if token not in OWNER:
@@ -38,6 +46,17 @@ if build.count('checkGlError("flow build")') != 1:
     raise SystemExit("FAIL: one GL error poll must follow all flow levels")
 if build.count("flowProgram.use();") != 1 or build.index("flowProgram.use();") > build.index("for (int i = flowTextures.length - 1"):
     raise SystemExit("FAIL: flow program must be bound once before the level loop")
+for token in ("flowProgram.integer(previousLumaLocation, PREVIOUS_UNIT)",
+              "flowProgram.integer(currentLumaLocation, CURRENT_UNIT)",
+              "flowProgram.integer(coarseFlowLocation, COARSE_UNIT)",
+              "flowProgram.integer(flowEncodingLocation, flowEncoding)",
+              "flowProgram.integer(tileSizeLocation, plan.tileSize)",
+              "flowProgram.integer(patchRadiusLocation, patchRadius)",
+              "flowProgram.integer(maxBaseDisplacementLocation, maxBaseDisplacement)"):
+    if token not in build:
+        raise SystemExit(f"FAIL: invariant flow uniforms must be set outside the per-level loop: {token}")
+if any(f'flowProgram.{method}("' in build for method in ("texture", "integer", "vector")):
+    raise SystemExit("FAIL: flow hot path must use pre-resolved integer uniform locations")
 start = OWNER.index("private int allocateLevel(")
 end = OWNER.index("private void bindTexture(", start)
 if "glCheckFramebufferStatus" not in OWNER[start:end]:
