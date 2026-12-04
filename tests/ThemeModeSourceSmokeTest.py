@@ -19,6 +19,7 @@ checks = {
     ),
     "two theme choices are exposed": 'R.string.theme_amoled' in UI and 'R.string.theme_light' in UI,
     "Android Monet dynamic colors are used": 'dynamicLightColorScheme(context)' in UI and 'dynamicDarkColorScheme(context)' in UI,
+    "dynamic theme resolution is memoized": 'remember(context, mode)' in UI and 'remember(monetScheme, mode)' in UI and 'remember(monetScheme, palette)' in UI,
     "AMOLED palette uses true black": 'background = Color(0xFF000000)' in UI,
     "system bar icon contrast follows selected theme": 'SYSTEM_UI_FLAG_LIGHT_STATUS_BAR' in UI and 'SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR' in UI,
     "adaptive launcher icon is registered": 'android:icon="@mipmap/ic_launcher"' in MANIFEST,
