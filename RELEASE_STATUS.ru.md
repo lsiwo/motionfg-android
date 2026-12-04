@@ -1,6 +1,31 @@
 # Статус Motion FG
 
-## Версия 1.4.7 — опубликована
+## Версия 1.4.9 — опубликована 4 декабря 2026 года
+
+Стабильный релиз **Motion FG 1.4.9** опубликован: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.4.9>
+
+- APK: <https://github.com/lsiwo/motionfg-android/releases/download/v1.4.9/MotionFG-Android-1.4.9.apk>
+- SHA-256 APK: `e96fc4f204081d2f877006b79f8e432f8f955bb3de0fa600106b63d5438dde86`.
+- Размер APK: 23 324 147 байт.
+- Версия приложения: `1.4.9`; `versionCode`: 49.
+- Исходный код релиза: <https://github.com/lsiwo/motionfg-android/commit/28b009f300a14047391c2db4ffd67487a67a9a63>.
+- GitHub Actions: <https://github.com/lsiwo/motionfg-android/actions/runs/47414851176>.
+- Linux и Windows source suite, Android tests, lint, build parity и signed release build завершились успешно.
+- Проверка подписи и непрерывности сертификата с установленной стабильной версией 1.3.0 прошла.
+- Минимальная ОС: Android 14 (API 34); графический API: OpenGL ES 3.0. Root и Magisk не требуются.
+
+### Изменения 1.4.9
+- Удалён дополнительный цикл повторного вызова `drawTick` с интервалом 1–2 мс, который запускался, пока GPU удерживал слот рендера.
+- Общий неблокирующий GPU fence poll возобновляет планировщик, когда слот записи становится доступен.
+- Сохранены ограниченный интервал проверки fence, GLES 3.0, режимы качества, Native/Performance budgets и fallback на 1.3.0.
+- Добавлена регрессионная проверка против повторного короткого цикла планировщика.
+
+CI подтверждает исходные проверки и сборку, но не измеряет FPS, input-to-photon latency, нагрев и энергопотребление на физическом устройстве. После установки проверьте плавность и качество изображения на POCO F4 GT (Snapdragon 8 Gen 1) и смартфоне с GPU другой архитектуры.
+
+---
+
+
+## Архивный релиз 1.4.7 — опубликован
 
 Стабильный APK **Motion FG 1.4.7** опубликован 3 декабря 2026 года: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.4.7>
 
