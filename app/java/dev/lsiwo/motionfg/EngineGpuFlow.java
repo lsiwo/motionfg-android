@@ -97,7 +97,6 @@ final class EngineGpuFlow implements AutoCloseable {
             flowProgram.integer(previousLumaLocation, PREVIOUS_UNIT);
             flowProgram.integer(currentLumaLocation, CURRENT_UNIT);
             flowProgram.integer(coarseFlowLocation, COARSE_UNIT);
-            flowProgram.integer(flowEncodingLocation, flowEncoding);
             flowProgram.integer(tileSizeLocation, nextPlan.tileSize);
         } finally {
             framebufferState.invalidateAll();
@@ -125,8 +124,10 @@ final class EngineGpuFlow implements AutoCloseable {
         }
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            // Static sampler/format/grid uniforms were uploaded during configure().
+            // Sampler units/grid are shared; format encoding belongs to this flow owner.
+            // Forward and backward owners share the program but may choose different formats.
             flowProgram.use();
+            flowProgram.integer(flowEncodingLocation, flowEncoding);
             flowProgram.integer(patchRadiusLocation, patchRadius);
             flowProgram.integer(maxBaseDisplacementLocation, maxBaseDisplacement);
             for (int i = flowTextures.length - 1; i >= 0; i--) {

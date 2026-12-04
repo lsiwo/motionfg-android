@@ -52,11 +52,11 @@ configure = OWNER[configure_start:configure_end]
 for token in ("flowProgram.integer(previousLumaLocation, PREVIOUS_UNIT)",
               "flowProgram.integer(currentLumaLocation, CURRENT_UNIT)",
               "flowProgram.integer(coarseFlowLocation, COARSE_UNIT)",
-              "flowProgram.integer(flowEncodingLocation, flowEncoding)",
               "flowProgram.integer(tileSizeLocation, nextPlan.tileSize)"):
     if token not in configure:
         raise SystemExit(f"FAIL: invariant flow uniforms must be uploaded during configure(): {token}")
-for token in ("flowProgram.integer(patchRadiusLocation, patchRadius)",
+for token in ("flowProgram.integer(flowEncodingLocation, flowEncoding)",
+              "flowProgram.integer(patchRadiusLocation, patchRadius)",
               "flowProgram.integer(maxBaseDisplacementLocation, maxBaseDisplacement)"):
     if token not in build:
         raise SystemExit(f"FAIL: per-build flow controls must remain dynamic: {token}")
