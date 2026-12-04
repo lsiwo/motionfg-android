@@ -75,7 +75,7 @@
     <string name="shows_original_frames_immediately" formatted="false">"Исходный кадр выводится сразу"</string>
     <string name="frames_are_processed_on_this_device" formatted="false">"Кадры обрабатываются на устройстве"</string>
     <string name="quality" formatted="false">"Качество"</string>
-    <string name="app_release_version" translatable="false">1.4.7</string>
+    <string name="app_release_version" translatable="false">1.4.9</string>
     <string name="advanced_controls_hint">Лимиты входных кадров, VSync, HDR и диагностика.</string>
     <string name="codec" formatted="false">"Кодек "</string>
     <string name="the_encoder_did_not_return_mp4_data" formatted="false">"Кодек не вернул данные MP4"</string>

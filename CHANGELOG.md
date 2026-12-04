@@ -1,5 +1,24 @@
 # Motion FG changes
 
+## 1.4.9 — render-fence pacing optimization
+
+- Remove the duplicate 1–2 ms Handler retry loop that re-entered the frame scheduler while a render-fence write slot remained busy.
+- Resume pending rendering from the shared non-blocking GPU completion poll when the slot becomes reusable.
+- Keep the existing bounded 2–4 ms fence timer, coalesced completion polling and zero-timeout GLES checks.
+- Preserve shader math, Native/Performance quality paths, device budgets, Android 14+/GLES 3.0 compatibility and the 1.3.0 fallback.
+- Add a source regression guarding against duplicate short-interval retry scheduling.
+
+Validation: release CI must pass Linux/Windows source regressions, Android tests, lint, build parity and signed release/certificate checks. Real-device FPS, latency, thermal and power changes remain unmeasured.
+
+## 1.4.8 — Compose and GPU completion polling tune-up
+
+- Memoize Compose Dynamic Color and Material palette derivation.
+- Avoid redundant visibility/alpha writes in the game overlay while retaining the EGL output surface.
+- Coalesce render-fence polling and use a bounded cadence derived from the active frame budget.
+
+Validation: the published 1.4.8 CI run passed Linux, Windows and release jobs. Physical-device benchmarks remain separate.
+
+
 ## 1.4.0 — custom GLES frame-generation engine
 
 - Make the independently developed OpenGL ES 3.0 engine the default frame-generation backend on supported Android 14+ devices: GPU luma extraction and pyramids, bidirectional coarse-to-fine optical flow, forward/backward consistency maps and phase-aware reconstruction.

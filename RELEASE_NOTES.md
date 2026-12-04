@@ -1,3 +1,14 @@
+# Motion FG 1.4.9 — render-fence pacing optimization
+
+- Remove the duplicate 1–2 ms Handler retry loop while the GPU owns the next render slot.
+- Resume the frame scheduler from the shared non-blocking completion poll once that slot becomes reusable.
+- Keep the 2–4 ms bounded fence-poll cadence, GLES 3.0 path, quality modes and stable fallback unchanged.
+- No real-device FPS, latency or thermal uplift is claimed without handset measurements.
+
+See the [complete English 1.4.9 notes](release-notes/v1.4.9.en.md) and [Russian notes](release-notes/v1.4.9.ru.md).
+
+---
+
 # Motion FG 1.4.0 — custom GPU frame-generation engine
 
 - Make the custom OpenGL ES 3.0 backend the default on supported Android 14+ devices.

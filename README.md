@@ -6,7 +6,7 @@
 
 [Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Build guide](BUILDING.ru.md)
 
-**Current version: 1.4.7** — a full redesign of the Compose and in-game interfaces, with keyed lazy sections, a compact game dashboard, a quick/advanced overlay, persistent theme and safer Android System UI handoff. The GLES 3.0 engine, runtime capability checks and 1.3.0 fallback remain in place. See the [1.4.7 release notes](release-notes/v1.4.7.en.md).
+**Current version: 1.4.9** — a frame-pacing tune-up that removes the duplicate short-interval retry loop while a GPU render fence is still busy. The GLES 3.0 engine, Native/Performance budgets and 1.3.0 fallback remain in place. See the [1.4.9 release notes](release-notes/v1.4.9.en.md).
 
 **Engine behavior:** enabled by default; users can switch it off in settings. Capability, memory and output-format checks run before activation. During warm-up or a missed deadline the app presents a genuine source frame; unsupported configurations and runtime faults return to the stable renderer.
 

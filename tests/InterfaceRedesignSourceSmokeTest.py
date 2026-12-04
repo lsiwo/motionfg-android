@@ -124,7 +124,7 @@ require("boolean show = !comparing && !systemUiVisible;" in OVERLAY
         and "surface.setAlpha(show ? 1f : 0f);" in OVERLAY,
         "Overlay visibility must stay idempotent and must not detach the EGL SurfaceView")
 
-require('versionCode = 48' in GRADLE and 'versionName = "1.4.8"' in GRADLE,
-        "App build metadata must identify Motion FG 1.4.8")
+require('versionCode = 49' in GRADLE and 'versionName = "1.4.9"' in GRADLE,
+        "App build metadata must identify Motion FG 1.4.9")
 
 print("InterfaceRedesignSourceSmokeTest: PASS")

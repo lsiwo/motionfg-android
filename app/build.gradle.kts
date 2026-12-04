@@ -24,8 +24,8 @@ android {
         applicationId = "dev.lsiwo.motionfg"
         minSdk = 34
         targetSdk = 35
-        versionCode = 48
-        versionName = "1.4.8"
+        versionCode = 49
+        versionName = "1.4.9"
     }
 
     // The release keeps the verified source layout. Moving to app/src/main is
