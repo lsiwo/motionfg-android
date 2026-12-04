@@ -30,7 +30,7 @@ for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
             f"Literal percent in profile_performance_hint must not be parsed as a format placeholder: {resource}")
 
 # Version metadata has one source of truth; parity builders must consume it dynamically.
-require(re.search(r'(?m)^\s*versionCode\\s*=\\s*48\s*$', GRADLE) is not None,
+require(re.search(r'(?m)^\s*versionCode\s*=\s*48\s*$', GRADLE) is not None,
         "Gradle versionCode must be 48 for Motion FG 1.4.8")
 require('versionName = "1.4.8"' in GRADLE,
         "Gradle versionName must be 1.4.8")
