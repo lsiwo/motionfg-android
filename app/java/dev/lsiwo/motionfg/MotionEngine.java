@@ -846,8 +846,10 @@ final class MotionEngine {
     }
 
     private void drawTick(long now) {
-        long adpfStartedNs = System.nanoTime();
+        // One monotonic sample anchors both tick and ADPF timing; a second
+        // clock read here adds overhead to every output-frame dispatch.
         long tickStartedNs = System.nanoTime();
+        long adpfStartedNs = tickStartedNs;
         if (adaptive && now > 0L) {
             long dispatchNs = tickStartedNs - now;
             if (dispatchNs > 0L && dispatchNs <= 500_000_000L) {
@@ -921,8 +923,9 @@ final class MotionEngine {
         } catch (IOException | RuntimeException e) {
             handleFailure(e);
         } finally {
-            pipelineProfiler.recordNs(RenderPipelineProfiler.DRAW_TICK, System.nanoTime() - tickStartedNs);
-            reportPerformanceHintDuration(System.nanoTime() - adpfStartedNs);
+            long tickFinishedNs = System.nanoTime();
+            pipelineProfiler.recordNs(RenderPipelineProfiler.DRAW_TICK, tickFinishedNs - tickStartedNs);
+            reportPerformanceHintDuration(tickFinishedNs - adpfStartedNs);
             if (!waiting) gpuBusySince = 0;
         }
     }
