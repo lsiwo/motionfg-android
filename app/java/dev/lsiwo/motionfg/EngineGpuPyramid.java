@@ -72,6 +72,8 @@ final class EngineGpuPyramid implements AutoCloseable {
                     throw new IllegalStateException("Could not allocate R8 pyramid level " + i);
                 }
             }
+            reductionProgram.use();
+            reductionProgram.integer(sourceLocation, TEXTURE_UNIT);
         } catch (RuntimeException allocationFailure) {
             releaseLevels();
             throw allocationFailure;
@@ -97,9 +99,8 @@ final class EngineGpuPyramid implements AutoCloseable {
         int input = sourceTexture;
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            // The same linked reduction program and sampler unit serve every level.
+            // The source sampler was uploaded during configure().
             reductionProgram.use();
-            reductionProgram.integer(sourceLocation, TEXTURE_UNIT);
             for (int i = 0; i < levels.length; i++) {
                 EnginePyramidPlan.Level size = plan.level(i);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,

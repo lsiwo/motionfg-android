@@ -40,8 +40,13 @@ if 'checkGlError("pyramid build")' not in build_body or 'checkGlError("pyramid l
     raise SystemExit("FAIL: pyramid build must poll GL errors once after submitting all levels")
 if build_body.count("reductionProgram.use();") != 1 or build_body.index("reductionProgram.use();") > build_body.index("for (int i = 0; i < levels.length"):
     raise SystemExit("FAIL: reduction program must be bound once before the pyramid level loop")
-if "reductionProgram.integer(sourceLocation, TEXTURE_UNIT);" not in build_body:
-    raise SystemExit("FAIL: pyramid sampler unit must be assigned once before the level loop")
+configure_start = SOURCE.index("void configure(")
+configure_end = SOURCE.index("void build(", configure_start)
+configure_body = SOURCE[configure_start:configure_end]
+if "reductionProgram.integer(sourceLocation, TEXTURE_UNIT);" not in configure_body:
+    raise SystemExit("FAIL: pyramid sampler unit must be uploaded during configuration")
+if "reductionProgram.integer(sourceLocation, TEXTURE_UNIT);" in build_body:
+    raise SystemExit("FAIL: invariant pyramid sampler must not be re-uploaded per frame")
 if 'reductionProgram.texture("' in build_body:
     raise SystemExit("FAIL: pyramid hot path must avoid string-based uniform lookup")
 if "glCheckFramebufferStatus" not in allocation_body or "GL_FRAMEBUFFER_COMPLETE" not in allocation_body:

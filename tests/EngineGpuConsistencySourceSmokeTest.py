@@ -61,14 +61,19 @@ if build.count('checkGlError("bidirectional consistency build")') != 1:
     raise SystemExit("FAIL: expected one GL error poll after all consistency levels")
 if build.count("consistencyProgram.use();") != 1 or build.index("consistencyProgram.use();") > build.index("for (int i = forwardMasks.length - 1"):
     raise SystemExit("FAIL: consistency program must be bound once before the level loop")
+configure_start = OWNER.index("void configure(")
+configure_end = OWNER.index("private void drawMask(", configure_start)
+configure = OWNER[configure_start:configure_end]
 for token in ("consistencyProgram.integer(forwardFlowLocation, FORWARD_UNIT)",
               "consistencyProgram.integer(backwardFlowLocation, BACKWARD_UNIT)",
-              "consistencyProgram.integer(tileSizeLocation, plan.flowPlan.tileSize)",
-              "consistencyProgram.scalar(alphaLocation, alpha)",
+              "consistencyProgram.integer(tileSizeLocation, nextPlan.flowPlan.tileSize)"):
+    if token not in configure:
+        raise SystemExit(f"FAIL: invariant consistency uniforms must be uploaded during configure(): {token}")
+for token in ("consistencyProgram.scalar(alphaLocation, alpha)",
               "consistencyProgram.scalar(betaLocation, beta)",
               "consistencyProgram.scalar(minimumConfidenceLocation, minimumConfidence)"):
     if token not in build:
-        raise SystemExit(f"FAIL: shared consistency uniforms must be set once before pass loops: {token}")
+        raise SystemExit(f"FAIL: per-build consistency thresholds must remain dynamic: {token}")
 if any(f'consistencyProgram.{method}("' in build for method in ("texture", "integer", "vector", "scalar")):
     raise SystemExit("FAIL: consistency hot path must use pre-resolved integer uniform locations")
 draw_mask_start = OWNER.index("private void drawMask(")

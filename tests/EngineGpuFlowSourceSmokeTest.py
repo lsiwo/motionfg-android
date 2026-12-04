@@ -46,15 +46,20 @@ if build.count('checkGlError("flow build")') != 1:
     raise SystemExit("FAIL: one GL error poll must follow all flow levels")
 if build.count("flowProgram.use();") != 1 or build.index("flowProgram.use();") > build.index("for (int i = flowTextures.length - 1"):
     raise SystemExit("FAIL: flow program must be bound once before the level loop")
+configure_start = OWNER.index("void configure(")
+configure_end = OWNER.index("void build(", configure_start)
+configure = OWNER[configure_start:configure_end]
 for token in ("flowProgram.integer(previousLumaLocation, PREVIOUS_UNIT)",
               "flowProgram.integer(currentLumaLocation, CURRENT_UNIT)",
               "flowProgram.integer(coarseFlowLocation, COARSE_UNIT)",
               "flowProgram.integer(flowEncodingLocation, flowEncoding)",
-              "flowProgram.integer(tileSizeLocation, plan.tileSize)",
-              "flowProgram.integer(patchRadiusLocation, patchRadius)",
+              "flowProgram.integer(tileSizeLocation, nextPlan.tileSize)"):
+    if token not in configure:
+        raise SystemExit(f"FAIL: invariant flow uniforms must be uploaded during configure(): {token}")
+for token in ("flowProgram.integer(patchRadiusLocation, patchRadius)",
               "flowProgram.integer(maxBaseDisplacementLocation, maxBaseDisplacement)"):
     if token not in build:
-        raise SystemExit(f"FAIL: invariant flow uniforms must be set outside the per-level loop: {token}")
+        raise SystemExit(f"FAIL: per-build flow controls must remain dynamic: {token}")
 if any(f'flowProgram.{method}("' in build for method in ("texture", "integer", "vector")):
     raise SystemExit("FAIL: flow hot path must use pre-resolved integer uniform locations")
 start = OWNER.index("private int allocateLevel(")

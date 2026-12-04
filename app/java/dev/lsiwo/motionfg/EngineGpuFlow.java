@@ -92,6 +92,13 @@ final class EngineGpuFlow implements AutoCloseable {
             }
             flowInternalFormat = selectedFormat;
             flowEncoding = selectedFormat == GL_RGBA8 ? 1 : 0;
+            // These values are invariant until the next resource configuration.
+            flowProgram.use();
+            flowProgram.integer(previousLumaLocation, PREVIOUS_UNIT);
+            flowProgram.integer(currentLumaLocation, CURRENT_UNIT);
+            flowProgram.integer(coarseFlowLocation, COARSE_UNIT);
+            flowProgram.integer(flowEncodingLocation, flowEncoding);
+            flowProgram.integer(tileSizeLocation, nextPlan.tileSize);
         } finally {
             framebufferState.invalidateAll();
             textureState.invalidateAll();
@@ -118,13 +125,8 @@ final class EngineGpuFlow implements AutoCloseable {
         }
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            // The linked program and sampler units are constant for this complete pass chain.
+            // Static sampler/format/grid uniforms were uploaded during configure().
             flowProgram.use();
-            flowProgram.integer(previousLumaLocation, PREVIOUS_UNIT);
-            flowProgram.integer(currentLumaLocation, CURRENT_UNIT);
-            flowProgram.integer(coarseFlowLocation, COARSE_UNIT);
-            flowProgram.integer(flowEncodingLocation, flowEncoding);
-            flowProgram.integer(tileSizeLocation, plan.tileSize);
             flowProgram.integer(patchRadiusLocation, patchRadius);
             flowProgram.integer(maxBaseDisplacementLocation, maxBaseDisplacement);
             for (int i = flowTextures.length - 1; i >= 0; i--) {

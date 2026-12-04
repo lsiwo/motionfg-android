@@ -123,6 +123,15 @@ final class EngineGpuReconstruction implements AutoCloseable {
         height = requestedHeight;
         tileSize = requestedTileSize;
         outputFormat = selectedFormat;
+        reconstructionProgram.use();
+        reconstructionProgram.integer(frameALocation, FRAME_A_UNIT);
+        reconstructionProgram.integer(frameBLocation, FRAME_B_UNIT);
+        reconstructionProgram.integer(forwardFlowLocation, FORWARD_UNIT);
+        reconstructionProgram.integer(backwardFlowLocation, BACKWARD_UNIT);
+        reconstructionProgram.integer(consistencyALocation, CONSISTENCY_A_UNIT);
+        reconstructionProgram.integer(consistencyBLocation, CONSISTENCY_B_UNIT);
+        reconstructionProgram.vector(imageSizeLocation, width, height);
+        reconstructionProgram.integer(tileSizeLocation, tileSize);
         framebufferState.invalidateAll();
         textureState.invalidateAll();
     }
@@ -176,15 +185,7 @@ final class EngineGpuReconstruction implements AutoCloseable {
                     GL_TEXTURE_2D, outputTexture, 0);
             glViewport(0, 0, width, height);
             reconstructionProgram.use();
-            // Sampler-unit assignments are invariant; preserve them even after cache invalidation.
-            reconstructionProgram.integer(frameALocation, FRAME_A_UNIT);
-            reconstructionProgram.integer(frameBLocation, FRAME_B_UNIT);
-            reconstructionProgram.integer(forwardFlowLocation, FORWARD_UNIT);
-            reconstructionProgram.integer(backwardFlowLocation, BACKWARD_UNIT);
-            reconstructionProgram.integer(consistencyALocation, CONSISTENCY_A_UNIT);
-            reconstructionProgram.integer(consistencyBLocation, CONSISTENCY_B_UNIT);
-            reconstructionProgram.vector(imageSizeLocation, width, height);
-            reconstructionProgram.integer(tileSizeLocation, tileSize);
+            // Samplers and output geometry were uploaded during configure().
             reconstructionProgram.bindTexture(FRAME_A_UNIT, GL_TEXTURE_2D, frameA);
             reconstructionProgram.bindTexture(FRAME_B_UNIT, GL_TEXTURE_2D, frameB);
             reconstructionProgram.bindTexture(FORWARD_UNIT, GL_TEXTURE_2D, forwardFlow);

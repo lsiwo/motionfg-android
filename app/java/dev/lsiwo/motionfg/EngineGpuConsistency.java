@@ -88,6 +88,11 @@ final class EngineGpuConsistency implements AutoCloseable {
                     throw new IllegalStateException("Could not allocate directional consistency mask " + i);
                 }
             }
+            // Sampler units and tile size remain invariant until this plan is replaced.
+            consistencyProgram.use();
+            consistencyProgram.integer(forwardFlowLocation, FORWARD_UNIT);
+            consistencyProgram.integer(backwardFlowLocation, BACKWARD_UNIT);
+            consistencyProgram.integer(tileSizeLocation, nextPlan.flowPlan.tileSize);
         } catch (RuntimeException allocationFailure) {
             releaseMasks();
             throw allocationFailure;
@@ -114,11 +119,8 @@ final class EngineGpuConsistency implements AutoCloseable {
 
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            // Both directions use fixed sampler units and shared confidence thresholds.
+            // Static samplers/grid were uploaded during configure(); thresholds remain tunable.
             consistencyProgram.use();
-            consistencyProgram.integer(forwardFlowLocation, FORWARD_UNIT);
-            consistencyProgram.integer(backwardFlowLocation, BACKWARD_UNIT);
-            consistencyProgram.integer(tileSizeLocation, plan.flowPlan.tileSize);
             consistencyProgram.scalar(alphaLocation, alpha);
             consistencyProgram.scalar(betaLocation, beta);
             consistencyProgram.scalar(minimumConfidenceLocation, minimumConfidence);
