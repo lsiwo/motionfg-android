@@ -69,4 +69,25 @@ if "drainTextureStateSummary()" not in VIDEO or "gpu.drainTextureStateSummary()"
 if "finally {\n            textureState.invalidateAll();" not in VIDEO:
     raise SystemExit("Texture cache must be invalidated as part of context teardown")
 
+# The main interpolation/presentation path reuses uniform locations across rendered frames.
+for token in ('warpBeforeLocation = warp.location("before")',
+              'warpMotionAvailableLocation = warp.location("motionAvailable")',
+              'presentImageLocation = present.location("image")',
+              'presentHdrWindowLocation = present.location("hdrWindow")',
+              'warp.texture(warpBeforeLocation, 0, GL_TEXTURE_2D, first)',
+              'warp.texture(warpAfterLocation, 1, GL_TEXTURE_2D, second)',
+              'warp.scalar(warpPhaseLocation, t)'):
+    if token not in VIDEO:
+        raise SystemExit(f"Presentation uniform cache missing: {token}")
+warp_start = VIDEO.index("private void drawWarp(")
+warp_end = VIDEO.index("private void disableMotionForReconstruction(", warp_start)
+warp_body = VIDEO[warp_start:warp_end]
+if any(f'warp.{method}("' in warp_body for method in ("texture", "integer", "scalar", "vector")):
+    raise SystemExit("drawWarp must not perform string-based uniform lookups per frame")
+present_start = VIDEO.index("private void prepareImage(")
+present_end = VIDEO.index("void target(", present_start)
+present_body = VIDEO[present_start:present_end]
+if any(f'present.{method}("' in present_body for method in ("texture", "integer", "scalar", "vector")):
+    raise SystemExit("prepareImage must not perform string-based uniform lookups per frame")
+
 print("GL texture state source guard passed: transactional shared unit/target cache, sampler reuse, deletion invalidation and interval diagnostics.")

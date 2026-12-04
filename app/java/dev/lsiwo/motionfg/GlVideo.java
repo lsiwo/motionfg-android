@@ -51,6 +51,12 @@ final class GlVideo implements AutoCloseable {
     private final int textureLimit;
     private final GlProgram externalProgram, externalYuv, luma, flow, scene, validateMotion;
     private final GlProgram warp, present, probe, signature;
+    private int warpBeforeLocation, warpAfterLocation, warpMotionLocation;
+    private int warpSceneLocation, warpReliabilityLocation, warpMotionAvailableLocation;
+    private int warpSpanLocation, warpCompactFlowLocation, warpSourceSizeLocation;
+    private int warpPhaseLocation, warpQualityLocation, warpHdrLocation;
+    private int warpHdrWindowLocation, warpPredictiveLocation;
+    private int presentImageLocation, presentHdrLocation, presentHdrWindowLocation;
     private final AssetManager assets;
     private final int vertex;
     private final String colorFunctions;
@@ -156,6 +162,24 @@ final class GlVideo implements AutoCloseable {
             validateMotion = program("reliability.frag");
             warp = program("interpolate.frag");
             present = program("present.frag");
+            // Resolve the stable presentation uniforms once; drawWarp()/prepareImage() run per frame.
+            warpBeforeLocation = warp.location("before");
+            warpAfterLocation = warp.location("after");
+            warpMotionLocation = warp.location("motion");
+            warpSceneLocation = warp.location("scene");
+            warpReliabilityLocation = warp.location("reliability");
+            warpMotionAvailableLocation = warp.location("motionAvailable");
+            warpSpanLocation = warp.location("span");
+            warpCompactFlowLocation = warp.location("compactFlow");
+            warpSourceSizeLocation = warp.location("sourceSize");
+            warpPhaseLocation = warp.location("phase");
+            warpQualityLocation = warp.location("quality");
+            warpHdrLocation = warp.location("hdr");
+            warpHdrWindowLocation = warp.location("hdrWindow");
+            warpPredictiveLocation = warp.location("predictive");
+            presentImageLocation = present.location("image");
+            presentHdrLocation = present.location("hdr");
+            presentHdrWindowLocation = present.location("hdrWindow");
             GlProgram probeProgram = null, signatureProgram = null;
             // Black/repeat detection is advisory. On a software renderer or a driver
             // with a very small texture limit, avoid two additional shader passes for
@@ -1079,23 +1103,23 @@ final class GlVideo implements AutoCloseable {
         long startedNs = System.nanoTime();
         try {
             warp.use();
-            warp.texture("before", 0, GL_TEXTURE_2D, first);
-            warp.texture("after", 1, GL_TEXTURE_2D, second);
-            warp.integer("motionAvailable", motionUnavailable ? 0 : 1);
+            warp.texture(warpBeforeLocation, 0, GL_TEXTURE_2D, first);
+            warp.texture(warpAfterLocation, 1, GL_TEXTURE_2D, second);
+            warp.integer(warpMotionAvailableLocation, motionUnavailable ? 0 : 1);
             if (!motionUnavailable) {
-                warp.texture("motion", 2, GL_TEXTURE_2D, fineVectors);
-                warp.texture("scene", 3, GL_TEXTURE_2D, cut);
-                warp.texture("reliability", 4, GL_TEXTURE_2D, confidence);
+                warp.texture(warpMotionLocation, 2, GL_TEXTURE_2D, fineVectors);
+                warp.texture(warpSceneLocation, 3, GL_TEXTURE_2D, cut);
+                warp.texture(warpReliabilityLocation, 4, GL_TEXTURE_2D, confidence);
                 float motionRange = motionRange();
-                warp.vector("span", motionRange / width, motionRange / height);
-                warp.integer("compactFlow", compactFlowEncoding());
+                warp.vector(warpSpanLocation, motionRange / width, motionRange / height);
+                warp.integer(warpCompactFlowLocation, compactFlowEncoding());
             }
-            warp.vector("sourceSize", width, height);
-            warp.scalar("phase", t);
-            warp.integer("quality", quality);
-            warp.integer("hdr", hdr ? 1 : 0);
-            warp.integer("hdrWindow", outputMode);
-            warp.integer("predictive", prediction ? 1 : 0);
+            warp.vector(warpSourceSizeLocation, width, height);
+            warp.scalar(warpPhaseLocation, t);
+            warp.integer(warpQualityLocation, quality);
+            warp.integer(warpHdrLocation, hdr ? 1 : 0);
+            warp.integer(warpHdrWindowLocation, outputMode);
+            warp.integer(warpPredictiveLocation, prediction ? 1 : 0);
             draw();
         } finally {
             warpSubmitNs = System.nanoTime() - startedNs;
@@ -1382,9 +1406,9 @@ final class GlVideo implements AutoCloseable {
 
     private void prepareImage(int tex, int outputMode) {
         present.use();
-        present.texture("image", 0, GL_TEXTURE_2D, tex);
-        present.integer("hdr", hdr ? 1 : 0);
-        present.integer("hdrWindow", outputMode);
+        present.texture(presentImageLocation, 0, GL_TEXTURE_2D, tex);
+        present.integer(presentHdrLocation, hdr ? 1 : 0);
+        present.integer(presentHdrWindowLocation, outputMode);
     }
 
     /** Bind/attach/resize only when the GL state actually changes. GL-thread only. */
