@@ -100,8 +100,9 @@ require('TextView advancedToggle = Ui.button(c' in populate
         "In-game panel must expose an explicit Advanced toggle")
 require("if (panel == target && target.isAttachedToWindow())" in OVERLAY,
         "A delayed scroll restore must never mutate a replacement panel")
-require("bubble.setVisibility(shadeOpening || systemUiVisible ? View.GONE : View.VISIBLE);" in OVERLAY,
-        "The FG touch bubble must yield to Android System UI")
+require("bubble.setVisibility(shadeOpening || systemUiVisible ? View.GONE : View.VISIBLE);" in OVERLAY
+        and "bubble.getVisibility()" in OVERLAY,
+        "The FG touch bubble must yield to Android System UI without redundant visibility writes")
 require("if (shadeOpening || systemUiVisible) return;" in OVERLAY,
         "The quick panel must not reopen above transient Android System UI")
 require('getInt("bubble_x", -1)' in OVERLAY and 'getInt("bubble_y", -1)' in OVERLAY,
@@ -117,9 +118,11 @@ for token in ("placeBubble();", "safeUpdateWindow(bubble, bubbleLayout", "placeM
               "placePanel();", "safeUpdateWindow(panel, panelLayout"):
     require(token in configuration, f"Overlay must re-place active windows after configuration change: {token}")
 require("boolean show = !comparing && !systemUiVisible;" in OVERLAY
+        and "surface.getVisibility() != View.VISIBLE" in OVERLAY
         and "surface.setVisibility(View.VISIBLE);" in OVERLAY
+        and "surface.getAlpha() != (show ? 1f : 0f)" in OVERLAY
         and "surface.setAlpha(show ? 1f : 0f);" in OVERLAY,
-        "Overlay visibility must not detach the EGL SurfaceView")
+        "Overlay visibility must stay idempotent and must not detach the EGL SurfaceView")
 
 require('versionCode = 47' in GRADLE and 'versionName = "1.4.7"' in GRADLE,
         "App build metadata must identify Motion FG 1.4.7")
