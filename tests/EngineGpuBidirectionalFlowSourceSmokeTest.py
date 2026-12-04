@@ -44,4 +44,17 @@ if forward_start < else_start or backward_start < forward_start:
 if "new int[" in build or "new long[" in build:
     raise SystemExit("The per-pair pyramid path must remain allocation-free")
 
+constructor_start = SOURCE.index("EngineGpuBidirectionalFlow(")
+constructor_end = SOURCE.index("void buildFromColor(", constructor_start)
+constructor = SOURCE[constructor_start:constructor_end]
+if constructor.count("refreshFlowTextures();") != 1:
+    raise SystemExit("Flow texture handles must be cached once after owner construction")
+if "refreshFlowTextures();" in build:
+    raise SystemExit("Per-frame flow texture handles must not be re-enumerated; owners keep stable texture IDs")
+refresh_start = SOURCE.index("private void refreshFlowTextures()")
+refresh_end = SOURCE.index("private void fillLumaLevels(", refresh_start)
+refresh_method = SOURCE[refresh_start:refresh_end]
+if "forwardFlow.textureAt(level)" not in refresh_method or "backwardFlow.textureAt(level)" not in refresh_method:
+    raise SystemExit("Initial texture-handle cache must cover both directional owners")
+
 print("Bidirectional GPU flow source checks passed: identical-frame pyramids are reused without changing the distinct-frame path.")

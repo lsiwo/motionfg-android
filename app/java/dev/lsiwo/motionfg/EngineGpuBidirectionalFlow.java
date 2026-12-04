@@ -97,7 +97,6 @@ final class EngineGpuBidirectionalFlow implements AutoCloseable {
                 refineSearchRadius, patchRadius, maxBaseDisplacement);
         backwardFlow.build(lumaB, lumaA, coarseSearchRadius,
                 refineSearchRadius, patchRadius, maxBaseDisplacement);
-        refreshFlowTextures();
     }
 
     private void ensureOpen() {

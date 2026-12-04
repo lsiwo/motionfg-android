@@ -79,7 +79,7 @@ f0f50824a541c25a422a18d5d56dc266166e7fbbdfea8646e1741f4936362c23  app/java/dev/l
 1b72cdf01f429dbda9439547e9253a9d3c3e23e5ac24973f1cf0ffe667813681  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
 
 # MotionFG Engine 1.4.0: measured bidirectional flow stage coordinator.
-e37fc677175e6738f499c848aaa559d886cbe48ae5cc3ea79e6f8f04a08310ec  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
+7e629f5db3b745bc80e183d0c31c8b1dfb7f00a220ddeb45a512ecf03120ed91  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.4.0: deadline-gated top-level GPU frame coordinator.
 45a43ca651b0a814905377d7d3b472e025a6d62fc0a044b9775754ec04da9067  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
