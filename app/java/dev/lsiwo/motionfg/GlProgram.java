@@ -87,7 +87,13 @@ final class GlProgram {
     }
 
     int location(String name) {
-        return locations.computeIfAbsent(name, key -> glGetUniformLocation(program, key));
+        // Avoid invoking a mapping lambda on every uniform access in the render hot path.
+        // A cached -1 is still a valid lookup result and must not trigger another GL query.
+        Integer cached = locations.get(name);
+        if (cached != null) return cached;
+        int location = glGetUniformLocation(program, name);
+        locations.put(name, location);
+        return location;
     }
 
     void texture(String name, int unit, int target, int id) {
