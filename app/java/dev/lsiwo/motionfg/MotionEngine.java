@@ -821,9 +821,13 @@ final class MotionEngine {
     private void reportRates() {
         if (closed || suspended || window == null || statsStart == 0) return;
         if (gpu != null) {
-            gpu.pollCompletedRenderFrames();
-            if (reportFps) outputFrames += gpu.takeCompletedRenderFrames();
-            else gpu.takeCompletedRenderFrames();
+            // Share the render-fence poll with the frame scheduler and the idle
+            // completion callback; never issue a second driver poll for the same tick.
+            pollGpuCompletionNow();
+            if (gpu != null) {
+                if (reportFps) outputFrames += gpu.takeCompletedRenderFrames();
+                else gpu.takeCompletedRenderFrames();
+            }
         }
         long now = System.nanoTime();
         long elapsed = Math.max(1, now - statsStart);
@@ -869,26 +873,11 @@ final class MotionEngine {
         try {
             if (demo) offerDemo(now); else consumeInput();
             boolean redraw = repaint && pacer.front != FramePacer.NONE;
-            long fencePollStartedNs = System.nanoTime();
-            gpu.pollCompletedRenderFrames();
-            pipelineProfiler.recordNs(RenderPipelineProfiler.FENCE_POLL,
-                    System.nanoTime() - fencePollStartedNs);
-            // Poll both slots before checking the write slot. The old order called
-            // glClientWaitSync() once in renderAvailable() and then polled the same
-            // fence again immediately below. Besides duplicating a driver call, it
-            // could preserve a stale "not ready" result even if the second poll
-            // observed completion. renderAvailable() is now a pure state check.
+            pollGpuCompletionNow();
+            if (closed || gpu == null) return;
+            // renderAvailable() is a pure state check after the shared non-blocking
+            // poll above; it never asks the driver to wait on the same fence twice.
             boolean renderReady = !(pacer.hasWork() || redraw) || gpu.renderAvailable();
-            float completionLatencyMs = gpu.takeRenderCompletionLatencyMs();
-            pipelineProfiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, completionLatencyMs);
-            pipelineProfiler.recordPendingFences(gpu.pendingRenderFenceCount());
-            long missedDeadlines = pacer.takeMissedOutputDeadlines();
-            long replacedSourceFrames = pacer.takeReplacedPendingSourceFrames();
-            pipelineProfiler.recordPressure(missedDeadlines, replacedSourceFrames);
-            if (!sourceOnlyFallback && (completionLatencyMs > 0f || missedDeadlines > 0L
-                    || replacedSourceFrames > 0L)) {
-                updateAdaptiveMotionDensity(completionLatencyMs, missedDeadlines, replacedSourceFrames);
-            }
             int completedRenders = gpu.takeCompletedRenderFrames();
             if (reportFps && completedRenders > 0) outputFrames += completedRenders;
             if (!renderReady) {
@@ -1057,7 +1046,24 @@ final class MotionEngine {
     private void scheduleGpuFencePoll() {
         if (fencePollPending || closed || gpu == null || !gpu.hasPendingRenderFences()) return;
         fencePollPending = true;
-        handler.postDelayed(fencePoll, 2L);
+        // Poll often enough to observe completion within a fraction of the output
+        // budget, while avoiding a fixed high-frequency wakeup on slower displays.
+        long budgetQuarterMs = Math.round(
+                AdaptiveBudgetPolicy.frameBudgetMs(effectiveTargetFps()) * 0.25f);
+        long pollDelayMs = Math.max(2L, Math.min(4L, budgetQuarterMs));
+        handler.postDelayed(fencePoll, pollDelayMs);
+    }
+
+    /**
+     * Coalesces GPU completion checks across draw ticks, the FPS meter and the
+     * independent low-latency fence timer. All callers run on the GPU worker.
+     */
+    private void pollGpuCompletionNow() {
+        if (fencePollPending) {
+            handler.removeCallbacks(fencePoll);
+            fencePollPending = false;
+        }
+        pollGpuCompletion();
     }
 
     private void pollGpuCompletion() {

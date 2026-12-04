@@ -19,12 +19,13 @@ checks = {
     ),
     "two theme choices are exposed": 'R.string.theme_amoled' in UI and 'R.string.theme_light' in UI,
     "Android Monet dynamic colors are used": 'dynamicLightColorScheme(context)' in UI and 'dynamicDarkColorScheme(context)' in UI,
+    "dynamic theme resolution is memoized": 'remember(context, mode)' in UI and 'remember(monetScheme, mode)' in UI and 'remember(monetScheme, palette)' in UI,
     "AMOLED palette uses true black": 'background = Color(0xFF000000)' in UI,
     "system bar icon contrast follows selected theme": 'SYSTEM_UI_FLAG_LIGHT_STATUS_BAR' in UI and 'SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR' in UI,
     "adaptive launcher icon is registered": 'android:icon="@mipmap/ic_launcher"' in MANIFEST,
-    "version is 1.4.7": 'versionCode = 47' in GRADLE and 'versionName = "1.4.7"' in GRADLE,
+    "version is 1.4.8": 'versionCode = 48' in GRADLE and 'versionName = "1.4.8"' in GRADLE,
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("Theme source guard failed: " + ", ".join(failed))
-print("Theme source guard passed: persistent AMOLED/Light, Monet accents, system bars, adaptive icon and 1.4.7 version.")
+print("Theme source guard passed: persistent AMOLED/Light, Monet accents, system bars, adaptive icon and 1.4.8 version.")

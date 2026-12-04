@@ -772,7 +772,10 @@ public final class MotionOverlay extends AccessibilityService {
         // Keep the in-game controls available. Android System UI is already
         // composited above accessibility overlays; only our own shade animation
         // temporarily hides the bubble to avoid fighting the notification gesture.
-        if (bubble != null) bubble.setVisibility(shadeOpening || systemUiVisible ? View.GONE : View.VISIBLE);
+        if (bubble != null && bubble.getVisibility()
+                != (shadeOpening || systemUiVisible ? View.GONE : View.VISIBLE)) {
+            bubble.setVisibility(shadeOpening || systemUiVisible ? View.GONE : View.VISIBLE);
+        }
         if (shadeOpening || systemUiVisible) closePanel();
         if (engine != null) engine.setSuspended(comparing);
         updateMeter();
@@ -812,13 +815,16 @@ public final class MotionOverlay extends AccessibilityService {
         // temporarily hides generated output. Resizing invokes surfaceChanged(),
         // which resizes the EGL child and can stall/recreate the render target.
         // SurfaceView alpha changes compositor visibility without detaching EGL.
-        surface.setVisibility(View.VISIBLE);
-        surface.setAlpha(show ? 1f : 0f);
+        if (surface.getVisibility() != View.VISIBLE) surface.setVisibility(View.VISIBLE);
+        if (surface.getAlpha() != (show ? 1f : 0f)) surface.setAlpha(show ? 1f : 0f);
         // Android 13 renders EGL into an app-owned child SurfaceControl, so the
         // parent SurfaceView alpha alone is not sufficient on that API level.
         if (excludedOutput != null) excludedOutput.setVisible(show);
-        if (meter != null) meter.setVisibility(show && !shadeOpening && profile.counter
-                ? View.VISIBLE : View.GONE);
+        int meterVisibility = show && !shadeOpening && profile.counter
+                ? View.VISIBLE : View.GONE;
+        if (meter != null && meter.getVisibility() != meterVisibility) {
+            meter.setVisibility(meterVisibility);
+        }
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
