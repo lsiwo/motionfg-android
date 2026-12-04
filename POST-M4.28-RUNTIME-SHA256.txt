@@ -1,5 +1,5 @@
 # Motion FG 1.4.9: cached GPU uniform locations, pass-constant binding reduction, timing overhead and adaptive EGL runtime pins.
-90c8bc4c47204b5a8a796658837bdfef40315f245a79c85af7db29115436df30  app/java/dev/lsiwo/motionfg/GlProgram.java
+f51d84293c13f956946709456e163ac1523db1007fff392a54ec76e4e321e933  app/java/dev/lsiwo/motionfg/GlProgram.java
 0f9acf9e0d3141ccca3572e01864be820cb16bc7ede6347c8bbf192cdbc22242  app/java/dev/lsiwo/motionfg/ThermalBudgetController.java
 214db3b0a9a4cb7cb30bdd859f9a4787ecce136504f3f8cd17d2dd03248e57a7  app/assets/shaders/scene.frag
 3c55b2a4f8e65acd22c16dc28daf0d74333f89d4a5a5404e5b8d85fa3b778110  app/java/dev/lsiwo/motionfg/GenerationModePolicy.java
@@ -9,7 +9,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 3e2040858210c1005b6935a50ff626b7abd6184d3199aaff9aa412282047419b  app/java/dev/lsiwo/motionfg/FramePacer.java
-1bf1dac7b91db98d1e1dfe80d9d3e82342b37c3e387018594d05aed9e751af54  app/java/dev/lsiwo/motionfg/GlVideo.java
+09c09ca06c43245d36653c821de1a27fbb9f6496d7a3edfd3b6650cc22a7510c  app/java/dev/lsiwo/motionfg/GlVideo.java
 6aa76798e8ada94986e4feb1fe8bd92043e57a226fa7d9f79e96a1bbe3863150  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag

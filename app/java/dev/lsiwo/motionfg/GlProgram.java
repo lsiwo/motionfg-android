@@ -152,7 +152,10 @@ final class GlProgram {
     }
 
     void matrix4(String name, float[] values, int offset) {
-        int uniformLocation = location(name);
+        matrix4(location(name), values, offset);
+    }
+
+    void matrix4(int uniformLocation, float[] values, int offset) {
         if (uniformState.needsMat4Write(uniformLocation, values, offset)) {
             glUniformMatrix4fv(uniformLocation, 1, false, values, offset);
             uniformState.markMat4Written(uniformLocation, values, offset);

@@ -41,6 +41,21 @@ final class GlVideo implements AutoCloseable {
     static final class AllocationException extends IllegalStateException {
         AllocationException(String message) { super(message); }
     }
+
+    /** Uniform locations are stable for the lifetime of a linked capture program. */
+    private static final class CaptureLocations {
+        final int source, transform, transfer, gamut, hdr, sdrWhite, limited;
+
+        CaptureLocations(GlProgram program) {
+            source = program.location("source");
+            transform = program.location("transform");
+            transfer = program.location("transfer");
+            gamut = program.location("gamut");
+            hdr = program.location("hdr");
+            sdrWhite = program.location("sdrWhite");
+            limited = program.location("limited");
+        }
+    }
     private static final int SPAN = 120;
     private static final int SCENE_CUT_GRID_WIDTH = 8, SCENE_CUT_GRID_HEIGHT = 4;
     private static final int SIGNATURE_WIDTH = 64, SIGNATURE_HEIGHT = 36;
@@ -50,6 +65,7 @@ final class GlVideo implements AutoCloseable {
     private int sdrWhite = RenderSettings.DEFAULT_WHITE;
     private final int textureLimit;
     private final GlProgram externalProgram, externalYuv, luma, flow, scene, validateMotion;
+    private final CaptureLocations externalCaptureLocations, externalYuvCaptureLocations;
     private final GlProgram warp, present, probe, signature;
     private int warpBeforeLocation, warpAfterLocation, warpMotionLocation;
     private int warpSceneLocation, warpReliabilityLocation, warpMotionAvailableLocation;
@@ -151,6 +167,7 @@ final class GlVideo implements AutoCloseable {
                     || glExtensions.contains("GL_EXT_color_buffer_float"));
             if (external) {
                 externalProgram = program("capture.frag");
+                externalCaptureLocations = new CaptureLocations(externalProgram);
                 GlProgram yuv = null;
                 if (encoder && glExtensions != null && glExtensions.contains("GL_EXT_YUV_target")) {
                     try {
@@ -160,8 +177,10 @@ final class GlVideo implements AutoCloseable {
                     }
                 }
                 externalYuv = yuv;
+                externalYuvCaptureLocations = yuv == null ? null : new CaptureLocations(yuv);
             } else {
                 externalProgram = externalYuv = null;
+                externalCaptureLocations = externalYuvCaptureLocations = null;
             }
             luma = program("luma.frag");
             flow = program("flow.frag");
@@ -759,16 +778,18 @@ final class GlVideo implements AutoCloseable {
             lastSignal = ColorSignal.capture(space);
         }
         ColorSignal signal = supplied == null ? lastSignal : supplied;
-        GlProgram p = decoder && signal.hdr() && externalYuv != null ? externalYuv : externalProgram;
+        boolean useYuv = decoder && signal.hdr() && externalYuv != null;
+        GlProgram p = useYuv ? externalYuv : externalProgram;
+        CaptureLocations locations = useYuv ? externalYuvCaptureLocations : externalCaptureLocations;
         target(colors[slot], width, height);
         p.use();
-        p.texture("source", 0, GL_TEXTURE_EXTERNAL_OES, externalTexture);
-        p.matrix4("transform", matrix, 0);
-        p.integer("transfer", signal.transfer);
-        p.integer("gamut", signal.gamut);
-        p.integer("hdr", hdr ? 1 : 0);
-        p.scalar("sdrWhite", sdrWhite);
-        p.integer("limited", signal.limited ? 1 : 0);
+        p.texture(locations.source, 0, GL_TEXTURE_EXTERNAL_OES, externalTexture);
+        p.matrix4(locations.transform, matrix, 0);
+        p.integer(locations.transfer, signal.transfer);
+        p.integer(locations.gamut, signal.gamut);
+        p.integer(locations.hdr, hdr ? 1 : 0);
+        p.scalar(locations.sdrWhite, sdrWhite);
+        p.integer(locations.limited, signal.limited ? 1 : 0);
         draw();
         lumaCurrent[slot] = false;
         frameIds[slot] = ++sequence;

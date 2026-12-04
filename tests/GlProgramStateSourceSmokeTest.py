@@ -25,9 +25,11 @@ for token in ("void texture(int uniformLocation, int unit, int target, int id)",
               "void integer(int uniformLocation, int value)",
               "void scalar(int uniformLocation, float value)",
               "void vector(int uniformLocation, float x, float y)",
+              "void matrix4(int uniformLocation, float[] values, int offset)",
               "integer(location(name), value);",
               "scalar(location(name), value);",
-              "vector(location(name), x, y);"):
+              "vector(location(name), x, y);",
+              "matrix4(location(name), values, offset);"):
     if token not in PROGRAM:
         raise SystemExit(f"GlProgram must expose cached integer-location operations: {token}")
 for token in ("boolean needsUse(int program)", "void markUsed(int program)", "invalidateProgram(int program)",

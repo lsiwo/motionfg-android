@@ -90,6 +90,21 @@ present_body = VIDEO[present_start:present_end]
 if any(f'present.{method}("' in present_body for method in ("texture", "integer", "scalar", "vector")):
     raise SystemExit("prepareImage must not perform string-based uniform lookups per frame")
 
+# SurfaceTexture capture selects pre-resolved uniform locations for both external and YUV variants.
+for token in ('externalCaptureLocations = new CaptureLocations(externalProgram)',
+              'externalYuvCaptureLocations = yuv == null ? null : new CaptureLocations(yuv)',
+              'CaptureLocations locations = useYuv ? externalYuvCaptureLocations : externalCaptureLocations',
+              'p.texture(locations.source, 0, GL_TEXTURE_EXTERNAL_OES, externalTexture)',
+              'p.matrix4(locations.transform, matrix, 0)',
+              'p.integer(locations.limited, signal.limited ? 1 : 0)'):
+    if token not in VIDEO:
+        raise SystemExit(f"Capture uniform cache missing: {token}")
+capture_start = VIDEO.index("int capture(")
+capture_end = VIDEO.index("void demo(", capture_start)
+capture_body = VIDEO[capture_start:capture_end]
+if any(f'p.{method}("' in capture_body for method in ("texture", "integer", "scalar", "vector", "matrix4")):
+    raise SystemExit("capture() must not perform string-based uniform lookups per frame")
+
 # Motion-analysis shaders also cache locations once per GL program.
 for token in ('lumaSourceLocation = luma.location("source")',
               'flowBeforeLocation = flow.location("before")',
