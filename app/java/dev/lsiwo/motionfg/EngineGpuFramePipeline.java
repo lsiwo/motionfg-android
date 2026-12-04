@@ -72,6 +72,10 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     private boolean closed;
     private long aggregateWarmupFence;
     private long aggregateWarmupStartedNs;
+    // timingReady()/calibration poll before the next realtime call. Reuse that
+    // result once instead of immediately querying the same GPU slots/fence again.
+    private boolean completionPollPending;
+    private int completedQueriesPendingRealtime;
 
     EngineGpuFramePipeline(GlContext context, EngineGpuFrameMemoryPlan memoryPlan,
             EngineGpuBidirectionalFlow bidirectionalFlow,
@@ -124,11 +128,37 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         return true;
     }
 
+    /**
+     * Harvest completed timing work once before a source-pair calibration/readiness
+     * check. buildRealtime() consumes this result so the same GL query/fence set is
+     * not polled again a few instructions later in the same render tick.
+     */
+    private int pollCompletedTimingsAhead() {
+        if (completionPollPending) return 0;
+        int completed = timerQueries.poll();
+        if (!timerQueries.isSupported()) pollAggregateWarmupFence();
+        completionPollPending = true;
+        completedQueriesPendingRealtime = completed;
+        return completed;
+    }
+
+    /** Consume an earlier non-blocking poll, or perform the frame's normal poll. */
+    private int pollCompletedTimingsForRealtime() {
+        if (!completionPollPending) {
+            int completed = timerQueries.poll();
+            if (!timerQueries.isSupported()) pollAggregateWarmupFence();
+            return completed;
+        }
+        completionPollPending = false;
+        int completed = completedQueriesPendingRealtime;
+        completedQueriesPendingRealtime = 0;
+        return completed;
+    }
+
     /** Poll completed timings/fences without waiting before checking the rolling model. */
     boolean timingReady() {
         ensureOpen();
-        timerQueries.poll();
-        if (!timerQueries.isSupported()) pollAggregateWarmupFence();
+        pollCompletedTimingsAhead();
         return costModel.estimate().ready();
     }
 
@@ -185,8 +215,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         validateFrameInputs(frameA, frameB, maxBaseDisplacement,
                 coarseSearchRadius, refineSearchRadius, patchRadius,
                 alpha, beta, minimumConfidence, phase);
-        timerQueries.poll();
-        if (!timerQueries.isSupported()) pollAggregateWarmupFence();
+        pollCompletedTimingsAhead();
         if (frameA == frameB) {
             result.clear(0, EngineDeadlineScheduler.Reason.IDENTICAL_SOURCE_FRAMES, 0L, 0L);
             return true;
@@ -236,8 +265,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                 coarseSearchRadius, refineSearchRadius, patchRadius,
                 alpha, beta, minimumConfidence, phase);
 
-        int completed = timerQueries.poll();
-        if (!timerQueries.isSupported()) pollAggregateWarmupFence();
+        int completed = pollCompletedTimingsForRealtime();
         if (frameA == frameB) {
             result.clear(completed, EngineDeadlineScheduler.Reason.IDENTICAL_SOURCE_FRAMES, 0L, 0L);
             return result;
@@ -301,6 +329,8 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         timerQueries.abandonContext();
         aggregateWarmupFence = 0L;
         aggregateWarmupStartedNs = 0L;
+        completionPollPending = false;
+        completedQueriesPendingRealtime = 0;
         reconstruction.abandonContext();
         consistency.abandonContext();
         bidirectionalFlow.abandonContext();
@@ -323,6 +353,8 @@ final class EngineGpuFramePipeline implements AutoCloseable {
             abandonContext();
             return;
         }
+        completionPollPending = false;
+        completedQueriesPendingRealtime = 0;
         RuntimeException failure = null;
         if (aggregateWarmupFence != 0L) {
             if (GlContext.isCurrentContextLost()) {

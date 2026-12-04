@@ -50,6 +50,8 @@ for token in (
     "consistency.isConfiguredFor(memoryPlan.flowPlan)",
     "reconstruction.isConfiguredFor(memoryPlan.pyramidPlan.sourceWidth",
     "boolean calibratePairAndDiscardSynthetic(",
+    "private int pollCompletedTimingsAhead()",
+    "private int pollCompletedTimingsForRealtime()",
     "if (timerQueries.isSupported())",
     "pollAggregateWarmupFence()",
     "android.opengl.GLES30.glFenceSync(",
@@ -87,12 +89,14 @@ for token in (
 warm_start = PIPELINE.index("boolean calibratePairAndDiscardSynthetic(")
 warm_end = PIPELINE.index("Result buildRealtime(", warm_start)
 warm = PIPELINE[warm_start:warm_end]
-if warm.index("timerQueries.poll()") > warm.index("runMeasuredStages("):
-    raise SystemExit("Calibration must harvest completed queries before submitting the next source pair")
+if warm.index("pollCompletedTimingsAhead()") > warm.index("runMeasuredStages("):
+    raise SystemExit("Calibration must reuse a completed-query poll before submitting the next source pair")
+if "timerQueries.poll()" in warm or "pollAggregateWarmupFence()" in warm:
+    raise SystemExit("Calibration must not poll the same query/fence set a second time")
 if "runMeasuredStages(" not in warm or "syntheticOutputReady" in warm:
     raise SystemExit("Calibration must execute measured stages but must not publish synthetic output")
-if "pollAggregateWarmupFence()" not in warm:
-    raise SystemExit("Unsupported timer-query drivers must harvest an asynchronous warm-up fence")
+if "pollCompletedTimingsAhead()" not in PIPELINE[PIPELINE.index("boolean timingReady()"):warm_start]:
+    raise SystemExit("Timing readiness must share the once-per-tick completion poll with calibration")
 poll_start = PIPELINE.index("private void pollAggregateWarmupFence()")
 poll_end = PIPELINE.index("boolean calibratePairAndDiscardSynthetic(", poll_start)
 poller = PIPELINE[poll_start:poll_end]
@@ -127,7 +131,7 @@ live_start = PIPELINE.index("Result buildRealtime(")
 live_end = PIPELINE.index("private int runMeasuredStages(", live_start)
 live = PIPELINE[live_start:live_end]
 ordered = (
-    "timerQueries.poll()",
+    "pollCompletedTimingsForRealtime()",
     "costModel.estimate()",
     "scheduler.planMeasured(",
     "if (!decision.syntheticAllowed()) return result",
@@ -157,8 +161,29 @@ if live.index("if (frameA == frameB)") > live.index("runMeasuredStages("):
     raise SystemExit("Identical inputs must return before any flow/consistency/reconstruction pass")
 if "if (frameA == frameB)" not in warm or "EngineDeadlineScheduler.Reason.IDENTICAL_SOURCE_FRAMES" not in warm:
     raise SystemExit("Warm-up must skip calibration when both frame handles are identical")
-if warm.index("timerQueries.poll()") > warm.index("if (frameA == frameB)") or warm.index("if (frameA == frameB)") > warm.index("runMeasuredStages("):
+if warm.index("pollCompletedTimingsAhead()") > warm.index("if (frameA == frameB)") or warm.index("if (frameA == frameB)") > warm.index("runMeasuredStages("):
     raise SystemExit("Warm-up must harvest prior measurements, then skip duplicate source handles before GPU work")
+ahead_start = PIPELINE.index("private int pollCompletedTimingsAhead()")
+realtime_poll_start = PIPELINE.index("private int pollCompletedTimingsForRealtime()", ahead_start)
+ahead = PIPELINE[ahead_start:realtime_poll_start]
+realtime_poll_end = PIPELINE.index("boolean timingReady()", realtime_poll_start)
+realtime_poll = PIPELINE[realtime_poll_start:realtime_poll_end]
+for token in (
+    "if (completionPollPending) return 0;",
+    "completionPollPending = true;",
+    "completedQueriesPendingRealtime = completed;",
+    "if (!timerQueries.isSupported()) pollAggregateWarmupFence();",
+):
+    if token not in ahead:
+        raise SystemExit(f"Pre-realtime completion poll contract is incomplete: {token}")
+for token in (
+    "if (!completionPollPending)",
+    "completionPollPending = false;",
+    "completedQueriesPendingRealtime = 0;",
+    "return completed;",
+):
+    if token not in realtime_poll:
+        raise SystemExit(f"Realtime completion poll reuse contract is incomplete: {token}")
 
 stage_start = PIPELINE.index("private int runMeasuredStages(")
 stage_end = PIPELINE.index("private static void validateFrameInputs(", stage_start)
@@ -200,4 +225,12 @@ for body, name in ((warm, "calibrationPairAndDiscardSynthetic"),
         if allocation in body:
             raise SystemExit(f"Per-frame pipeline method allocates: {name} ({allocation})")
 
-print("GPU frame-pipeline source checks passed: explicit non-presenting warm-up, measured-cost deadline gate before realtime passes, verified owner identity, flow/consistency/reconstruction order and reusable texture/result arrays.")
+timing_start = PIPELINE.index("boolean timingReady()")
+timing_end = PIPELINE.index("private void pollAggregateWarmupFence()", timing_start)
+timing = PIPELINE[timing_start:timing_end]
+if "pollCompletedTimingsAhead();" not in timing or "timerQueries.poll()" in timing:
+    raise SystemExit("Readiness must delegate to the shared pre-realtime poll helper")
+if "timerQueries.poll()" in live:
+    raise SystemExit("Realtime must not poll again when the same frame already polled during readiness/calibration")
+
+print("GPU frame-pipeline source checks passed: explicit non-presenting warm-up, deadline gate, safe resource identity, no duplicate same-tick timer/fence polls, ordered GPU stages and reusable buffers.")
