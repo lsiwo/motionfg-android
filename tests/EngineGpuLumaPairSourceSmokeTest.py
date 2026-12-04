@@ -19,6 +19,10 @@ for token in (
     "void build(int frameA, int frameB)",
     "drawLuma(textures[0], frameA)",
     "drawLuma(textures[1], frameB)",
+    "private boolean textureBAliasesA;",
+    "if (frameA == frameB)",
+    "textureBAliasesA = true;",
+    "return textureBAliasesA ? textures[0] : textures[1];",
     'lumaProgram.texture("source", SOURCE_UNIT, GL_TEXTURE_2D, source)',
     'lumaProgram.vector("tap", 0.23f / width, 0.23f / height)',
     'lumaProgram.integer("monochrome", 0)',
@@ -40,6 +44,17 @@ for forbidden in ("new int[", "new long[", "glReadPixels(", "glFinish(", "glClie
         raise SystemExit(f"Luma extraction hot path must not allocate, read back or wait: {forbidden}")
 if build.index("drawLuma(textures[0], frameA)") > build.index("drawLuma(textures[1], frameB)"):
     raise SystemExit("Both luma sources must be refreshed in deterministic pair order")
+
+if build.count("lumaProgram.use();") != 1 or build.index("lumaProgram.use();") > build.index("drawLuma(textures[0], frameA)"):
+    raise SystemExit("Luma program must be bound once before the paired extraction passes")
+if build.count("drawLuma(textures[0], frameA)") != 1 or "if (frameA == frameB)" not in build:
+    raise SystemExit("Identical source texture handles must use the single-extraction path")
+if build.index("textureBAliasesA = true;") > build.index("checkGlError("):
+    raise SystemExit("Luma alias state must be set before the completed pair is consumed")
+draw_start = SOURCE.index("private void drawLuma(")
+draw_end = SOURCE.index("private int allocateTexture(", draw_start)
+if "lumaProgram.use();" in SOURCE[draw_start:draw_end]:
+    raise SystemExit("The luma program must not be rebound by each draw helper")
 
 if "SOURCE_LUMA_COUNT = 2" not in MEMORY or "SOURCE_LUMA_COUNT" not in MEMORY:
     raise SystemExit("Memory plan must reserve exactly two full-resolution luma sources")
