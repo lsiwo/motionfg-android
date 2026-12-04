@@ -96,7 +96,7 @@ require(LUMA_PAIR, "private final boolean pqInput", "source transfer metadata")
 require(LUMA_PAIR, 'lumaProgram.integer("engineHdr", pqInput ? 1 : 0)', "PQ luma mode")
 require(LUMA_SHADER, "pqLinear(a)", "PQ decoding before flow estimation")
 require(LUMA_SHADER, "luminance2020(average)", "linear BT.2020 luma")
-require(VIDEO, 'luma.integer("engineHdr", 0)', "legacy luma state reset")
+require(VIDEO, 'luma.integer(lumaEngineHdrLocation, 0)', "legacy luma state reset")
 require(FACTORY, "context.mode == GlContext.PQ", "PQ transfer selection")
 
 print("Motion FG 1.4 production-engine source checks passed: default-on persistence, startup/live/recovery wiring, deadline gate, non-blocking hot path, automatic legacy fallback and PQ luminance.")
