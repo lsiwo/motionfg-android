@@ -47,7 +47,7 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 6029b86040367607a128f15cfcd2a8dbaa39c1196ff7986f865efe2009e7e04e  app/assets/shaders/engine_flow.frag
 
 7313e639b04e36a3781375038c94c5b8bc839fe520c216c2fcde79d965861c24  app/java/dev/lsiwo/motionfg/EngineFlowPlan.java
-b5a5d8b05eb2c3b35d6d009841449dfd97c3dad5baf91bd8b10078788d0ba2e7  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
+f3e791c2d840031e1b22c3d200816d0a84ebde3fc647223f1fd3310c9edf6490  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
 
 # MotionFG Engine 1.4.0: CPU reference for forward/backward flow consistency.
 52170db9946d50dbd8b3ff1296816eec6567b56768a277e92e3819a119bb64ae  app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java
