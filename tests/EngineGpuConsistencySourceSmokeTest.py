@@ -74,6 +74,25 @@ for token in ("consistencyProgram.scalar(alphaLocation, alpha)",
               "consistencyProgram.scalar(minimumConfidenceLocation, minimumConfidence)"):
     if token not in build:
         raise SystemExit(f"FAIL: per-build consistency thresholds must remain dynamic: {token}")
+for token in (
+    "consistencyProgram.vector(gridSizeLocation, level.gridWidth, level.gridHeight)",
+    "consistencyProgram.vector(imageSizeLocation, level.imageWidth, level.imageHeight)",
+    "consistencyProgram.scalar(forwardRangeLocation, range)",
+    "consistencyProgram.scalar(backwardRangeLocation, range)",
+):
+    if build.count(token) != 1:
+        raise SystemExit(f"FAIL: level-shared consistency uniform must be set once per level: {token}")
+draw_mask_start = OWNER.index("private void drawMask(")
+draw_mask_end = OWNER.index("int textureAt(", draw_mask_start)
+draw_mask = OWNER[draw_mask_start:draw_mask_end]
+for token in (
+    "consistencyProgram.vector(gridSizeLocation, level.gridWidth, level.gridHeight)",
+    "consistencyProgram.vector(imageSizeLocation, level.imageWidth, level.imageHeight)",
+    "consistencyProgram.scalar(forwardRangeLocation, range)",
+    "consistencyProgram.scalar(backwardRangeLocation, range)",
+):
+    if token in draw_mask:
+        raise SystemExit(f"FAIL: level-shared consistency uniform was duplicated per direction: {token}")
 if any(f'consistencyProgram.{method}("' in build for method in ("texture", "integer", "vector", "scalar")):
     raise SystemExit("FAIL: consistency hot path must use pre-resolved integer uniform locations")
 draw_mask_start = OWNER.index("private void drawMask(")

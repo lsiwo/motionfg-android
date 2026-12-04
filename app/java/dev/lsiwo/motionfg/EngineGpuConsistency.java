@@ -128,10 +128,15 @@ final class EngineGpuConsistency implements AutoCloseable {
                 EngineFlowPlan.Level level = plan.flowPlan.level(i);
                 float range = Math.max(1,
                         (maxBaseDisplacement + level.levelScale - 1) / level.levelScale);
+                // Geometry and range are shared by both directional masks at this level.
+                consistencyProgram.vector(gridSizeLocation, level.gridWidth, level.gridHeight);
+                consistencyProgram.vector(imageSizeLocation, level.imageWidth, level.imageHeight);
+                consistencyProgram.scalar(forwardRangeLocation, range);
+                consistencyProgram.scalar(backwardRangeLocation, range);
                 drawMask(forwardMasks[i], level, forwardFlows[i], backwardFlows[i],
-                        forwardEncoding, backwardEncoding, range);
+                        forwardEncoding, backwardEncoding);
                 drawMask(backwardMasks[i], level, backwardFlows[i], forwardFlows[i],
-                        backwardEncoding, forwardEncoding, range);
+                        backwardEncoding, forwardEncoding);
             }
             checkGlError("bidirectional consistency build");
         } finally {
@@ -155,19 +160,14 @@ final class EngineGpuConsistency implements AutoCloseable {
     }
 
     private void drawMask(int output, EngineFlowPlan.Level level,
-            int firstFlow, int secondFlow, int firstEncoding, int secondEncoding,
-            float range) {
+            int firstFlow, int secondFlow, int firstEncoding, int secondEncoding) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                 GL_TEXTURE_2D, output, 0);
         glViewport(0, 0, level.gridWidth, level.gridHeight);
         consistencyProgram.bindTexture(FORWARD_UNIT, GL_TEXTURE_2D, firstFlow);
         consistencyProgram.bindTexture(BACKWARD_UNIT, GL_TEXTURE_2D, secondFlow);
-        consistencyProgram.vector(gridSizeLocation, level.gridWidth, level.gridHeight);
-        consistencyProgram.vector(imageSizeLocation, level.imageWidth, level.imageHeight);
         consistencyProgram.integer(forwardEncodingLocation, firstEncoding);
         consistencyProgram.integer(backwardEncodingLocation, secondEncoding);
-        consistencyProgram.scalar(forwardRangeLocation, range);
-        consistencyProgram.scalar(backwardRangeLocation, range);
         GlVideo.draw();
     }
 
