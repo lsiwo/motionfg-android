@@ -18,10 +18,10 @@ if VIDEO.count("glBindTexture(") != 1 or VIDEO.count("glActiveTexture(") != 1:
     raise SystemExit("GlVideo texture allocation binds must be centralized through the shared cache")
 
 for source, start_token, end_token, ordered in (
-    (PROGRAM, "    void texture(String name, int unit, int target, int id)", "\n    void integer(",
+    (PROGRAM, "    void bindTexture(int unit, int target, int id)", "\n    void integer(String name, int value)",
      ("textureState.needsActivate(unit)", "glActiveTexture(GL_TEXTURE0 + unit)",
       "textureState.markActivated(unit)", "textureState.needsBind(unit, target, id)",
-      "glBindTexture(target, id)", "textureState.markBound(unit, target, id)", "integer(name, unit)")),
+      "glBindTexture(target, id)", "textureState.markBound(unit, target, id)")),
     (VIDEO, "private void parameters(", "private void deleteTextures(",
      ("textureState.needsActivate(0)", "glActiveTexture(GL_TEXTURE0)",
       "textureState.markActivated(0)", "textureState.needsBind(0, type, id)",
@@ -36,6 +36,10 @@ for source, start_token, end_token, ordered in (
 
 if PROGRAM.count("glBindTexture(") != 1 or PROGRAM.count("glActiveTexture(") != 1:
     raise SystemExit("GlProgram must not issue uncached texture state calls")
+if 'void texture(String name, int unit, int target, int id)' not in PROGRAM or 'texture(location(name), unit, target, id);' not in PROGRAM:
+    raise SystemExit("Name-based texture helper must delegate through the resolved-location overload")
+if 'void texture(int uniformLocation, int unit, int target, int id)' not in PROGRAM or 'integer(uniformLocation, unit);' not in PROGRAM:
+    raise SystemExit("Resolved sampler locations must use the per-program integer uniform cache")
 if "uniformState.needsIntWrite(uniformLocation, value)" not in PROGRAM or "glUniform1i(uniformLocation, value)" not in PROGRAM:
     raise SystemExit("Sampler units must use the same per-program integer uniform cache")
 
