@@ -52,14 +52,24 @@ if build.index("drawLuma(textures[0], frameA)") > build.index("drawLuma(textures
 
 if build.count("lumaProgram.use();") != 1 or build.index("lumaProgram.use();") > build.index("drawLuma(textures[0], frameA)"):
     raise SystemExit("Luma program must be bound once before the paired extraction passes")
+configure_start = SOURCE.index("void configure(")
+configure_end = SOURCE.index("void build(", configure_start)
+configure = SOURCE[configure_start:configure_end]
+if configure.count("uploadStaticUniforms();") != 2:
+    raise SystemExit("Both the same-size and allocation configure paths must upload pair-constant uniforms")
+uniforms_start = SOURCE.index("private void uploadStaticUniforms()")
+uniforms_end = SOURCE.index("    /**", uniforms_start)
+uniform_setup = SOURCE[uniforms_start:uniforms_end]
 for uniform_write in (
     "lumaProgram.integer(sourceLocation, SOURCE_UNIT);",
     "lumaProgram.vector(tapLocation, 0.23f / width, 0.23f / height);",
     "lumaProgram.integer(monochromeLocation, 0);",
     "lumaProgram.integer(engineHdrLocation, pqInput ? 1 : 0);",
 ):
-    if build.count(uniform_write) != 1 or build.index(uniform_write) > build.index("drawLuma(textures[0], frameA)"):
-        raise SystemExit(f"Pair-constant uniform must be configured once before extraction: {uniform_write}")
+    if uniform_setup.count(uniform_write) != 1:
+        raise SystemExit(f"Pair-constant uniform must be uploaded once during configuration: {uniform_write}")
+    if uniform_write in build:
+        raise SystemExit(f"Pair-constant uniform must not be sent from the per-frame build path: {uniform_write}")
 if build.count("drawLuma(textures[0], frameA)") != 1 or "if (frameA == frameB)" not in build:
     raise SystemExit("Identical source texture handles must use the single-extraction path")
 if build.index("textureBAliasesA = true;") > build.index("checkGlError("):

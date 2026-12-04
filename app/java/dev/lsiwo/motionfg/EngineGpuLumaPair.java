@@ -70,6 +70,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
         if (textures[0] != 0 && textures[1] != 0
                 && width == nextWidth && height == nextHeight) {
             memoryPlan = nextPlan;
+            uploadStaticUniforms();
             return;
         }
 
@@ -84,12 +85,22 @@ final class EngineGpuLumaPair implements AutoCloseable {
                 throw new IllegalStateException("Could not allocate two distinct full-resolution luma targets");
             }
             memoryPlan = nextPlan;
+            uploadStaticUniforms();
         } catch (RuntimeException failure) {
             releaseTextures();
             throw failure;
         } finally {
             framebufferState.invalidateAll();
         }
+    }
+
+    /** Upload values fixed for this configured source size and transfer mode. */
+    private void uploadStaticUniforms() {
+        lumaProgram.use();
+        lumaProgram.integer(sourceLocation, SOURCE_UNIT);
+        lumaProgram.vector(tapLocation, 0.23f / width, 0.23f / height);
+        lumaProgram.integer(monochromeLocation, 0);
+        lumaProgram.integer(engineHdrLocation, pqInput ? 1 : 0);
     }
 
     /**
@@ -110,12 +121,8 @@ final class EngineGpuLumaPair implements AutoCloseable {
 
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            // Sampler/conversion uniforms were uploaded during configure().
             lumaProgram.use();
-            // The sampler unit and conversion mode are identical for both source images.
-            lumaProgram.integer(sourceLocation, SOURCE_UNIT);
-            lumaProgram.vector(tapLocation, 0.23f / width, 0.23f / height);
-            lumaProgram.integer(monochromeLocation, 0);
-            lumaProgram.integer(engineHdrLocation, pqInput ? 1 : 0);
             textureBAliasesA = false;
             drawLuma(textures[0], frameA);
             if (frameA == frameB) {
