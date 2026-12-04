@@ -13,7 +13,7 @@ for token in (
     "worker.getThreadId()",
     "session.updateTargetWorkDuration(target)",
     "session.reportActualWorkDuration(actualDurationNs)",
-    "System.nanoTime() - adpfStartedNs",
+    "tickFinishedNs - adpfStartedNs",
     'disablePerformanceHintSession("target update failed"',
     'disablePerformanceHintSession("work-duration report failed"',
     "closePerformanceHintSession();",
