@@ -88,7 +88,7 @@ bbdc1ad6829356c02a06a2a7ba56765213ac4f9f00e2ca844cf3b25307616950  app/java/dev/l
 5ae2380a71849f77bdd1dbfeaf3d21512913715399025831c1d3fb01b9525996  app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java
 
 # MotionFG Engine 1.4.0: preallocated full-resolution color-to-R8 luma pair.
-8dc4f65850dabdd37eee313c57eeba42e9eae17c8202cfec32257d11db0fe3b6  app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java
+80e68dee38955673e9a51fd11733e780c07fec10a467d37c1f38797e6cc32776  app/java/dev/lsiwo/motionfg/EngineGpuLumaPair.java
 ddb03163c79f43af5e40f4f822bf996eb810f6d4455abbecf0dbeed54bfc4b7f  app/assets/shaders/luma.frag
 
 # MotionFG Engine 1.4.0: opt-in, all-or-nothing GPU pipeline factory.

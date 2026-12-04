@@ -21,6 +21,11 @@ final class EngineGpuLumaPair implements AutoCloseable {
     private final GlFramebufferState framebufferState;
     private final int maxTextureSize;
     private final boolean pqInput;
+    private int sourceLocation = -1;
+    private int tapLocation = -1;
+    private int monochromeLocation = -1;
+    private int engineHdrLocation = -1;
+    private boolean uniformLocationsReady;
     private final int[] textures = new int[2];
     private final int[] handle = new int[1];
 
@@ -49,6 +54,13 @@ final class EngineGpuLumaPair implements AutoCloseable {
     void configure(EngineGpuFrameMemoryPlan nextPlan) {
         ensureOpen();
         if (nextPlan == null) throw new IllegalArgumentException("Frame memory plan is required");
+        if (!uniformLocationsReady) {
+            sourceLocation = lumaProgram.location("source");
+            tapLocation = lumaProgram.location("tap");
+            monochromeLocation = lumaProgram.location("monochrome");
+            engineHdrLocation = lumaProgram.location("engineHdr");
+            uniformLocationsReady = true;
+        }
         int nextWidth = nextPlan.pyramidPlan.sourceWidth;
         int nextHeight = nextPlan.pyramidPlan.sourceHeight;
         if (nextWidth <= 0 || nextHeight <= 0
@@ -99,6 +111,11 @@ final class EngineGpuLumaPair implements AutoCloseable {
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
             lumaProgram.use();
+            // The sampler unit and conversion mode are identical for both source images.
+            lumaProgram.integer(sourceLocation, SOURCE_UNIT);
+            lumaProgram.vector(tapLocation, 0.23f / width, 0.23f / height);
+            lumaProgram.integer(monochromeLocation, 0);
+            lumaProgram.integer(engineHdrLocation, pqInput ? 1 : 0);
             textureBAliasesA = false;
             drawLuma(textures[0], frameA);
             if (frameA == frameB) {
@@ -137,10 +154,7 @@ final class EngineGpuLumaPair implements AutoCloseable {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                 GL_TEXTURE_2D, output, 0);
         glViewport(0, 0, width, height);
-        lumaProgram.texture("source", SOURCE_UNIT, GL_TEXTURE_2D, source);
-        lumaProgram.vector("tap", 0.23f / width, 0.23f / height);
-        lumaProgram.integer("monochrome", 0);
-        lumaProgram.integer("engineHdr", pqInput ? 1 : 0);
+        lumaProgram.bindTexture(SOURCE_UNIT, GL_TEXTURE_2D, source);
         GlVideo.draw();
     }
 

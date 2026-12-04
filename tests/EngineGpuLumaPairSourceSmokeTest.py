@@ -23,10 +23,15 @@ for token in (
     "if (frameA == frameB)",
     "textureBAliasesA = true;",
     "return textureBAliasesA ? textures[0] : textures[1];",
-    'lumaProgram.texture("source", SOURCE_UNIT, GL_TEXTURE_2D, source)',
-    'lumaProgram.vector("tap", 0.23f / width, 0.23f / height)',
-    'lumaProgram.integer("monochrome", 0)',
-    'lumaProgram.integer("engineHdr", pqInput ? 1 : 0)',
+    'lumaProgram.location("source")',
+    'lumaProgram.location("tap")',
+    'lumaProgram.location("monochrome")',
+    'lumaProgram.location("engineHdr")',
+    "lumaProgram.integer(sourceLocation, SOURCE_UNIT)",
+    "lumaProgram.vector(tapLocation, 0.23f / width, 0.23f / height)",
+    "lumaProgram.integer(monochromeLocation, 0)",
+    "lumaProgram.integer(engineHdrLocation, pqInput ? 1 : 0)",
+    "lumaProgram.bindTexture(SOURCE_UNIT, GL_TEXTURE_2D, source)",
     "private final boolean pqInput",
     "GlVideo.draw()",
     "GL_FRAMEBUFFER_COMPLETE",
@@ -47,14 +52,28 @@ if build.index("drawLuma(textures[0], frameA)") > build.index("drawLuma(textures
 
 if build.count("lumaProgram.use();") != 1 or build.index("lumaProgram.use();") > build.index("drawLuma(textures[0], frameA)"):
     raise SystemExit("Luma program must be bound once before the paired extraction passes")
+for uniform_write in (
+    "lumaProgram.integer(sourceLocation, SOURCE_UNIT);",
+    "lumaProgram.vector(tapLocation, 0.23f / width, 0.23f / height);",
+    "lumaProgram.integer(monochromeLocation, 0);",
+    "lumaProgram.integer(engineHdrLocation, pqInput ? 1 : 0);",
+):
+    if build.count(uniform_write) != 1 or build.index(uniform_write) > build.index("drawLuma(textures[0], frameA)"):
+        raise SystemExit(f"Pair-constant uniform must be configured once before extraction: {uniform_write}")
 if build.count("drawLuma(textures[0], frameA)") != 1 or "if (frameA == frameB)" not in build:
     raise SystemExit("Identical source texture handles must use the single-extraction path")
 if build.index("textureBAliasesA = true;") > build.index("checkGlError("):
     raise SystemExit("Luma alias state must be set before the completed pair is consumed")
 draw_start = SOURCE.index("private void drawLuma(")
 draw_end = SOURCE.index("private int allocateTexture(", draw_start)
-if "lumaProgram.use();" in SOURCE[draw_start:draw_end]:
+draw_luma = SOURCE[draw_start:draw_end]
+if "lumaProgram.use();" in draw_luma:
     raise SystemExit("The luma program must not be rebound by each draw helper")
+if "lumaProgram.bindTexture(SOURCE_UNIT, GL_TEXTURE_2D, source);" not in draw_luma:
+    raise SystemExit("Each extraction pass must only rebind the source texture")
+for forbidden_uniform_name_call in ('.texture("', '.integer("', '.scalar("', '.vector("', '.matrix4("'):
+    if forbidden_uniform_name_call in draw_luma:
+        raise SystemExit(f"Uniform names must not be looked up in the draw helper: {forbidden_uniform_name_call}")
 
 if "SOURCE_LUMA_COUNT = 2" not in MEMORY or "SOURCE_LUMA_COUNT" not in MEMORY:
     raise SystemExit("Memory plan must reserve exactly two full-resolution luma sources")
