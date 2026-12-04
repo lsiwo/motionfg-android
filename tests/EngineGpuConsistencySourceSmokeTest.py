@@ -54,6 +54,10 @@ if build.count('checkGlError("bidirectional consistency build")') != 1:
     raise SystemExit("FAIL: expected one GL error poll after all consistency levels")
 if build.count("consistencyProgram.use();") != 1 or build.index("consistencyProgram.use();") > build.index("for (int i = forwardMasks.length - 1"):
     raise SystemExit("FAIL: consistency program must be bound once before the level loop")
+draw_mask_start = OWNER.index("private void drawMask(")
+draw_mask_end = OWNER.index("int textureAt(", draw_mask_start)
+if "consistencyProgram.use();" in OWNER[draw_mask_start:draw_mask_end]:
+    raise SystemExit("FAIL: drawMask must reuse the program bound by build()")
 
 for token in (
     "#version 300 es",
