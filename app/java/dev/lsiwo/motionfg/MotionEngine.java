@@ -846,6 +846,11 @@ final class MotionEngine {
     }
 
     private void drawTick(long now) {
+        // Drop stale callbacks before touching the clock or per-tick telemetry.
+        // Inactive/suspended surfaces cannot submit work, so timing them adds no value.
+        requested = false;
+        if (closed || !surfaceActive || suspended || window == null) return;
+
         // One monotonic sample anchors both tick and ADPF timing; a second
         // clock read here adds overhead to every output-frame dispatch.
         long tickStartedNs = System.nanoTime();
@@ -867,9 +872,7 @@ final class MotionEngine {
             pipelineProfiler.recordNs(RenderPipelineProfiler.SCHEDULER_LATENESS,
                     tickStartedNs - timerDue);
         }
-        requested = false;
-        if (closed || !surfaceActive || suspended || window == null || gpu.width() == 0
-                || outputWidth <= 0 || outputHeight <= 0) return;
+        if (gpu.width() == 0 || outputWidth <= 0 || outputHeight <= 0) return;
         markGpuBusy();
         boolean waiting = false;
         try {
