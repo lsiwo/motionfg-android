@@ -52,7 +52,25 @@ require(SERVICE, ".putBoolean(RenderSettings.EXPERIMENTAL_ENGINE, changed.experi
 # GlVideo owns all experimental GL resources and keeps the 1.3.0 renderer as rollback.
 require(VIDEO, "boolean setExperimentalEngineEnabled(boolean enabled)", "GPU-thread-only backend switch")
 require(VIDEO, "EngineGpuFrameMemoryPlan.create(", "pre-allocation memory budget")
+require(VIDEO, "releaseLegacyLumaTargets();", "free the inactive 1.3 luma cache before 1.4 GPU preflight")
 require(VIDEO, "EngineGpuFramePipelineFactory.create(", "all-or-nothing GPU resource construction")
+
+configure_start = VIDEO.index("private boolean configureExperimentalPipeline()")
+configure_end = VIDEO.index("private void releaseExperimentalPipeline()", configure_start)
+configure = VIDEO[configure_start:configure_end]
+if not (configure.index("releaseLegacyLumaTargets();") < configure.index("EngineGpuFrameMemoryPlan.create(")
+        < configure.index("EngineGpuFramePipelineFactory.create(")):
+    raise SystemExit("Legacy luma storage must be released before experimental GPU resource preflight")
+
+release_start = VIDEO.index("private void releaseLegacyLumaTargets()")
+release_end = VIDEO.index("private int targetTexture(", release_start)
+release = VIDEO[release_start:release_end]
+for token in ("deleteTextures(fineLuma);", "deleteTextures(coarseLuma);",
+              "fineLuma[i] = coarseLuma[i] = 0;", "lumaCurrent[i] = false;"):
+    if token not in release:
+        raise SystemExit(f"Legacy luma release helper is incomplete: {token}")
+if "storeLuma(a);" not in VIDEO[VIDEO.index("private void estimateLegacy(int a, int b)"):VIDEO.index("long takeEstimateStageNs(")]:
+    raise SystemExit("Legacy fallback must continue to recreate luma on demand")
 require(VIDEO, "experimentalPipeline.canWarmupWithoutBlocking()", "non-blocking query support gate")
 require(PIPELINE, "boolean canWarmupWithoutBlocking()", "GLES3 core synchronization fallback")
 require(PIPELINE, "glClientWaitSync(aggregateWarmupFence, 0, 0L)", "zero-timeout aggregate timer fallback")

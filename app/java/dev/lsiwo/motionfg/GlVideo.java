@@ -355,6 +355,10 @@ final class GlVideo implements AutoCloseable {
         releaseExperimentalPipeline();
         try {
             GlContext.ensureCurrent(egl, "MotionFG 1.4 pipeline configuration");
+            // These lazily-created targets belong only to the stable 1.3 fallback.
+            // Reclaim them before the 1.4 preflight so devices with a small GPU
+            // budget do not have to hold both luma pyramids at once.
+            releaseLegacyLumaTargets();
             long memoryClassBytes = Math.max(0L, (long) deviceBudget.memoryClassMb) * 1024L * 1024L;
             long gpuBudgetBytes = memoryClassBytes > 0L
                     ? Math.max(12L * 1024L * 1024L, Math.min(64L * 1024L * 1024L, memoryClassBytes / 12L))
@@ -910,6 +914,16 @@ final class GlVideo implements AutoCloseable {
         downsample(colors[slot], fineLuma[slot], fineW, fineH, false);
         downsample(fineLuma[slot], coarseLuma[slot], coarseW, coarseH, true);
         lumaCurrent[slot] = true;
+    }
+
+    /** Release the optional 1.3 luma pyramid; estimateLegacy() recreates it lazily. */
+    private void releaseLegacyLumaTargets() {
+        deleteTextures(fineLuma);
+        deleteTextures(coarseLuma);
+        for (int i = 0; i < fineLuma.length; i++) {
+            fineLuma[i] = coarseLuma[i] = 0;
+            lumaCurrent[i] = false;
+        }
     }
 
     private int targetTexture(int format, int w, int h) {
