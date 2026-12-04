@@ -186,12 +186,16 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                 coarseSearchRadius, refineSearchRadius, patchRadius,
                 alpha, beta, minimumConfidence, phase);
         timerQueries.poll();
+        if (!timerQueries.isSupported()) pollAggregateWarmupFence();
+        if (frameA == frameB) {
+            result.clear(0, EngineDeadlineScheduler.Reason.IDENTICAL_SOURCE_FRAMES, 0L, 0L);
+            return true;
+        }
         if (timerQueries.isSupported()) {
             runMeasuredStages(frameA, frameB,
                     maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
                     patchRadius, alpha, beta, minimumConfidence, phase);
         } else {
-            pollAggregateWarmupFence();
             if (aggregateWarmupFence == 0L) {
                 long calibrationStartedNs = System.nanoTime();
                 runMeasuredStages(frameA, frameB,
@@ -234,6 +238,10 @@ final class EngineGpuFramePipeline implements AutoCloseable {
 
         int completed = timerQueries.poll();
         if (!timerQueries.isSupported()) pollAggregateWarmupFence();
+        if (frameA == frameB) {
+            result.clear(completed, EngineDeadlineScheduler.Reason.IDENTICAL_SOURCE_FRAMES, 0L, 0L);
+            return result;
+        }
         EngineGpuStageCostModel.Estimate estimate = costModel.estimate();
         EngineDeadlineScheduler.Decision decision = scheduler.planMeasured(
                 nowNanos, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos,

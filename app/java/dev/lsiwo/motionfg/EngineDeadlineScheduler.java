@@ -16,6 +16,7 @@ final class EngineDeadlineScheduler {
         DEADLINE_EXPIRED,
         INVALID_SOURCE_TIMESTAMP,
         SOURCE_TOO_OLD,
+        IDENTICAL_SOURCE_FRAMES,
         MANDATORY_WORK_EXCEEDS_BUDGET
     }
 

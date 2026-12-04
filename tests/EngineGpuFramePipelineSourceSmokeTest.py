@@ -68,6 +68,7 @@ for token in (
     "completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos",
     "EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED",
     "EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD",
+    "EngineDeadlineScheduler.Reason.IDENTICAL_SOURCE_FRAMES",
     "coarseSearchRadius < 1",
     "refineSearchRadius < 1",
     "patchRadius < 1",
@@ -147,6 +148,17 @@ age_check = live.index("completedAtNanos - sourceTimestampNanos > maxSourceAgeNa
 ready_publish = live.index("result.ready(output, reconstruction.usesHalfFloatOutput())", age_check)
 if not (run_start < completion_time < deadline_check < age_check < ready_publish):
     raise SystemExit("Synthetic output must be withheld after a deadline miss or stale source frame")
+
+if "if (frameA == frameB)" not in live or "EngineDeadlineScheduler.Reason.IDENTICAL_SOURCE_FRAMES" not in live:
+    raise SystemExit("An identical input texture must take the explicit source-frame fallback path")
+if live.index("if (frameA == frameB)") > live.index("costModel.estimate()"):
+    raise SystemExit("Identical inputs must be rejected before cost planning and expensive GPU submission")
+if live.index("if (frameA == frameB)") > live.index("runMeasuredStages("):
+    raise SystemExit("Identical inputs must return before any flow/consistency/reconstruction pass")
+if "if (frameA == frameB)" not in warm or "EngineDeadlineScheduler.Reason.IDENTICAL_SOURCE_FRAMES" not in warm:
+    raise SystemExit("Warm-up must skip calibration when both frame handles are identical")
+if warm.index("timerQueries.poll()") > warm.index("if (frameA == frameB)") or warm.index("if (frameA == frameB)") > warm.index("runMeasuredStages("):
+    raise SystemExit("Warm-up must harvest prior measurements, then skip duplicate source handles before GPU work")
 
 stage_start = PIPELINE.index("private int runMeasuredStages(")
 stage_end = PIPELINE.index("private static void validateFrameInputs(", stage_start)
