@@ -42,8 +42,21 @@ if 'private final GpuBudgetController gpuBudget = new GpuBudgetController()' not
     raise SystemExit("MotionEngine does not own the adaptive GPU budget controller")
 if 'gpu.takeRenderCompletionLatencyMs()' not in ENGINE:
     raise SystemExit("MotionEngine is not consuming GPU fence-completion latency")
-if 'handler.postDelayed(fencePoll, 2L)' not in ENGINE:
-    raise SystemExit("Pending fences are not polled promptly after submission")
+if 'AdaptiveBudgetPolicy.frameBudgetMs(effectiveTargetFps())' not in ENGINE:
+    raise SystemExit("GPU fence poll cadence must follow the effective output-frame budget")
+if 'Math.max(2L, Math.min(4L, budgetQuarterMs))' not in ENGINE:
+    raise SystemExit("GPU fence polling must stay within the bounded 2–4 ms interval")
+if 'handler.postDelayed(fencePoll, pollDelayMs)' not in ENGINE:
+    raise SystemExit("Pending fences are not scheduled with the cadence-aware poll delay")
+
+def expected_poll_delay(fps: int) -> int:
+    frame_budget_ms = 1000.0 / max(15, min(240, fps))
+    quarter_budget_ms = round(frame_budget_ms * 0.25)
+    return max(2, min(4, quarter_budget_ms))
+
+for fps, expected in ((30, 4), (60, 4), (120, 2), (240, 2)):
+    if expected_poll_delay(fps) != expected:
+        raise SystemExit(f"Unexpected fence poll cadence at {fps} FPS")
 
 present_start = ENGINE.index('private boolean present(')
 present_end = ENGINE.index('private void presentLatest()', present_start)
