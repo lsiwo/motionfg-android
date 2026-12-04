@@ -99,12 +99,13 @@ final class EngineGpuFlow implements AutoCloseable {
         }
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            // The linked program is constant for the complete coarse-to-fine pass chain.
+            flowProgram.use();
             for (int i = flowTextures.length - 1; i >= 0; i--) {
                 EngineFlowPlan.Level level = plan.level(i);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                         GL_TEXTURE_2D, flowTextures[i], 0);
                 glViewport(0, 0, level.gridWidth, level.gridHeight);
-                flowProgram.use();
                 flowProgram.texture("previousLuma", PREVIOUS_UNIT, GL_TEXTURE_2D, previousLuma[i]);
                 flowProgram.texture("currentLuma", CURRENT_UNIT, GL_TEXTURE_2D, currentLuma[i]);
                 boolean hasPrior = i < flowTextures.length - 1;
