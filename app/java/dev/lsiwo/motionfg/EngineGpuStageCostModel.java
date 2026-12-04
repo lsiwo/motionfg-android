@@ -50,6 +50,7 @@ final class EngineGpuStageCostModel {
     private int aggregateCount, aggregateCursor;
     private final Estimate estimate = new Estimate();
     private boolean configured;
+    private boolean estimateDirty = true;
     private int width, height, formatKey;
     private long contextGeneration;
 
@@ -66,6 +67,7 @@ final class EngineGpuStageCostModel {
         contextGeneration = nextContextGeneration;
         configured = true;
         clearEstimate(Status.WARMING_UP);
+        estimateDirty = true;
     }
 
     /** Invalidates every sample after EGL context loss or an explicit backend reset. */
@@ -75,6 +77,7 @@ final class EngineGpuStageCostModel {
         contextGeneration = 0L;
         clearSamples();
         clearEstimate(Status.UNCONFIGURED);
+        estimateDirty = true;
     }
 
     /**
@@ -101,6 +104,7 @@ final class EngineGpuStageCostModel {
         windows[stage][cursors[stage]] = durationNanos;
         cursors[stage] = (cursors[stage] + 1) % WINDOW_SIZE;
         if (counts[stage] < WINDOW_SIZE) counts[stage]++;
+        estimateDirty = true;
     }
 
     /**
@@ -118,11 +122,14 @@ final class EngineGpuStageCostModel {
         aggregateWindow[aggregateCursor] = durationNanos;
         aggregateCursor = (aggregateCursor + 1) % WINDOW_SIZE;
         if (aggregateCount < WINDOW_SIZE) aggregateCount++;
+        estimateDirty = true;
     }
 
     /** Returns the same mutable object on every call; optional stages may be unmeasured. */
     Estimate estimate() {
+        if (!estimateDirty) return estimate;
         clearEstimate(configured ? Status.WARMING_UP : Status.UNCONFIGURED);
+        estimateDirty = false;
         if (!configured) return estimate;
         estimate.flowSamples = counts[BIDIRECTIONAL_FLOW];
         estimate.consistencySamples = counts[CONSISTENCY];
@@ -173,6 +180,7 @@ final class EngineGpuStageCostModel {
     }
 
     private void clearSamples() {
+        estimateDirty = true;
         for (int stage = 0; stage < STAGE_COUNT; stage++) {
             java.util.Arrays.fill(windows[stage], 0L);
             counts[stage] = 0;

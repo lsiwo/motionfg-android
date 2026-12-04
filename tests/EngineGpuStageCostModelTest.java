@@ -13,6 +13,7 @@ final class EngineGpuStageCostModelTest {
         invalidMeasurementsMustNotPoisonTheModel();
         oversizedGpuStallMustInvalidateAllStageEstimates();
         estimateObjectMustBeReused();
+        estimateMustRecomputeOnlyAfterNewSamples();
         System.out.println("EngineGpuStageCostModel tests passed.");
     }
 
@@ -149,6 +150,39 @@ final class EngineGpuStageCostModelTest {
         model.invalidate();
         check(model.estimate().status() == EngineGpuStageCostModel.Status.UNCONFIGURED,
                 "invalidated model must require a fresh configuration");
+    }
+
+    private static void estimateMustRecomputeOnlyAfterNewSamples() {
+        EngineGpuStageCostModel model = configured();
+        recordMandatory(model, 1_000_000L, EngineGpuStageCostModel.MIN_SAMPLES);
+        EngineGpuStageCostModel.Estimate estimate = model.estimate();
+        long firstFlowEstimate = estimate.flowNanos();
+        check(estimate.ready() && firstFlowEstimate == 1_250_000L,
+                "initial cached estimate must retain the conservative P95 headroom");
+
+        for (int i = 0; i < 128; i++) {
+            check(model.estimate() == estimate,
+                    "unchanged timing windows must return the same cached estimate object");
+            check(estimate.flowNanos() == firstFlowEstimate,
+                    "repeated reads must not alter a cached estimate");
+        }
+
+        model.recordGpuDurationNanos(EngineGpuStageCostModel.BIDIRECTIONAL_FLOW,
+                10_000_000L, false);
+        check(model.estimate() == estimate,
+                "new measurements must update the reusable estimate rather than allocate a snapshot");
+        check(estimate.flowNanos() == 12_500_000L,
+                "a newly completed high-cost sample must refresh the conservative estimate");
+
+        model.recordGpuDurationNanos(EngineGpuStageCostModel.BIDIRECTIONAL_FLOW, 0L, false);
+        check(model.estimate() == estimate && estimate.flowNanos() == 12_500_000L,
+                "ignored zero-duration samples must not invalidate a valid cached estimate");
+
+        model.recordGpuDurationNanos(EngineGpuStageCostModel.CONSISTENCY, 2_000_000L, true);
+        check(model.estimate() == estimate
+                        && estimate.status() == EngineGpuStageCostModel.Status.WARMING_UP
+                        && estimate.flowNanos() == 0L,
+                "a disjoint event must invalidate the cache and all measured stages");
     }
 
     private static EngineGpuStageCostModel configured() {
