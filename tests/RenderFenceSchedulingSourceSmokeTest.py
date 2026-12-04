@@ -35,7 +35,7 @@ if "gpu.pollCompletedRenderFrames();" in rates:
 shared_start = ENGINE.index("private void pollGpuCompletionNow()")
 shared_end = ENGINE.index("private boolean present(", shared_start)
 shared = ENGINE[shared_start:shared_end]
-if shared.index("handler.removeCallbacks(fencePoll)") > shared.index("pollGpuCompletion();"):
+if shared.index("handler.removeCallbacks(fencePoll)") > shared.index("pollGpuCompletion(scheduleFollowUp);"):
     raise SystemExit("An already scheduled fence poll must be cancelled before the shared poll")
 if shared.count("gpu.pollCompletedRenderFrames();") != 1:
     raise SystemExit("Only the shared GPU completion method may poll render fences")

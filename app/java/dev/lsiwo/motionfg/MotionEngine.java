@@ -878,7 +878,7 @@ final class MotionEngine {
         try {
             if (demo) offerDemo(now); else consumeInput();
             boolean redraw = repaint && pacer.front != FramePacer.NONE;
-            pollGpuCompletionNow();
+            pollGpuCompletionNow(false);
             if (closed || gpu == null) return;
             // renderAvailable() is a pure state check after the shared non-blocking
             // poll above; it never asks the driver to wait on the same fence twice.
@@ -891,6 +891,9 @@ final class MotionEngine {
                 requestDraw();
                 return;
             }
+            // A ready slot has no immediate retry queued; retain the independent poll
+            // for any other in-flight fence without posting a callback during retries.
+            scheduleGpuFencePoll();
             renderRetryAt = 0;
             boolean draw = pacer.advanceFree(now, factor);
             if (draw) applyPendingAdaptiveTierAtBoundary();
@@ -1065,14 +1068,26 @@ final class MotionEngine {
      * independent low-latency fence timer. All callers run on the GPU worker.
      */
     private void pollGpuCompletionNow() {
+        pollGpuCompletionNow(true);
+    }
+
+    /**
+     * A draw tick has its own short retry when the write slot is busy, so it
+     * defers the independent timer until slot readiness is known.
+     */
+    private void pollGpuCompletionNow(boolean scheduleFollowUp) {
         if (fencePollPending) {
             handler.removeCallbacks(fencePoll);
             fencePollPending = false;
         }
-        pollGpuCompletion();
+        pollGpuCompletion(scheduleFollowUp);
     }
 
     private void pollGpuCompletion() {
+        pollGpuCompletion(true);
+    }
+
+    private void pollGpuCompletion(boolean scheduleFollowUp) {
         fencePollPending = false;
         if (closed || gpu == null) return;
         try {
@@ -1090,7 +1105,7 @@ final class MotionEngine {
                     || replacedSourceFrames > 0L)) {
                 updateAdaptiveMotionDensity(completionLatencyMs, missedDeadlines, replacedSourceFrames);
             }
-            scheduleGpuFencePoll();
+            if (scheduleFollowUp) scheduleGpuFencePoll();
         } catch (RuntimeException error) {
             handleFailure(error);
         }
