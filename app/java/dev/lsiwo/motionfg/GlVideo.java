@@ -956,6 +956,11 @@ final class GlVideo implements AutoCloseable {
      */
     void prefetchLuma(int slot) {
         if (slot < 0 || slot >= fineLuma.length || width <= 0 || height <= 0) return;
+        // Motion FG 1.4 extracts the same source pair into its own measured R8
+        // luma targets. Building the legacy pyramid here would submit two extra
+        // downsample passes per captured frame that the active engine never reads.
+        // If 1.4 is disabled or fails, estimateLegacy() still builds luma on demand.
+        if (experimentalEngineRequested && experimentalPipeline != null) return;
         if (lumaCurrent[slot]) return;
         try {
             storeLuma(slot);

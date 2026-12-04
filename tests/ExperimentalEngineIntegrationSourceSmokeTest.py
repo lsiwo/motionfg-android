@@ -96,6 +96,26 @@ for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync("):
 # PQ motion extraction uses decoded linear BT.2020; legacy 1.3.0 resets the shader mode.
 require(LUMA_PAIR, "private final boolean pqInput", "source transfer metadata")
 require(LUMA_PAIR, "lumaProgram.integer(engineHdrLocation, pqInput ? 1 : 0)", "PQ luma mode")
+
+# The active 1.4 backend owns its R8 luma extraction; keep legacy prefetch lazy
+# and preserve the 1.3 fallback's on-demand build after an opt-out or failure.
+prefetch_start = VIDEO.index("void prefetchLuma(int slot)")
+prefetch_end = VIDEO.index("void estimate(int a, int b)", prefetch_start)
+prefetch = VIDEO[prefetch_start:prefetch_end]
+active_engine_skip = "if (experimentalEngineRequested && experimentalPipeline != null) return;"
+if active_engine_skip not in prefetch:
+    raise SystemExit("Active MotionFG 1.4 must skip redundant legacy luma prefetch")
+if prefetch.index(active_engine_skip) > prefetch.index("storeLuma(slot)"):
+    raise SystemExit("Legacy luma prefetch must be skipped before any allocation or downsample pass")
+legacy_start = VIDEO.index("private void estimateLegacy(int a, int b)")
+legacy_end = VIDEO.index("long takeEstimateStageNs(", legacy_start)
+legacy = VIDEO[legacy_start:legacy_end]
+if "storeLuma(a);" not in legacy or "storeLuma(b);" not in legacy:
+    raise SystemExit("The stable legacy renderer must retain its on-demand luma fallback")
+disable_start = VIDEO.index("private void disableExperimentalEngine(")
+disable_end = VIDEO.index("void setDeviceBudget(", disable_start)
+if "experimentalEngineRequested = false;" not in VIDEO[disable_start:disable_end]:
+    raise SystemExit("Experimental failure must release the active-engine guard before legacy fallback")
 require(LUMA_SHADER, "pqLinear(a)", "PQ decoding before flow estimation")
 require(LUMA_SHADER, "luminance2020(average)", "linear BT.2020 luma")
 require(VIDEO, 'luma.integer(lumaEngineHdrLocation, 0)', "legacy luma state reset")
