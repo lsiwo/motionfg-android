@@ -91,12 +91,13 @@ final class EngineGpuPyramid implements AutoCloseable {
         int input = sourceTexture;
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            // The same linked reduction program is used for every pyramid level.
+            reductionProgram.use();
             for (int i = 0; i < levels.length; i++) {
                 EnginePyramidPlan.Level size = plan.level(i);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                         GL_TEXTURE_2D, levels[i], 0);
                 glViewport(0, 0, size.width, size.height);
-                reductionProgram.use();
                 reductionProgram.texture("source", TEXTURE_UNIT, GL_TEXTURE_2D, input);
                 GlVideo.draw();
                 input = levels[i];
