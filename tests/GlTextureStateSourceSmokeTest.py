@@ -90,4 +90,32 @@ present_body = VIDEO[present_start:present_end]
 if any(f'present.{method}("' in present_body for method in ("texture", "integer", "scalar", "vector")):
     raise SystemExit("prepareImage must not perform string-based uniform lookups per frame")
 
+# Motion-analysis shaders also cache locations once per GL program.
+for token in ('lumaSourceLocation = luma.location("source")',
+              'flowBeforeLocation = flow.location("before")',
+              'sceneCoarseMotionLocation = scene.location("coarseMotion")',
+              'validateMotionLocation = validateMotion.location("motion")',
+              'luma.texture(lumaSourceLocation, 0, GL_TEXTURE_2D, source)',
+              'flow.texture(flowBeforeLocation, 0, GL_TEXTURE_2D, a)',
+              'scene.texture(sceneBeforeLocation, 0, GL_TEXTURE_2D, coarseLuma[a])',
+              'validateMotion.texture(validateMotionLocation, 2, GL_TEXTURE_2D, fineVectors)'):
+    if token not in VIDEO:
+        raise SystemExit(f"Motion-stage uniform cache missing: {token}")
+downsample_start = VIDEO.index("private void downsample(")
+downsample_end = VIDEO.index("boolean probeSupported()", downsample_start)
+downsample_body = VIDEO[downsample_start:downsample_end]
+if any(f'luma.{method}("' in downsample_body for method in ("texture", "integer", "scalar", "vector")):
+    raise SystemExit("downsample must not perform string-based uniform lookups")
+estimate_start = VIDEO.index("private void estimateLegacy(")
+estimate_end = VIDEO.index("long takeEstimateStageNs(", estimate_start)
+estimate_body = VIDEO[estimate_start:estimate_end]
+for program_name in ("flow", "scene", "validateMotion"):
+    if any(f'{program_name}.{method}("' in estimate_body for method in ("texture", "integer", "scalar", "vector")):
+        raise SystemExit(f"{program_name} must not perform string-based uniform lookups in estimateLegacy")
+bind_flow_start = VIDEO.index("private void bindFlow(")
+bind_flow_end = VIDEO.index("private int compactFlowEncoding(", bind_flow_start)
+bind_flow_body = VIDEO[bind_flow_start:bind_flow_end]
+if any(f'flow.{method}("' in bind_flow_body for method in ("texture", "integer", "scalar", "vector")):
+    raise SystemExit("bindFlow must not perform string-based uniform lookups")
+
 print("GL texture state source guard passed: transactional shared unit/target cache, sampler reuse, deletion invalidation and interval diagnostics.")

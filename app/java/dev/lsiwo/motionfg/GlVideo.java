@@ -57,6 +57,13 @@ final class GlVideo implements AutoCloseable {
     private int warpPhaseLocation, warpQualityLocation, warpHdrLocation;
     private int warpHdrWindowLocation, warpPredictiveLocation;
     private int presentImageLocation, presentHdrLocation, presentHdrWindowLocation;
+    private int lumaSourceLocation, lumaTapLocation, lumaMonochromeLocation, lumaEngineHdrLocation;
+    private int flowBeforeLocation, flowAfterLocation, flowPriorLocation, flowSceneLocation;
+    private int flowSpanLocation, flowQualityLocation, flowRefineLocation, flowCompactFlowLocation;
+    private int sceneBeforeLocation, sceneAfterLocation, sceneCoarseMotionLocation;
+    private int sceneSpanLocation, sceneCompactFlowLocation;
+    private int validateBeforeLocation, validateAfterLocation, validateMotionLocation;
+    private int validateSceneLocation, validateSpanLocation, validateCompactFlowLocation, validatePixelLocation;
     private final AssetManager assets;
     private final int vertex;
     private final String colorFunctions;
@@ -160,6 +167,30 @@ final class GlVideo implements AutoCloseable {
             flow = program("flow.frag");
             scene = program("scene.frag");
             validateMotion = program("reliability.frag");
+            lumaSourceLocation = luma.location("source");
+            lumaTapLocation = luma.location("tap");
+            lumaMonochromeLocation = luma.location("monochrome");
+            lumaEngineHdrLocation = luma.location("engineHdr");
+            flowBeforeLocation = flow.location("before");
+            flowAfterLocation = flow.location("after");
+            flowPriorLocation = flow.location("prior");
+            flowSceneLocation = flow.location("scene");
+            flowSpanLocation = flow.location("span");
+            flowQualityLocation = flow.location("quality");
+            flowRefineLocation = flow.location("refine");
+            flowCompactFlowLocation = flow.location("compactFlow");
+            sceneBeforeLocation = scene.location("before");
+            sceneAfterLocation = scene.location("after");
+            sceneCoarseMotionLocation = scene.location("coarseMotion");
+            sceneSpanLocation = scene.location("span");
+            sceneCompactFlowLocation = scene.location("compactFlow");
+            validateBeforeLocation = validateMotion.location("before");
+            validateAfterLocation = validateMotion.location("after");
+            validateMotionLocation = validateMotion.location("motion");
+            validateSceneLocation = validateMotion.location("scene");
+            validateSpanLocation = validateMotion.location("span");
+            validateCompactFlowLocation = validateMotion.location("compactFlow");
+            validatePixelLocation = validateMotion.location("pixel");
             warp = program("interpolate.frag");
             present = program("present.frag");
             // Resolve the stable presentation uniforms once; drawWarp()/prepareImage() run per frame.
@@ -865,10 +896,10 @@ final class GlVideo implements AutoCloseable {
     private void downsample(int source, int output, int w, int h, boolean monochrome) {
         target(output, w, h);
         luma.use();
-        luma.texture("source", 0, GL_TEXTURE_2D, source);
-        luma.vector("tap", 0.23f / w, 0.23f / h);
-        luma.integer("monochrome", monochrome ? 1 : 0);
-        luma.integer("engineHdr", 0);
+        luma.texture(lumaSourceLocation, 0, GL_TEXTURE_2D, source);
+        luma.vector(lumaTapLocation, 0.23f / w, 0.23f / h);
+        luma.integer(lumaMonochromeLocation, monochrome ? 1 : 0);
+        luma.integer(lumaEngineHdrLocation, 0);
         draw();
     }
 
@@ -943,8 +974,8 @@ final class GlVideo implements AutoCloseable {
             long stageStartedNs = System.nanoTime();
             target(coarseVectors, coarseGridW, coarseGridH);
             flow.use();
-            flow.vector("span", motionRange / width, motionRange / height);
-            flow.integer("quality", quality);
+            flow.vector(flowSpanLocation, motionRange / width, motionRange / height);
+            flow.integer(flowQualityLocation, quality);
             bindFlow(coarseLuma[a], coarseLuma[b], colors[a], colors[a], 0);
             draw();
             estimateStageNs[0] = System.nanoTime() - stageStartedNs;
@@ -952,11 +983,11 @@ final class GlVideo implements AutoCloseable {
             stageStartedNs = System.nanoTime();
             target(cut, SCENE_CUT_GRID_WIDTH, SCENE_CUT_GRID_HEIGHT);
             scene.use();
-            scene.texture("before", 0, GL_TEXTURE_2D, coarseLuma[a]);
-            scene.texture("after", 1, GL_TEXTURE_2D, coarseLuma[b]);
-            scene.texture("coarseMotion", 2, GL_TEXTURE_2D, coarseVectors);
-            scene.vector("span", motionRange / width, motionRange / height);
-            scene.integer("compactFlow", compactFlowEncoding());
+            scene.texture(sceneBeforeLocation, 0, GL_TEXTURE_2D, coarseLuma[a]);
+            scene.texture(sceneAfterLocation, 1, GL_TEXTURE_2D, coarseLuma[b]);
+            scene.texture(sceneCoarseMotionLocation, 2, GL_TEXTURE_2D, coarseVectors);
+            scene.vector(sceneSpanLocation, motionRange / width, motionRange / height);
+            scene.integer(sceneCompactFlowLocation, compactFlowEncoding());
             draw();
             estimateStageNs[1] = System.nanoTime() - stageStartedNs;
 
@@ -970,13 +1001,13 @@ final class GlVideo implements AutoCloseable {
             stageStartedNs = System.nanoTime();
             target(confidence, fineGridW * 2, fineGridH * 2);
             validateMotion.use();
-            validateMotion.texture("before", 0, GL_TEXTURE_2D, fineLuma[a]);
-            validateMotion.texture("after", 1, GL_TEXTURE_2D, fineLuma[b]);
-            validateMotion.texture("motion", 2, GL_TEXTURE_2D, fineVectors);
-            validateMotion.texture("scene", 3, GL_TEXTURE_2D, cut);
-            validateMotion.vector("span", motionRange / width, motionRange / height);
-            validateMotion.integer("compactFlow", compactFlowEncoding());
-            validateMotion.vector("pixel", 1f / fineW, 1f / fineH);
+            validateMotion.texture(validateBeforeLocation, 0, GL_TEXTURE_2D, fineLuma[a]);
+            validateMotion.texture(validateAfterLocation, 1, GL_TEXTURE_2D, fineLuma[b]);
+            validateMotion.texture(validateMotionLocation, 2, GL_TEXTURE_2D, fineVectors);
+            validateMotion.texture(validateSceneLocation, 3, GL_TEXTURE_2D, cut);
+            validateMotion.vector(validateSpanLocation, motionRange / width, motionRange / height);
+            validateMotion.integer(validateCompactFlowLocation, compactFlowEncoding());
+            validateMotion.vector(validatePixelLocation, 1f / fineW, 1f / fineH);
             draw();
             estimateStageNs[3] = System.nanoTime() - stageStartedNs;
             if (!noGlError()) throw new AllocationException("Optical-flow GPU pass failed");
@@ -1024,12 +1055,12 @@ final class GlVideo implements AutoCloseable {
     }
 
     private void bindFlow(int a, int b, int previous, int cutMap, int refine) {
-        flow.texture("before", 0, GL_TEXTURE_2D, a);
-        flow.texture("after", 1, GL_TEXTURE_2D, b);
-        flow.texture("prior", 2, GL_TEXTURE_2D, previous);
-        flow.texture("scene", 3, GL_TEXTURE_2D, cutMap);
-        flow.integer("refine", refine);
-        flow.integer("compactFlow", compactFlowEncoding());
+        flow.texture(flowBeforeLocation, 0, GL_TEXTURE_2D, a);
+        flow.texture(flowAfterLocation, 1, GL_TEXTURE_2D, b);
+        flow.texture(flowPriorLocation, 2, GL_TEXTURE_2D, previous);
+        flow.texture(flowSceneLocation, 3, GL_TEXTURE_2D, cutMap);
+        flow.integer(flowRefineLocation, refine);
+        flow.integer(flowCompactFlowLocation, compactFlowEncoding());
     }
 
     /**

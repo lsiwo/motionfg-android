@@ -29,7 +29,7 @@ for token in (
     'flow.integer("compactFlow", compactFlowEncoding());',
     'scene.integer("compactFlow", compactFlowEncoding());',
     'validateMotion.integer("compactFlow", compactFlowEncoding());',
-    'warp.integer("compactFlow", compactFlowEncoding());',
+    'warp.integer(warpCompactFlowLocation, compactFlowEncoding());',
 ):
     assert token in GLVIDEO, f"Missing flow codec wiring: {token}"
 
