@@ -17,20 +17,24 @@ if "pollRenderFence(" in available or "glClientWaitSync(" in available:
 tick_start = ENGINE.index("private void drawTick(long now)")
 tick_end = ENGINE.index("private void reportPipelineHeartbeat", tick_start)
 tick = ENGINE[tick_start:tick_end]
-if "pollGpuCompletionNow(false);" not in tick:
-    raise SystemExit("drawTick must use the shared GPU completion poll with deferred timer scheduling")
-if "pollGpuCompletionNow();" in tick:
-    raise SystemExit("drawTick must not schedule an independent fence timer before checking render readiness")
+if "boolean usesVsyncRetry = adaptive && choreographer != null;" not in tick:
+    raise SystemExit("drawTick must identify whether retry is driven by Choreographer or the short Handler timer")
+if "pollGpuCompletionNow(usesVsyncRetry);" not in tick:
+    raise SystemExit("drawTick must defer independent timer scheduling only when a short Handler retry exists")
+if "pollGpuCompletionNow(false);" in tick:
+    raise SystemExit("drawTick must not hard-code timer suppression in the adaptive display-callback path")
 if "gpu.pollCompletedRenderFrames();" in tick:
     raise SystemExit("drawTick must not duplicate the shared fence poll")
 if "gpu.renderAvailable()" not in tick:
     raise SystemExit("drawTick must check slot readiness after polling")
 retry_branch = tick.index("if (!renderReady)")
-ready_timer = tick.index("scheduleGpuFencePoll();")
+ready_timer = tick.index("if (!usesVsyncRetry) scheduleGpuFencePoll();")
 if ready_timer < retry_branch:
     raise SystemExit("drawTick must not schedule an independent timer before taking the busy-slot retry")
 if "requestDraw();" not in tick[retry_branch:ready_timer]:
     raise SystemExit("Busy-slot retries must remain responsible for the next completion poll")
+if "adaptive && choreographer != null" not in tick:
+    raise SystemExit("The display-paced retry path must retain the independent completion timer")
 
 rate_start = ENGINE.index("private void reportRates()")
 rate_end = ENGINE.index("private void drawTick(long now)", rate_start)

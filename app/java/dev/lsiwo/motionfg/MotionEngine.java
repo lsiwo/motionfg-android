@@ -878,7 +878,8 @@ final class MotionEngine {
         try {
             if (demo) offerDemo(now); else consumeInput();
             boolean redraw = repaint && pacer.front != FramePacer.NONE;
-            pollGpuCompletionNow(false);
+            boolean usesVsyncRetry = adaptive && choreographer != null;
+            pollGpuCompletionNow(usesVsyncRetry);
             if (closed || gpu == null) return;
             // renderAvailable() is a pure state check after the shared non-blocking
             // poll above; it never asks the driver to wait on the same fence twice.
@@ -891,9 +892,10 @@ final class MotionEngine {
                 requestDraw();
                 return;
             }
-            // A ready slot has no immediate retry queued; retain the independent poll
-            // for any other in-flight fence without posting a callback during retries.
-            scheduleGpuFencePoll();
+            // Handler retries are 1-2 ms and already poll the fences. In the
+            // Choreographer path the next retry is a display interval away, so keep
+            // the independent timer to observe completion before the next vsync.
+            if (!usesVsyncRetry) scheduleGpuFencePoll();
             renderRetryAt = 0;
             boolean draw = pacer.advanceFree(now, factor);
             if (draw) applyPendingAdaptiveTierAtBoundary();
