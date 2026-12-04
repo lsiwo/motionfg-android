@@ -17,12 +17,20 @@ if "pollRenderFence(" in available or "glClientWaitSync(" in available:
 tick_start = ENGINE.index("private void drawTick(long now)")
 tick_end = ENGINE.index("private void reportPipelineHeartbeat", tick_start)
 tick = ENGINE[tick_start:tick_end]
-if "pollGpuCompletionNow();" not in tick:
-    raise SystemExit("drawTick must use the shared GPU completion poll")
+if "pollGpuCompletionNow(false);" not in tick:
+    raise SystemExit("drawTick must use the shared GPU completion poll with deferred timer scheduling")
+if "pollGpuCompletionNow();" in tick:
+    raise SystemExit("drawTick must not schedule an independent fence timer before checking render readiness")
 if "gpu.pollCompletedRenderFrames();" in tick:
     raise SystemExit("drawTick must not duplicate the shared fence poll")
 if "gpu.renderAvailable()" not in tick:
     raise SystemExit("drawTick must check slot readiness after polling")
+retry_branch = tick.index("if (!renderReady)")
+ready_timer = tick.index("scheduleGpuFencePoll();")
+if ready_timer < retry_branch:
+    raise SystemExit("drawTick must not schedule an independent timer before taking the busy-slot retry")
+if "requestDraw();" not in tick[retry_branch:ready_timer]:
+    raise SystemExit("Busy-slot retries must remain responsible for the next completion poll")
 
 rate_start = ENGINE.index("private void reportRates()")
 rate_end = ENGINE.index("private void drawTick(long now)", rate_start)
@@ -37,6 +45,14 @@ shared_end = ENGINE.index("private boolean present(", shared_start)
 shared = ENGINE[shared_start:shared_end]
 if shared.index("handler.removeCallbacks(fencePoll)") > shared.index("pollGpuCompletion(scheduleFollowUp);"):
     raise SystemExit("An already scheduled fence poll must be cancelled before the shared poll")
+if "private void pollGpuCompletionNow(boolean scheduleFollowUp)" not in shared:
+    raise SystemExit("The shared poll must expose deferred timer scheduling for draw ticks")
+if "pollGpuCompletionNow(true);" not in shared:
+    raise SystemExit("The default shared poll must preserve background completion monitoring")
+if "if (scheduleFollowUp) scheduleGpuFencePoll();" not in shared:
+    raise SystemExit("Only requested shared polls may schedule an independent completion timer")
+if "pollGpuCompletionNow();" not in rates:
+    raise SystemExit("FPS reporting must retain the default completion-poll scheduling path")
 if shared.count("gpu.pollCompletedRenderFrames();") != 1:
     raise SystemExit("Only the shared GPU completion method may poll render fences")
 if "gpu.pollCompletedRenderFrames();" not in shared:
