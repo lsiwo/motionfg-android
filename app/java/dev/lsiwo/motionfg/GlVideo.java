@@ -124,6 +124,7 @@ final class GlVideo implements AutoCloseable {
     private boolean signatureReady;
     private final float[] matrix = new float[16];
     private GlProgram demoProgram;
+    private int demoTimeLocation = -1, demoHdrLocation = -1, demoSdrWhiteLocation = -1;
     private int width, height;
     private CaptureGeometry geometry;
     private int motionWidth, motionHeight;
@@ -811,12 +812,17 @@ final class GlVideo implements AutoCloseable {
     }
 
     void demo(int slot, float time) throws IOException {
-        if (demoProgram == null) demoProgram = program("demo.frag");
+        if (demoProgram == null) {
+            demoProgram = program("demo.frag");
+            demoTimeLocation = demoProgram.location("time");
+            demoHdrLocation = demoProgram.location("hdr");
+            demoSdrWhiteLocation = demoProgram.location("sdrWhite");
+        }
         target(colors[slot], width, height);
         demoProgram.use();
-        demoProgram.scalar("time", time);
-        demoProgram.integer("hdr", hdr ? 1 : 0);
-        demoProgram.scalar("sdrWhite", sdrWhite);
+        demoProgram.scalar(demoTimeLocation, time);
+        demoProgram.integer(demoHdrLocation, hdr ? 1 : 0);
+        demoProgram.scalar(demoSdrWhiteLocation, sdrWhite);
         draw();
         lumaCurrent[slot] = false;
         frameIds[slot] = ++sequence;

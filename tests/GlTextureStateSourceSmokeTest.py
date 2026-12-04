@@ -123,6 +123,21 @@ for program_name in ("signature", "probe"):
     if any(f'{program_name}.{method}("' in probe_body for method in ("texture", "integer", "scalar", "vector", "matrix4")):
         raise SystemExit(f"{program_name} path must not perform string-based uniform lookups per source frame")
 
+# The lazily-created demo preview resolves its uniforms once, outside repeated preview draws.
+for token in ('demoTimeLocation = demoProgram.location("time")',
+              'demoHdrLocation = demoProgram.location("hdr")',
+              'demoSdrWhiteLocation = demoProgram.location("sdrWhite")',
+              'demoProgram.scalar(demoTimeLocation, time)',
+              'demoProgram.integer(demoHdrLocation, hdr ? 1 : 0)',
+              'demoProgram.scalar(demoSdrWhiteLocation, sdrWhite)'):
+    if token not in VIDEO:
+        raise SystemExit(f"Demo preview uniform cache missing: {token}")
+demo_start = VIDEO.index("void demo(")
+demo_end = VIDEO.index("void submitProbe(", demo_start)
+demo_body = VIDEO[demo_start:demo_end]
+if any(f'demoProgram.{method}("' in demo_body for method in ("texture", "integer", "scalar", "vector", "matrix4")):
+    raise SystemExit("demo preview must not perform string-based uniform lookups per draw")
+
 # Motion-analysis shaders also cache locations once per GL program.
 for token in ('lumaSourceLocation = luma.location("source")',
               'flowBeforeLocation = flow.location("before")',
