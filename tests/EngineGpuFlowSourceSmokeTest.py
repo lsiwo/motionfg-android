@@ -36,6 +36,8 @@ if "glCheckFramebufferStatus" in build:
     raise SystemExit("FAIL: framebuffer checks must remain outside the flow hot path")
 if build.count('checkGlError("flow build")') != 1:
     raise SystemExit("FAIL: one GL error poll must follow all flow levels")
+if build.count("flowProgram.use();") != 1 or build.index("flowProgram.use();") > build.index("for (int i = flowTextures.length - 1"):
+    raise SystemExit("FAIL: flow program must be bound once before the level loop")
 start = OWNER.index("private int allocateLevel(")
 end = OWNER.index("private void bindTexture(", start)
 if "glCheckFramebufferStatus" not in OWNER[start:end]:
