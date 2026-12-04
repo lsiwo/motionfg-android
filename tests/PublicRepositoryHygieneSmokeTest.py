@@ -31,7 +31,7 @@ for resource in ("app/res/values/strings.xml", "app/res/values-ru/strings.xml"):
 
 # Version metadata has one source of truth; parity builders must consume it dynamically.
 require(re.search(r'(?m)^\s*versionCode\s*=\s*49\s*$', GRADLE) is not None,
-        "Gradle versionCode must be 48 for Motion FG 1.4.9")
+        "Gradle versionCode must be 49 for Motion FG 1.4.9")
 require('versionName = "1.4.9"' in GRADLE,
         "Gradle versionName must be 1.4.9")
 require('version_code=$(sed -nE' in UNIX_BUILD and

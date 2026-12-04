@@ -79,7 +79,7 @@ final class MotionEngine {
     private final Runnable freeTick = () -> drawTick(System.nanoTime());
     private final Runnable probePoll = this::checkProbe;
     private final Runnable meter = this::reportRates;
-    private final Runnable fencePoll = this::pollGpuCompletion;
+    private final Runnable fencePoll = () -> pollGpuCompletion(true);
     private final Runnable pipelineProfileHeartbeat = this::reportPipelineHeartbeat;
     private final Runnable thermalRecovery = this::refreshThermalStatusRecovery;
     private Choreographer choreographer;
@@ -94,7 +94,7 @@ final class MotionEngine {
     private long candidateTime, statsStart;
     private long reportedPeriod = SECOND / 60;
     private long demoStart, demoNext, lastLatched;
-    private long timerDue, renderRetryAt;
+    private long timerDue;
     private long lastAdaptiveVsyncNs, lastPresentedSwapNs;
     private float capacity;
     private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
@@ -432,7 +432,6 @@ final class MotionEngine {
         } else if (!vsyncEnabled && !intervalApplied) {
             Log.i(TAG, "EGL swap interval 0 unavailable; using display-paced fallback");
         }
-        renderRetryAt = 0;
     }
 
     private void updatePresentationMode(int multiplier) {
@@ -657,7 +656,6 @@ final class MotionEngine {
         if (demo) due = Math.min(due, demoNext == 0 ? now : demoNext);
         if (repaint && pacer.front != FramePacer.NONE && !pacer.hasWork()) due = now;
         if (due == Long.MAX_VALUE) return;
-        due = Math.max(due, renderRetryAt);
         if (requested && due >= timerDue) return;
         if (requested) handler.removeCallbacks(freeTick);
         requested = true;
@@ -823,7 +821,7 @@ final class MotionEngine {
         if (gpu != null) {
             // Share the render-fence poll with the frame scheduler and the idle
             // completion callback; never issue a second driver poll for the same tick.
-            pollGpuCompletionNow();
+            pollGpuCompletionNow(true);
             if (gpu != null) {
                 if (reportFps) outputFrames += gpu.takeCompletedRenderFrames();
                 else gpu.takeCompletedRenderFrames();
@@ -873,7 +871,7 @@ final class MotionEngine {
         try {
             if (demo) offerDemo(now); else consumeInput();
             boolean redraw = repaint && pacer.front != FramePacer.NONE;
-            pollGpuCompletionNow();
+            pollGpuCompletionNow(false);
             if (closed || gpu == null) return;
             // renderAvailable() is a pure state check after the shared non-blocking
             // poll above; it never asks the driver to wait on the same fence twice.
@@ -881,13 +879,12 @@ final class MotionEngine {
             int completedRenders = gpu.takeCompletedRenderFrames();
             if (reportFps && completedRenders > 0) outputFrames += completedRenders;
             if (!renderReady) {
+                // Shared fence polling resumes scheduling when the render slot becomes reusable.
+                // Avoid a competing 1–2 ms Handler retry while the GPU still owns this slot.
                 waiting = true;
-                renderRetryAt = System.nanoTime() + (pacer.hasFreshSource() ? 1_000_000L : 2_000_000L);
-                requestDraw();
                 return;
             }
-            renderRetryAt = 0;
-            boolean draw = pacer.advanceFree(now, factor);
+                boolean draw = pacer.advanceFree(now, factor);
             if (draw) applyPendingAdaptiveTierAtBoundary();
             if (draw || redraw && !pacer.hasWork()) {
                 int pacingFactor = Math.max(1, pacer.factor());
@@ -1058,22 +1055,29 @@ final class MotionEngine {
      * Coalesces GPU completion checks across draw ticks, the FPS meter and the
      * independent low-latency fence timer. All callers run on the GPU worker.
      */
-    private void pollGpuCompletionNow() {
+    private void pollGpuCompletionNow(boolean resumeWhenReady) {
         if (fencePollPending) {
             handler.removeCallbacks(fencePoll);
             fencePollPending = false;
         }
-        pollGpuCompletion();
+        pollGpuCompletion(resumeWhenReady);
     }
 
-    private void pollGpuCompletion() {
+    /**
+     * Shares one non-blocking fence poll between frame ticks, FPS reporting and the
+     * bounded completion timer. Only asynchronous polls resume a blocked producer:
+     * drawTick checks slot readiness immediately after its own poll.
+     */
+    private void pollGpuCompletion(boolean resumeWhenReady) {
         fencePollPending = false;
         if (closed || gpu == null) return;
         try {
+            boolean renderWasBlocked = !gpu.renderAvailable();
             long fencePollStartedNs = System.nanoTime();
             gpu.pollCompletedRenderFrames();
             pipelineProfiler.recordNs(RenderPipelineProfiler.FENCE_POLL,
                     System.nanoTime() - fencePollStartedNs);
+            boolean renderAvailable = gpu.renderAvailable();
             float completionLatencyMs = gpu.takeRenderCompletionLatencyMs();
             pipelineProfiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, completionLatencyMs);
             pipelineProfiler.recordPendingFences(gpu.pendingRenderFenceCount());
@@ -1083,6 +1087,10 @@ final class MotionEngine {
             if (!sourceOnlyFallback && (completionLatencyMs > 0f || missedDeadlines > 0L
                     || replacedSourceFrames > 0L)) {
                 updateAdaptiveMotionDensity(completionLatencyMs, missedDeadlines, replacedSourceFrames);
+            }
+            if (resumeWhenReady && renderWasBlocked && renderAvailable
+                    && (pacer.hasWork() || repaint)) {
+                requestDraw();
             }
             scheduleGpuFencePoll();
         } catch (RuntimeException error) {
@@ -1414,7 +1422,6 @@ final class MotionEngine {
         sourceFrameUsable = false;
         demoStart = demoNext = statsStart = 0;
         inputFrames = outputFrames = 0;
-        renderRetryAt = 0;
         blackInput = false;
         setOutputReady(false);
         repaint = false;
