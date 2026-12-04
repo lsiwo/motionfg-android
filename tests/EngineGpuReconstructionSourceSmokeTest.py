@@ -13,15 +13,30 @@ for token in (
     "supportsRenderableFormat(GL_RGBA16F)",
     "supportsRenderableFormat(GL_RGBA8)",
     "glTexStorage2D(GL_TEXTURE_2D, 1, format, requestedWidth, requestedHeight)",
-    'reconstructionProgram.texture("frameA", FRAME_A_UNIT',
-    'reconstructionProgram.texture("frameB", FRAME_B_UNIT',
-    'reconstructionProgram.texture("forwardFlow", FORWARD_UNIT',
-    'reconstructionProgram.texture("backwardFlow", BACKWARD_UNIT',
-    'reconstructionProgram.texture("consistencyA", CONSISTENCY_A_UNIT',
-    'reconstructionProgram.texture("consistencyB", CONSISTENCY_B_UNIT',
-    "reconstructionProgram.vector(\"imageSize\", width, height)",
-    "reconstructionProgram.integer(\"tileSize\", tileSize)",
-    'reconstructionProgram.integer("hdr", hdrOutput ? 1 : 0)',
+    'reconstructionProgram.location("frameA")',
+    'reconstructionProgram.location("frameB")',
+    'reconstructionProgram.location("forwardFlow")',
+    'reconstructionProgram.location("backwardFlow")',
+    'reconstructionProgram.location("consistencyA")',
+    'reconstructionProgram.location("consistencyB")',
+    "reconstructionProgram.integer(frameALocation, FRAME_A_UNIT)",
+    "reconstructionProgram.integer(frameBLocation, FRAME_B_UNIT)",
+    "reconstructionProgram.integer(forwardFlowLocation, FORWARD_UNIT)",
+    "reconstructionProgram.integer(backwardFlowLocation, BACKWARD_UNIT)",
+    "reconstructionProgram.integer(consistencyALocation, CONSISTENCY_A_UNIT)",
+    "reconstructionProgram.integer(consistencyBLocation, CONSISTENCY_B_UNIT)",
+    "reconstructionProgram.vector(imageSizeLocation, width, height)",
+    "reconstructionProgram.integer(tileSizeLocation, tileSize)",
+    "reconstructionProgram.bindTexture(FRAME_A_UNIT, GL_TEXTURE_2D, frameA)",
+    "reconstructionProgram.bindTexture(FRAME_B_UNIT, GL_TEXTURE_2D, frameB)",
+    "reconstructionProgram.bindTexture(FORWARD_UNIT, GL_TEXTURE_2D, forwardFlow)",
+    "reconstructionProgram.bindTexture(BACKWARD_UNIT, GL_TEXTURE_2D, backwardFlow)",
+    "reconstructionProgram.bindTexture(CONSISTENCY_A_UNIT, GL_TEXTURE_2D, consistencyMaskA)",
+    "reconstructionProgram.bindTexture(CONSISTENCY_B_UNIT, GL_TEXTURE_2D, consistencyMaskB)",
+    "reconstructionProgram.scalar(forwardRangeLocation, forwardRange)",
+    "reconstructionProgram.scalar(backwardRangeLocation, backwardRange)",
+    "reconstructionProgram.scalar(phaseLocation, phase)",
+    "reconstructionProgram.integer(hdrLocation, hdrOutput ? 1 : 0)",
     "boolean hdrOutput",
     "return outputTexture;",
     "void releaseOutput()",
@@ -36,6 +51,8 @@ for forbidden in (
     if forbidden in BUILD:
         raise SystemExit(f"FAIL: per-frame allocation/readback/wait in build(): {forbidden}")
 
+if any(f'reconstructionProgram.{method}("' in BUILD for method in ("texture", "integer", "scalar", "vector")):
+    raise SystemExit("FAIL: reconstruction build must use cached integer uniform locations")
 if "int... inputs" in SOURCE:
     raise SystemExit("FAIL: varargs allocation must not be used in the frame path")
 

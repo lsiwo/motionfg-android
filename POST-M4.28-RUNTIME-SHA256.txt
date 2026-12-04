@@ -64,7 +64,7 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 0bbc5fd751ec20e062ad1e647cfcaeb51f9d4f88a5ce3ce363ac5aee0eeac4a5  app/assets/shaders/engine_reconstruct.frag
 
 # MotionFG Engine 1.4.0: reusable GLES bidirectional reconstruction target owner.
-d87526aeb2852475f44380653bc7d81f04901f830fdfdfa813233354f114c7b2  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
+a0f7a9ee3c9b3edf6d2877ee58efcbb91ba53808fa74844990e31b84e6654a1f  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
 
 # MotionFG Engine 1.4.0: conservative temporal-history validity gate.
 df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java

@@ -22,6 +22,14 @@ final class EngineGpuReconstruction implements AutoCloseable {
     private final GlTextureState textureState;
     private final GlFramebufferState framebufferState;
     private final int maxTextureSize;
+    private int frameALocation = -1, frameBLocation = -1;
+    private int forwardFlowLocation = -1, backwardFlowLocation = -1;
+    private int consistencyALocation = -1, consistencyBLocation = -1;
+    private int imageSizeLocation = -1, tileSizeLocation = -1;
+    private int forwardEncodingLocation = -1, backwardEncodingLocation = -1;
+    private int forwardRangeLocation = -1, backwardRangeLocation = -1;
+    private int phaseLocation = -1, hdrLocation = -1;
+    private boolean uniformLocationsReady;
     private final int[] handle = new int[1];
 
     private int framebuffer;
@@ -66,6 +74,23 @@ final class EngineGpuReconstruction implements AutoCloseable {
         }
         if (requestedTileSize < 8 || requestedTileSize > 64) {
             throw new IllegalArgumentException("Tile size must be in [8, 64]");
+        }
+        if (!uniformLocationsReady) {
+            frameALocation = reconstructionProgram.location("frameA");
+            frameBLocation = reconstructionProgram.location("frameB");
+            forwardFlowLocation = reconstructionProgram.location("forwardFlow");
+            backwardFlowLocation = reconstructionProgram.location("backwardFlow");
+            consistencyALocation = reconstructionProgram.location("consistencyA");
+            consistencyBLocation = reconstructionProgram.location("consistencyB");
+            imageSizeLocation = reconstructionProgram.location("imageSize");
+            tileSizeLocation = reconstructionProgram.location("tileSize");
+            forwardEncodingLocation = reconstructionProgram.location("forwardEncoding");
+            backwardEncodingLocation = reconstructionProgram.location("backwardEncoding");
+            forwardRangeLocation = reconstructionProgram.location("forwardRange");
+            backwardRangeLocation = reconstructionProgram.location("backwardRange");
+            phaseLocation = reconstructionProgram.location("phase");
+            hdrLocation = reconstructionProgram.location("hdr");
+            uniformLocationsReady = true;
         }
         if (outputTexture != 0 && width == requestedWidth && height == requestedHeight
                 && tileSize == requestedTileSize) {
@@ -151,22 +176,27 @@ final class EngineGpuReconstruction implements AutoCloseable {
                     GL_TEXTURE_2D, outputTexture, 0);
             glViewport(0, 0, width, height);
             reconstructionProgram.use();
-            reconstructionProgram.texture("frameA", FRAME_A_UNIT, GL_TEXTURE_2D, frameA);
-            reconstructionProgram.texture("frameB", FRAME_B_UNIT, GL_TEXTURE_2D, frameB);
-            reconstructionProgram.texture("forwardFlow", FORWARD_UNIT, GL_TEXTURE_2D, forwardFlow);
-            reconstructionProgram.texture("backwardFlow", BACKWARD_UNIT, GL_TEXTURE_2D, backwardFlow);
-            reconstructionProgram.texture("consistencyA", CONSISTENCY_A_UNIT,
-                    GL_TEXTURE_2D, consistencyMaskA);
-            reconstructionProgram.texture("consistencyB", CONSISTENCY_B_UNIT,
-                    GL_TEXTURE_2D, consistencyMaskB);
-            reconstructionProgram.vector("imageSize", width, height);
-            reconstructionProgram.integer("tileSize", tileSize);
-            reconstructionProgram.integer("forwardEncoding", forwardEncoding);
-            reconstructionProgram.integer("backwardEncoding", backwardEncoding);
-            reconstructionProgram.scalar("forwardRange", forwardRange);
-            reconstructionProgram.scalar("backwardRange", backwardRange);
-            reconstructionProgram.scalar("phase", phase);
-            reconstructionProgram.integer("hdr", hdrOutput ? 1 : 0);
+            // Sampler-unit assignments are invariant; preserve them even after cache invalidation.
+            reconstructionProgram.integer(frameALocation, FRAME_A_UNIT);
+            reconstructionProgram.integer(frameBLocation, FRAME_B_UNIT);
+            reconstructionProgram.integer(forwardFlowLocation, FORWARD_UNIT);
+            reconstructionProgram.integer(backwardFlowLocation, BACKWARD_UNIT);
+            reconstructionProgram.integer(consistencyALocation, CONSISTENCY_A_UNIT);
+            reconstructionProgram.integer(consistencyBLocation, CONSISTENCY_B_UNIT);
+            reconstructionProgram.vector(imageSizeLocation, width, height);
+            reconstructionProgram.integer(tileSizeLocation, tileSize);
+            reconstructionProgram.bindTexture(FRAME_A_UNIT, GL_TEXTURE_2D, frameA);
+            reconstructionProgram.bindTexture(FRAME_B_UNIT, GL_TEXTURE_2D, frameB);
+            reconstructionProgram.bindTexture(FORWARD_UNIT, GL_TEXTURE_2D, forwardFlow);
+            reconstructionProgram.bindTexture(BACKWARD_UNIT, GL_TEXTURE_2D, backwardFlow);
+            reconstructionProgram.bindTexture(CONSISTENCY_A_UNIT, GL_TEXTURE_2D, consistencyMaskA);
+            reconstructionProgram.bindTexture(CONSISTENCY_B_UNIT, GL_TEXTURE_2D, consistencyMaskB);
+            reconstructionProgram.integer(forwardEncodingLocation, forwardEncoding);
+            reconstructionProgram.integer(backwardEncodingLocation, backwardEncoding);
+            reconstructionProgram.scalar(forwardRangeLocation, forwardRange);
+            reconstructionProgram.scalar(backwardRangeLocation, backwardRange);
+            reconstructionProgram.scalar(phaseLocation, phase);
+            reconstructionProgram.integer(hdrLocation, hdrOutput ? 1 : 0);
             GlVideo.draw();
             checkGlError("bidirectional reconstruction");
             return outputTexture;
