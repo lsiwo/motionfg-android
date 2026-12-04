@@ -123,28 +123,36 @@ private val MotionBorder: Color @Composable get() = LocalMotionPalette.current.b
 fun MotionFgTheme(mode: Int, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
-    val monetScheme = if (Build.VERSION.SDK_INT >= 31) {
-        if (mode == 1) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
-    } else if (mode == 1) lightColorScheme() else darkColorScheme()
-    val base = if (mode == 1) LightPalette else AmoledPalette
-    val palette = base.copy(
-        mint = monetScheme.primary,
-        soft = monetScheme.onSurfaceVariant,
-        border = monetScheme.outline.copy(alpha = 0.58f),
-        highlight = monetScheme.secondaryContainer.copy(alpha = if (mode == 1) 0.92f else 0.42f),
-        control = monetScheme.surfaceVariant.copy(alpha = 0.78f),
-        card = if (mode == 1) monetScheme.surface.copy(alpha = 0.92f) else AmoledPalette.card
-    )
-    val scheme = monetScheme.copy(
-        primary = palette.mint,
-        background = palette.background,
-        surface = palette.card,
-        surfaceVariant = palette.control,
-        onBackground = palette.ink,
-        onSurface = palette.ink,
-        onSurfaceVariant = palette.soft,
-        outline = palette.border
-    )
+    // Dynamic Monet colors and derived palettes are stable for a given context/theme.
+    // Keep them out of unrelated recompositions caused by live screen state updates.
+    val monetScheme = remember(context, mode) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (mode == 1) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
+        } else if (mode == 1) lightColorScheme() else darkColorScheme()
+    }
+    val palette = remember(monetScheme, mode) {
+        val base = if (mode == 1) LightPalette else AmoledPalette
+        base.copy(
+            mint = monetScheme.primary,
+            soft = monetScheme.onSurfaceVariant,
+            border = monetScheme.outline.copy(alpha = 0.58f),
+            highlight = monetScheme.secondaryContainer.copy(alpha = if (mode == 1) 0.92f else 0.42f),
+            control = monetScheme.surfaceVariant.copy(alpha = 0.78f),
+            card = if (mode == 1) monetScheme.surface.copy(alpha = 0.92f) else AmoledPalette.card
+        )
+    }
+    val scheme = remember(monetScheme, palette) {
+        monetScheme.copy(
+            primary = palette.mint,
+            background = palette.background,
+            surface = palette.card,
+            surfaceVariant = palette.control,
+            onBackground = palette.ink,
+            onSurface = palette.ink,
+            onSurfaceVariant = palette.soft,
+            outline = palette.border
+        )
+    }
     SideEffect {
         val window = (view.context as? Activity)?.window
         if (window != null) {
