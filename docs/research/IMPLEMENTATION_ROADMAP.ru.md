@@ -24,14 +24,14 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 **Статус: частично выполнен; gate не закрыт.**
 
 Завершено:
-- публичные контракты SR/DLAA/FG/MFG/Reflex просмотрены;
-- DLSS dossier v0.1, I/O matrix v0.1, artifact atlas v0.1 подготовлены;
+- публичные контракты SR/DLAA/FG/MFG/Reflex и публичное описание DLSS 5 просмотрены;
+- dossier v0.2, I/O matrix v0.2, behavior atlas и independent design подготовлены;\n- обязательный knowledge pack docs/research/dlss/ создан: 15 файлов по К1.6; learning-check questions and expected answers добавлены по К1.7;
 - разделены MediaProjection и будущий renderer SDK/plugin path;
 - установлено отсутствие эквивалентных game buffers в текущем capture path.
 
 Остаётся:
 - controlled black-box A/B на законно доступной RTX-системе;
-- расширение runnable CPU golden harness за пределы v0.5;
+- полный tag-level audit Streamline v2.14.16: full commit SHA, guide headers, headers/resource tags and LICENSE/plugin distribution conditions;\n- automated scoring learning checks и независимая проверка ответов;
 - Android/GLES candidate capture adapter и воспроизводимый экспорт intermediate frames;
 - утверждение thresholds после baseline measurements;
 - уточнение version-specific vector conventions and resource lifecycle.
