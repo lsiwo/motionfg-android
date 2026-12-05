@@ -1,0 +1,21 @@
+# Learning Checks
+
+Версия 0.1 · 2026-12-06
+
+The agent must answer each question with a source and evidence label. Passing this written check does not substitute for code tests or hardware validation.
+
+1. SR vs sharpening? SR reconstructs higher-resolution output from lower-resolution render input and temporal/geometry data; sharpening modifies local contrast/detail and cannot restore missing scene samples. [S01][S03] — CONFIRMED.
+2. Why is DLAA not FG? DLAA is native-resolution anti-aliasing using SR technology; FG synthesizes intermediate display frames. [S01] — CONFIRMED.
+3. What does public SR contract require? Render-resolution input color, final-resolution output, depth and motion vectors; frame constants/jitter and optional exposure follow exact guide. [S03] — CONFIRMED.
+4. Why is screen-space optical flow not game motion vectors? It is inferred from already composited image changes and lacks object transforms, true depth and renderer motion for hidden/occluded surfaces. — INFERRED.
+5. Why does FG use depth and HUD/UI resources? Depth/MVs help describe scene motion; separate HUD-less/UI resources allow UI recomposition instead of treating all pixels as world geometry. [S04] — CONFIRMED.
+6. MFG vs FG? MFG generates multiple synthetic frames per rendered frame; supported count depends on hardware/configuration. [S01][S04] — CONFIRMED.
+7. What does 6× mean? Up to five generated frames for one rendered frame on supported RTX 50/RTX PRO Blackwell configurations; not six engine-rendered frames and not MotionFG capability. [S01] — CONFIRMED.
+8. Why does RR need ray guides? It is designed for ray-traced scene reconstruction/denoising, not arbitrary flattened image enhancement. [S01][S05] — CONFIRMED at product/integration boundary.
+9. Reflex vs interpolation? Reflex is CPU/GPU scheduling and latency instrumentation, not image synthesis. [S06][S09] — CONFIRMED.
+10. Why is DLSS 5 not FG? It generates final appearance as a renderer stage; it is not described as intermediate frame insertion. [S07] — CONFIRMED.
+11. What does MediaProjection lose? It provides flattened captured pixels and capture lifecycle metadata, not internal game depth/MVs/jitter/material guides. [S10][S11] plus product-path boundary — INFERRED.
+12. What is disclosed about DLSS 5 consistency supervision? Training uses consistency supervision from renderer-derived scene attributes; exact attributes, dataset, weights and full training pipeline remain undisclosed in cited public page. [S07] — CONFIRMED / UNKNOWN-NOT-PUBLIC.
+
+## Status
+Written expected answers have been supplied. Automated quiz/scoring harness and independent reviewer check remain open. No RTX observation or physical Android-device test is implied by this document review.
