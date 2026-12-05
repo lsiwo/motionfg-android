@@ -207,15 +207,15 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         return true;
     }
     /**
-     * Deadline-gated realtime path. The age gate uses app-side arrival time recorded
-     * after the captured image was copied into an app-owned GL texture; it does not
-     * measure producer-to-latch or end-to-end capture age. On a cold model, stale input, missed deadline
+     * Deadline-gated realtime path. The freshness gate uses the CPU timestamp taken
+     * immediately after queuing the external-to-color copy draw. It is not GPU copy
+     * completion or producer-to-latch age. On a cold model, stale input, missed deadline
      * or insufficient budget it returns a source-frame fallback result without
      * submitting any new GPU generation stages. Exceptions from GL/resource owners
      * propagate to the caller so EGL context-loss recovery remains possible.
      */
     Result buildRealtime(long nowNanos, long presentationDeadlineNanos,
-            long oldestFrameArrivalNanos, long maxSourceAgeNanos,
+            long oldestFrameCopySubmitNanos, long maxSourceAgeNanos,
             long cpuSubmissionReserveNanos, long presentationReserveNanos,
             int frameA, int frameB,
             EngineQualityPolicy.Settings quality, float phase) {
