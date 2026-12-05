@@ -16,6 +16,7 @@ uniform float forwardRange;
 uniform float backwardRange;
 uniform float phase;
 uniform int hdr;
+uniform int hudProtection; // 0=off, 1=Performance four-neighbour, 2=Native eight-neighbour + translucent edge
 out vec4 reconstructedFrame;
 /* COLOR_FUNCTIONS */
 
@@ -123,6 +124,115 @@ vec3 sampleFrame(sampler2D source, vec2 pixel) {
     return texture(source, uv).rgb;
 }
 
+
+float hudDifference(vec3 a, vec3 b) {
+    vec3 delta = abs(a - b);
+    return max(delta.r, max(delta.g, delta.b));
+}
+
+float hudLuma(vec3 value) {
+    return dot(value, vec3(0.2126, 0.7152, 0.0722));
+}
+
+// MediaProjection supplies the already-composited game + UI image. When the
+// world warp disagrees with the source image, protect screen-space glyphs from
+// being pulled along by the background motion field.
+bool screenSpaceHudGuard(vec2 pixel, float sourceMotionPx, float warpedMismatch,
+        float confidence, out vec3 preserved) {
+    if (hudProtection == 0 || warpedMismatch < 0.055 || confidence < 0.30) return false;
+
+    vec3 centerA = sampleFrame(frameA, pixel);
+    vec3 centerB = sampleFrame(frameB, pixel);
+    float centerDelta = hudDifference(centerA, centerB);
+    if (centerDelta <= 0.012) {
+        if (sourceMotionPx < 0.50) return false;
+        preserved = blendWorkingColor(centerA, centerB, phase);
+        return true;
+    }
+
+    vec2 maximum = imageSize - vec2(1.0);
+    vec3 leftA = sampleFrame(frameA, clamp(pixel + vec2(-1.0, 0.0), vec2(0.0), maximum));
+    vec3 rightA = sampleFrame(frameA, clamp(pixel + vec2(1.0, 0.0), vec2(0.0), maximum));
+    vec3 downA = sampleFrame(frameA, clamp(pixel + vec2(0.0, -1.0), vec2(0.0), maximum));
+    vec3 upA = sampleFrame(frameA, clamp(pixel + vec2(0.0, 1.0), vec2(0.0), maximum));
+    vec3 leftB = sampleFrame(frameB, clamp(pixel + vec2(-1.0, 0.0), vec2(0.0), maximum));
+    vec3 rightB = sampleFrame(frameB, clamp(pixel + vec2(1.0, 0.0), vec2(0.0), maximum));
+    vec3 downB = sampleFrame(frameB, clamp(pixel + vec2(0.0, -1.0), vec2(0.0), maximum));
+    vec3 upB = sampleFrame(frameB, clamp(pixel + vec2(0.0, 1.0), vec2(0.0), maximum));
+
+    float stable = 0.0;
+    stable += 1.0 - step(0.028, hudDifference(leftA, leftB));
+    stable += 1.0 - step(0.028, hudDifference(rightA, rightB));
+    stable += 1.0 - step(0.028, hudDifference(downA, downB));
+    stable += 1.0 - step(0.028, hudDifference(upA, upB));
+
+    if (hudProtection == 1) {
+        if (stable >= 3.0) {
+            preserved = phase < 0.5 ? centerA : centerB;
+            return true;
+        }
+        return false;
+    }
+
+    vec3 downLeftA = sampleFrame(frameA, clamp(pixel + vec2(-1.0, -1.0), vec2(0.0), maximum));
+    vec3 downRightA = sampleFrame(frameA, clamp(pixel + vec2(1.0, -1.0), vec2(0.0), maximum));
+    vec3 upLeftA = sampleFrame(frameA, clamp(pixel + vec2(-1.0, 1.0), vec2(0.0), maximum));
+    vec3 upRightA = sampleFrame(frameA, clamp(pixel + vec2(1.0, 1.0), vec2(0.0), maximum));
+    vec3 downLeftB = sampleFrame(frameB, clamp(pixel + vec2(-1.0, -1.0), vec2(0.0), maximum));
+    vec3 downRightB = sampleFrame(frameB, clamp(pixel + vec2(1.0, -1.0), vec2(0.0), maximum));
+    vec3 upLeftB = sampleFrame(frameB, clamp(pixel + vec2(-1.0, 1.0), vec2(0.0), maximum));
+    vec3 upRightB = sampleFrame(frameB, clamp(pixel + vec2(1.0, 1.0), vec2(0.0), maximum));
+
+    stable += 1.0 - step(0.028, hudDifference(downLeftA, downLeftB));
+    stable += 1.0 - step(0.028, hudDifference(downRightA, downRightB));
+    stable += 1.0 - step(0.028, hudDifference(upLeftA, upLeftB));
+    stable += 1.0 - step(0.028, hudDifference(upRightA, upRightB));
+
+    float edgeA = max(max(hudDifference(centerA, leftA), hudDifference(centerA, rightA)),
+            max(max(hudDifference(centerA, downA), hudDifference(centerA, upA)),
+                    max(max(hudDifference(centerA, downLeftA), hudDifference(centerA, downRightA)),
+                            max(hudDifference(centerA, upLeftA), hudDifference(centerA, upRightA)))));
+    float edgeB = max(max(hudDifference(centerB, leftB), hudDifference(centerB, rightB)),
+            max(max(hudDifference(centerB, downB), hudDifference(centerB, upB)),
+                    max(max(hudDifference(centerB, downLeftB), hudDifference(centerB, downRightB)),
+                            max(hudDifference(centerB, upLeftB), hudDifference(centerB, upRightB)))));
+
+    float leftYA = hudLuma(leftA), rightYA = hudLuma(rightA);
+    float downYA = hudLuma(downA), upYA = hudLuma(upA);
+    float downLeftYA = hudLuma(downLeftA), downRightYA = hudLuma(downRightA);
+    float upLeftYA = hudLuma(upLeftA), upRightYA = hudLuma(upRightA);
+    float leftYB = hudLuma(leftB), rightYB = hudLuma(rightB);
+    float downYB = hudLuma(downB), upYB = hudLuma(upB);
+    float downLeftYB = hudLuma(downLeftB), downRightYB = hudLuma(downRightB);
+    float upLeftYB = hudLuma(upLeftB), upRightYB = hudLuma(upRightB);
+    vec2 gradientA = vec2(
+            (rightYA + 2.0 * upRightYA + downRightYA
+             - leftYA - 2.0 * upLeftYA - downLeftYA) * 0.125,
+            (upYA + 2.0 * upLeftYA + upRightYA
+             - downYA - 2.0 * downLeftYA - downRightYA) * 0.125);
+    vec2 gradientB = vec2(
+            (rightYB + 2.0 * upRightYB + downRightYB
+             - leftYB - 2.0 * upLeftYB - downLeftYB) * 0.125,
+            (upYB + 2.0 * upLeftYB + upRightYB
+             - downYB - 2.0 * downLeftYB - downRightYB) * 0.125);
+    float lengthA = length(gradientA), lengthB = length(gradientB);
+    float gradientScale = lengthA * lengthB;
+    float edgeAgreement = gradientScale > 0.0001
+            ? dot(gradientA, gradientB) / gradientScale : -1.0;
+    float magnitudeAgreement = max(lengthA, lengthB) > 0.0001
+            ? min(lengthA, lengthB) / max(lengthA, lengthB) : 0.0;
+    bool persistentTranslucentEdge = sourceMotionPx >= 0.50
+            && min(lengthA, lengthB) >= 0.04
+            && edgeAgreement >= 0.88 && magnitudeAgreement >= 0.35
+            && min(edgeA, edgeB) >= 0.035;
+
+    if (stable >= 6.0 || persistentTranslucentEdge) {
+        preserved = phase < 0.5 ? centerA : centerB;
+        return true;
+    }
+    return false;
+}
+
 bool insideImage(vec2 pixel) {
     return all(greaterThanEqual(pixel, vec2(0.0)))
             && all(lessThanEqual(pixel, imageSize - vec2(1.0)));
@@ -156,6 +266,15 @@ void main() {
         // Large disagreement between two motion-compensated samples often
         // signals an occlusion boundary. Keep the more reliable direction;
         // on near-ties, keep the temporally nearer source frame.
+        float warpedMismatch = hudDifference(colorA, colorB);
+        float sourceMotionPx = max(length(forward.xy), length(backward.xy));
+        vec3 preservedHud;
+        if (screenSpaceHudGuard(pixel, sourceMotionPx, warpedMismatch,
+                min(reliabilityA, reliabilityB), preservedHud)) {
+            reconstructedFrame = vec4(preservedHud, 1.0);
+            return;
+        }
+
         float disagreement = relativeColorDisagreement(colorA, colorB);
         float agreement = 1.0 - smoothstep(0.08, 0.40, disagreement);
         if (reliabilityA > reliabilityB * 1.15) {
