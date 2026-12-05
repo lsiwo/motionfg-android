@@ -52,6 +52,10 @@
 
 DLSS нельзя свести к одной модели интерполяции. Публичные контракты показывают зависимость от данных render pipeline: color, depth, motion vectors, temporal camera constants, exposure/jitter для SR, а также hudless/UI buffers и правильного resource lifetime для FG. Текущий MediaProjection-путь MotionFG получает готовое изображение без этих игровых буферов. Поэтому его самостоятельная реализация должна быть confidence-aware image-space системой с честным fallback, а полноценный путь с depth/object motion/UI layers возможен только через отдельный SDK/plugin-интерфейс в движке игры.
 
+## GLES output capture adapter
+
+Добавлен изолированный asynchronous GLES 3.0 RGBA8 PBO adapter для будущего golden-frame test harness: [GLES_OUTPUT_CAPTURE_ADAPTER.ru.md](GLES_OUTPUT_CAPTURE_ADAPTER.ru.md). Он не подключён к MotionEngine/GlVideo и не меняет production renderer. CI/build и физические Adreno/Mali тесты ещё не завершены.
+
 ## DLSS Knowledge Pack
 
 Обязательные 15 файлов созданы в [docs/research/dlss/](dlss/README.md): таксономия, version history, отдельные guides SR/DLAA, FG/MFG, RR, Reflex и DLSS 5, input/output contracts, Android feasibility, artifact atlas, independent design, learning checks, source register и changelog. Точный Streamline v2.14.16 tag commit, версии всех четырёх guides и blob IDs ключевых headers зафиксированы в SOURCE_REGISTER; diff контрактов с предыдущим tag и автоматический scoring learning checks ещё открыты.
