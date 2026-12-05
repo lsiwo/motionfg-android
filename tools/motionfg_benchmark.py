@@ -872,8 +872,11 @@ def self_test() -> None:
         if analytic_flow_pixel_target(
                 sequence_by_scene["hud_over_motion"], 5.0, 5.0) is not None:
             raise BenchmarkError("Static HUD pixels were not excluded from scene-flow ground truth")
+        particle_sequence = sequence_by_scene["transparent_particles"]
+        particle_x, particle_y, _ = _particle_centers(
+            int(particle_sequence["width"]), int(particle_sequence["height"]), 0.0)[0]
         if analytic_flow_pixel_target(
-                sequence_by_scene["transparent_particles"], 12.0, 23.0) is not None:
+                particle_sequence, particle_x, particle_y) is not None:
             raise BenchmarkError("Transparent-particle pixels were not excluded from scene-flow ground truth")
         if render_baseline(dataset, nearest, "nearest") != 42:
             raise BenchmarkError("Expected 42 nearest-control candidate phase images")
