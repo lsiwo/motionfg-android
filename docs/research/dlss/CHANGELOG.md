@@ -1,5 +1,12 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v0.4
+
+- Added isolated GLES 3.0 asynchronous RGBA8 output capture adapter using a bounded PBO ring, zero-timeout fences and delayed map/copy.
+- Added Linux/Windows source guard and registered it in both verification scripts.
+- Added adapter design/limitations document; explicitly no production renderer wiring and no physical-device result.
+- Added Android GLES30 API reference S19.
+
 ## 2026-12-06 — v0.3
 
 - Added primary-paper comparison of RAFT, RIFE, Softmax Splatting and DAIN; explicitly documented that no pretrained models, code or weights were integrated.
