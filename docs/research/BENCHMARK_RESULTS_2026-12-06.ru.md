@@ -212,3 +212,19 @@ The larger-patch profile reduces aggregate MAE by about **7.15%** versus the def
 - **No profile is promoted to production.** A possible next step is a confidence-aware profile selection experiment, but it must be evaluated against the full scene matrix and must preserve integer translation as a regression guard.
 
 These are CPU synthetic grayscale quality measurements. They are not production GLES output, FPS, latency, thermal, power or physical-device performance measurements.
+
+## Исследовательское расширение v0.9 — pixel-flow ground truth (CI pending)
+
+В текущей ревизии benchmark-кода добавлена генерация per-pixel previous-to-current displacement и validity mask из известных synthetic transforms и правил композитинга:
+
+- global translation, rotation and scale;
+- independently moving foreground over translated background;
+- screen-space HUD, который исключается из background-flow scoring;
+- transparent-particle regions, исключаемые в source и destination;
+- invalid/out-of-frame samples, disocclusion и mixed-motion tile rejection.
+
+CPU solver по-прежнему выдаёт один вектор на tile. Поэтому EPE считается только для однородных tiles: не менее 75% пикселей должны иметь valid ground truth, а не менее 90% valid pixels — принадлежать одной motion region. Остальные tiles считаются ambiguous/occluded и не получают искусственный единый ground-truth vector. Пять confidence bins строятся по тем же valid tiles.
+
+**Статус доказательности: IMPLEMENTED IN RESEARCH SOURCE; CI PENDING.** На момент этой записи завершённого CI результата для этой ревизии нет, поэтому численные результаты, улучшение качества и прохождение self-test не заявляются. После успешного CI отчёт должен быть дополнен измеренными per-scene EPE, valid/ambiguous tile counts и confidence-bin distributions.
+
+Это по-прежнему synthetic grayscale CPU diagnostics. Это не production GLES output, real-game ground truth, GPU performance test или DLSS-equivalence result.
