@@ -109,6 +109,18 @@ jobs:
                   "SSIM_global=" + str(aggregate["ssim_global_mean"]),
                   "edge_MAE=" + str(aggregate["edge_mae_mean"]),
               )
+              metadata = report.get("candidate_metadata") or {}
+              diagnostics = metadata.get("flow_diagnostics") or []
+              moving_flash = next((item for item in diagnostics if item["sequence_id"] == "flash_with_motion"), None)
+              if moving_flash:
+                  print(
+                      "FLOW_DIAG", name,
+                      "mean_dx=" + str(moving_flash["forward_mean_dx"]),
+                      "mean_dy=" + str(moving_flash["forward_mean_dy"]),
+                      "mean_EPE_px=" + str(moving_flash["forward_mean_epe_px"]),
+                      "confidence=" + str(moving_flash["forward_mean_confidence"]),
+                      "consistency_reject_ratio=" + str(moving_flash["consistency_rejection_ratio"]),
+                  )
           print("BENCHMARK deterministic_manifest=verified")
           PY
 
@@ -120,8 +132,11 @@ jobs:
           path: |
             out/motionfg-benchmark-v0.6/dataset/manifest.json
             out/motionfg-benchmark-v0.6/cpu-reference-report.json
+            out/motionfg-benchmark-v0.6/cpu-reference/flow-diagnostics.json
             out/motionfg-benchmark-v0.6/cpu-photometric-report.json
+            out/motionfg-benchmark-v0.6/cpu-photometric/flow-diagnostics.json
             out/motionfg-benchmark-v0.6/cpu-photometric-gain-report.json
+            out/motionfg-benchmark-v0.6/cpu-photometric-gain/flow-diagnostics.json
             out/motionfg-benchmark-v0.6/nearest-report.json
             out/motionfg-benchmark-v0.6/blend-report.json
           if-no-files-found: ignore
