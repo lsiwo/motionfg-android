@@ -18,6 +18,10 @@
 | S12 | ONNX Runtime — Android build | Current guide; access 2026-12-06 | https://onnxruntime.ai/docs/build/android.html | Check exact package/dependencies | Android build path and optional NNAPI/QNN EP |
 | S13 | ONNX Runtime — QNN EP | Current guide; access 2026-12-06 | https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html | Qualcomm SDK has separate terms | Qualcomm-only execution provider; chipset/runtime requirements are version-specific |
 | S14 | Khronos — OpenGL ES registry | Current registry; access 2026-12-06 | https://registry.khronos.org/OpenGL/index_es.php | Khronos specifications and stated terms | GLES API specification; not evidence of device-specific extension support |
+| S15 | Teed & Deng — RAFT, ECCV 2020 | ECCV 2020 | https://www.ecva.net/papers/eccv_2020/papers_ECCV/html/3526_ECCV_2020_paper.php | Academic paper; code/model licenses are separate | Per-pixel features, multi-scale all-pairs 4D correlation volumes, recurrent flow updates |
+| S16 | Huang et al. — RIFE, ECCV 2022 | ECCV 2022 | https://www.ecva.net/papers/eccv_2022/papers_ECCV/html/95_ECCV_2022_paper.php | Academic paper; code/model licenses are separate | IFNet estimates intermediate flows end-to-end; privileged distillation; arbitrary timestep encoding |
+| S17 | Niklaus & Liu — Softmax Splatting, CVPR 2020 | CVPR 2020 | https://openaccess.thecvf.com/content_CVPR_2020/html/Niklaus_Softmax_Splatting_for_Video_Frame_Interpolation_CVPR_2020_paper.html | Academic paper; code/model licenses are separate | Forward-warp collision handling with softmax splatting, flow-based interpolation |
+| S18 | Bao et al. — DAIN, CVPR 2019 | CVPR 2019 | https://openaccess.thecvf.com/content_CVPR_2019/html/Bao_Depth-Aware_Video_Frame_Interpolation_CVPR_2019_paper.html | Academic paper; code/model licenses are separate | Depth-aware flow projection to handle occlusion/foreground-background visibility in interpolation |
 
 ## Source quality and pinning
 
@@ -31,4 +35,4 @@ The release page and pinned tag identify v2.14.16; the exact full commit and the
 ## Open source tasks
 - Diff the pinned v2.14.16 guides/headers against the prior tag and record only contract changes relevant to MotionFG.
 - Verify the separate terms for any binary package before redistribution; DLSS-G is prebuilt-only and is not included in this repository's source tree.
-- Add source records for every scientific paper/patent used by the independent algorithm design.
+- Add source records for any additional scientific paper/patent used by the independent algorithm design; initial RAFT/RIFE/Softmax Splatting/DAIN comparison is now recorded.
