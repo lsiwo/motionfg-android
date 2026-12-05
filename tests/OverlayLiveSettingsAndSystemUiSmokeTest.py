@@ -32,8 +32,8 @@ sync_end = OVERLAY.index("void updateCaptureSize", sync_start)
 sync = OVERLAY[sync_start:sync_end]
 require("profile = current;" in sync, "Overlay settings snapshot must be refreshed")
 require("updateGenerationControls();" in sync, "Adaptive controls must reflect the active state")
-require("if (refreshPanel && panel != null) rebuildPanelContents();" in sync,
-        "Panel reconstruction must be conditional, not part of every live update")
+require("if (panel != null && (refreshPanel || modelChanged)) rebuildPanelContents();" in sync,
+        "Panel reconstruction must be limited to deferred resource changes or a different effective settings snapshot")
 
 # Full-screen rendering stays click-through. The draggable FPS counter must be
 # a separate small touchable window; a child of the host cannot receive input.
