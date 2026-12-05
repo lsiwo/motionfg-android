@@ -85,7 +85,7 @@ The reconstruction owner receives frame A/B, forward/backward level-zero flow, t
 - Adaptive synthesis has an explicit phase ceiling.
 - Low-latency mode changes pair scheduling policy.
 
-**Confirmed after the first-pass trace:** FramePacer uses the SurfaceTexture producer timestamp as content time, while the experimental freshness gate uses app-side arrival time recorded after copying into an owned GL texture. These are deliberately separate values. The latter does not include producer/BufferQueue delay before latch. End-to-end age and clock-domain compatibility remain runtime-measurement tasks.
+**Confirmed after the first-pass trace:** FramePacer uses the SurfaceTexture producer timestamp as content time, while the experimental freshness gate uses GL copy-submit time recorded immediately after glDrawArrays queues the external-to-color conversion. These are deliberately separate values. The latter does not include producer/BufferQueue delay before latch. End-to-end age and clock-domain compatibility remain runtime-measurement tasks.
 
 ## 4. Potential investigation targets (not yet confirmed bugs)
 
@@ -146,7 +146,7 @@ These are audit hypotheses, not defect reports:
 
 This is a confirmed semantic limitation in the current admission gate, not a confirmed visual defect. The freshness value used by the experimental pipeline is recorded immediately after the CPU submits the external-to-color conversion draw call. A frame delayed in the producer/BufferQueue before SurfaceTexture latch, or a copy command still waiting in the GPU queue, is therefore not aged during that part of its lifecycle.
 
-**Test still required:** inject/observe controlled producer cadence and queue delay; log producer/SurfaceTexture timestamp, callback arrival, latch start/end, copy completion, pair age at synthesis start, and actual swap. Before subtracting producer timestamp from System.nanoTime, verify that the concrete VirtualDisplay implementation exposes a compatible monotonic timebase. SurfaceTexture timestamps are source-dependent and should not be assumed comparable across instances or process runs.
+**Test still required:** inject/observe controlled producer cadence and queue delay; log producer/SurfaceTexture timestamp, callback arrival, latch start/end, GL copy-submit time, an instrumented GPU-completion signal if available, pair age at synthesis start, and actual swap. Before subtracting producer timestamp from System.nanoTime, verify that the concrete VirtualDisplay implementation exposes a compatible monotonic timebase. SurfaceTexture timestamps are source-dependent and should not be assumed comparable across instances or process runs.
 
 ### Finding T-02 — deadline restart after input/motion work was removed
 
