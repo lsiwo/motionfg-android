@@ -192,11 +192,15 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             GlContext.checkGlError(glGetError(), "output capture command flush");
             return true;
         } finally {
-            if (fence != 0L && !context.isContextLost()) glDeleteSync(fence);
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
-            glPixelStorei(GL_PACK_ALIGNMENT, previousPackAlignment[0]);
-            glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer[0]);
-            GlContext.checkGlError(glGetError(), "output capture state restore");
+            if (context.isContextLost()) {
+                abandonContext();
+            } else {
+                if (fence != 0L) glDeleteSync(fence);
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
+                glPixelStorei(GL_PACK_ALIGNMENT, previousPackAlignment[0]);
+                glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer[0]);
+                GlContext.checkGlError(glGetError(), "output capture state restore");
+            }
         }
     }
 
@@ -255,8 +259,12 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 releaseSlot(slot);
             }
         } finally {
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
-            GlContext.checkGlError(glGetError(), "output capture poll state restore");
+            if (context.isContextLost()) {
+                abandonContext();
+            } else {
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
+                GlContext.checkGlError(glGetError(), "output capture poll state restore");
+            }
         }
         return completed;
     }
@@ -297,20 +305,29 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
 
     private void ensureOpen() {
         if (closed) throw new IllegalStateException("Output capture adapter is closed");
-        GlContext.ensureCurrent(context, "GLES output capture");
-        if (GlContext.isCurrentContextLost()) {
-            abandonContext();
-            throw new IllegalStateException("Output capture EGL context was lost");
+        try {
+            GlContext.ensureCurrent(context, "GLES output capture");
+        } catch (GlContext.EglException lost) {
+            if (lost.isContextLost()) abandonContext();
+            throw lost;
         }
     }
 
     @Override public void close() {
         if (closed) return;
-        if (context.isContextLost() || GlContext.isCurrentContextLost()) {
+        if (context.isContextLost()) {
             abandonContext();
             return;
         }
-        GlContext.ensureCurrent(context, "GLES output capture close");
+        try {
+            GlContext.ensureCurrent(context, "GLES output capture close");
+        } catch (GlContext.EglException lost) {
+            if (lost.isContextLost()) {
+                abandonContext();
+                return;
+            }
+            throw lost;
+        }
         boolean uncertainReadback = false;
         for (Slot slot : slots) {
             if (slot.inFlight && slot.fence == 0L) uncertainReadback = true;
