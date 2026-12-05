@@ -234,6 +234,11 @@ All timestamps must have names that identify their semantics. Never reuse one ge
 - The experimental freshness gate uses the oldest frame copy-submit timestamp in the pair. It does not account for time before latch or prove that the queued copy has completed.
 - The deadline implementation now derives one absolute deadline from the scheduled output tick before optional motion estimation and forwards that deadline into the generation path.
 - This change makes the compute budget stricter; it does not claim end-to-end capture freshness or actual scanout guarantees.
+- The scheduler now shares `SourceFrameStalenessPolicy` across adaptive and non-adaptive modes. It checks `pendingArrival` and the current tick using the same local monotonic clock.
+- A stale non-adaptive pair is reduced to factor 1 and presented as a genuine source frame, skipping motion estimation for that pair. Adaptive mode keeps its producer-to-producer content-clock ordering check.
+- The former absolute comparison of local `now` against the SurfaceTexture producer timestamp was removed. Never reintroduce such a comparison without device/OEM-specific clock-domain validation.
+- The age threshold is `max(3 × outputPeriod, sourcePeriod / 2)`. It is a scheduler queue policy, not a measurement of producer-to-latch age.
+- Host-side regression coverage: `SourceFrameStalenessPolicyTest`, `FramePacerSmokeTest`, `AdaptiveFramePacerSmokeTest`, and `CaptureLatencyPathSourceSmokeTest.py`.
 
 See MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md and MOTIONFG_1.5.2_SOURCE_AUDIT.md for current details.
 
@@ -262,6 +267,8 @@ Never subtract SurfaceTexture producer timestamp from System.nanoTime until the 
 - If mandatory synthesis cannot fit, show the latest valid genuine frame.
 - Do not wait for late synthetic output and do not queue it for later presentation.
 - Record deadline misses, fallback reasons, stale-pair rejections and replaced input frames.
+- Use only timestamps from the same monotonic clock for arrival-age policies. SurfaceTexture producer timestamp is a separate, source-defined timebase; use it for producer-to-producer content cadence unless compatibility with the local clock has been proven on that device.
+- The existing local queue-age gate starts after the app has latched/copied a frame; it cannot detect age accumulated before the SurfaceTexture latch. Keep that limitation explicit in reports.
 - A software deadline must not be described as a hard guarantee of SurfaceFlinger latch or display scanout.
 
 ## 7. Functional requirements by subsystem
