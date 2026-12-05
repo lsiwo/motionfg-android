@@ -58,6 +58,7 @@ try {
         'app/java/dev/lsiwo/motionfg/GenerationModePolicy.java',
         'app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java',
         'app/java/dev/lsiwo/motionfg/FramePacer.java',
+        'app/java/dev/lsiwo/motionfg/SourceFrameStalenessPolicy.java',
         'app/java/dev/lsiwo/motionfg/CaptureGeometry.java',
         'app/java/dev/lsiwo/motionfg/CaptureSessionState.java',
         'app/java/dev/lsiwo/motionfg/VideoTimeline.java',
@@ -109,6 +110,7 @@ try {
         'tests/GlUniformStateSmokeTest.java',
         'tests/GlTextureAllocationLifecycleSmokeTest.java',
         'tests/FramePacerSmokeTest.java',
+        'tests/SourceFrameStalenessPolicyTest.java',
         'tests/AdaptiveFramePacerSmokeTest.java',
         'tests/AdaptiveFramePacerJitterTest.java',
         'tests/CaptureGeometrySmokeTest.java',
@@ -126,6 +128,7 @@ try {
 
     $JavaTests = @(
         'FramePacerSmokeTest',
+        'SourceFrameStalenessPolicyTest',
         'AdaptiveFramePacerSmokeTest',
         'AdaptiveFramePacerJitterTest',
         'CaptureGeometrySmokeTest',
