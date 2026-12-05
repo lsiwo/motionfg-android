@@ -1,0 +1,29 @@
+# DLSS Super Resolution and DLAA
+
+Версия 0.1 · 2026-12-06
+
+## SR — публичная функциональная модель
+CONFIRMED: NVIDIA describes SR as producing higher-resolution output from lower-resolution input; current product material states that it samples multiple lower-resolution images and uses motion data and feedback from prior frames [S01].
+
+CONFIRMED — Streamline integration contract: DLSS SR guide requires render-resolution input color, final-resolution output color, depth and motion vectors. The guide shows exposure as an additional resource and states that if exposure is not provided or auto-exposure is enabled, the auto-exposure path is used. Dynamic-resolution resources require correct per-resource extents [S03].
+
+CONFIRMED — coordinate metadata: Streamline common constants specify matrix layout and separate jitter offset. Motion-vector scale maps application vector units into the normalized convention expected by Streamline; examples include {1,1} for normalized [-1,1] vectors and {1/renderWidth,1/renderHeight} for pixel-space vectors. Exact sign/direction must be read from the pinned guide and validated with a known-motion test [S03].
+
+UNKNOWN-NOT-PUBLIC: internal neural tensor layout, hidden temporal buffers, exact feature extraction, network weights, training dataset and full reconstruction math.
+
+## DLAA
+CONFIRMED: NVIDIA describes DLAA as using the same SR technology for anti-aliasing at native resolution [S01]. It is not FG. Native resolution changes the render/output relationship; it does not turn the operation into frame interpolation.
+
+## Integration checklist
+- Bind color, depth and motion vectors from the same frame and viewport.
+- Record render/output extents, pixel format, color space, HDR state and exposure mode.
+- Record MV coordinate system, sign, units, scale, camera-motion inclusion and object-motion coverage.
+- Record jitter in pixel units and whether MVs include jitter; do not bake jitter into camera matrices if API expects separate jitter.
+- Set temporal reset on scene/camera discontinuities according to exact SDK semantics.
+- Validate static camera, camera pan, moving object, animated/skinned object, disocclusion and camera cut independently.
+- Keep requested feature state separate from actual active state and fallback reason.
+
+## MotionFG transfer
+MediaProjection can perform post-capture spatial/image-space enhancement. It cannot lower original game's render cost because it receives the already-rendered display image. It lacks true game depth, engine MVs, jitter, pre-tonemap HDR color and engine history. A screen-space estimator is an independent approximation, not DLSS input equivalence.
+
+INFERRED: an image-space temporal reconstruction path may improve some cases but must use explicit confidence/reset/fallback and be evaluated against an unmodified GLES reference. Do not call it DLSS SR or DLAA.
