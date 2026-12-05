@@ -16,6 +16,7 @@ PACER = (ROOT / "app/java/dev/lsiwo/motionfg/FramePacer.java").read_text(encodin
 UI = (ROOT / "app/java/dev/lsiwo/motionfg/Ui.java").read_text(encoding="utf-8")
 SETTINGS = (ROOT / "app/java/dev/lsiwo/motionfg/RenderSettings.java").read_text(encoding="utf-8")
 POLICY = (ROOT / "app/java/dev/lsiwo/motionfg/AdaptiveBudgetPolicy.java").read_text(encoding="utf-8")
+STALE_POLICY = (ROOT / "app/java/dev/lsiwo/motionfg/SourceFrameStalenessPolicy.java").read_text(encoding="utf-8")
 
 
 def region(text, start_marker, end_marker):
@@ -60,10 +61,14 @@ assert "pendingContentTime = scheduledContentTime;" in PACER
 assert "contentTime = pendingContentAdvance" in PACER
 assert "pendingContentAdvance = pair != NONE;" in PACER
 assert "beginAdaptivePair(long scheduledContentTime, long now)" in PACER
-assert "long staleThreshold = Math.max(targetPeriod * 3L" in PACER
-assert "now - arrival > staleThreshold" in PACER
-assert "now - nextTime > 2L * Math.max(1L, targetPeriod)" in PACER, (
-    "Fresh frames that arrived near their source timestamp must still be interpolated")
+assert "SourceFrameStalenessPolicy.maxPendingAgeNanos(targetPeriod, cadence)" in PACER
+assert PACER.count("SourceFrameStalenessPolicy.isStale(arrival, now, staleThreshold)") >= 2, (
+    "Both adaptive and ordinary schedulers must reject stale pending pairs by local arrival age")
+assert "displayWindowExpired" not in PACER and "now - nextTime" not in PACER, (
+    "Producer timestamps must not be compared to the app's local monotonic clock")
+assert "private static long" not in STALE_POLICY
+assert "nowNanos - arrivalNanos > maxAgeNanos" in STALE_POLICY
+assert "arrivalNanos > 0L && nowNanos > arrivalNanos" in STALE_POLICY
 assert "scheduledContentTime = frontTime;" in PACER, (
     "The content clock must stay bounded by the latest genuine source while waiting")
 assert "adaptiveClamped" not in PACER, "Fixed-multiplier phase quantization returned to adaptive output"
