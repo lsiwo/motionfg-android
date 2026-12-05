@@ -373,6 +373,72 @@ def render_baseline(root: Path, output: Path, mode: str) -> int:
 
 
 
+def analytic_flow_target(sequence: dict[str, Any], x: float, y: float) -> tuple[float, float] | None:
+    """Return exact previous-to-current displacement for fully defined global transforms."""
+    scene = sequence["scene"]
+    motion = sequence["ground_truth"]
+    center_x = (float(sequence["width"]) - 1.0) * 0.5
+    center_y = (float(sequence["height"]) - 1.0) * 0.5
+    if scene in ("translation_integer", "translation_subpixel", "diagonal",
+                 "variable_interval", "flash_with_motion"):
+        return float(motion["dx"]), float(motion["dy"])
+    if scene == "rotation":
+        angle = float(motion["angle_radians"])
+        cosine, sine = math.cos(angle), math.sin(angle)
+        rx, ry = x - center_x, y - center_y
+        mapped_x = center_x + cosine * rx - sine * ry
+        mapped_y = center_y + sine * rx + cosine * ry
+        return mapped_x - x, mapped_y - y
+    if scene == "scale":
+        scale = float(motion["scale_end"])
+        return (center_x + scale * (x - center_x) - x,
+                center_y + scale * (y - center_y) - y)
+    return None
+
+
+def attach_analytic_flow_metrics(sequence: dict[str, Any],
+                                 diagnostic: dict[str, Any],
+                                 tile_size: int) -> None:
+    """Compare tile-centre flow with analytic global-transform ground truth.
+
+    Border samples are excluded because the synthetic image generator clamps
+    out-of-bounds source coordinates; layered/occluded scenes are intentionally
+    not scored as a single global motion field.
+    """
+    tiles = diagnostic.get("forward_tiles")
+    if not isinstance(tiles, list):
+        raise BenchmarkError("CPU flow diagnostics are missing per-tile vectors")
+    width, height = int(sequence["width"]), int(sequence["height"])
+    errors: list[float] = []
+    confident_errors: list[float] = []
+    for item in tiles:
+        if not isinstance(item, list) or len(item) != 5:
+            raise BenchmarkError("Malformed per-tile flow diagnostic")
+        x, y, actual_dx, actual_dy, confidence = (float(value) for value in item)
+        target = analytic_flow_target(sequence, x, y)
+        if target is None:
+            continue
+        expected_dx, expected_dy = target
+        mapped_x, mapped_y = x + expected_dx, y + expected_dy
+        margin = max(1.0, float(tile_size) * 0.5)
+        if (x < margin or y < margin or x >= width - margin
+                or y >= height - margin or mapped_x < 1.0 or mapped_y < 1.0
+                or mapped_x >= width - 1.0 or mapped_y >= height - 1.0):
+            continue
+        error = math.hypot(actual_dx - expected_dx, actual_dy - expected_dy)
+        errors.append(error)
+        if confidence > 0.0:
+            confident_errors.append(error)
+    diagnostic["analytic_flow_ground_truth"] = {
+        "valid_tile_count": len(errors),
+        "mean_epe_px": sum(errors) / len(errors) if errors else None,
+        "confident_tile_count": len(confident_errors),
+        "mean_confident_epe_px": (sum(confident_errors) / len(confident_errors)
+                                  if confident_errors else None),
+        "scope": "global affine/translation transform; border tiles excluded",
+    }
+
+
 def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
                           patch_radius: int = 3, max_displacement: int = 32,
                           photometric_mode: str = "none") -> int:
@@ -467,6 +533,12 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
         diagnostic_sequences = flow_diagnostics.get("sequences")
         if not isinstance(diagnostic_sequences, list) or len(diagnostic_sequences) != len(sequences):
             raise BenchmarkError("Flow diagnostics sequence count does not match the dataset")
+        sequence_by_id = {item["sequence_id"]: item for item in sequences}
+        for diagnostic in diagnostic_sequences:
+            sequence = sequence_by_id.get(diagnostic.get("sequence_id"))
+            if sequence is None:
+                raise BenchmarkError("Flow diagnostics contain an unknown sequence ID")
+            attach_analytic_flow_metrics(sequence, diagnostic, tile_size)
         metadata = {
             "candidate": "motionfg-cpu-reference",
             "flow_diagnostics": diagnostic_sequences,
