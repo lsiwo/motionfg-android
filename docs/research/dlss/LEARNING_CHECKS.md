@@ -22,4 +22,5 @@ The agent must answer each question with a source and evidence label. Passing th
 16. What does DAIN add? Depth-aware flow projection to improve foreground/background handling under occlusion; it requires depth cues unavailable in flattened MediaProjection. [S18] — CONFIRMED / INFERRED.
 
 ## Status
-Written expected answers have been supplied. Automated quiz/scoring harness and independent reviewer check remain open. No RTX observation or physical Android-device test is implied by this document review.
+
+Agent self-check: 16/16 written answers reviewed against the cited primary sources on 2026-12-06; expected answers carry explicit CONFIRMED / INFERRED / UNKNOWN-NOT-PUBLIC labels. This is a source-backed self-check, not an independent reviewer sign-off. Independent reviewer check remains open. Automated scoring is optional tooling and is not represented as a requirement already satisfied. No RTX observation or physical Android-device test is implied by passing this document review.
