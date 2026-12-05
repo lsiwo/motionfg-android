@@ -2,7 +2,7 @@
 
 Версия: 0.5  
 Дата: 6 декабря 2026 года  
-Статус: CPU golden-frame CLI v0.4, CPU reference и experimental photometric candidate прошли Linux/Windows CI; GLES/device capture и runtime timing ingestion не реализованы
+Статус: CPU golden-frame CLI v0.5; gain-only photometric candidate добавлен, Linux/Windows CI ожидают проверки; GLES/device capture и runtime timing ingestion не реализованы
 
 ## 1. Цель
 
@@ -97,7 +97,7 @@ A candidate may replace baseline only if:
 - fallback remains safe;
 - results reproduce on Adreno and at least one other GPU family before broad compatibility claims.
 
-## 9. Что уже реализовано в v0.3
+## 9. Что уже реализовано в v0.5
 
 - CLI `generate`, `verify`, `baseline`, `cpu-reference`, `evaluate`, `self-test`.
 - Optional offline `cpu-reference --photometric-mode auto-mean-std`: if pair-level global mean-luminance change reaches 12%, normalize mean and standard deviation of only the two luma inputs to the flow estimator.
@@ -121,7 +121,7 @@ A candidate may replace baseline only if:
 - output ingest for GLES/ML backends;
 - metric evaluator with versioned thresholds;
 - performance log parser and percentile report;
-- comparison report and artifacts (v0.5 now produces CPU/photometric/nearest/blend JSON reports in CI);
+- comparison report and artifacts (v0.5 now produces CPU/mean-std/gain-only/nearest/blend JSON reports in CI);
 - CI smoke test for deterministic CPU cases;
 - Android GLES output capture adapter and physical-device capture harness for Adreno/Mali;
 - stage timing ingestion, queue/fallback/cadence accounting and p50/p95/p99 reporting.

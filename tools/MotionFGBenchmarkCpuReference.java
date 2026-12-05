@@ -182,6 +182,39 @@ public final class MotionFGBenchmarkCpuReference {
         return sum / pixels.length;
     }
 
+
+    /**
+     * Match the pair's global means without flattening each frame's standard
+     * deviation. The brighter frame is scaled down to the darker frame's mean,
+     * avoiding amplification/clipping in the normalized flow inputs.
+     */
+    private static byte[][] normalizePairMean(byte[] first, byte[] second) {
+        if (first.length != second.length || first.length == 0) {
+            throw new IllegalArgumentException("Photometric pair dimensions differ");
+        }
+        double meanA = mean(first);
+        double meanB = mean(second);
+        if (meanA < 1.0 || meanB < 1.0) {
+            return new byte[][] { first.clone(), second.clone() };
+        }
+        double targetMean = Math.min(meanA, meanB);
+        return new byte[][] {
+                scaleLumaToMean(first, targetMean, meanA),
+                scaleLumaToMean(second, targetMean, meanB)
+        };
+    }
+
+    private static byte[] scaleLumaToMean(byte[] source, double targetMean, double sourceMean) {
+        double scale = targetMean / sourceMean;
+        if (Math.abs(scale - 1.0) < 1.0e-9) return source.clone();
+        byte[] scaled = new byte[source.length];
+        for (int i = 0; i < source.length; i++) {
+            int value = (int) Math.round((source[i] & 0xff) * scale);
+            scaled[i] = (byte) Math.max(0, Math.min(255, value));
+        }
+        return scaled;
+    }
+
     private static float[] grayscaleToRgb(byte[] pixels) {
         float[] rgb = new float[pixels.length * 3];
         for (int i = 0; i < pixels.length; i++) {

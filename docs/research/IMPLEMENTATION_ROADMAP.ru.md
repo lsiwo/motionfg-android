@@ -45,7 +45,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 Реализовано:
 - `tools/motionfg_benchmark.py` с командами generate / verify / baseline / cpu-reference / evaluate / self-test;
 - CI report artifact с aggregate/per-scene JSON и manifest hash; итог CPU reference внесён в `BENCHMARK_RESULTS_2026-12-06.ru.md`;
-- отдельный experimental candidate `auto-mean-std`, нормализующий global luminance shift только на flow inputs; оба experiment modes остаются offline-only; default production candidate остаётся без normalization;
+- отдельный experimental candidate `auto-mean-std`, нормализующий global luminance shift только на flow inputs; mean/std и gain-only experiment modes остаются offline-only; default production candidate остаётся без normalization;
 - 15 grayscale synthetic scenes, 39 фазовых reference images, timestamps и ground-truth параметры (translation, rotation, scale, HUD, particles, blur);
 - SHA-256/path/dimension validation, MAE/RMSE/PSNR/global SSIM approximation/edge MAE;
 - nearest/blend controls, JSON report и подключённый CPU reference candidate на базе существующих `ReferenceMotionSolver` / `EngineFlowConsistency` / `EngineBidirectionalReconstruction`;
