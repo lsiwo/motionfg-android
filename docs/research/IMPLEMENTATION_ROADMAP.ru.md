@@ -32,7 +32,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 Остаётся:
 - controlled black-box A/B на законно доступной RTX-системе;
-- полный tag-level audit Streamline v2.14.16: full commit SHA, guide headers, headers/resource tags and LICENSE/plugin distribution conditions;
+- diff contract changes between pinned Streamline v2.14.16 and previous SDK tag; exact commit, all four guide versions, key header blob IDs and source/binary license boundary are now recorded;
 - automated scoring learning checks и независимая проверка ответов;
 - Android/GLES candidate capture adapter и воспроизводимый экспорт intermediate frames;
 - утверждение thresholds после baseline measurements;
@@ -54,14 +54,14 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 - self-test включён в Linux/Windows verification; run 47580459014 прошёл обе платформы для v0.6; v0.7 flow-diagnostic/EPE sidecar passed Linux and Windows CI run 47581232593; it emits known-translation EPE, confidence and consistency rejection diagnostics.
 
 Остаётся:
-- [source adapter added; CI pending] добавить test-only GLES RGBA8 output capture adapter (PBO ring + zero-timeout fence); подключить его к отдельному renderer test hook/export harness без изменения production output path;
+- [source adapter added; CI pending] подключить test-only GLES RGBA8 PBO adapter к отдельному renderer test hook/export harness без изменения production output path;
 - [implemented in research source; latest CI pending] per-pixel analytic flow targets/validity masks for affine and layered scenes; homogeneous-tile EPE and explicit ambiguous/occluded counts;
 - parameter sweep v0.8 result: larger patch improves aggregate/selected HUD+variable-interval scenes but regresses integer translation; wide search and coarse grid regress aggregate/EPE. Keep all profiles experimental and do not enable a global change;
 - v0.9 isolates patch radius 4 and 6 with tile size 8 and displacement bound 32 against existing radii 3/5;
 - добавить color/HDR, temporal warping and cadence metrics;
 - добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.
 
-Gate: идентичный dataset и hashes при повторном запуске; минимум один MotionFG CPU/GLES candidate реально оценивается на тех же inputs; метрики временной стабильности и производительности отдельно от image metrics. CPU reference оценивается, но GLES output adapter и temporal/performance metrics ещё отсутствуют. Pixel-mask revision remains CI-pending until latest run completes.
+Gate: идентичный dataset и hashes при повторном запуске; минимум один MotionFG CPU/GLES candidate реально оценивается на тех же inputs; метрики временной стабильности и производительности отдельно от image metrics. CPU reference оценивается; standalone GLES output capture adapter source exists but test-hook/export wiring, physical Adreno/Mali capture and temporal/performance metrics remain open. Pixel-mask and adapter changes await CI.
 
 ## Этап 2 — Укрепление GLES pipeline
 
