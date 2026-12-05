@@ -30,11 +30,11 @@
 
 ### Экспериментальная генерация
 
-`GlVideo.drawExperimentalSafely()` передаёт в `EngineGpuFramePipeline.buildRealtime()` минимальное время прихода двух кадров пары. `EngineDeadlineScheduler` проверяет, не слишком ли давно эти изображения были скопированы в принадлежащие приложению GL-текстуры.
+`GlVideo.drawExperimentalSafely()` передаёт в `EngineGpuFramePipeline.buildRealtime()` минимальный CPU timestamp двух copy draw-call. `EngineDeadlineScheduler` проверяет, сколько времени прошло с момента отправки этих команд в GL очередь.
 
 Ранее этот параметр назывался `sourceTimestampNanos`, хотя фактически передавался timestamp после отправки GL draw-call. Он последовательно переименован в `oldestFrameCopySubmitNanos` / `frameCopySubmitNanos`: это не producer timestamp и не момент завершения GPU-копирования. Алгоритм admission-проверки возраста не менялся.
 
-**Следствие:** текущая проверка ограничивает время после копирования кадра в GL texture. Она не включает задержку от формирования кадра VirtualDisplay до вызова `updateTexImage()`. Поэтому её нельзя называть полной end-to-end capture age.
+**Следствие:** текущая проверка ограничивает CPU-интервал после отправки GL-команды копирования. Она не включает задержку от формирования кадра VirtualDisplay до `updateTexImage()` и не подтверждает, что сама GPU-команда уже выполнилась. Поэтому её нельзя называть полной end-to-end capture age или временем готовности текстуры.
 
 ## 3. Что говорят публичные контракты Android
 
@@ -96,7 +96,8 @@ deadline = scheduledOutputTick + 1 / targetFps
 
 - `FrameDeadlinePolicyTest.java`: 60 Hz, 120 Hz, минимальная частота, неизменность deadline при задержанном начале GPU work, защита от переполнения, некорректный стартовый timestamp.
 - `FrameDeadlineAnchorSourceSmokeTest.py`: проверяет, что deadline вычисляется до motion estimation, передаётся в оба вызова `present()` и не пересоздаётся от времени начала `gpu.output()`.
-- Оба теста включены в `verify.sh`.
+- `EngineDeadlineSchedulerTest.java`: проверяет старые/будущие/нулевые метки GL copy-submit.
+- Все три теста включены в `verify.sh`.
 
 Эти тесты проверяют логику и связность исходников, но не измеряют реальную задержку SurfaceFlinger или фактический момент scanout.
 
@@ -130,7 +131,7 @@ deadline = scheduledOutputTick + 1 / targetFps
 - Источник: 24/30/60 FPS.
 - Режимы: adaptive/non-adaptive, VSync on/off, stable/experimental backend.
 - Нагрузка: стабильный кадр, панорама камеры, резкие cuts, частицы, HUD, искусственная задержка GPU worker 0–40 ms.
-- Собирать p50/p95/p99 callback dispatch, capture-to-copy, tick-to-swap, swap blocking, source-frame fallback rate, deadline miss rate, duplicate/replaced input frames.
+- Собирать p50/p95/p99 callback dispatch, capture-to-copy-submit, GPU completion (через отдельный диагностический timestamp/fence без блокировки), tick-to-swap, swap blocking, source-frame fallback rate, deadline miss rate, duplicate/replaced input frames.
 
 Критерии успеха:
 1. Поздний синтетический кадр заменяется ближайшим реальным кадром, а не ставится в очередь.
