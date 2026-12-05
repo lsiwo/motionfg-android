@@ -1,0 +1,129 @@
+# MotionFG 1.5.2 — Source Audit (initial)
+
+**Baseline:** `55c41be7daaffa5baf07e0e71d52a9f7f7a38fe4`  
+**Audit date:** 2026-12-05  
+**Status:** source inspection only; no local build, device install, or physical performance test was performed by this audit.
+
+## 1. Confirmed source architecture
+
+The source contains a stable GLES renderer and an isolated experimental 1.4 GPU frame-generation pipeline. The presence of experimental classes does not prove that the experimental pipeline is active in every session or on every device. Runtime selection and fallback transitions remain an audit item.
+
+### Experimental GPU path
+
+The inspected source establishes this stage order:
+1. Color textures for frame A and frame B.
+2. R8 luma extraction for both frames.
+3. Two luma pyramids.
+4. A→B and B→A flow estimation.
+5. Forward/backward consistency maps in A and B coordinates.
+6. Bidirectional reconstruction into a reusable output texture.
+7. Deadline re-check before the result is declared presentable.
+
+The EngineGpuFramePipeline validates that flow, consistency, reconstruction, memory planning, timer adapter, and cost model share compatible ownership/configuration. It uses a warm-up phase that discards generated output while collecting measurements.
+
+### Flow shader behavior
+
+**CONFIRMED — source inspection of app/assets/shaders/engine_flow.frag.**
+- The solver is a bounded integer patch matcher, not a neural optical-flow model.
+- Matching uses local luma patches and absolute-difference/SAD error.
+- Search proceeds coarse-to-fine. A coarser flow estimate predicts the finer-level displacement; the prediction is doubled between adjacent pyramid levels.
+- Candidate search is bounded by the configured search radius and maximum displacement.
+- It tracks best and second-best patch costs. Early termination skips candidate patch reads when partial SAD already exceeds the current second-best cost.
+- Confidence combines local texture variance, best-vs-second-best uniqueness, and photometric error.
+- Subpixel refinement uses a 1D parabolic minimum around the best integer offset, and only runs above a confidence threshold and inside the local search/displacement bounds.
+- Output stores motion, confidence, and photometric error. RGBA16F signed vectors are preferred; RGBA8 uses an encoded vector representation.
+
+**Engineering implications (INFERRED):**
+- Repeated textures, low-texture regions, thin moving structures, disocclusion and large illumination changes can make patch correspondence ambiguous. Confidence should therefore be treated as a rejection signal, not a guarantee of correct motion.
+- Search radius and patch radius directly trade GPU work against correspondence robustness. Increasing both globally can reduce deadline admission even if local flow quality improves.
+- A per-pixel neural model is not present in this shader path.
+
+### Pyramid behavior
+
+**CONFIRMED — source inspection of engine_pyramid.frag.**
+Each 2:1 reduction uses a clamped 3×3 binomial footprint with weights equivalent to [1 2 1] × [1 2 1] / 16. Explicit integer texel fetches and edge clamping make odd-dimension handling deterministic.
+
+### Consistency behavior
+
+**CONFIRMED — source inspection of engine_consistency.frag.**
+- Each direction is checked against the reverse field sampled at the forward-warped destination.
+- The residual is the magnitude of forward plus reverse displacement.
+- The rejection threshold is max(alpha + beta * motionMagnitude, epsilon).
+- Confidence is bounded by the weaker directional confidence and reduced by normalized residual.
+- Output channels encode reliability, rejection, normalized residual and confidence.
+
+**Engineering implication:** this is a useful occlusion/mismatch guard, but a flow-consistency test alone cannot recover true hidden scene content behind an occluder.
+
+### Reconstruction behavior
+
+**CONFIRMED — source inspection of EngineGpuReconstruction.java.**
+The reconstruction owner receives frame A/B, forward/backward level-zero flow, two directional consistency masks, encoding/range metadata and a temporal phase. It owns a reusable framebuffer/output target; it does not allocate a new output texture for every frame pair. It prefers a renderable half-float target and falls back to RGBA8 when necessary. The shader path still needs a dedicated visual and numerical audit before its quality can be characterized.
+
+## 2. Timing and deadline behavior
+
+**CONFIRMED — source inspection of EngineGpuStageCostModel, EngineGlesTimerQueryAdapter, EngineGpuFramePipeline, and EngineDeadlineScheduler.**
+- Timer queries are optional and used only when GL_EXT_disjoint_timer_query is available with sufficient counter precision.
+- Query polling checks result availability before reading; query objects are held in a bounded three-slot ring per stage.
+- A disjoint event invalidates timing samples.
+- If timer queries are unavailable, aggregate calibration uses GLES 3.0 sync objects polled with timeout zero on later frame boundaries.
+- The rolling model uses up to 31 samples per stage, requires at least 8 samples, selects a conservative p95 sample and adds 25% headroom.
+- Geometry, output format or EGL context-generation changes invalidate measurements.
+- The scheduler rejects cold cost models, invalid/future timestamps, stale source frames, expired deadlines, and mandatory work that cannot fit.
+- Optional fine refinement and hole-fill are admitted only from remaining time.
+- The pipeline checks the absolute presentation deadline again after submitting GPU work; a late result is not marked ready.
+
+**Risk to verify experimentally:** aggregate fence duration includes GPU completion plus the CPU elapsed interval and is not equivalent to a pure GPU timer-query duration. It is conservatively used as a whole-pipeline estimate; calibrating and resetting it under thermal/frequency changes needs real-device validation.
+
+## 3. Frame pacing observations
+
+**CONFIRMED — source inspection of FramePacer.java and MotionEngine.java.**
+- Adaptive output is clocked from Choreographer display-vsync callbacks in MotionEngine, not a millisecond handler timer.
+- FramePacer carries a content timeline that advances by the target output period rather than re-anchoring on every captured frame.
+- A single long gap is treated as a stall/drop candidate; a slower cadence is adopted only after repeated agreement.
+- Pending source frames can be replaced while a pair is busy, avoiding an unbounded stale-frame queue.
+- Missed output deadlines and replaced pending source frames are counted separately.
+- Adaptive synthesis has an explicit phase ceiling.
+- Low-latency mode changes pair scheduling policy.
+
+**Open question:** source timestamps, SurfaceTexture latch timestamps, arrival timestamps, and presentation timestamps must be traced end-to-end to prove that all calculations use a consistent monotonic time domain and to quantify capture-to-present latency.
+
+## 4. Potential investigation targets (not yet confirmed bugs)
+
+These are audit hypotheses, not defect reports:
+1. **Flow precision:** quantify RGBA8 vector quantization error at small/subpixel motion and at maximum displacement against the RGBA16F path.
+2. **Texture ambiguity:** add deterministic repeated-pattern and flat-region cases to test confidence rejection.
+3. **Boundary behavior:** test clamped patches at image edges and odd dimensions against a CPU reference.
+4. **Disocclusion:** measure how often consistency rejection leaves holes and how reconstruction handles them; avoid treating invalid areas as solved.
+5. **Temporal stability:** run camera-pan, thin geometry, HUD and text sequences at irregular frame intervals.
+6. **Thermal drift:** ensure p95 windows and headroom remain safe after 30-minute sustained sessions; verify timing reset/recalibration behavior after thermal state changes.
+7. **Phase cadence:** test every phase independently at 2×, then 3×/4×; verify source-frame fallback when any phase cannot meet deadline.
+8. **Stable vs experimental path:** trace exact runtime selection, failure handling and state reset across enable/disable, resize and EGL context loss.
+9. **VSync and display cadence:** validate actual presentation behavior on 60/90/120/144/165/240 Hz displays where available; do not infer scanout from software counters.
+
+## 5. Immediate next engineering actions
+
+1. Read the remaining reconstruction shader and the stable renderer's motion/warp shaders; build a stage-by-stage CPU reference.
+2. Audit the full MotionEngine draw/present state machine and GlVideo resource lifecycle, including EGL recovery.
+3. Trace timestamp creation and propagation from capture callback to output.
+4. Create deterministic golden sequences and numerical shader tests before changing flow search or confidence.
+5. Capture baseline source-suite, Android build, and CI evidence in a reproducible report.
+6. Only after these steps, implement isolated changes behind the existing fallback and compare the same sequences.
+
+## 6. Source files inspected
+
+- app/java/dev/lsiwo/motionfg/MotionEngine.java
+- app/java/dev/lsiwo/motionfg/GlVideo.java
+- app/java/dev/lsiwo/motionfg/FramePacer.java
+- app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+- app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
+- app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
+- app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
+- app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
+- app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
+- app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
+- app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
+- app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java
+- app/assets/shaders/engine_flow.frag
+- app/assets/shaders/engine_pyramid.frag
+- app/assets/shaders/engine_consistency.frag
+- app/assets/shaders/flow.frag
