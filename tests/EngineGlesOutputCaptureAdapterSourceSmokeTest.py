@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Source guards for the isolated, asynchronous GLES golden-frame output adapter."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "app/java/dev/lsiwo/motionfg"
+adapter = (APP / "EngineGlesOutputCaptureAdapter.java").read_text(encoding="utf-8")
+gl_video = (APP / "GlVideo.java").read_text(encoding="utf-8")
+motion_engine = (APP / "MotionEngine.java").read_text(encoding="utf-8")
+verify_sh = (ROOT / "verify.sh").read_text(encoding="utf-8")
+verify_ps1 = (ROOT / "tools/verify.ps1").read_text(encoding="utf-8")
+
+required = (
+    "GL_PIXEL_PACK_BUFFER",
+    "GL_STREAM_READ",
+    "glReadPixels(0, 0, width, height, GL_RGBA, format.type, 0)",
+    "glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)",
+    "glClientWaitSync(slot.fence, 0, 0L)",
+    "glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, byteCount, GL_MAP_READ_BIT)",
+    "glUnmapBuffer(GL_PIXEL_PACK_BUFFER)",
+    "GlContext.ensureCurrent(context",
+    "void abandonContext()",
+    "rowOriginBottomLeft = true",
+    "boolean submitTexture(",
+    "List<CapturedFrame> pollCompleted()",
+)
+for token in required:
+    if token not in adapter:
+        raise SystemExit(f"GLES output capture adapter is missing required async/lifecycle contract: {token}")
+
+if "glFinish()" in adapter:
+    close_start = adapter.index("@Override public void close()")
+    if "glFinish()" not in adapter[close_start:]:
+        raise SystemExit("Unexpected blocking GPU completion call outside adapter cleanup")
+    if "glFinish()" in adapter[:close_start]:
+        raise SystemExit("Output capture submit/poll path must not block on GPU completion")
+
+if "EngineGlesOutputCaptureAdapter" in gl_video or "EngineGlesOutputCaptureAdapter" in motion_engine:
+    raise SystemExit("Test-only output capture adapter must not be wired into production rendering")
+
+if "EngineGlesOutputCaptureAdapterSourceSmokeTest.py" not in verify_sh:
+    raise SystemExit("Linux verify.sh does not register the output capture adapter source test")
+if "EngineGlesOutputCaptureAdapterSourceSmokeTest.py" not in verify_ps1:
+    raise SystemExit("Windows verify.ps1 does not register the output capture adapter source test")
+
+print("GLES output capture adapter source checks passed: bounded PBO ring, zero-timeout fences, no hot-path readback wait, context-loss cleanup and production isolation.")
