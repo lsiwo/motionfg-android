@@ -29,6 +29,8 @@
 - The adapter is not referenced from MotionEngine.java or GlVideo.java. It is not instantiated in normal application flow and does not change production GLES rendering.
 - It does not persist or log captured screen content. Test harness must use synthetic/public test frames and explicit local export only.
 
+Android GLES30 API reference confirms the PBO-offset glReadPixels overload (available from API 24+) and that glMapBufferRange returns a Buffer guaranteed to be a ByteBuffer [SOURCE_REGISTER S19]. The adapter preserves separate read/draw framebuffer bindings, PBO binding, pack alignment and row/skip pixel-store state.
+
 ## Verification
 
 Source guard: tests/EngineGlesOutputCaptureAdapterSourceSmokeTest.py, registered in Linux verify.sh and Windows tools/verify.ps1. It checks PBO/fence/map lifecycle, zero-timeout polling, absence of hot-path glFinish, context-loss cleanup and non-integration into production renderer.
