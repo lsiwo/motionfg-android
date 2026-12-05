@@ -2,7 +2,7 @@
 
 **Baseline:** `55c41be7daaffa5baf07e0e71d52a9f7f7a38fe4`  
 **Audit date:** 2026-12-05  
-**Status:** source inspection only; no local build, device install, or physical performance test was performed by this audit.
+**Status:** source inspection and isolated deadline-policy implementation; no physical device performance test has been performed.
 
 ## 1. Confirmed source architecture
 
@@ -68,7 +68,7 @@ The reconstruction owner receives frame A/B, forward/backward level-zero flow, t
 - If timer queries are unavailable, aggregate calibration uses GLES 3.0 sync objects polled with timeout zero on later frame boundaries.
 - The rolling model uses up to 31 samples per stage, requires at least 8 samples, selects a conservative p95 sample and adds 25% headroom.
 - Geometry, output format or EGL context-generation changes invalidate measurements.
-- The scheduler rejects cold cost models, invalid/future timestamps, stale source frames, expired deadlines, and mandatory work that cannot fit.
+- The scheduler rejects cold cost models, invalid/future app-side frame-arrival times, stale arrivals, expired deadlines, and mandatory work that cannot fit.
 - Optional fine refinement and hole-fill are admitted only from remaining time.
 - The pipeline checks the absolute presentation deadline again after submitting GPU work; a late result is not marked ready.
 
@@ -85,7 +85,7 @@ The reconstruction owner receives frame A/B, forward/backward level-zero flow, t
 - Adaptive synthesis has an explicit phase ceiling.
 - Low-latency mode changes pair scheduling policy.
 
-**Open question:** source timestamps, SurfaceTexture latch timestamps, arrival timestamps, and presentation timestamps must be traced end-to-end to prove that all calculations use a consistent monotonic time domain and to quantify capture-to-present latency.
+**Confirmed after the first-pass trace:** FramePacer uses the SurfaceTexture producer timestamp as content time, while the experimental freshness gate uses app-side arrival time recorded after copying into an owned GL texture. These are deliberately separate values. The latter does not include producer/BufferQueue delay before latch. End-to-end age and clock-domain compatibility remain runtime-measurement tasks.
 
 ## 4. Potential investigation targets (not yet confirmed bugs)
 
@@ -120,37 +120,54 @@ These are audit hypotheses, not defect reports:
 - app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
 - app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
 - app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
+- app/java/dev/lsiwo/motionfg/FrameDeadlinePolicy.java
 - app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
 - app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
 - app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java
 - app/assets/shaders/engine_flow.frag
 - app/assets/shaders/engine_pyramid.frag
 - app/assets/shaders/engine_consistency.frag
+- app/assets/shaders/engine_reconstruct.frag
 - app/assets/shaders/flow.frag
 
-## 7. Timestamp and presentation-deadline trace — first pass
+## 7. Timestamp and presentation-deadline trace — updated after implementation
 
-**CONFIRMED — source inspection of MotionEngine.consumeInput(), MotionEngine.present(), GlVideo.latch(), GlVideo.capture(), and GlVideo.drawExperimentalSafely().**
+**CONFIRMED — source inspection of MotionEngine.consumeInput(), MotionEngine.drawTick(), MotionEngine.present(), GlVideo.latch(), GlVideo.capture(), GlVideo.drawExperimentalSafely(), EngineGpuFramePipeline.buildRealtime(), and EngineDeadlineScheduler.**
 
 - SurfaceTexture is latched with updateTexImage(); GlVideo.latch() returns SurfaceTexture.getTimestamp().
 - FramePacer receives that SurfaceTexture timestamp as the source/content timeline timestamp.
 - After the frame is copied from the external texture into a color slot, GlVideo.capture() records frameArrivalNs[slot] = System.nanoTime().
-- The experimental deadline gate uses the minimum frameArrivalNs of the two source slots, not the SurfaceTexture producer timestamp.
-- MotionEngine.present() constructs the experimental presentation deadline as presentStartedNs + one effective output period. The start point is taken immediately before gpu.output(), after earlier scheduler/input/motion work in drawTick().
-- The GL render path rechecks source age and completion deadline after the GPU submissions before declaring the experimental output ready.
+- The experimental deadline gate receives the minimum app-side frame-arrival time of the two source slots. The parameter is now explicitly named frameArrival/oldestFrameArrival; this is not the producer timestamp and does not measure pre-latch BufferQueue age.
+- MotionEngine.drawTick(now) now derives one absolute deadline from the scheduled tick using FrameDeadlinePolicy.nextPresentationDeadline(now, effectiveTargetFps()) before the optional motion-estimation submission. The same value is passed through present() into gpu.output().
+- In adaptive mode, now is Choreographer.FrameCallback.frameTimeNanos; in free mode it is System.nanoTime(). The generation deadline is no longer restarted immediately before gpu.output().
+- The GL render path rechecks frame-arrival age and completion deadline after GPU submissions before declaring the experimental output ready.
 
-### HYPOTHESIS T-01 — capture-arrival time may understate content age
+### Finding T-01 — application-arrival freshness is narrower than end-to-end freshness
 
-The experimental pipeline's source-age check currently uses the time the app latched/copied a SurfaceTexture image (System.nanoTime at capture) rather than the SurfaceTexture timestamp that FramePacer uses as the content timeline. If a buffer is delayed in the producer/BufferQueue before latch, the app-arrival timestamp can make old content appear newer than it is. This is not yet a confirmed runtime defect; it requires a controlled delayed-buffer test.
+This is a confirmed semantic limitation in the current admission gate, not a confirmed visual defect. The freshness value used by the experimental pipeline is recorded after the image has been copied into an app-owned GL texture. A frame delayed in the producer/BufferQueue before SurfaceTexture latch is therefore not aged during that part of its lifecycle.
 
-**Test:** inject known producer timestamps and controlled queue delay; compare producer timestamp, SurfaceTexture timestamp, app latch time, app copy-complete time, pair age at synthesis start, and actual present time. Repeat with one-buffer and multi-buffer queue pressure. If monotonic clock domains are compatible, use the producer timestamp for source-age checks or explicitly carry both content-time and arrival-time with separate semantics.
+**Test still required:** inject/observe controlled producer cadence and queue delay; log producer/SurfaceTexture timestamp, callback arrival, latch start/end, copy completion, pair age at synthesis start, and actual swap. Before subtracting producer timestamp from System.nanoTime, verify that the concrete VirtualDisplay implementation exposes a compatible monotonic timebase. SurfaceTexture timestamps are source-dependent and should not be assumed comparable across instances or process runs.
 
-### HYPOTHESIS T-02 — relative deadline may not equal the next display deadline
+### Finding T-02 — deadline restart after input/motion work was removed
 
-MotionEngine.present() currently sets the experimental deadline from the time gpu.output() begins plus one target output period. In adaptive mode drawTick() itself is dispatched from a Choreographer frame callback, but the callback's frameTimeNanos is not passed into present() as an absolute display deadline. This may be intentional budgeting rather than a next-scanout deadline; the source alone cannot prove missed-vsync behavior.
+The previous implementation started the generation window at presentStartedNs + one target period, so work already spent in the current drawTick() was excluded from the experimental budget. The implementation now anchors the window to the scheduled output tick and carries that absolute deadline through GPU submission. This is intentionally conservative: late ticks and slow motion estimation leave less time for synthesis, increasing genuine-frame fallback rather than admitting late synthetic output.
 
-**Test:** record Choreographer frameTimeNanos, drawTick entry, presentStartedNs, calculated presentationDeadlineNs, GPU completion, eglSwapBuffers entry/return, and subsequent frame callback. Compare deadline admission against actual display cadence and BufferQueue backpressure. Do not change scheduler semantics until this trace is available.
+**Remaining limitation:** this is a software admission deadline, not a guarantee of SurfaceFlinger latch or physical scanout by that instant. BufferQueue, compositor scheduling, swap interval, and display timing still require runtime traces.
 
-### Immediate priority
+### New deterministic checks
 
-T-01 and T-02 are higher-value latency investigations than increasing optical-flow search quality. They can affect whether stale or late frames are admitted even when all individual shader stages are correct. Add deterministic scheduler tests for distinct content-time and arrival-time values before changing production logic.
+- FrameDeadlinePolicyTest.java validates 60/120 Hz periods, minimum target cadence, delayed-work non-extension, and overflow handling.
+- FrameDeadlineAnchorSourceSmokeTest.py verifies that drawTick computes the deadline before motion estimation and forwards the same value through both present() paths.
+- EngineDeadlineSchedulerTest.java now describes its freshness input as app-side frame arrival rather than producer source time.
+- The tests were integrated into verify.sh. Passing them locally/through CI must be confirmed separately from physical device behavior.
+
+### Updated priority
+
+1. Capture a Perfetto/FrameTimeline runtime trace and measure callback dispatch, source queueing, tick-to-swap, swap blocking, and actual presentation.
+2. Determine whether VirtualDisplay/SurfaceTexture timestamp semantics can be safely correlated with System.nanoTime on target OEMs.
+3. Build deterministic CPU/golden references for optical flow and reconstruction before changing shader search or confidence policy.
+
+
+## 8. Related expanded trace
+
+See [MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md](MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md) for the detailed capture path, Android timestamp contracts, deadline change, and a device-runtime validation matrix.
