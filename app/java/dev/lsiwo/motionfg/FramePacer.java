@@ -397,7 +397,7 @@ final class FramePacer {
         pair = next;
         pairTime = nextTime;
         long span = pairTime - frontTime;
-        long cadence = Math.max(capturePeriod, effectiveInputPeriod());
+        // Reuse the validated source cadence calculated above.
         double ratio = span > 0 ? span / (double) Math.max(1L, targetPeriod) : 0.0;
         // Any span is interpolatable. A pair shorter than one target period still gives
         // a well-defined phase for a content clock that lands inside it, which is what
