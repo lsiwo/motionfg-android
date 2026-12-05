@@ -54,7 +54,7 @@ DLSS нельзя свести к одной модели интерполяци
 
 ## DLSS Knowledge Pack
 
-Обязательные 15 файлов созданы в [docs/research/dlss/](dlss/README.md): таксономия, version history, отдельные guides SR/DLAA, FG/MFG, RR, Reflex и DLSS 5, input/output contracts, Android feasibility, artifact atlas, independent design, learning checks, source register и changelog. Полная tag-level проверка Streamline v2.14.16 и автоматический scoring learning checks ещё открыты.
+Обязательные 15 файлов созданы в [docs/research/dlss/](dlss/README.md): таксономия, version history, отдельные guides SR/DLAA, FG/MFG, RR, Reflex и DLSS 5, input/output contracts, Android feasibility, artifact atlas, independent design, learning checks, source register и changelog. Точный Streamline v2.14.16 tag commit, версии всех четырёх guides и blob IDs ключевых headers зафиксированы в SOURCE_REGISTER; diff контрактов с предыдущим tag и автоматический scoring learning checks ещё открыты.
 
 ## Первичные источники
 
