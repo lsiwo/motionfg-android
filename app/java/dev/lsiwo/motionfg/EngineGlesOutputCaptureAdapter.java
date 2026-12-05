@@ -3,7 +3,6 @@ package dev.lsiwo.motionfg;
 import static android.opengl.GLES30.*;
 
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,8 +19,9 @@ import java.util.List;
  */
 final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
     enum PixelFormat {
-        RGBA8(GL_UNSIGNED_BYTE, 4),
-        RGBA16F(GL_HALF_FLOAT, 8);
+        // First adapter revision is SDR RGBA8 only. HDR readback requires a
+        // separately validated format/transfer-function contract.
+        RGBA8(GL_UNSIGNED_BYTE, 4);
 
         final int type;
         final int bytesPerPixel;
@@ -101,6 +101,9 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
         if (framebuffer == 0) throw new IllegalStateException("Could not allocate output capture framebuffer");
 
         int allocated = 0;
+        int[] previousPackBuffer = new int[1];
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, previousPackBuffer, 0);
+        GlContext.checkGlError(glGetError(), "output capture initialization state query");
         try {
             int[] buffers = new int[slotCount];
             glGenBuffers(slotCount, buffers, 0);
@@ -108,10 +111,10 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             for (int i = 0; i < slotCount; i++) {
                 if (buffers[i] == 0) throw new IllegalStateException("Could not allocate output capture PBO");
                 slots[i].pbo = buffers[i];
+                allocated++;
                 glBindBuffer(GL_PIXEL_PACK_BUFFER, buffers[i]);
                 glBufferData(GL_PIXEL_PACK_BUFFER, maxBytes, null, GL_STREAM_READ);
                 GlContext.checkGlError(glGetError(), "output capture PBO storage allocation");
-                allocated++;
             }
         } catch (RuntimeException failure) {
             if (!context.isContextLost()) {
@@ -125,8 +128,10 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             }
             throw failure;
         } finally {
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-            GlContext.checkGlError(glGetError(), "output capture initialization restore");
+            if (!context.isContextLost()) {
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
+                GlContext.checkGlError(glGetError(), "output capture initialization restore");
+            }
         }
     }
 
@@ -162,6 +167,7 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                     GL_TEXTURE_2D, texture, 0);
+            glReadBuffer(GL_COLOR_ATTACHMENT0);
             int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
             GlContext.checkGlError(glGetError(), "output capture framebuffer validation");
             if (status != GL_FRAMEBUFFER_COMPLETE) {
@@ -234,7 +240,7 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 int byteCount = Math.multiplyExact(
                         Math.multiplyExact(slot.width, slot.height), format.bytesPerPixel);
                 glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
-                ByteBuffer mapped = glMapBufferRange(
+                ByteBuffer mapped = (ByteBuffer) glMapBufferRange(
                         GL_PIXEL_PACK_BUFFER, 0, byteCount, GL_MAP_READ_BIT);
                 GlContext.checkGlError(glGetError(), "output capture PBO map");
                 if (mapped == null) {
@@ -244,7 +250,6 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 }
 
                 byte[] pixels = new byte[byteCount];
-                mapped.order(ByteOrder.nativeOrder());
                 mapped.get(pixels);
                 boolean unmapped = glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
                 GlContext.checkGlError(glGetError(), "output capture PBO unmap");
