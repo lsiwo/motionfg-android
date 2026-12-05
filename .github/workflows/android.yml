@@ -78,7 +78,7 @@ jobs:
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         run: |
           set -euo pipefail
-          OUT="out/motionfg-benchmark-v0.5"
+          OUT="out/motionfg-benchmark-v0.6"
           python3 tools/motionfg_benchmark.py generate --out "$OUT/dataset" --width 96 --height 64
           python3 tools/motionfg_benchmark.py verify --dataset "$OUT/dataset"
           python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-reference" --photometric-mode none
@@ -96,7 +96,7 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          root = Path("out/motionfg-benchmark-v0.5")
+          root = Path("out/motionfg-benchmark-v0.6")
           for name in ("cpu-reference", "cpu-photometric", "cpu-photometric-gain", "nearest", "blend"):
               report = json.loads((root / (name + "-report.json")).read_text(encoding="utf-8"))
               aggregate = report["aggregate"]
@@ -116,14 +116,14 @@ jobs:
         if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v7
         with:
-          name: MotionFG-golden-benchmark-v0.5
+          name: MotionFG-golden-benchmark-v0.6
           path: |
-            out/motionfg-benchmark-v0.5/dataset/manifest.json
-            out/motionfg-benchmark-v0.5/cpu-reference-report.json
-            out/motionfg-benchmark-v0.5/cpu-photometric-report.json
-            out/motionfg-benchmark-v0.5/cpu-photometric-gain-report.json
-            out/motionfg-benchmark-v0.5/nearest-report.json
-            out/motionfg-benchmark-v0.5/blend-report.json
+            out/motionfg-benchmark-v0.6/dataset/manifest.json
+            out/motionfg-benchmark-v0.6/cpu-reference-report.json
+            out/motionfg-benchmark-v0.6/cpu-photometric-report.json
+            out/motionfg-benchmark-v0.6/cpu-photometric-gain-report.json
+            out/motionfg-benchmark-v0.6/nearest-report.json
+            out/motionfg-benchmark-v0.6/blend-report.json
           if-no-files-found: ignore
           retention-days: 14
 

@@ -1,8 +1,8 @@
 # Reproducible Benchmark Harness — спецификация
 
-Версия: 0.5  
+Версия: 0.6  
 Дата: 6 декабря 2026 года  
-Статус: CPU golden-frame CLI v0.5; gain-only photometric candidate добавлен, Linux/Windows CI ожидают проверки; GLES/device capture и runtime timing ingestion не реализованы
+Статус: CPU golden-frame CLI v0.5; gain-only photometric candidate и flash-with-motion scene добавлены, Linux/Windows CI ожидают проверки; GLES/device capture и runtime timing ingestion не реализованы
 
 ## 1. Цель
 
@@ -102,16 +102,16 @@ A candidate may replace baseline only if:
 - CLI `generate`, `verify`, `baseline`, `cpu-reference`, `evaluate`, `self-test`.
 - Optional offline `cpu-reference --photometric-mode auto-mean-std`: if pair-level global mean-luminance change reaches 12%, normalize mean and standard deviation of only the two luma inputs to the flow estimator.
 - Optional offline `cpu-reference --photometric-mode auto-mean-gain`: if the same threshold is reached, scale the brighter flow input down to the darker frame's mean while preserving its contrast ratio. Original source pixels remain unchanged for reconstruction. Both modes are experimental and disabled by default.
-- 15 deterministic grayscale scenes; 13 synthesis-eligible sequences × 3 reference phases = 39 candidate comparisons.
+- 16 deterministic grayscale scenes; 14 synthesis-eligible sequences × 3 reference phases = 42 candidate comparisons.
 - Source/reference SHA-256, path traversal guard, PGM dimension/format validation.
 - Timestamped pair manifest and analytic transform/scene parameters.
 - Nearest-frame and simple blend controls (не являются MotionFG output).
 - CPU reference candidate, который повторно использует существующие `ReferenceMotionSolver`, `EngineFlowConsistency` и `EngineBidirectionalReconstruction`; compile/run adapter пишет 39 PGM-кандидатов для тех же фаз. Это CPU correctness baseline, не production GLES output.
 - MAE, RMSE, PSNR, global grayscale SSIM approximation and edge MAE; per-scene and aggregate JSON report.
-- Self-test for scene coverage, baseline evaluation, perfect-match metrics, hash tamper detection and two photometric-normalized CPU candidates across all 39 phases.
+- Self-test for scene coverage, baseline evaluation, perfect-match metrics, hash tamper detection and two photometric-normalized CPU candidates across all 42 phases, including a combined motion-plus-flash scene.
 - Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47578473322 passed Linux and Windows; the Linux job also generated and uploaded CPU/nearest/blend comparison reports.
 
-Важные ограничения v0.5: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, flow endpoint error, timestamp-latency sidecar и Android capture plugin. Отчёт не содержит реальных GPU timings или capture-to-present latency.
+Важные ограничения v0.6: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, flow endpoint error, timestamp-latency sidecar и Android capture plugin. Отчёт не содержит реальных GPU timings или capture-to-present latency.
 
 ## 10. Implementation work still required
 
@@ -144,4 +144,4 @@ python3 tools/motionfg_benchmark.py self-test
 
 `nearest` and `blend` are simple control candidates, not MotionFG renderer output. `cpu-reference` runs the existing CPU reference flow / bidirectional consistency / reconstruction code and is a correctness baseline, not the production GLES renderer. A real candidate adapter must write one PGM image for each manifest `candidate_path` into the candidate root. This allows future offline captures or device-specific export adapters to be compared against the same ground-truth phase images.
 
-Initial scenes cover static input, integer/subpixel and diagonal translation, rotation, scale, foreground occlusion, HUD over motion, transparent particles, motion blur, brightness flash, scene cut, duplicate frame, excessive source gap and variable source interval. The evaluator reports MAE, RMSE, PSNR, global grayscale SSIM approximation and edge MAE. It verifies all source/reference hashes before evaluating. Synthetic tests validate math and data plumbing only; the CPU reference output is not production GLES output. These tests are not physical-device performance certification and do not claim DLSS-equivalent output.
+Initial scenes cover static input, integer/subpixel and diagonal translation, rotation, scale, foreground occlusion, HUD over motion, transparent particles, motion blur, brightness flash with and without motion, scene cut, duplicate frame, excessive source gap and variable source interval. The evaluator reports MAE, RMSE, PSNR, global grayscale SSIM approximation and edge MAE. It verifies all source/reference hashes before evaluating. Synthetic tests validate math and data plumbing only; the CPU reference output is not production GLES output. These tests are not physical-device performance certification and do not claim DLSS-equivalent output.

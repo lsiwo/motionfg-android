@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = 1
-GENERATOR_VERSION = "motionfg-golden-v0.2"
+GENERATOR_VERSION = "motionfg-golden-v0.3"
 PHASES = (0.25, 0.50, 0.75)
 
 
@@ -216,6 +216,12 @@ def render_scene(scene: str, width: int, height: int, seed: int,
                 output[y * width + x] = min(
                     255, 205 + ((x * 11 + y * 7 + seed * 13) % 46))
         return bytes(output)
+    if scene == "flash_with_motion":
+        moved = translate(
+            base, width, height,
+            float(motion["dx"]) * t, float(motion["dy"]) * t)
+        gain = 0.58 + 0.38 * t
+        return bytes(max(0, min(255, int(round(value * gain)))) for value in moved)
     if scene == "flash":
         gain = 0.58 + 0.38 * t
         return bytes(max(0, min(255, int(round(v * gain)))) for v in base)
@@ -253,6 +259,7 @@ def generate_dataset(root: Path, width: int = 96, height: int = 64) -> dict[str,
         ("motion_blur", 15, {"dx": 7.0, "dy": 1.5}, 50_000_000, True, None),
         ("occlusion_foreground", 5, {"dx": 3.0, "dy": 1.0}, 50_000_000, True, None),
         ("flash", 6, {"exposure_start": 0.58, "exposure_end": 0.96}, 50_000_000, True, None),
+        ("flash_with_motion", 16, {"dx": 6.0, "dy": -2.0, "exposure_start": 0.58, "exposure_end": 0.96}, 50_000_000, True, None),
         ("scene_cut", 7, {"cut": True}, 50_000_000, False, "scene_cut"),
         ("duplicate", 8, {"dx": 0.0, "dy": 0.0}, 50_000_000, True, None),
         ("long_gap", 9, {"dx": 18.0, "dy": -9.0}, 360_000_000, False, "source_gap_exceeded"),
@@ -587,47 +594,47 @@ def self_test() -> None:
         cpu_photometric_gain = temp / "cpu-photometric-gain"
         manifest = generate_dataset(dataset, 48, 32)
         checked = load_and_verify_dataset(dataset)
-        if len(checked["sequences"]) != 15:
-            raise BenchmarkError("Expected fifteen deterministic synthetic sequences")
+        if len(checked["sequences"]) != 16:
+            raise BenchmarkError("Expected sixteen deterministic synthetic sequences")
         required = {"static", "translation_integer", "translation_subpixel", "diagonal",
                     "occlusion_foreground", "flash", "scene_cut", "duplicate", "long_gap",
                     "variable_interval", "rotation", "scale", "hud_over_motion",
-                    "transparent_particles", "motion_blur"}
+                    "transparent_particles", "motion_blur", "flash_with_motion"}
         if not required.issubset({item["scene"] for item in checked["sequences"]}):
             raise BenchmarkError("Synthetic scene coverage is incomplete")
-        if render_baseline(dataset, nearest, "nearest") != 39:
-            raise BenchmarkError("Expected 39 nearest-control candidate phase images")
+        if render_baseline(dataset, nearest, "nearest") != 42:
+            raise BenchmarkError("Expected 42 nearest-control candidate phase images")
         baseline = evaluate_dataset(dataset, nearest, temp / "nearest-report.json")
-        if baseline["aggregate"]["image_count"] != 39:
+        if baseline["aggregate"]["image_count"] != 42:
             raise BenchmarkError("Candidate evaluation count mismatch")
 
         cpu_count = render_cpu_reference(dataset, cpu_reference, 8, 3, 32)
-        if cpu_count != 39:
-            raise BenchmarkError("CPU reference must render all 39 eligible phases")
+        if cpu_count != 42:
+            raise BenchmarkError("CPU reference must render all 42 eligible phases")
         cpu_report = evaluate_dataset(dataset, cpu_reference, temp / "cpu-reference-report.json")
-        if cpu_report["aggregate"]["image_count"] != 39:
+        if cpu_report["aggregate"]["image_count"] != 42:
             raise BenchmarkError("CPU reference candidate evaluation count mismatch")
 
         normalized_count = render_cpu_reference(
             dataset, cpu_photometric, 8, 3, 32, "auto-mean-std")
-        if normalized_count != 39:
-            raise BenchmarkError("Photometric normalization candidate must render all 39 eligible phases")
+        if normalized_count != 42:
+            raise BenchmarkError("Photometric normalization candidate must render all 42 eligible phases")
         normalized_report = evaluate_dataset(
             dataset, cpu_photometric, temp / "cpu-photometric-report.json")
-        if normalized_report["aggregate"]["image_count"] != 39:
+        if normalized_report["aggregate"]["image_count"] != 42:
             raise BenchmarkError("Photometric normalization candidate evaluation count mismatch")
-        if not normalized_report["candidate_metadata"] or normalized_report["candidate_metadata"]["normalized_pairs"] < 1:
+        if not normalized_report["candidate_metadata"] or normalized_report["candidate_metadata"]["normalized_pairs"] < 2:
             raise BenchmarkError("Photometric normalization metadata was not preserved in the report")
 
         gain_count = render_cpu_reference(
             dataset, cpu_photometric_gain, 8, 3, 32, "auto-mean-gain")
-        if gain_count != 39:
-            raise BenchmarkError("Gain-only photometric candidate must render all 39 eligible phases")
+        if gain_count != 42:
+            raise BenchmarkError("Gain-only photometric candidate must render all 42 eligible phases")
         gain_report = evaluate_dataset(
             dataset, cpu_photometric_gain, temp / "cpu-photometric-gain-report.json")
-        if gain_report["aggregate"]["image_count"] != 39:
+        if gain_report["aggregate"]["image_count"] != 42:
             raise BenchmarkError("Gain-only photometric candidate evaluation count mismatch")
-        if not gain_report["candidate_metadata"] or gain_report["candidate_metadata"]["normalized_pairs"] < 1:
+        if not gain_report["candidate_metadata"] or gain_report["candidate_metadata"]["normalized_pairs"] < 2:
             raise BenchmarkError("Gain-only photometric candidate metadata was not preserved in the report")
 
         for sequence in manifest["sequences"]:
@@ -639,7 +646,7 @@ def self_test() -> None:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, destination)
         perfect_report = evaluate_dataset(dataset, perfect, temp / "perfect-report.json")
-        if perfect_report["aggregate"]["perfect_matches"] != 39:
+        if perfect_report["aggregate"]["perfect_matches"] != 42:
             raise BenchmarkError("Perfect candidate sanity check failed")
 
         source = safe_path(dataset, manifest["sequences"][0]["source_a"]["path"])
@@ -652,7 +659,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 15 scenes, 39 phases, CPU reference, photometric normalization candidates, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, CPU reference, flash-with-motion coverage, photometric normalization candidates, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:

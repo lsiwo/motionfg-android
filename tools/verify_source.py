@@ -697,7 +697,7 @@ if benchmark_tool.is_file():
     benchmark_source = benchmark_tool.read_text(encoding="utf-8")
     for required_token in ("def generate_dataset(", "def load_and_verify_dataset(",
                            "def image_metrics(", "def edge_mae(", "def evaluate_dataset(",
-                           "def self_test(", "sha256_file", "scene_cut", "occlusion_foreground"):
+                           "def self_test(", "sha256_file", "scene_cut", "occlusion_foreground", "flash_with_motion"):
         if required_token not in benchmark_source:
             fail(f"Golden-frame benchmark is missing required capability: {required_token}")
 

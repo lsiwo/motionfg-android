@@ -1,6 +1,6 @@
 # MotionFG Implementation Roadmap после baseline audit
 
-Версия: 0.5  
+Версия: 0.6  
 Дата: 6 декабря 2026 года  
 Working branch: research/dlss-reverse-engineering-2026-12-06
 
@@ -40,13 +40,13 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 ## Этап 1 — Golden-frame harness
 
-**Статус: v0.5 CPU-срез реализован; полный Gate 1 ещё открыт.**
+**Статус: v0.6 CPU-срез реализован; полный Gate 1 ещё открыт.**
 
 Реализовано:
 - `tools/motionfg_benchmark.py` с командами generate / verify / baseline / cpu-reference / evaluate / self-test;
 - CI report artifact с aggregate/per-scene JSON и manifest hash; итог CPU reference внесён в `BENCHMARK_RESULTS_2026-12-06.ru.md`;
 - отдельный experimental candidate `auto-mean-std`, нормализующий global luminance shift только на flow inputs; mean/std и gain-only experiment modes остаются offline-only; default production candidate остаётся без normalization;
-- 15 grayscale synthetic scenes, 39 фазовых reference images, timestamps и ground-truth параметры (translation, rotation, scale, HUD, particles, blur);
+- 16 grayscale synthetic scenes, 42 фазовых reference images, timestamps и ground-truth параметры (translation, rotation, scale, HUD, particles, blur, flash-with-motion);
 - SHA-256/path/dimension validation, MAE/RMSE/PSNR/global SSIM approximation/edge MAE;
 - nearest/blend controls, JSON report и подключённый CPU reference candidate на базе существующих `ReferenceMotionSolver` / `EngineFlowConsistency` / `EngineBidirectionalReconstruction`;
 - self-test включён в Linux/Windows verification; run 47578124313 прошёл обе платформы для CPU reference; run 47578473322 прошёл обе платформы и загрузил CPU/nearest/blend report artifacts.
