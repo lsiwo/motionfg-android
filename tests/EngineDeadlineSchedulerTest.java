@@ -99,7 +99,7 @@ final class EngineDeadlineSchedulerTest {
     private static void overflowMustFailClosed() {
         EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
         EngineDeadlineScheduler.Decision d = scheduler.plan(NOW, NOW + 16_000_000L,
-                FRAME_ARRIVAL, MAX_AGE, Long.MAX_VALUE / 2L,
+                FRAME_COPY_SUBMIT, MAX_AGE, Long.MAX_VALUE / 2L,
                 Long.MAX_VALUE / 2L, Long.MAX_VALUE / 2L,
                 0L, 0L, 2_000_000L);
         check(!d.syntheticAllowed()
@@ -116,9 +116,9 @@ final class EngineDeadlineSchedulerTest {
         check(first == second, "scheduler must reuse its decision object");
 
         expectFailure(() -> scheduler.plan(NOW, NOW + 10_000_000L,
-                FRAME_ARRIVAL, MAX_AGE, 0L, 1L, 1L, 0L, 0L, 1L));
+                FRAME_COPY_SUBMIT, MAX_AGE, 0L, 1L, 1L, 0L, 0L, 1L));
         expectFailure(() -> scheduler.plan(NOW, NOW + 10_000_000L,
-                FRAME_ARRIVAL, MAX_AGE, 1L, 1L, 1L, -1L, 0L, 1L));
+                FRAME_COPY_SUBMIT, MAX_AGE, 1L, 1L, 1L, -1L, 0L, 1L));
     }
 
 
@@ -127,7 +127,7 @@ final class EngineDeadlineSchedulerTest {
         model.configure(1920, 1080, 0, 1L);
         EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
         EngineDeadlineScheduler.Decision d = scheduler.planMeasured(NOW, NOW + 10_000_000L,
-                FRAME_ARRIVAL, MAX_AGE, model.estimate(), 2_000_000L, 2_000_000L);
+                FRAME_COPY_SUBMIT, MAX_AGE, model.estimate(), 2_000_000L, 2_000_000L);
         check(!d.syntheticAllowed()
                 && d.reason() == EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP,
                 "unwarmed GPU timing model must fail closed");
@@ -137,17 +137,17 @@ final class EngineDeadlineSchedulerTest {
         record(model, EngineGpuStageCostModel.RECONSTRUCTION, 1_000_000L);
         EngineGpuStageCostModel.Estimate costs = model.estimate();
         check(costs.ready(), "mandatory GPU pass measurements must warm the model");
-        d = scheduler.planMeasured(NOW, NOW + 9_000_000L, FRAME_ARRIVAL, MAX_AGE,
+        d = scheduler.planMeasured(NOW, NOW + 9_000_000L, FRAME_COPY_SUBMIT, MAX_AGE,
                 costs, 2_000_000L, 2_000_000L);
         check(d.syntheticAllowed() && !d.runFineRefinement() && !d.runHoleFill(),
                 "measured mandatory stages plus separate reserves should fit exactly");
         check(d.workDeadlineNanos() == NOW + 5_000_000L,
                 "work deadline must reserve both CPU submission and presentation time");
 
-        d = scheduler.planMeasured(NOW, NOW + 8_999_999L, FRAME_ARRIVAL, MAX_AGE,
+        d = scheduler.planMeasured(NOW, NOW + 8_999_999L, FRAME_COPY_SUBMIT, MAX_AGE,
                 costs, 2_000_000L, 2_000_000L);
         check(!d.syntheticAllowed(), "one nanosecond short must reject the measured plan");
-        expectFailure(() -> scheduler.planMeasured(NOW, NOW + 10_000_000L, FRAME_ARRIVAL, MAX_AGE,
+        expectFailure(() -> scheduler.planMeasured(NOW, NOW + 10_000_000L, FRAME_COPY_SUBMIT, MAX_AGE,
                 costs, 0L, 2_000_000L));
     }
 
@@ -163,7 +163,7 @@ final class EngineDeadlineSchedulerTest {
 
         EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
         EngineDeadlineScheduler.Decision decision = scheduler.planMeasured(
-                NOW, NOW + 6_500_002L, FRAME_ARRIVAL, MAX_AGE, costs, 2_000_000L, 2_000_000L);
+                NOW, NOW + 6_500_002L, FRAME_COPY_SUBMIT, MAX_AGE, costs, 2_000_000L, 2_000_000L);
         check(decision.syntheticAllowed()
                         && decision.reason() == EngineDeadlineScheduler.Reason.READY,
                 "aggregate cost plus both reserves should fit at the exact boundary");
@@ -172,7 +172,7 @@ final class EngineDeadlineSchedulerTest {
                 "aggregate pipeline duration must dominate the mandatory work estimate");
 
         decision = scheduler.planMeasured(
-                NOW, NOW + 6_500_001L, FRAME_ARRIVAL, MAX_AGE, costs, 2_000_000L, 2_000_000L);
+                NOW, NOW + 6_500_001L, FRAME_COPY_SUBMIT, MAX_AGE, costs, 2_000_000L, 2_000_000L);
         check(!decision.syntheticAllowed(),
                 "aggregate plan must reject a deadline one nanosecond too early");
     }
@@ -186,7 +186,7 @@ final class EngineDeadlineSchedulerTest {
     private static EngineDeadlineScheduler.Decision plan(EngineDeadlineScheduler scheduler,
             long deadline, long flow, long consistency, long reconstruction,
             long fine, long holeFill, long reserve) {
-        return scheduler.plan(NOW, deadline, FRAME_ARRIVAL, MAX_AGE, flow, consistency,
+        return scheduler.plan(NOW, deadline, FRAME_COPY_SUBMIT, MAX_AGE, flow, consistency,
                 reconstruction, fine, holeFill, reserve);
     }
 
