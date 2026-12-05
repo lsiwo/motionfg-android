@@ -170,8 +170,22 @@ public final class MotionFGBenchmarkCpuReference {
                     .append("\"forward_valid_tiles\":").append(forward.validTiles).append(',')
                     .append("\"confident_tiles\":").append(confidentTiles).append(',')
                     .append("\"consistency_mean_reliability\":").append(jsonNumber(meanConsistency)).append(',')
-                    .append("\"consistency_rejection_ratio\":").append(jsonNumber(rejectRatio))
-                    .append('}');
+                    .append("\"consistency_rejection_ratio\":").append(jsonNumber(rejectRatio)).append(',')
+                    .append("\"forward_tiles\":[");
+            for (int row = 0; row < gridHeight; row++) {
+                for (int column = 0; column < gridWidth; column++) {
+                    if (row != 0 || column != 0) flowDiagnostics.append(',');
+                    int tile = row * gridWidth + column;
+                    int centerX = Math.min(width - 1, column * tileSize + tileSize / 2);
+                    int centerY = Math.min(height - 1, row * tileSize + tileSize / 2);
+                    flowDiagnostics.append('[').append(centerX).append(',')
+                            .append(centerY).append(',')
+                            .append(jsonNumber(forwardX[tile])).append(',')
+                            .append(jsonNumber(forwardY[tile])).append(',')
+                            .append(jsonNumber(forwardConfidence[tile])).append(']');
+                }
+            }
+            flowDiagnostics.append("]}");
 
             float[] rgbA = grayscaleToRgb(frameA.pixels);
             float[] rgbB = grayscaleToRgb(frameB.pixels);
