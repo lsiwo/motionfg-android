@@ -10,7 +10,7 @@
 | DLSS 3.5 | Ray Reconstruction publicly introduced for ray-traced image reconstruction/denoising | CONFIRMED at product level; exact resource contract is versioned |
 | DLSS 4 | Multi Frame Generation and Transformer SR model announced; MFG support is hardware/configuration-specific | CONFIRMED at product level |
 | DLSS 4.5 (2026-01-14) | Second-generation Transformer SR and Dynamic MFG announced | CONFIRMED: NVIDIA Developer Blog [S08] |
-| Streamline SDK 2.14.16 | Current source baseline identified by official Streamline release page, tag v2.14.16 / commit prefix 625db07 | CONFIRMED: [S02]; full SHA and per-guide tag headers still to archive |
+| Streamline SDK 2.14.16 | Current source baseline identified by official Streamline release page, tag v2.14.16 / commit 625db07d4bca5abc67d781c42af7e7fb0761f1b6 | CONFIRMED: [S02]; full SHA and v2.14.16 headers verified |
 | DLSS 5 (2026-09-01) | Separate 3D-guided neural-rendering stage described in NVIDIA ADLR research page | CONFIRMED: [S07] |
 
 ## Versioning rules
