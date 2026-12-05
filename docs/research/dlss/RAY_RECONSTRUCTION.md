@@ -15,6 +15,26 @@ The research dossier should distinguish:
 - optional specialized guides (specular/transparency/SSS/DoF) only when exact guide/header confirms them;
 - temporal state and reset semantics.
 
+## Exact public buffer contract — Streamline v2.14.16, section 4.1
+
+The pinned guide lists these resources [S05]:
+
+| Resource | Tag | Public requirement |
+|---|---|---|
+| Diffuse albedo | kBufferTypeAlbedo | Standard 3-channel input-resolution format; linear, not sRGB |
+| Specular albedo | kBufferTypeSpecularAlbedo | Standard 3-channel input-resolution format; linear, not sRGB |
+| Normals | kBufferTypeNormals or kBufferTypeNormalRoughness | Normalized view-space or world-space; RGB_F16 or RGB_F32 at input resolution |
+| Roughness | kBufferTypeRoughness or kBufferTypeNormalRoughness | Linear; standalone single-channel encouraged, or packed into normal alpha when normalRoughnessMode=ePacked |
+| Noisy RT color | kBufferTypeScalingInputColor | Standard 3-channel input-resolution format |
+| Motion vectors | kBufferTypeMotionVectors | Dense camera + dynamic-object field; RG16_FLOAT or RG32_FLOAT at input resolution |
+| Depth | kBufferTypeLinearDepth or kBufferTypeDepth | Same depth data used to generate MVs; view-space linear or hardware depth; one-channel/depth-stencil at input resolution |
+| Specular motion vectors | kBufferTypeSpecularMotionVectors | Dense reflected-geometry motion vectors; RG16_FLOAT or RG32_FLOAT at input resolution |
+| Specular hit distance | kBufferTypeSpecularHitDistance | World-space ray-origin-to-hit distance; only needed if specular MVs are not supplied; requires world/view and view/clip matrices |
+| Transparency overlay (optional) | kBufferTypeTransparencyLayer / kBufferTypeTransparencyLayerOpacity | Premultiplied RGBA with alpha blend factor, or separate 3-channel color and opacity inputs |
+| Color before transparency (optional) | kBufferTypeColorBeforeTransparency | Snapshot of noisy color before transparency; same format as noisy color input |
+
+The guide also requires the normal/roughness packing mode to match the supplied resources. These public tags and formats describe the renderer integration boundary, not the model's internal tensors. Do not generalize this list to other SDK versions without rechecking the guide and headers.
+
 ## What is not public
 Do not infer network architecture, internal feature tensors, denoiser internals, training data or exact weights from the integration contract. A guide buffer being accepted does not reveal the full model's internal representation.
 
