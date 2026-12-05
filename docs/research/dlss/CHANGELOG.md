@@ -6,4 +6,6 @@
 - Split SR/DLAA, FG/MFG, RR, Reflex and DLSS 5 into separate guides.
 - Added taxonomy, selective version history, consolidated input/output contracts, Android feasibility, behavior atlas, independent design and learning checks.
 - Marked black-box RTX A/B, full tag-level header audit, full historical version timeline, automated learning-check runner and physical Android GPU validation as open.
-- Pinned Streamline v2.14.16 to full commit 625db07d4bca5abc67d781c42af7e7fb0761f1b6 and recorded guide/header blob IDs.\n- Expanded Ray Reconstruction guide with the exact public resource list, formats and optional transparency inputs from section 4.1.\n- No production code, renderer, main branch or release changed in this knowledge-pack step.
+- Pinned Streamline v2.14.16 to full commit 625db07d4bca5abc67d781c42af7e7fb0761f1b6 and recorded guide/header blob IDs.
+- Expanded Ray Reconstruction guide with the exact public resource list, formats and optional transparency inputs from section 4.1.
+- No production code, renderer, main branch or release changed in this knowledge-pack step.
