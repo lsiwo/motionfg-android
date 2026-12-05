@@ -422,10 +422,14 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
         ]
         expected_frames = 0
         for sequence in sequences:
+            ground_truth = sequence.get("ground_truth", {})
             command.extend([
                 str(sequence["width"]), str(sequence["height"]),
+                sequence["sequence_id"],
                 sequence["source_a"]["path"], sequence["source_b"]["path"],
                 str(len(sequence["phases"])),
+                str(ground_truth["dx"]) if "dx" in ground_truth else "none",
+                str(ground_truth["dy"]) if "dy" in ground_truth else "none",
             ])
             for phase in sequence["phases"]:
                 command.extend([str(phase["phase"]), phase["candidate_path"]])
@@ -446,8 +450,19 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
         normalized_pairs = int(normalized_match.group(1))
         if photometric_mode == "auto-mean-std" and normalized_pairs < 1:
             raise BenchmarkError("Photometric normalization experiment did not activate on any synthetic pair")
+        diagnostics_path = output / "flow-diagnostics.json"
+        if not diagnostics_path.is_file():
+            raise BenchmarkError("CPU reference adapter did not write flow-diagnostics.json")
+        try:
+            flow_diagnostics = json.loads(diagnostics_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise BenchmarkError("Could not parse CPU flow diagnostics") from exc
+        diagnostic_sequences = flow_diagnostics.get("sequences")
+        if not isinstance(diagnostic_sequences, list) or len(diagnostic_sequences) != len(sequences):
+            raise BenchmarkError("Flow diagnostics sequence count does not match the dataset")
         metadata = {
             "candidate": "motionfg-cpu-reference",
+            "flow_diagnostics": diagnostic_sequences,
             "photometric_mode": photometric_mode,
             "normalized_pairs": normalized_pairs,
             "eligible_pairs": len(sequences),
@@ -614,6 +629,12 @@ def self_test() -> None:
         cpu_report = evaluate_dataset(dataset, cpu_reference, temp / "cpu-reference-report.json")
         if cpu_report["aggregate"]["image_count"] != 42:
             raise BenchmarkError("CPU reference candidate evaluation count mismatch")
+        diagnostics = cpu_report["candidate_metadata"]["flow_diagnostics"]
+        moving_flash = next((item for item in diagnostics if item["sequence_id"] == "flash_with_motion"), None)
+        if moving_flash is None or moving_flash["expected_dx"] != 6.0 or moving_flash["expected_dy"] != -2.0:
+            raise BenchmarkError("Flow diagnostics are missing flash-with-motion ground truth")
+        if moving_flash["forward_mean_epe_px"] is None or moving_flash["confident_tiles"] < 1:
+            raise BenchmarkError("Flow diagnostics did not produce EPE for flash-with-motion")
 
         normalized_count = render_cpu_reference(
             dataset, cpu_photometric, 8, 3, 32, "auto-mean-std")

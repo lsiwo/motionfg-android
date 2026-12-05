@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
 
 /**
  * Offline adapter that exercises MotionFG's existing deterministic CPU reference
@@ -49,13 +50,21 @@ public final class MotionFGBenchmarkCpuReference {
         int cursor = 7;
         int renderedFrames = 0;
         int normalizedPairs = 0;
+        int diagnosticCount = 0;
+        StringBuilder flowDiagnostics = new StringBuilder("{\"schema_version\":1,\"sequences\":[");
         for (int sequenceIndex = 0; sequenceIndex < sequenceCount; sequenceIndex++) {
-            requireArguments(args, cursor, 5);
+            requireArguments(args, cursor, 8);
             int width = positive(args[cursor++], "width");
             int height = positive(args[cursor++], "height");
+            String sequenceId = args[cursor++];
+            if (!sequenceId.matches("[A-Za-z0-9_-]+")) {
+                throw new IllegalArgumentException("Invalid benchmark sequence ID");
+            }
             String sourceARelative = args[cursor++];
             String sourceBRelative = args[cursor++];
             int phaseCount = positive(args[cursor++], "phaseCount");
+            float expectedDx = parseOptionalFloat(args[cursor++], "expectedDx");
+            float expectedDy = parseOptionalFloat(args[cursor++], "expectedDy");
             requireArguments(args, cursor, phaseCount * 2);
 
             PgmFrame frameA = readPgm(resolveSafe(datasetRoot, sourceARelative));
@@ -121,6 +130,49 @@ public final class MotionFGBenchmarkCpuReference {
                     width, height, tileSize,
                     backwardX, backwardY, backwardConfidence,
                     forwardX, forwardY, forwardConfidence);
+            double flowSumX = 0.0;
+            double flowSumY = 0.0;
+            double flowEpeSum = 0.0;
+            int confidentTiles = 0;
+            double consistencySum = 0.0;
+            int rejectedTiles = 0;
+            for (int tile = 0; tile < cells; tile++) {
+                if (forwardConfidence[tile] > 0.0f) {
+                    flowSumX += forwardX[tile];
+                    flowSumY += forwardY[tile];
+                    if (Float.isFinite(expectedDx) && Float.isFinite(expectedDy)) {
+                        flowEpeSum += Math.hypot(
+                                forwardX[tile] - expectedDx,
+                                forwardY[tile] - expectedDy);
+                    }
+                    confidentTiles++;
+                }
+                consistencySum += consistencyA.reliability[tile];
+                if (consistencyA.rejected[tile]) rejectedTiles++;
+            }
+            double meanFlowX = confidentTiles == 0 ? Double.NaN : flowSumX / confidentTiles;
+            double meanFlowY = confidentTiles == 0 ? Double.NaN : flowSumY / confidentTiles;
+            double meanFlowEpe = confidentTiles == 0
+                    || !Float.isFinite(expectedDx) || !Float.isFinite(expectedDy)
+                    ? Double.NaN : flowEpeSum / confidentTiles;
+            double meanConsistency = cells == 0 ? Double.NaN : consistencySum / cells;
+            double rejectRatio = cells == 0 ? Double.NaN : (double) rejectedTiles / cells;
+            if (diagnosticCount++ > 0) flowDiagnostics.append(',');
+            flowDiagnostics.append("{")
+                    .append("\"sequence_id\":\"").append(sequenceId).append("\",")
+                    .append("\"expected_dx\":").append(jsonNumber(expectedDx)).append(',')
+                    .append("\"expected_dy\":").append(jsonNumber(expectedDy)).append(',')
+                    .append("\"forward_mean_dx\":").append(jsonNumber(meanFlowX)).append(',')
+                    .append("\"forward_mean_dy\":").append(jsonNumber(meanFlowY)).append(',')
+                    .append("\"forward_mean_epe_px\":").append(jsonNumber(meanFlowEpe)).append(',')
+                    .append("\"forward_mean_confidence\":").append(jsonNumber(forward.meanConfidence)).append(',')
+                    .append("\"forward_mean_best_cost\":").append(jsonNumber(forward.meanBestCost)).append(',')
+                    .append("\"forward_valid_tiles\":").append(forward.validTiles).append(',')
+                    .append("\"confident_tiles\":").append(confidentTiles).append(',')
+                    .append("\"consistency_mean_reliability\":").append(jsonNumber(meanConsistency)).append(',')
+                    .append("\"consistency_rejection_ratio\":").append(jsonNumber(rejectRatio))
+                    .append('}');
+
             float[] rgbA = grayscaleToRgb(frameA.pixels);
             float[] rgbB = grayscaleToRgb(frameB.pixels);
 
@@ -141,8 +193,12 @@ public final class MotionFGBenchmarkCpuReference {
         if (cursor != args.length) {
             throw new IllegalArgumentException("Unexpected trailing arguments");
         }
+        flowDiagnostics.append("]}\\n");
+        Path diagnosticsPath = resolveSafe(outputRoot, "flow-diagnostics.json");
+        writeUtf8(diagnosticsPath, flowDiagnostics.toString());
         System.out.println("CPU reference candidate rendered " + renderedFrames
                 + " frames; normalized_pairs=" + normalizedPairs
+                + "; flow_diagnostics=" + diagnosticCount
                 + "; photometric_mode=" + photometricMode + ".");
     }
 
@@ -214,6 +270,27 @@ public final class MotionFGBenchmarkCpuReference {
         }
         return scaled;
     }
+
+
+    private static float parseOptionalFloat(String value, String name) {
+        if ("none".equals(value)) return Float.NaN;
+        float parsed = Float.parseFloat(value);
+        if (!Float.isFinite(parsed)) {
+            throw new IllegalArgumentException(name + " must be finite or none");
+        }
+        return parsed;
+    }
+
+    private static String jsonNumber(double value) {
+        return Double.isFinite(value)
+                ? String.format(Locale.ROOT, "%.6f", value) : "null";
+    }
+
+    private static void writeUtf8(Path path, String content) throws IOException {
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, content, StandardCharsets.UTF_8);
+    }
+
 
     private static float[] grayscaleToRgb(byte[] pixels) {
         float[] rgb = new float[pixels.length * 3];
