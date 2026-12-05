@@ -68,7 +68,7 @@ The reconstruction owner receives frame A/B, forward/backward level-zero flow, t
 - If timer queries are unavailable, aggregate calibration uses GLES 3.0 sync objects polled with timeout zero on later frame boundaries.
 - The rolling model uses up to 31 samples per stage, requires at least 8 samples, selects a conservative p95 sample and adds 25% headroom.
 - Geometry, output format or EGL context-generation changes invalidate measurements.
-- The scheduler rejects cold cost models, invalid/future app-side frame-arrival times, stale arrivals, expired deadlines, and mandatory work that cannot fit.
+- The scheduler rejects cold cost models, invalid/future GL copy-submit times, stale queued copy submissions, expired deadlines, and mandatory work that cannot fit.
 - Optional fine refinement and hole-fill are admitted only from remaining time.
 - The pipeline checks the absolute presentation deadline again after submitting GPU work; a late result is not marked ready.
 
@@ -136,15 +136,15 @@ These are audit hypotheses, not defect reports:
 
 - SurfaceTexture is latched with updateTexImage(); GlVideo.latch() returns SurfaceTexture.getTimestamp().
 - FramePacer receives that SurfaceTexture timestamp as the source/content timeline timestamp.
-- After the frame is copied from the external texture into a color slot, GlVideo.capture() records frameArrivalNs[slot] = System.nanoTime().
-- The experimental deadline gate receives the minimum app-side frame-arrival time of the two source slots. The parameter is now explicitly named frameArrival/oldestFrameArrival; this is not the producer timestamp and does not measure pre-latch BufferQueue age.
+- After issuing the external-to-color conversion draw call with glDrawArrays(), GlVideo.capture() records frameCopySubmitNs[slot] = System.nanoTime(); GPU completion is not implied.
+- The experimental freshness gate receives the minimum CPU timestamp recorded immediately after each external-to-color copy draw call is submitted. The parameter is now explicitly named frameCopySubmit/oldestFrameCopySubmit; this is neither the producer timestamp nor GPU copy completion and does not measure pre-latch BufferQueue age.
 - MotionEngine.drawTick(now) now derives one absolute deadline from the scheduled tick using FrameDeadlinePolicy.nextPresentationDeadline(now, effectiveTargetFps()) before the optional motion-estimation submission. The same value is passed through present() into gpu.output().
 - In adaptive mode, now is Choreographer.FrameCallback.frameTimeNanos; in free mode it is System.nanoTime(). The generation deadline is no longer restarted immediately before gpu.output().
 - The GL render path rechecks frame-arrival age and completion deadline after GPU submissions before declaring the experimental output ready.
 
-### Finding T-01 — application-arrival freshness is narrower than end-to-end freshness
+### Finding T-01 — GL copy-submit freshness is narrower than end-to-end freshness
 
-This is a confirmed semantic limitation in the current admission gate, not a confirmed visual defect. The freshness value used by the experimental pipeline is recorded after the image has been copied into an app-owned GL texture. A frame delayed in the producer/BufferQueue before SurfaceTexture latch is therefore not aged during that part of its lifecycle.
+This is a confirmed semantic limitation in the current admission gate, not a confirmed visual defect. The freshness value used by the experimental pipeline is recorded immediately after the CPU submits the external-to-color conversion draw call. A frame delayed in the producer/BufferQueue before SurfaceTexture latch, or a copy command still waiting in the GPU queue, is therefore not aged during that part of its lifecycle.
 
 **Test still required:** inject/observe controlled producer cadence and queue delay; log producer/SurfaceTexture timestamp, callback arrival, latch start/end, copy completion, pair age at synthesis start, and actual swap. Before subtracting producer timestamp from System.nanoTime, verify that the concrete VirtualDisplay implementation exposes a compatible monotonic timebase. SurfaceTexture timestamps are source-dependent and should not be assumed comparable across instances or process runs.
 
@@ -158,7 +158,7 @@ The previous implementation started the generation window at presentStartedNs + 
 
 - FrameDeadlinePolicyTest.java validates 60/120 Hz periods, minimum target cadence, delayed-work non-extension, and overflow handling.
 - FrameDeadlineAnchorSourceSmokeTest.py verifies that drawTick computes the deadline before motion estimation and forwards the same value through both present() paths.
-- EngineDeadlineSchedulerTest.java now describes its freshness input as app-side frame arrival rather than producer source time.
+- EngineDeadlineSchedulerTest.java now describes its freshness input as GL copy-submit time rather than producer source time.
 - The tests were integrated into verify.sh. Passing them locally/through CI must be confirmed separately from physical device behavior.
 
 ### Updated priority
