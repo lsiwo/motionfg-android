@@ -1,5 +1,10 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v0.3
+
+- Added primary-paper comparison of RAFT, RIFE, Softmax Splatting and DAIN; explicitly documented that no pretrained models, code or weights were integrated.
+- Added source IDs S15–S18 and four learning-check questions that distinguish optical-flow estimation from full interpolation and DLSS renderer contracts.
+
 ## 2026-12-06 — v0.2
 
 - Pinned Streamline SDK v2.14.16 to full commit 625db07d4bca5abc67d781c42af7e7fb0761f1b6; recorded guide and header blob IDs and the source license notes.
