@@ -180,8 +180,9 @@ See [MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md](MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md) f
 - The capture route is `MediaProjection → VirtualDisplay → Surface → SurfaceTexture → external OES texture`; this app path does not use CPU `ImageReader` readback as its primary capture route.
 - Source/content time comes from `SurfaceTexture.getTimestamp()`.
 - Local arrival time is recorded after the external-to-color copy draw is submitted.
-- Adaptive pair creation checks content-clock expiration and local pending-arrival age.
-- Non-adaptive pair creation checks source timestamp continuity but has no corresponding local pending-arrival age gate.
+- Adaptive pair creation checks content-clock expiration; both adaptive and non-adaptive paths now share a local pending-arrival age gate.
+- The prior adaptive comparison of local `now` against the absolute SurfaceTexture source timestamp was removed because Android does not guarantee a common zero point for every source/OEM.
+- A stale non-adaptive pair is reduced to factor 1 and presented as a genuine source frame, so optical-flow estimation is skipped.
 
 **HYPOTHESIS T-03 — ordinary mode may admit a delayed pending pair.** This is not a confirmed user-visible defect. It depends on a stale pending slot remaining available after a scheduler/worker delay. The local arrival stamp is recorded after latch, so it cannot detect age accumulated before SurfaceTexture delivery.
 
@@ -192,3 +193,6 @@ Do not compare `SurfaceTexture.getTimestamp()` directly against `System.nanoTime
 Add diagnostic-only local timestamps around callback, latch, copy submit, pair start, tick/deadline and swap; keep source timestamp in a separate field until clock-domain validation. Correlate logs with Android Perfetto FrameTimeline. If ordinary mode is confirmed to start stale pending pairs, add one shared, tested stale-source policy to both schedulers. Do not globally increase flow search radius before this trace.
 
 Detailed procedures and acceptance criteria are in [MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md](MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md), updated with the additional stale-pair and Perfetto protocol.
+
+
+**Implementation update:** `SourceFrameStalenessPolicy` is now covered by `SourceFrameStalenessPolicyTest`, and both scheduler paths have stale-source regression cases. These host-side checks are integrated into `verify.sh`; execution on the branch still requires CI or a local checkout.
