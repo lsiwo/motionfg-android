@@ -156,3 +156,59 @@ Do not enable either photometric normalizer in the production GLES path. The evi
 4. a flash-with-motion detector that distinguishes global photometric shift from genuine displacement.
 
 No renderer or shader was changed in v0.7. These remain synthetic grayscale CPU diagnostics, not Adreno/Mali performance measurements or a DLSS-equivalence result.
+
+
+## Parameter sweep v0.8 — patch radius, search bound and tile size
+
+CI: [run 47582511782](https://github.com/lsiwo/motionfg-android/actions/runs/47582511782), Linux and Windows **success**.  
+Commit with sweep profiles: `849499bd229e315f0ec2f80e123bf558f4e0bb29`; artifact-path fix: `77c0e3cc4032c957c781fe9e2bf56f92d9badd23`.  
+Generator: `motionfg-golden-v0.4`. Manifest SHA-256: `d7fdfa51eded094f5c31e9c50542bae71a89397371cee573ec5f8f589baf363e`.  
+Each candidate rendered the same 42 eligible phases and was evaluated against the same manifest references.
+
+### Profiles
+
+| Candidate | Tile / patch radius / max displacement | MAE ↓ | RMSE ↓ | PSNR ↑ | Global SSIM ↑ | Edge MAE ↓ |
+|---|---:|---:|---:|---:|---:|---:|
+| Default CPU reference | 8 / 3 / 32 | 45.4016 | 57.4335 | 17.3555 | 0.36218 | 58.5028 |
+| Larger patch | 8 / 5 / 32 | **42.1544** | **54.9700** | **18.4050** | **0.39997** | **53.9524** |
+| Wider search | 8 / 3 / 48 | 46.0102 | 58.0171 | 17.2957 | 0.35585 | 59.3507 |
+| Coarser grid | 16 / 4 / 48 | 46.7245 | 58.5634 | 17.6341 | 0.34905 | 60.2393 |
+| Blend control | — | 43.3626 | 53.5154 | 15.2625 | 0.29589 | 57.4729 |
+
+The larger-patch profile reduces aggregate MAE by about **7.15%** versus the default CPU reference and improves the whole-image global SSIM approximation and edge MAE. It is the strongest profile on these aggregate image metrics, and its MAE is also lower than the simple blend control. The wider-search and coarser-grid profiles regress aggregate MAE and edge MAE.
+
+### Per-scene MAE
+
+| Scene | Default | Larger patch | Wider search | Coarser grid |
+|---|---:|---:|---:|---:|
+| Integer translation | 27.345 | 35.287 | 26.198 | 35.600 |
+| Subpixel translation | 59.921 | 59.921 | 59.921 | 59.921 |
+| Diagonal translation | 74.134 | 71.992 | 74.134 | 74.134 |
+| Variable interval | 69.487 | 47.534 | 72.452 | 75.730 |
+| HUD over motion | 57.536 | 34.106 | 63.703 | 61.031 |
+| Foreground occlusion | 62.646 | 57.052 | 62.646 | 62.646 |
+| Rotation | 57.585 | 58.209 | 57.724 | 58.209 |
+| Scale | 53.611 | 54.007 | 54.007 | 54.007 |
+| Transparent particles | 42.668 | 42.668 | 42.668 | 42.668 |
+| Motion blur | 52.607 | 52.110 | 52.607 | 52.607 |
+| Flash | 16.265 | 16.265 | 16.265 | 16.265 |
+| Flash + translation | 60.517 | 60.517 | 60.517 | 60.517 |
+
+### Flow diagnostic on flash + translation
+
+| Candidate | Mean dx/dy | EPE px ↓ | Confidence ↑ | Consistency rejection ↓ |
+|---|---:|---:|---:|---:|
+| Default | -2.921 / 4.913 | 27.392 | 0.0357 | 100% |
+| Larger patch | 0.288 / -9.780 | 25.534 | 0.0262 | 100% |
+| Wider search | -11.077 / 17.497 | 39.073 | 0.0357 | 100% |
+| Coarser grid | -8.964 / 17.526 | 38.465 | 0.0306 | 100% |
+
+### Interpretation and decision
+
+- The larger patch is a promising **scene-dependent experimental profile**: it helps variable-interval, HUD-over-motion and occlusion MAE in this synthetic set, but worsens integer-translation MAE and does not change subpixel or flash-with-motion reconstruction.
+- Wider search is not beneficial in this run; increasing the displacement bound to 48 px causes severe vector errors on flash-with-motion and no aggregate gain.
+- Coarser 16 px tiles lose spatial detail and perform worst overall.
+- All three profiles still have 100% forward consistency rejection on flash-with-motion. Larger patches do not solve the combined photometric/motion failure.
+- **No profile is promoted to production.** A possible next step is a confidence-aware profile selection experiment, but it must be evaluated against the full scene matrix and must preserve integer translation as a regression guard.
+
+These are CPU synthetic grayscale quality measurements. They are not production GLES output, FPS, latency, thermal, power or physical-device performance measurements.

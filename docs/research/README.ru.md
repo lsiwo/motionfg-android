@@ -28,7 +28,7 @@
 | Публичные контракты DLSS SR / FG / MFG / Reflex | Исследованы по официальным источникам |
 | Reverse Engineering Dossier и Contract Matrix | Черновик v0.1 подготовлен |
 | RTX black-box A/B эксперименты | Не проводились в этой среде |
-| Runnable golden-frame harness | CPU v0.8: 16 сцен / 42 фазы, CPU reference, flow EPE/confidence/consistency diagnostics и mean/std/gain-only ablations; v0.7 flow diagnostics passed Linux/Windows run 47581232593; v0.8 adds parameter sweep and awaits CI; GLES capture adapter/device metrics remain open |
+| Runnable golden-frame harness | CPU v0.8: 16 сцен / 42 фазы, CPU reference, flow EPE/confidence/consistency diagnostics и mean/std/gain-only ablations; v0.7 flow diagnostics passed Linux/Windows run 47581232593; v0.8 parameter sweep passed Linux/Windows run 47582511782; GLES capture adapter/device metrics remain open |
 | Физическая проверка Adreno / Mali | Не проводилась в этой среде |
 | Массовая замена алгоритмов | Не начиналась и запрещена до закрытия gate 0A |
 
