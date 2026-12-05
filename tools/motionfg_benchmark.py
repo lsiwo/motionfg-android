@@ -862,8 +862,11 @@ def self_test() -> None:
             sequence_by_scene["occlusion_foreground"], 2.0, 18.0)
         if background_target != (3.0, 1.0, 0):
             raise BenchmarkError("Occlusion-scene background motion ground truth is incorrect")
+        occlusion_sequence = sequence_by_scene["occlusion_foreground"]
+        occlusion_background_x = 8.0 + max(
+            5.0, float(occlusion_sequence["width"] // 5)) + 2.0
         occluded_target = analytic_flow_pixel_target(
-            sequence_by_scene["occlusion_foreground"], 29.0, 18.0)
+            occlusion_sequence, occlusion_background_x, 18.0)
         if occluded_target is not None:
             raise BenchmarkError("Background pixels occluded in the destination were not masked")
         if analytic_flow_pixel_target(
