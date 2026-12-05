@@ -33,5 +33,16 @@ Optional developer-integrated interface that can provide renderer color/depth/MV
 ## Backend rule
 Keep GLES 3.0 fallback. Add a backend only behind a narrow interface with runtime capability probe, allocation/interop test, deterministic output test and measured quality/latency/memory/energy benefit. Snapdragon/QNN is an optional vendor path, never a universal requirement.
 
+## Related academic methods — comparison only, not integration
+
+| Method | Primary contribution | Difference from DLSS public contract | MotionFG relevance / decision |
+|---|---|---|---|
+| RAFT (ECCV 2020) [S15] | Optical-flow estimator using per-pixel features, multi-scale all-pairs 4D correlation volumes and recurrent updates | Flow estimator only; does not define game-engine buffers, temporal reconstruction contract, frame presentation or DLSS neural renderer | Useful reference for correspondence quality/cost trade-off; no model/runtime integration authorized |
+| RIFE (ECCV 2022) [S16] | IFNet predicts intermediate flows end-to-end; temporal encoding supports arbitrary timestep | Complete VFI research method, not DLSS; paper's performance claims are benchmark/hardware-specific and do not transfer to Android | Compare design ideas and latency methodology only; no pretrained model integration |
+| Softmax Splatting (CVPR 2020) [S17] | Forward warping with softmax importance to resolve many-to-one pixel collisions, followed by synthesis | A differentiable warping/synthesis method, not DLSS SR/FG implementation | Candidate reference for occlusion/collision handling; evaluate only after deterministic baseline and resource budget |
+| DAIN (CVPR 2019) [S18] | Depth-aware flow projection to prioritize nearer surfaces under occlusion | Requires depth cues and is not an engine-level DLSS resource contract | Illustrates why depth helps visibility ordering; MediaProjection lacks true depth |
+
+These papers are independent research references. Their reported FPS, PSNR, SSIM, model size and hardware results are not MotionFG estimates. Their public code/model repositories have separate licenses and dependencies; no code or weights are copied or integrated in this step.
+
 ## Acceptance
 No algorithm promotion based on attractive still images alone. Require deterministic scene suite, p50/p95/p99 latency, cadence variance, missed-deadline rate, memory and thermal runs on target devices. Keep all experimental profiles offline until they pass gates.
