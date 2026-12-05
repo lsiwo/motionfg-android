@@ -849,6 +849,29 @@ def self_test() -> None:
                     "transparent_particles", "motion_blur", "flash_with_motion"}
         if not required.issubset({item["scene"] for item in checked["sequences"]}):
             raise BenchmarkError("Synthetic scene coverage is incomplete")
+        sequence_by_scene = {item["scene"]: item for item in checked["sequences"]}
+        integer_target = analytic_flow_pixel_target(
+            sequence_by_scene["translation_integer"], 20.0, 15.0)
+        if integer_target != (8.0, -4.0, 0):
+            raise BenchmarkError("Integer-translation pixel ground truth is incorrect")
+        foreground_target = analytic_flow_pixel_target(
+            sequence_by_scene["occlusion_foreground"], 10.0, 18.0)
+        if foreground_target != (14.0, 0.0, 1):
+            raise BenchmarkError("Independent foreground motion ground truth is incorrect")
+        background_target = analytic_flow_pixel_target(
+            sequence_by_scene["occlusion_foreground"], 2.0, 18.0)
+        if background_target != (3.0, 1.0, 0):
+            raise BenchmarkError("Occlusion-scene background motion ground truth is incorrect")
+        occluded_target = analytic_flow_pixel_target(
+            sequence_by_scene["occlusion_foreground"], 19.0, 18.0)
+        if occluded_target is not None:
+            raise BenchmarkError("Background pixels occluded in the destination were not masked")
+        if analytic_flow_pixel_target(
+                sequence_by_scene["hud_over_motion"], 5.0, 5.0) is not None:
+            raise BenchmarkError("Static HUD pixels were not excluded from scene-flow ground truth")
+        if analytic_flow_pixel_target(
+                sequence_by_scene["transparent_particles"], 12.0, 11.0) is not None:
+            raise BenchmarkError("Transparent-particle pixels were not excluded from scene-flow ground truth")
         if render_baseline(dataset, nearest, "nearest") != 42:
             raise BenchmarkError("Expected 42 nearest-control candidate phase images")
         baseline = evaluate_dataset(dataset, nearest, temp / "nearest-report.json")
