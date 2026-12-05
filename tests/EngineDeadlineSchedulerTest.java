@@ -92,7 +92,7 @@ final class EngineDeadlineSchedulerTest {
         d = scheduler.plan(NOW, NOW + 20_000_000L,
                 0L, MAX_AGE, 1L, 1L, 1L, 0L, 0L, 1L);
         check(!d.syntheticAllowed()
-                && d.reason() == EngineDeadlineScheduler.Reason.INVALID_SOURCE_TIMESTAMP,
+                && d.reason() == EngineDeadlineScheduler.Reason.INVALID_FRAME_COPY_SUBMIT_TIME,
                 "missing GL copy-submit time must fail closed");
     }
 
