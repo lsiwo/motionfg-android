@@ -12,6 +12,11 @@ verify_ps1 = (ROOT / "tools/verify.ps1").read_text(encoding="utf-8")
 
 required = (
     "GL_PIXEL_PACK_BUFFER",
+    "GL_DRAW_FRAMEBUFFER_BINDING",
+    "GL_READ_FRAMEBUFFER_BINDING",
+    "GL_PACK_ROW_LENGTH",
+    "GL_PACK_SKIP_ROWS",
+    "GL_PACK_SKIP_PIXELS",
     "GL_STREAM_READ",
     "glReadPixels(0, 0, width, height, GL_RGBA, format.type, 0)",
     "glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)",
