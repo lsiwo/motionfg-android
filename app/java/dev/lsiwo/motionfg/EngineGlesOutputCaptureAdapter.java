@@ -173,22 +173,23 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
             glReadPixels(0, 0, width, height, GL_RGBA, format.type, 0);
             GlContext.checkGlError(glGetError(), "asynchronous output texture readback");
+            // The PBO is now owned by the GPU even if fence creation fails. Keep
+            // this slot unavailable until a fence signals or close drains the error path.
+            slot.width = width;
+            slot.height = height;
+            slot.frameIndex = frameIndex;
+            slot.sourceTimestampNs = sourceTimestampNs;
+            slot.inFlight = true;
 
             fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
             if (fence == 0L) {
                 GlContext.checkGlError(glGetError(), "output capture fence creation");
                 throw new IllegalStateException("Could not create output capture fence");
             }
+            slot.fence = fence;
+            fence = 0L;
             glFlush();
             GlContext.checkGlError(glGetError(), "output capture command flush");
-
-            slot.width = width;
-            slot.height = height;
-            slot.frameIndex = frameIndex;
-            slot.sourceTimestampNs = sourceTimestampNs;
-            slot.fence = fence;
-            slot.inFlight = true;
-            fence = 0L;
             return true;
         } finally {
             if (fence != 0L && !context.isContextLost()) glDeleteSync(fence);
@@ -216,12 +217,12 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 if (wait == GL_TIMEOUT_EXPIRED) continue;
                 if (wait == GL_WAIT_FAILED) {
                     GlContext.checkGlError(glGetError(), "output capture fence polling");
-                    discardSlot(slot);
+                    slot.fence = 0L;
                     droppedSamples++;
                     continue;
                 }
                 if (wait != GL_ALREADY_SIGNALED && wait != GL_CONDITION_SATISFIED) {
-                    discardSlot(slot);
+                    releaseSlot(slot);
                     droppedSamples++;
                     continue;
                 }
@@ -284,14 +285,6 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
         return null;
     }
 
-    private void discardSlot(Slot slot) {
-        if (slot.fence != 0L && !context.isContextLost()) {
-            glDeleteSync(slot.fence);
-            GlContext.checkGlError(glGetError(), "output capture discarded fence cleanup");
-        }
-        slot.fence = 0L;
-        slot.inFlight = false;
-    }
 
     private void releaseSlot(Slot slot) {
         if (slot.fence != 0L) {
@@ -323,13 +316,21 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             slot.fence = 0L;
             slot.inFlight = false;
         }
+        boolean uncertainReadback = false;
+        for (Slot slot : slots) {
+            if (slot.inFlight && slot.fence == 0L) uncertainReadback = true;
+        }
+        if (uncertainReadback) {
+            // Error-path drain only: never called from submitTexture() or pollCompleted().
+            glFinish();
+            GlContext.checkGlError(glGetError(), "output capture uncertain PBO drain");
+        }
         int[] buffers = new int[slots.length];
         for (int i = 0; i < slots.length; i++) buffers[i] = slots[i].pbo;
         glDeleteBuffers(slots.length, buffers, 0);
         int[] handle = {framebuffer};
         glDeleteFramebuffers(1, handle, 0);
         GlContext.checkGlError(glGetError(), "output capture adapter cleanup");
-        framebuffer = 0;
         closed = true;
     }
 }
