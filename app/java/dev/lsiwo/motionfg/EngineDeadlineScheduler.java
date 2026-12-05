@@ -4,6 +4,8 @@ package dev.lsiwo.motionfg;
  * Deadline gate for the experimental 1.4.0 frame-generation pipeline.
  *
  * The scheduler performs no rendering, waiting, GL calls or queue operations.
+ * Its frame-age input is the app-side time when a captured frame was copied into
+ * an owned GL texture, not the producer's SurfaceTexture timestamp.
  * It admits synthetic output only when the mandatory bidirectional coarse-flow, consistency,
  * reconstruction and presentation-reserve costs fit before the absolute deadline.
  * Fine refinement and hole filling are shed first. The instance is render-thread
@@ -47,7 +49,7 @@ final class EngineDeadlineScheduler {
      * model must be warmed up for every mandatory stage; otherwise fail closed.
      */
     Decision planMeasured(long nowNanos, long presentationDeadlineNanos,
-            long sourceTimestampNanos, long maxSourceAgeNanos,
+            long frameArrivalNanos, long maxSourceAgeNanos,
             EngineGpuStageCostModel.Estimate costs,
             long cpuSubmissionReserveNanos, long presentationReserveNanos) {
         clearDecision();
@@ -63,11 +65,11 @@ final class EngineDeadlineScheduler {
             // The aggregate sample covers the full flow + consistency + reconstruction
             // chain through completion. Positive one-nanosecond sentinels keep the
             // shared mandatory-stage validator conservative.
-            return plan(nowNanos, presentationDeadlineNanos, sourceTimestampNanos,
+            return plan(nowNanos, presentationDeadlineNanos, frameArrivalNanos,
                     maxSourceAgeNanos, costs.aggregatePipelineNanos(), 1L, 1L,
                     0L, 0L, reserve);
         }
-        return plan(nowNanos, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos,
+        return plan(nowNanos, presentationDeadlineNanos, frameArrivalNanos, maxSourceAgeNanos,
                 costs.flowNanos(), costs.consistencyNanos(), costs.reconstructionNanos(),
                 costs.fineNanos(), costs.holeFillNanos(), reserve);
     }
@@ -78,7 +80,7 @@ final class EngineDeadlineScheduler {
      * to express that the pass is unavailable or deliberately disabled.
      */
     Decision plan(long nowNanos, long presentationDeadlineNanos,
-            long sourceTimestampNanos, long maxSourceAgeNanos,
+            long frameArrivalNanos, long maxSourceAgeNanos,
             long bidirectionalFlowEstimateNanos, long consistencyEstimateNanos,
             long reconstructionEstimateNanos, long fineEstimateNanos,
             long holeFillEstimateNanos, long presentationReserveNanos) {
@@ -87,7 +89,7 @@ final class EngineDeadlineScheduler {
                 consistencyEstimateNanos, reconstructionEstimateNanos,
                 fineEstimateNanos, holeFillEstimateNanos, presentationReserveNanos);
 
-        if (sourceTimestampNanos <= 0L || sourceTimestampNanos > nowNanos) {
+        if (frameArrivalNanos <= 0L || frameArrivalNanos > nowNanos) {
             decision.reason = Reason.INVALID_SOURCE_TIMESTAMP;
             return decision;
         }
@@ -95,8 +97,8 @@ final class EngineDeadlineScheduler {
             decision.reason = Reason.DEADLINE_EXPIRED;
             return decision;
         }
-        long sourceAge = nowNanos - sourceTimestampNanos;
-        if (sourceAge > maxSourceAgeNanos) {
+        long arrivalAge = nowNanos - frameArrivalNanos;
+        if (arrivalAge > maxSourceAgeNanos) {
             decision.reason = Reason.SOURCE_TOO_OLD;
             return decision;
         }
