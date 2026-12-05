@@ -65,10 +65,10 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 0f0adf104627e88165dc69bc178e676db1b83a1eec06ccfeca62d83f6324f99f  app/java/dev/lsiwo/motionfg/EngineBidirectionalReconstruction.java
 
 # MotionFG Engine 1.4.0: isolated GLES bidirectional reconstruction pass.
-0bbc5fd751ec20e062ad1e647cfcaeb51f9d4f88a5ce3ce363ac5aee0eeac4a5  app/assets/shaders/engine_reconstruct.frag
+e1b6508cb9efd7053f2adb0707b9f0d1c46ca35552d9f84bb430adf75b2a9642  app/assets/shaders/engine_reconstruct.frag
 
 # MotionFG Engine 1.4.0: reusable GLES bidirectional reconstruction target owner.
-d87526aeb2852475f44380653bc7d81f04901f830fdfdfa813233354f114c7b2  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
+c3b821d3708541d88bcff3e7269785ed92cb6eafba6ab0d00dde6d036c434ff1  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
 
 # MotionFG Engine 1.4.0: conservative temporal-history validity gate.
 df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
@@ -86,10 +86,10 @@ df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/l
 edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.5.2: deadline-gated top-level GPU frame coordinator that consumes the validated quality policy.
-e270665e4a9a5aa5d2a447e853d92a6549cc8888ff5af4b7bf39a868156862e1  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+11bcc55ec0e0d8de150ff1c006f6c27d6ab1fe9234028220f2eea0151591d0e8  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.5.2: single validated Native-max/Performance-bounded quality policy.
-e00c15d97d9a1ca87ead355bc29d4d91ed1265f7deb79d53f5c0a6d874eb5a76  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java
+c7912a6f2724abae0763be468ab29ad1eb5a38bf448984f57e0eb00759225392  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java
 
 # MotionFG Engine 1.4.0: worst-case full-pipeline pre-allocation memory plan.
 5ae2380a71849f77bdd1dbfeaf3d21512913715399025831c1d3fb01b9525996  app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java
