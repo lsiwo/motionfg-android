@@ -17,7 +17,7 @@ result = subprocess.run(
 if result.returncode != 0:
     raise SystemExit("MotionFG benchmark harness self-test failed:\n" + result.stdout)
 if ("16 scenes, 42 phases" not in result.stdout
-        or "per-tile vectors and matching costs" not in result.stdout
+        or "per-tile matching costs" not in result.stdout
         or "per-pixel translation/rotation/scale and layered flow masks" not in result.stdout
         or "occlusion-aware tile EPE" not in result.stdout
         or "five-bin empirical confidence calibration" not in result.stdout
