@@ -25,6 +25,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineFlowPlan.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineBidirectionalReconstruction.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java" \
@@ -59,6 +60,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/EngineFlowPlanSmokeTest.java" \
   "$project/tests/EngineConsistencyPlanSmokeTest.java" \
   "$project/tests/EngineGpuFrameMemoryPlanTest.java" \
+  "$project/tests/EngineQualityPolicySmokeTest.java" \
   "$project/tests/EngineFlowConsistencyTest.java" \
   "$project/tests/EngineBidirectionalReconstructionTest.java" \
   "$project/tests/EngineGpuStageCostModelTest.java" \
@@ -89,6 +91,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.EnginePyramidPlanSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineFlowPlanSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineConsistencyPlanSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineGpuFrameMemoryPlanTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineQualityPolicySmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineFlowConsistencyTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineBidirectionalReconstructionTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineGpuStageCostModelTest

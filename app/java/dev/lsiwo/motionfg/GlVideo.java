@@ -272,10 +272,10 @@ final class GlVideo implements AutoCloseable {
                     ? Math.max(12L * 1024L * 1024L, Math.min(64L * 1024L * 1024L, memoryClassBytes / 12L))
                     : 32L * 1024L * 1024L;
             long sourcePixelBudget = deviceBudget.capturePixelBudget(processingProfile);
-            int preferredTile = processingProfile == CaptureProfile.PERFORMANCE ? 32 : 16;
+            EngineQualityPolicy.Settings quality = EngineQualityPolicy.forProfile(processingProfile);
             EngineGpuFrameMemoryPlan memoryPlan = EngineGpuFrameMemoryPlan.create(
-                    width, height, 3, preferredTile, textureLimit,
-                    sourcePixelBudget, gpuBudgetBytes);
+                    width, height, quality.pyramidLevels, quality.preferredTileSize,
+                    textureLimit, sourcePixelBudget, gpuBudgetBytes);
             experimentalPipeline = EngineGpuFramePipelineFactory.create(
                     egl, memoryPlan, luma, enginePyramidProgram, engineFlowProgram,
                     engineConsistencyProgram, engineReconstructionProgram,
@@ -288,9 +288,10 @@ final class GlVideo implements AutoCloseable {
             experimentalCalibratedA = experimentalCalibratedB = 0L;
             android.util.Log.i("MotionFG", "Motion FG 1.4 engine active: "
                     + width + "x" + height + ", renderer=" + rendererName
-                    + ", tile=" + memoryPlan.tileSize + ", pyramidLevels="
-                    + memoryPlan.pyramidPlan.levelCount() + ", gpuBudget="
-                    + memoryPlan.totalBytes + "/" + memoryPlan.budgetBytes);
+                    + ", quality=" + quality.summary()
+                    + ", allocatedTile=" + memoryPlan.tileSize
+                    + ", allocatedPyramidLevels=" + memoryPlan.pyramidPlan.levelCount()
+                    + ", gpuBudget=" + memoryPlan.totalBytes + "/" + memoryPlan.budgetBytes);
             return true;
         } catch (RuntimeException failure) {
             rethrowIfContextLost(failure);
@@ -893,8 +894,7 @@ final class GlVideo implements AutoCloseable {
                 // fence poll. The generated calibration texture is deliberately discarded.
                 experimentalPipeline.calibratePairAndDiscardSynthetic(
                         colors[a], colors[b],
-                        processingProfile == CaptureProfile.PERFORMANCE ? 32 : 48,
-                        4, 2, 1, 1.5f, 0.04f, 0.22f, 0.5f);
+                        EngineQualityPolicy.forProfile(processingProfile), 0.5f);
                 experimentalCalibratedA = frameA;
                 experimentalCalibratedB = frameB;
                 return;
@@ -1220,8 +1220,7 @@ final class GlVideo implements AutoCloseable {
                     startedNs, presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,
                     1_500_000L, 1_500_000L,
                     colors[prior], colors[slot],
-                    processingProfile == CaptureProfile.PERFORMANCE ? 32 : 48,
-                    4, 2, 1, 1.5f, 0.04f, 0.22f, phase);
+                    EngineQualityPolicy.forProfile(processingProfile), phase);
             if (!result.syntheticOutputReady()) {
                 warpSubmitNs = System.nanoTime() - startedNs;
                 return 0;

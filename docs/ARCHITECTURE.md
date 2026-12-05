@@ -102,6 +102,10 @@ The input is a completed image from MediaProjection, not game-engine data. Motio
 
 M5.10 uses one screen-space HUD structure guard from both bidirectional interpolation and predictive reconstruction. It preserves stable same-coordinate pixels, and evaluates all eight neighbours in a 3×3 source-pixel window for changing UI. Translucent boundaries also need consistent Sobel-like gradient orientation and magnitude. Animated UI is selected from the nearer real capture rather than cross-faded. This reduces duplicate glyphs but may step fast UI animation. MediaProjection returns a flattened image; separate UI/game layers, depth and engine motion vectors are unavailable, so perfect segmentation is impossible.
 
+## Quality policy
+
+`EngineQualityPolicy` is the single source of truth for the two public processing profiles. `GlVideo` uses it for GPU-memory preflight, warm-up and realtime dispatch, and `EngineGpuFramePipeline` validates it before every submission. Native requests five pyramid levels, a 16-pixel full-resolution tile, 64-pixel base displacement, 8/4 coarse/refinement radii and a 5×5 photometric patch. Performance requests three levels, a 32-pixel tile, 32-pixel displacement, 4/2 radii and a 3×3 patch. Both stay within the shader's fixed 17×17 search loop and 5×5 patch limit. The memory planner may reduce levels or coarsen the tile when a device budget is lower; the measured deadline gate still decides whether a generated frame may be presented.
+
 ## Output sampling
 
 The active renderer contains no vendor-specific spatial upscaler, temporal upscale history, or sharpening pass. Captured and interpolated frames are presented with one ordinary GLES `GL_LINEAR` sample to match the output surface dimensions. Capture profiles control only the input buffer resolution and motion-analysis workload. This deliberately avoids extra reconstruction passes that can soften, ring, or destabilize HUD pixels; it also means the renderer does not restore detail lost by a reduced capture profile.

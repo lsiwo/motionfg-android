@@ -1,5 +1,18 @@
 # Motion FG changes
 
+## 1.5.2 — Native engine quality envelope
+
+- Raise the Native processing profile to the maximum useful GLES 3.0 search envelope: five pyramid levels (was three), 64-pixel base displacement (was 48), 8/4 coarse/refinement search radii (was 4/2) and a 5x5 photometric patch (was 3x3).
+- Keep the Native full-resolution motion tile at 16 pixels so the wider search remains publishable under the measured presentation deadline; tile 8 would quadruple candidate work and starve synthetic output.
+- Add a single validated `EngineQualityPolicy` for both public profiles. `GlVideo` and `EngineGpuFramePipeline` now consume it for memory preflight, warm-up and realtime generation instead of hard-coded level, tile, displacement, radius and patch constants.
+- Keep Performance unchanged at three levels, a 32-pixel tile, 32-pixel displacement, 4/2 radii and a 3x3 patch.
+- Cover the five-level Native allocation at 1080p with the 32 MB reference GPU budget, including the base-plus-five flow layout, without silent degradation.
+- Add `EngineQualityPolicySmokeTest`, extend `EngineGpuFrameMemoryPlanTest`, update the pipeline/integration source contracts and register the new tests in both Linux and Windows suites.
+- Record the changed runtime files and the new policy in `POST-M4.28-RUNTIME-SHA256.txt`; the historical M4.28 baseline remains untouched.
+
+Validation: Linux and Windows source suites, Android unit tests, lint, build parity, signed release build and signing-certificate continuity are required. Shader math and render behavior are unchanged; this release raises the parameters actually used within the existing shader limits. No FPS, latency, thermal or power improvement is claimed. A wider Native search may lower generated-frame rate on devices near the deadline; the stable source-frame fallback remains in place. Real-device Native/Performance validation on at least two GPU families remains mandatory.
+
+
 ## 1.5.1 — overlay settings persistence and build/verification repair
 
 - Persist the in-game FPS-counter choice: `CaptureService.updateLiveSettings` omitted `fps_counter`, so panel counter changes were lost on the next session and a later settings sync could revert them mid-session.

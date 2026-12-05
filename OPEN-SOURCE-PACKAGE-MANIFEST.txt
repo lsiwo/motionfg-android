@@ -1,5 +1,5 @@
 Motion FG Android — public source tree
-Version: 1.5.1 (versionCode 51)
+Version: 1.5.2 (versionCode 52)
 Package date: 2026-12-05
 
 This is the current source tree of the public repository. The archive does not
@@ -12,13 +12,12 @@ Excluded from packaged source distributions:
 - Raw profile-captures and device diagnostic metadata (only profile-captures/README.md remains)
 - Proprietary/unlicensed desktop neural-rendering payloads
 
-Main changes in 1.5.1:
-- Persist the in-game FPS-counter choice across sessions
-- Keep INPUT/OUTPUT panel diagnostics alive with the floating counter disabled
-- Restore the configured VSync interval after EGL context recovery
-- Re-assert the original-frame comparison hold after capture visibility changes
-- Synchronize an open panel with external counter changes and fix switch rollback
-- Align Windows and Linux verification suites; support non-ASCII checkout paths
-- Update Android 14 (API 34) baseline documentation, CI artifact names and F-Droid draft metadata
+Main changes in 1.5.2:
+- Raise Native to five pyramid levels, 64-pixel displacement, 8/4 search radii and a 5x5 patch
+- Keep the Native 16-pixel full-resolution tile and the measured deadline gate
+- Add one validated EngineQualityPolicy shared by preflight, warm-up and realtime generation
+- Keep Performance unchanged at three levels, a 32-pixel tile and bounded 4/2/3x3 search
+- Cover the five-level Native memory plan and register the new tests in both suites
+- Record the changed runtime files in POST-M4.28-RUNTIME-SHA256.txt
 
-Release notes: release-notes/v1.5.1.en.md and release-notes/v1.5.1.ru.md.
+Release notes: release-notes/v1.5.2.en.md and release-notes/v1.5.2.ru.md.

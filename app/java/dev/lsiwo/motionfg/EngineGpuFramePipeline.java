@@ -177,26 +177,18 @@ final class EngineGpuFramePipeline implements AutoCloseable {
      * timeout=0 from subsequent frame boundaries. The synthetic output is discarded.
      */
     boolean calibratePairAndDiscardSynthetic(int frameA, int frameB,
-            int maxBaseDisplacement,
-            int coarseSearchRadius, int refineSearchRadius, int patchRadius,
-            float alpha, float beta, float minimumConfidence, float phase) {
+            EngineQualityPolicy.Settings quality, float phase) {
         ensureOpen();
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
-        validateFrameInputs(frameA, frameB, maxBaseDisplacement,
-                coarseSearchRadius, refineSearchRadius, patchRadius,
-                alpha, beta, minimumConfidence, phase);
+        validateFrameInputs(frameA, frameB, quality, phase);
         timerQueries.poll();
         if (timerQueries.isSupported()) {
-            runMeasuredStages(frameA, frameB,
-                    maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
-                    patchRadius, alpha, beta, minimumConfidence, phase);
+            runMeasuredStages(frameA, frameB, quality, phase);
         } else {
             pollAggregateWarmupFence();
             if (aggregateWarmupFence == 0L) {
                 long calibrationStartedNs = System.nanoTime();
-                runMeasuredStages(frameA, frameB,
-                        maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
-                        patchRadius, alpha, beta, minimumConfidence, phase);
+                runMeasuredStages(frameA, frameB, quality, phase);
                 long fence = android.opengl.GLES30.glFenceSync(
                         android.opengl.GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
                 if (fence == 0L) {
@@ -224,13 +216,10 @@ final class EngineGpuFramePipeline implements AutoCloseable {
             long sourceTimestampNanos, long maxSourceAgeNanos,
             long cpuSubmissionReserveNanos, long presentationReserveNanos,
             int frameA, int frameB,
-            int maxBaseDisplacement, int coarseSearchRadius, int refineSearchRadius,
-            int patchRadius, float alpha, float beta, float minimumConfidence, float phase) {
+            EngineQualityPolicy.Settings quality, float phase) {
         ensureOpen();
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
-        validateFrameInputs(frameA, frameB, maxBaseDisplacement,
-                coarseSearchRadius, refineSearchRadius, patchRadius,
-                alpha, beta, minimumConfidence, phase);
+        validateFrameInputs(frameA, frameB, quality, phase);
 
         int completed = timerQueries.poll();
         if (!timerQueries.isSupported()) pollAggregateWarmupFence();
@@ -242,9 +231,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                 decision.estimatedWorkNanos(), decision.slackNanos());
         if (!decision.syntheticAllowed()) return result;
 
-        int output = runMeasuredStages(frameA, frameB,
-                maxBaseDisplacement, coarseSearchRadius, refineSearchRadius,
-                patchRadius, alpha, beta, minimumConfidence, phase);
+        int output = runMeasuredStages(frameA, frameB, quality, phase);
 
         long completedAtNanos = System.nanoTime();
         if (completedAtNanos >= presentationDeadlineNanos) {
@@ -264,17 +251,18 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     }
 
     private int runMeasuredStages(int frameA, int frameB,
-            int maxBaseDisplacement, int coarseSearchRadius, int refineSearchRadius,
-            int patchRadius, float alpha, float beta, float minimumConfidence, float phase) {
-        bidirectionalFlow.buildFromColor(frameA, frameB, coarseSearchRadius,
-                refineSearchRadius, patchRadius, maxBaseDisplacement);
+            EngineQualityPolicy.Settings quality, float phase) {
+        bidirectionalFlow.buildFromColor(frameA, frameB,
+                quality.coarseSearchRadius, quality.refineSearchRadius,
+                quality.patchRadius, quality.maxBaseDisplacement);
 
         consistency.buildMeasured(bidirectionalFlow.forwardFlowTextures(),
                 bidirectionalFlow.backwardFlowTextures(),
                 bidirectionalFlow.forwardFlowEncoding(), bidirectionalFlow.backwardFlowEncoding(),
-                maxBaseDisplacement, alpha, beta, minimumConfidence, timerQueries);
+                quality.maxBaseDisplacement, quality.alpha, quality.beta,
+                quality.minimumConfidence, timerQueries);
 
-        int flowRangeAtFullResolution = Math.max(1, maxBaseDisplacement);
+        int flowRangeAtFullResolution = Math.max(1, quality.maxBaseDisplacement);
         return reconstruction.buildMeasured(frameA, frameB,
                 bidirectionalFlow.forwardFlow().textureAt(0),
                 bidirectionalFlow.backwardFlow().textureAt(0),
@@ -355,24 +343,13 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     }
 
     private static void validateFrameInputs(int frameA, int frameB,
-            int maxBaseDisplacement,
-            int coarseSearchRadius, int refineSearchRadius, int patchRadius,
-            float alpha, float beta, float minimumConfidence, float phase) {
+            EngineQualityPolicy.Settings quality, float phase) {
         if (frameA <= 0 || frameB <= 0) {
             throw new IllegalArgumentException("Color frame textures must be valid");
         }
-        if (maxBaseDisplacement < 0 || maxBaseDisplacement > 64
-                || coarseSearchRadius < 1 || coarseSearchRadius > 8
-                || refineSearchRadius < 1 || refineSearchRadius > 8
-                || patchRadius < 1 || patchRadius > 2) {
-            throw new IllegalArgumentException("Flow search radii must be [1, 8] and patch radius [1, 2]");
-        }
-        if (!Float.isFinite(alpha) || alpha <= 0.0f || alpha > 64.0f
-                || !Float.isFinite(beta) || beta < 0.0f || beta > 1.0f
-                || !Float.isFinite(minimumConfidence) || minimumConfidence < 0.0f
-                || minimumConfidence > 1.0f || !Float.isFinite(phase)
-                || phase < 0.0f || phase > 1.0f) {
-            throw new IllegalArgumentException("Consistency thresholds or reconstruction phase are invalid");
+        EngineQualityPolicy.validate(quality);
+        if (!Float.isFinite(phase) || phase < 0.0f || phase > 1.0f) {
+            throw new IllegalArgumentException("Reconstruction phase is invalid");
         }
     }
 }

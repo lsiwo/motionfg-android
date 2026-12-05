@@ -40,7 +40,7 @@ python3 -m py_compile tools/*.py tests/*.py
 git add -A
 git diff --cached --check
 git status --short
-git commit -m "Release Motion FG 1.5.1"
+git commit -m "Release Motion FG 1.5.2"
 git push origin main
 ```
 
@@ -49,8 +49,8 @@ git push origin main
 CI (`.github/workflows/android.yml`) на теге собирает подписанный release APK, проверяет совпадение сертификата с опубликованной v1.3.0 и создаёт GitHub Release с двуязычным описанием:
 
 ```bash
-git tag -a v1.5.1 -m "Motion FG 1.5.1"
-git push origin v1.5.1
+git tag -a v1.5.2 -m "Motion FG 1.5.2"
+git push origin v1.5.2
 ```
 
 Для подписи в GitHub Secrets должны быть заданы `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` и `ANDROID_KEY_ALIAS`. Без них release job завершится ошибкой до публикации.

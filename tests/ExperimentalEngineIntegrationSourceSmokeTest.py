@@ -50,6 +50,13 @@ require(SERVICE, ".putBoolean(RenderSettings.EXPERIMENTAL_ENGINE, changed.experi
 # GlVideo owns all experimental GL resources and keeps the 1.3.0 renderer as rollback.
 require(VIDEO, "boolean setExperimentalEngineEnabled(boolean enabled)", "GPU-thread-only backend switch")
 require(VIDEO, "EngineGpuFrameMemoryPlan.create(", "pre-allocation memory budget")
+require(VIDEO, "EngineQualityPolicy.forProfile(processingProfile)", "central profile quality policy")
+require(VIDEO, "quality.pyramidLevels, quality.preferredTileSize", "policy-driven pyramid and tile preflight")
+require(VIDEO, "EngineQualityPolicy.forProfile(processingProfile), 0.5f", "policy-driven warm-up")
+require(VIDEO, "EngineQualityPolicy.forProfile(processingProfile), phase", "policy-driven realtime generation")
+require(PIPELINE, "EngineQualityPolicy.Settings quality", "pipeline consumes validated policy settings")
+if "? 32 : 48" in VIDEO:
+    raise SystemExit("GlVideo must not hard-code the retired Native/Performance search settings")
 require(VIDEO, "EngineGpuFramePipelineFactory.create(", "all-or-nothing GPU resource construction")
 require(VIDEO, "experimentalPipeline.canWarmupWithoutBlocking()", "non-blocking query support gate")
 require(PIPELINE, "boolean canWarmupWithoutBlocking()", "GLES3 core synchronization fallback")

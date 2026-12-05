@@ -24,6 +24,9 @@ COSTS = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java").read
 SCHEDULER = (ROOT / "app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java").read_text(
     encoding="utf-8"
 )
+QUALITY = (ROOT / "app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java").read_text(
+    encoding="utf-8"
+)
 
 for token in (
     "private final EngineGpuBidirectionalFlow bidirectionalFlow",
@@ -68,11 +71,15 @@ for token in (
     "completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos",
     "EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED",
     "EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD",
-    "coarseSearchRadius < 1",
-    "refineSearchRadius < 1",
-    "patchRadius < 1",
-    "Flow search radii must be [1, 8] and patch radius [1, 2]",
-    "flowRangeAtFullResolution = Math.max(1, maxBaseDisplacement)",
+    "EngineQualityPolicy.validate(quality)",
+    "quality.coarseSearchRadius",
+    "quality.refineSearchRadius",
+    "quality.patchRadius",
+    "quality.maxBaseDisplacement",
+    "quality.alpha",
+    "quality.beta",
+    "quality.minimumConfidence",
+    "flowRangeAtFullResolution = Math.max(1, quality.maxBaseDisplacement)",
     "bidirectionalFlow.buildFromColor(frameA, frameB",
     "bidirectionalFlow.forwardFlowTextures()",
     "bidirectionalFlow.backwardFlowTextures()",
@@ -168,6 +175,11 @@ if not (stages.index("bidirectionalFlow.buildFromColor(") < stages.index("consis
     raise SystemExit("GPU stages must execute flow -> consistency -> reconstruction")
 
 for source, token in (
+    (QUALITY, "MAX_BASE_DISPLACEMENT = 64"),
+    (QUALITY, '"native-max", 5, 16, MAX_BASE_DISPLACEMENT'),
+    (QUALITY, "MAX_SEARCH_RADIUS, 4, MAX_PATCH_RADIUS"),
+    (QUALITY, '"performance-bounded", 3, 32, 32, 4, 2, 1'),
+    (QUALITY, "static Settings validate(Settings settings)"),
     (PAIR, "boolean usesTimerQueries(EngineGlesTimerQueryAdapter expected)"),
     (PAIR, "int[] forwardFlowTextures()"),
     (PAIR, "boolean usesMemoryPlan(EngineGpuFrameMemoryPlan expectedPlan)"),

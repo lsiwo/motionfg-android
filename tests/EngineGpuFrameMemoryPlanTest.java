@@ -4,6 +4,7 @@ package dev.lsiwo.motionfg;
 final class EngineGpuFrameMemoryPlanTest {
     public static void main(String[] args) {
         standardBudgetKeepsRequestedQuality();
+        fiveLevelNativeQualityFitsStandardBudget();
         constrainedBudgetDegradesBeforeAllocation();
         oddDimensionsKeepMatchingPyramidAndFlowGeometry();
         outputAndLumaMemoryAreIncludedConservatively();
@@ -22,6 +23,21 @@ final class EngineGpuFrameMemoryPlanTest {
         check(plan.totalBytes <= plan.budgetBytes, "complete allocation must fit the hard budget");
         check(plan.remainingBytes() == plan.budgetBytes - plan.totalBytes,
                 "remaining budget must exactly match the reserved bytes");
+    }
+
+    private static void fiveLevelNativeQualityFitsStandardBudget() {
+        EngineGpuFrameMemoryPlan plan = EngineGpuFrameMemoryPlan.create(
+                1920, 1080, 5, 16, 8192, 3_000_000L, 32_000_000L);
+        check(plan.pyramidPlan.levelCount() == 5,
+                "the five-level Native pyramid must survive the 32 MB preflight");
+        check(plan.tileSize == 16,
+                "the Native 16-pixel motion grid must survive the 32 MB preflight");
+        check(!plan.degraded(),
+                "maximum Native quality must not silently degrade on the reference budget");
+        check(plan.flowPlan.levelCount() == 6,
+                "five pyramid levels must produce a base grid plus five coarse flow levels");
+        check(plan.totalBytes <= plan.budgetBytes,
+                "the complete five-level Native allocation must fit the hard budget");
     }
 
     private static void constrainedBudgetDegradesBeforeAllocation() {

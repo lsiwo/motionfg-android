@@ -6,7 +6,7 @@
 
 [Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Build guide](BUILDING.ru.md)
 
-**Current version: 1.5.1** — a maintenance release for the redesigned in-game overlay: the FPS-counter choice is persisted again, panel diagnostics stay live with the floating counter disabled, forced VSync survives EGL context recovery, and "Show original" is no longer overridden by capture visibility events. The GLES 3.0 engine, Native/Performance budgets and stable fallback remain in place. See the [1.5.1 release notes](release-notes/v1.5.1.en.md).
+**Current version: 1.5.2** — an engine-quality release: Native now uses the full validated search envelope (five pyramid levels, 64-pixel base displacement, 8/4 search radii and a 5x5 photometric patch), while Performance keeps its bounded cost. Both profiles come from one validated policy, so warm-up, memory preflight and realtime generation cannot drift apart. The GLES 3.0 engine, stable source-frame fallback and the two public modes are unchanged. See the [1.5.2 release notes](release-notes/v1.5.2.en.md).
 
 **Engine behavior:** enabled by default; users can switch it off in settings. Capability, memory and output-format checks run before activation. During warm-up or a missed deadline the app presents a genuine source frame; unsupported configurations and runtime faults return to the stable renderer.
 

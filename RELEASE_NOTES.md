@@ -1,33 +1,22 @@
-# Motion FG 1.5.1 — overlay settings persistence and build/verification repair
+# Motion FG 1.5.2 — Native engine quality envelope
 
-A maintenance release for the 1.5.0 in-game panel. The GLES 3.0 engine, shader math, Native/Performance budgets, device-adaptive tiers and the stable source-frame fallback are unchanged.
+This release raises the Native processing mode to the maximum useful quality envelope supported by the existing GLES 3.0 shaders. Performance keeps its previous bounded cost. Shader math, the two public modes, the Android 14 (API 34)+ baseline and the stable source-frame fallback are unchanged.
 
-## Fixed
+## Engine
 
-- **In-game FPS-counter choice is persisted again.** `CaptureService.updateLiveSettings` wrote every live preference except `fps_counter`, so a counter change made from the in-game panel was lost on the next session and an unrelated later settings sync could revert it mid-session.
-- **Panel diagnostics no longer depend on the floating counter.** The 1 Hz input/output meter was gated by the counter preference, so with the counter disabled the open panel showed `—` for INPUT and OUTPUT. An open panel now keeps the meter alive through an explicit `setPanelMetricsEnabled` switch, and closing the panel releases it again.
-- **"Force VSync" survives EGL context recovery.** Recovery hardcoded swap interval 0 and ignored the persisted VSync choice; it now re-applies the configured swap mode through `updateSwapMode()`.
-- **"Show original" is no longer overridden by capture visibility events.** A captured-content visibility round-trip or a resize settle resumed interpolation into the hidden comparison surface. The capture service now re-asserts the overlay's comparison hold after its own suspension update.
-- **An external counter change reconciles an open panel.** `setCounterEnabled` refreshed the floating meter but left the panel switch showing the previous state.
-- **The target-FPS heading hides with its grid.** In fixed-multiplier mode the panel showed an orphaned "Output FPS target" label above the next control.
-- **Switch rollback keeps its protection.** After one failed apply, `Ui.switcher` installed a weaker replacement listener that no longer reverted the checked state; the same listener is now re-installed on every failure.
-- **The draggable FPS counter has a real tap action.** `performClick()` was a no-op because the meter had no click listener; a tap now opens the quick panel and the window exposes an accessible label.
+- **Native now searches the full validated motion envelope.** The pyramid depth grows from three to five levels, base displacement from 48 to 64 pixels, the coarse/refinement radii from 4/2 to 8/4 and the photometric patch from 3x3 to 5x5. The full-resolution motion tile stays at 16 pixels: tile 8 would quadruple candidate work and make the measured deadline gate reject generated output on the reference device class.
+- **One validated quality policy replaces scattered constants.** `EngineQualityPolicy` defines both profiles and checks pyramid depth, tile size, displacement, search radii, patch radius and consistency thresholds against the allocation planner and shader limits. `GlVideo` and `EngineGpuFramePipeline` now consume the same immutable settings for memory preflight, warm-up and realtime generation, so those paths cannot silently drift apart.
+- **Performance is unchanged.** It keeps three pyramid levels, a 32-pixel motion tile, 32-pixel base displacement, 4/2 search radii and a 3x3 patch, preserving its published cost envelope and its role as the fallback for devices that cannot meet the Native deadline.
+- **Five-level allocation is regression-tested.** At 1080p with a 16-pixel tile, the five-level Native pyramid fits the 32 MB reference GPU budget without degradation. The planner still degrades explicitly under a constrained budget and fails closed when even the reduced plan cannot fit.
+- **Deadline gating is unchanged.** A larger search envelope can cost more GPU time. The existing measured-cost model still withholds synthetic frames when the mandatory stages miss the presentation deadline or the source is stale, so the visible result falls back to real source frames instead of presenting late output.
 
-## Build and verification
+## Verification
 
-- The Windows source suite now runs the same tests as Linux: `FramePacerMotionDemandSmokeTest`, `DeviceRenderBudgetMatrixSmokeTest`, `GlTextureAllocationLifecycleSmokeTest` and nine Python guards that were previously Linux-only, plus the capture-prompt guard that neither suite registered.
-- Checkouts under a non-ASCII path work on Windows: `gradlew.bat` passes a project-relative wrapper classpath, `tools/verify.ps1` passes relative source paths to `javac`, Python runs in UTF-8 mode, and `android.overridePathCheck=true` is set because the app has no NDK/native build step.
-- `:app:verifyBuildParity` also works from a non-ASCII Windows checkout: legacy resources are compiled in an ASCII temporary staging directory, and the Android JDK image, `javac`, `jar`, `d8`, `zipalign` and `apksigner` receive relative paths.
-- The stale `Android13CapturePromptSourceSmokeTest` guard was aligned with the current API 34+/37 capture contract and registered in both suites.
-- `gradle/gradle-daemon-jvm.properties` is no longer tracked; it pinned a JDK 25 daemon toolchain against the documented JDK 17 baseline.
-- New regressions cover counter persistence, panel-metric independence, VSync restoration after context loss, comparison-hold re-assertion, target-label visibility, switch rollback and the version/resource parity of `app_release_version`.
+- Added `EngineQualityPolicySmokeTest` for profile values, validation boundaries, the Native-versus-Performance cost separation and the production 1080p preflight.
+- Added a five-level NATIVE case to `EngineGpuFrameMemoryPlanTest` and updated the pipeline/integration source contracts to require policy-driven settings.
+- Registered the new Java tests in both Linux and Windows verification suites and recorded the changed runtime files in `POST-M4.28-RUNTIME-SHA256.txt`.
+- Release gates remain: Linux and Windows suites, Android unit tests, lint, build parity, signed release APK and signing-certificate continuity with v1.3.0.
 
-## Documentation
+Android 14 (API 34)+, OpenGL ES 3.0, the universal non-root path and the Native/Performance modes are unchanged. This release does not claim a measured FPS, latency, thermal or power improvement. Because Native performs a wider search, generated-frame rate may be lower than 1.5.1 on devices that sit near the deadline; the source-frame fallback remains stable.
 
-- Corrected the supported baseline to Android 14 (API 34) in `docs/PORTABILITY.md`, `docs/BASELINE.md`, `CONTRIBUTING.md` and the website ticker.
-- The website now describes the two shipping processing modes (Native/Performance) instead of the retired Quality/Balanced profiles.
-- Refreshed stale version statements, broken documentation links, CI artifact names and the F-Droid draft metadata.
-
-Android 14 (API 34)+, OpenGL ES 3.0, the universal non-root path and the Native/Performance modes are unchanged. No FPS, latency, thermal or power improvement is claimed: this release repairs settings persistence, overlay state coordination and the build/verification tooling.
-
-Real-device validation should still cover the in-game counter toggle across sessions, panel metrics with the counter disabled, "Show original" while the captured app is backgrounded and foregrounded, forced VSync after a GPU context loss, and sustained rendering on POCO F4 GT and a device with a different GPU family.
+Real-device validation should cover sustained Native and Performance sessions on POCO F4 GT and a device with a different GPU family, generated-frame rate and image stability under large motion, deadline fallback behavior, thermal throttling and the transition between the two modes.
