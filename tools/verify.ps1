@@ -215,6 +215,7 @@ try {
         'OverlayLiveSettingsAndSystemUiSmokeTest.py',
         'ThemeModeSourceSmokeTest.py',
         'InterfaceRedesignSourceSmokeTest.py',
+        'InGameOverlayRedesignSourceSmokeTest.py',
         'PublicRepositoryHygieneSmokeTest.py',
         'OverlayLifecycleSourceSmokeTest.py',
         'MotionEngineSurfaceDetachSourceSmokeTest.py',

@@ -17,6 +17,7 @@ import android.util.Log;
 import android.widget.Toast;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
+import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -385,6 +386,50 @@ final class Ui {
             row.addView(view, space);
         }
         return row;
+    }
+
+    /**
+     * Non-modal, in-panel choice grid for accessibility overlays. Unlike AlertDialog,
+     * it never requests window focus from the captured game.
+     */
+    static LinearLayout pillGrid(Context c, String[] labels, int[] values, int initial,
+            Choose action, int columns) {
+        LinearLayout root = vertical(c);
+        GridLayout grid = new GridLayout(c);
+        int columnCount = Math.max(2, columns);
+        grid.setColumnCount(columnCount);
+        grid.setUseDefaultMargins(false);
+        TextView[] chips = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            final int selectedIndex = i;
+            TextView chip = text(c, labels[i], 12, INK, true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setMinHeight(dp(c, 40));
+            chip.setPadding(dp(c, 4), dp(c, 6), dp(c, 4), dp(c, 6));
+            chip.setSelected(values[i] == initial);
+            chip.setContentDescription(labels[i]);
+            buttonStyle(chip, values[i] == initial);
+            chips[i] = chip;
+            click(chip, () -> {
+                for (int j = 0; j < chips.length; j++) {
+                    boolean selected = j == selectedIndex;
+                    chips[j].setSelected(selected);
+                    buttonStyle(chips[j], selected);
+                }
+                action.selected(values[selectedIndex]);
+            });
+            GridLayout.LayoutParams params = new GridLayout.LayoutParams(
+                    GridLayout.spec(i / columnCount),
+                    GridLayout.spec(i % columnCount, 1, 1f));
+            params.width = 0;
+            params.height = dp(c, 40);
+            int margin = dp(c, 3);
+            params.setMargins(margin, margin, margin, margin);
+            grid.addView(chip, params);
+        }
+        root.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        return root;
     }
 
     static LinearLayout choice(Context c, String label, String[] labels, int[] values, int initial, Choose action) {

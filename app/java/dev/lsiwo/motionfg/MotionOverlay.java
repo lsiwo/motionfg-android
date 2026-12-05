@@ -85,12 +85,13 @@ public final class MotionOverlay extends AccessibilityService {
     private SurfaceView surface;
     private Surface outputSurface;
     private CaptureSurfaceExclusion.OutputSurface excludedOutput;
-    private TextView meter, bubble, quickStats, quickColor;
+    private TextView meter, bubble, quickStatus, inputRateValue, outputRateValue,
+            displayRateValue, sessionSummary, quickColor;
     private String colorStatus = "";
     private ScrollView panel;
     private WindowManager.LayoutParams screenLayout, meterLayout, bubbleLayout, panelLayout;
     private boolean comparing, shadeOpening, outputReady, systemUiVisible, systemUiEventHint;
-    private boolean panelAdvancedExpanded;
+    private boolean panelAdvancedExpanded, stopConfirmationVisible;
     private final Runnable inspectSystemUi = this::refreshSystemUiVisibility;
     // Android 13 mirrors the complete display. Do not expand the presentation surface
     // until SurfaceFlinger confirms that its buffer is excluded from screen mirroring.
@@ -385,11 +386,32 @@ public final class MotionOverlay extends AccessibilityService {
 
     void syncSettings(RenderSettings current, boolean refreshPanel) {
         if (screen == null || current == null) return;
+        boolean modelChanged = !sameSettings(profile, current);
         profile = current;
         updateGenerationControls();
         applyOutputVisibility();
         updateMeter();
-        if (refreshPanel && panel != null) rebuildPanelContents();
+        // An external MainActivity change must update visible controls too. Local
+        // clicks already committed the same model, so they do not rebuild the panel.
+        if (panel != null && (refreshPanel || modelChanged)) rebuildPanelContents();
+    }
+
+    private static boolean sameSettings(RenderSettings left, RenderSettings right) {
+        return left != null && right != null
+                && left.fps == right.fps
+                && left.factor == right.factor
+                && left.motion == right.motion
+                && left.hdr == right.hdr
+                && left.counter == right.counter
+                && left.profile == right.profile
+                && left.canvasWidth == right.canvasWidth
+                && left.canvasHeight == right.canvasHeight
+                && left.lowLatency == right.lowLatency
+                && left.sdrWhite == right.sdrWhite
+                && left.adaptive == right.adaptive
+                && left.targetFps == right.targetFps
+                && left.vsync == right.vsync
+                && left.experimentalEngine == right.experimentalEngine;
     }
 
     void updateCaptureSize(CaptureGeometry geometry) {
@@ -413,24 +435,40 @@ public final class MotionOverlay extends AccessibilityService {
         profile = new RenderSettings(profile.fps, profile.factor, profile.motion,
                 profile.hdr, enabled, profile.profile, profile.canvasWidth,
                 profile.canvasHeight, profile.lowLatency, profile.sdrWhite,
-                profile.adaptive, profile.targetFps, profile.vsync);
+                profile.adaptive, profile.targetFps, profile.vsync, profile.experimentalEngine);
         if (screen != null) applyOutputVisibility();
         updateMeter();
     }
 
     private void updateMeter() {
-        if (meter == null) return;
-        if (profile.counter && !comparing && !shadeOpening && !systemUiVisible) {
-            String fps = RenderSettings.meter(gameFps, outputFps);
-            if (!fps.contentEquals(meter.getText())) meter.setText(fps);
+        if (profile == null) return;
+        if (meter != null && profile.counter && !comparing && !shadeOpening && !systemUiVisible) {
+            setTextIfChanged(meter, RenderSettings.meter(gameFps, outputFps));
         }
-        if (quickStats != null) {
+        if (quickStatus != null) {
+            String state = comparing ? AppText.get(R.string.original_game)
+                    : outputReady ? AppText.get(R.string.status_live)
+                    : AppText.get(R.string.waiting_for_first_frame);
+            setTextIfChanged(quickStatus, state);
+        }
+        if (inputRateValue != null) {
+            setTextIfChanged(inputRateValue, gameFps > 0 ? Integer.toString(gameFps) : "—");
+        }
+        if (outputRateValue != null) {
+            setTextIfChanged(outputRateValue, outputFps > 0 ? Integer.toString(outputFps) : "—");
+        }
+        if (displayRateValue != null) {
             Display d = display();
-            String line = comparing ? AppText.get(R.string.original_game)
-                    : !outputReady ? AppText.get(R.string.waiting_for_first_frame)
-                    : profile.counter ? RenderSettings.meter(gameFps, outputFps) : AppText.get(R.string.fps_counter_is_off);
-            if (d != null) line += AppText.get(R.string.display) + Math.round(d.getRefreshRate()) + AppText.get(R.string.hz);
-            if (!line.contentEquals(quickStats.getText())) quickStats.setText(line);
+            setTextIfChanged(displayRateValue,
+                    d == null ? "—" : Integer.toString(Math.round(d.getRefreshRate())));
+        }
+        if (sessionSummary != null) {
+            String mode = Ui.profileLabels()[profile.profile == CaptureProfile.PERFORMANCE ? 1 : 0];
+            String detail = profile.adaptive
+                    ? AppText.get(R.string.adaptive_generation) + " · " + profile.targetFps + " FPS"
+                    : factorLabel(profile.factor);
+            setTextIfChanged(sessionSummary, mode + "  ·  " + detail
+                    + (profile.lowLatency ? "  ·  " + AppText.get(R.string.low_latency) : ""));
         }
         if (quickColor != null) {
             String signal = "";
@@ -440,10 +478,40 @@ public final class MotionOverlay extends AccessibilityService {
                 if (size.bufferWidth - size.width > 2 || size.bufferHeight - size.height > 2) {
                     signal += AppText.get(R.string.frame) + size.width + " × " + size.height;
                 }
+            } else if (!outputReady) {
+                signal = AppText.get(R.string.waiting_for_first_frame);
             }
             if (!colorStatus.isEmpty()) signal += (signal.isEmpty() ? "" : "  ·  ") + colorStatus;
-            if (!signal.contentEquals(quickColor.getText())) quickColor.setText(signal);
+            setTextIfChanged(quickColor, signal);
         }
+    }
+
+    private static void setTextIfChanged(TextView view, String value) {
+        if (view != null && !value.contentEquals(view.getText())) view.setText(value);
+    }
+
+    private static String factorLabel(int factor) {
+        int[] values = Ui.FACTOR_VALUES;
+        String[] labels = Ui.factorLabels();
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == factor) return labels[i];
+        }
+        return "×" + factor;
+    }
+
+    private TextView metricCell(LinearLayout row, Context c, int labelResource) {
+        LinearLayout tile = Ui.vertical(c);
+        int pad = Ui.dp(c, 9);
+        tile.setPadding(pad, pad, pad, pad);
+        tile.setBackground(Ui.surface(c, Ui.CONTROL, Ui.BORDER, 14));
+        Ui.add(tile, Ui.note(c, AppText.get(labelResource)), 0);
+        TextView value = Ui.text(c, "—", 24, Ui.LIME, true);
+        value.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        Ui.add(tile, value, 7);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+        if (row.getChildCount() > 0) params.leftMargin = Ui.dp(c, 5);
+        row.addView(tile, params);
+        return value;
     }
 
     private void placeBubble() {
@@ -483,12 +551,23 @@ public final class MotionOverlay extends AccessibilityService {
         panel.setClipToOutline(true);
         panel.setBackground(Ui.surface(c, Ui.CARD, Ui.BORDER, 24));
         panel.setElevation(Ui.dp(c, 8));
-        panel.setFillViewport(false);
+        panel.setFillViewport(true);
+        panel.setVerticalScrollBarEnabled(false);
+        panel.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        panel.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
+                closePanel();
+                return true;
+            }
+            return false;
+        });
         populatePanelContents(c);
         panelLayout = layout(0, 0, true, "Motion FG quick settings");
+        panelLayout.flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
         placePanel();
         try {
             windows.addView(panel, panelLayout);
+            if (bubble != null) bubble.setSelected(true);
         } catch (RuntimeException error) {
             android.util.Log.e("MotionFG", "Could not show in-game settings panel", error);
             closePanel();
@@ -506,7 +585,7 @@ public final class MotionOverlay extends AccessibilityService {
             Context c = target.getContext();
             int previousScrollY = target.getScrollY();
             target.removeAllViews();
-            quickStats = quickColor = null;
+            quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = null;
             multiplierControl = null;
             multiplierWarning = null;
             targetControl = null;
@@ -526,7 +605,7 @@ public final class MotionOverlay extends AccessibilityService {
     }
     private void populatePanelContents(Context c) {
         LinearLayout content = Ui.vertical(c);
-        int pad = Ui.dp(c, 12);
+        int pad = Ui.dp(c, 14);
         content.setPadding(pad, pad, pad, pad);
         panel.addView(content, new ScrollView.LayoutParams(-1, -2));
 
@@ -534,24 +613,36 @@ public final class MotionOverlay extends AccessibilityService {
         top.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout identity = Ui.vertical(c);
         Ui.add(identity, Ui.heading(c, "Motion FG"), 0);
-        Ui.add(identity, Ui.note(c, AppText.get(R.string.status_live)), 3);
-        top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView shade = Ui.button(c, "↓", false, this::openShade);
-        shade.setContentDescription(AppText.get(R.string.open_notification_shade));
-        LinearLayout.LayoutParams shadeSize = new LinearLayout.LayoutParams(Ui.dp(c, 44), -2);
-        shadeSize.rightMargin = Ui.dp(c, 6);
-        top.addView(shade, shadeSize);
+        Ui.add(identity, Ui.note(c, AppText.get(R.string.frame_generation)), 3);
+        top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView close = Ui.button(c, "×", false, this::closePanel);
         close.setContentDescription(AppText.get(R.string.close_settings));
         top.addView(close, new LinearLayout.LayoutParams(Ui.dp(c, 44), -2));
         Ui.add(content, top, 0);
 
         LinearLayout readout = Ui.hero(c);
-        readout.setPadding(Ui.dp(c, 14), Ui.dp(c, 12), Ui.dp(c, 14), Ui.dp(c, 12));
-        quickStats = Ui.text(c, "", 15, Ui.LIME, true);
+        readout.setPadding(Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 12));
+        LinearLayout stateRow = new LinearLayout(c);
+        stateRow.setGravity(Gravity.CENTER_VERTICAL);
+        quickStatus = Ui.text(c, "", 11, Ui.LIME, true);
+        quickStatus.setPadding(Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6));
+        quickStatus.setBackground(Ui.surface(c, Ui.CONTROL, Ui.BORDER, 30));
+        stateRow.addView(quickStatus, new LinearLayout.LayoutParams(-2, -2));
+        sessionSummary = Ui.note(c, "");
+        sessionSummary.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        summaryParams.leftMargin = Ui.dp(c, 8);
+        stateRow.addView(sessionSummary, summaryParams);
+        Ui.add(readout, stateRow, 0);
+
+        LinearLayout metrics = new LinearLayout(c);
+        metrics.setGravity(Gravity.CENTER_VERTICAL);
+        inputRateValue = metricCell(metrics, c, R.string.game_panel_input);
+        outputRateValue = metricCell(metrics, c, R.string.game_panel_output);
+        displayRateValue = metricCell(metrics, c, R.string.game_panel_display);
+        Ui.add(readout, metrics, 11);
         quickColor = Ui.note(c, "");
-        Ui.add(readout, quickStats, 0);
-        Ui.add(readout, quickColor, 5);
+        Ui.add(readout, quickColor, 9);
         Ui.add(content, readout, 10);
         updateMeter();
 
@@ -575,10 +666,12 @@ public final class MotionOverlay extends AccessibilityService {
         Ui.add(generation, multiplierControl, 5);
         multiplierWarning = Ui.note(c, AppText.get(R.string.high_multiplier_load_warning));
         Ui.add(generation, multiplierWarning, 3);
-        targetControl = Ui.choice(c, AppText.get(R.string.output_fps_target),
-                Ui.outputRateLabels(), Ui.OUTPUT_RATES, profile.targetFps, this::selectTargetFps);
-        Ui.add(generation, targetControl, 5);
-        Ui.add(generation, Ui.switchRow(c, AppText.get(R.string.low_latency), null,
+        Ui.add(generation, Ui.text(c, AppText.get(R.string.output_fps_target), 12, Ui.SOFT, true), 8);
+        targetControl = Ui.pillGrid(c, Ui.outputRateLabels(), Ui.OUTPUT_RATES,
+                profile.targetFps, this::selectTargetFps, 4);
+        Ui.add(generation, targetControl, 3);
+        Ui.add(generation, Ui.switchRow(c, AppText.get(R.string.low_latency),
+                AppText.get(R.string.game_panel_low_latency_hint),
                 Ui.switcher(c, AppText.get(R.string.low_latency), profile.lowLatency,
                         enabled -> apply(profile.profile, profile.fps, profile.factor,
                                 enabled, profile.sdrWhite))), 7);
@@ -634,7 +727,47 @@ public final class MotionOverlay extends AccessibilityService {
             }
             Ui.add(content, advanced, 8);
         }
+
+        if (stopConfirmationVisible) {
+            LinearLayout stopCard = Ui.card(c);
+            stopCard.setPadding(cardPad, cardPad, cardPad, cardPad);
+            Ui.add(stopCard, Ui.text(c, AppText.get(R.string.game_panel_stop_confirm_title),
+                    14, 0xffff8c95, true), 0);
+            Ui.add(stopCard, Ui.note(c, AppText.get(R.string.game_panel_stop_confirm_message)), 7);
+            LinearLayout actions = new LinearLayout(c);
+            TextView cancel = Ui.button(c, AppText.get(R.string.game_panel_keep_running), false, () -> {
+                stopConfirmationVisible = false;
+                rebuildPanelContents();
+            });
+            actions.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView stop = Ui.button(c, AppText.get(R.string.game_panel_stop_now), false,
+                    this::stopCaptureNow);
+            stop.setTextColor(0xffff8c95);
+            stop.setBackground(Ui.surface(c, 0x332c1017, 0x887f3d48, 12));
+            LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            stopParams.leftMargin = Ui.dp(c, 6);
+            actions.addView(stop, stopParams);
+            Ui.add(stopCard, actions, 8);
+            Ui.add(content, stopCard, 10);
+        } else {
+            TextView stop = Ui.button(c, AppText.get(R.string.game_panel_stop_action), false, () -> {
+                stopConfirmationVisible = true;
+                rebuildPanelContents();
+            });
+            stop.setTextColor(0xffff8c95);
+            stop.setBackground(Ui.surface(c, 0x332c1017, 0x887f3d48, 12));
+            Ui.add(content, stop, 10);
+        }
     }
+
+    private void stopCaptureNow() {
+        stopConfirmationVisible = false;
+        closePanel();
+        if (!stopService(new Intent(this, CaptureService.class))) {
+            android.util.Log.w("MotionFG", "Capture service was already stopping");
+        }
+    }
+
     private void selectFactor(int multiplier) {
         apply(profile.profile, profile.fps, multiplier, profile.lowLatency, profile.sdrWhite);
     }
@@ -649,7 +782,8 @@ public final class MotionOverlay extends AccessibilityService {
         RenderSettings previous = profile;
         RenderSettings requested = new RenderSettings(profile.fps, profile.factor, profile.motion,
                 profile.hdr, profile.counter, profile.profile, profile.canvasWidth, profile.canvasHeight,
-                profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps, enabled);
+                profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps,
+                enabled, profile.experimentalEngine);
         commitSettings(previous, requested);
     }
 
@@ -657,7 +791,8 @@ public final class MotionOverlay extends AccessibilityService {
         RenderSettings previous = profile;
         RenderSettings requested = new RenderSettings(profile.fps, profile.factor, profile.motion,
                 profile.hdr, enabled, profile.profile, profile.canvasWidth, profile.canvasHeight,
-                profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps, profile.vsync);
+                profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps,
+                profile.vsync, profile.experimentalEngine);
         commitSettings(previous, requested);
         applyOutputVisibility();
     }
@@ -687,7 +822,8 @@ public final class MotionOverlay extends AccessibilityService {
             int white, boolean adaptive, int target) {
         RenderSettings previous = profile;
         RenderSettings requested = new RenderSettings(fps, factor, profile.motion, profile.hdr, profile.counter, preset, profile.canvasWidth,
-                profile.canvasHeight, lowLatency, white, adaptive, target, profile.vsync);
+                profile.canvasHeight, lowLatency, white, adaptive, target, profile.vsync,
+                profile.experimentalEngine);
         commitSettings(previous, requested);
     }
 
@@ -695,6 +831,7 @@ public final class MotionOverlay extends AccessibilityService {
         try {
             change.apply(requested);
             profile = requested;
+            updateGenerationControls();
             updateMeter();
         } catch (RuntimeException error) {
             profile = previous;
@@ -741,10 +878,12 @@ public final class MotionOverlay extends AccessibilityService {
             }
             panel = null;
             panelLayout = null;
-            quickStats = quickColor = null;
+            quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = null;
             multiplierControl = null;
             multiplierWarning = null;
             targetControl = null;
+            stopConfirmationVisible = false;
+            if (bubble != null) bubble.setSelected(false);
         }
     }
 
@@ -1013,7 +1152,8 @@ public final class MotionOverlay extends AccessibilityService {
         multiplierControl = null;
         multiplierWarning = null;
         targetControl = null;
-        quickStats = quickColor = null;
+        quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = null;
+        stopConfirmationVisible = false;
         engine = null;
         change = null;
         profile = null;

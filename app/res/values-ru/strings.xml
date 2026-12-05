@@ -75,7 +75,7 @@
     <string name="shows_original_frames_immediately" formatted="false">"Исходный кадр выводится сразу"</string>
     <string name="frames_are_processed_on_this_device" formatted="false">"Кадры обрабатываются на устройстве"</string>
     <string name="quality" formatted="false">"Качество"</string>
-    <string name="app_release_version" translatable="false">1.4.9</string>
+    <string name="app_release_version" translatable="false">1.5.0</string>
     <string name="advanced_controls_hint">Лимиты входных кадров, VSync, HDR и диагностика.</string>
     <string name="codec" formatted="false">"Кодек "</string>
     <string name="the_encoder_did_not_return_mp4_data" formatted="false">"Кодек не вернул данные MP4"</string>
@@ -218,4 +218,13 @@
     <string name="experimental_engine_14">GPU-движок Motion FG 1.4</string>
     <string name="experimental_engine_14_hint">Основной движок генерации кадров, включён по умолчанию. Перед запуском проверяются возможности GPU и бюджет памяти; измерение времени не блокирует рендеринг. Во время прогрева и при пропуске дедлайна показываются исходные кадры; неподдерживаемые конфигурации автоматически переходят на стабильный рендерер.</string>
     <string name="experimental_engine_unavailable">Движок Motion FG 1.4 не поддерживается текущими возможностями GPU или разрешением захвата. Продолжает работать стабильный рендерер.</string>
+    <string name="game_panel_input">ВХОД</string>
+    <string name="game_panel_output">ВЫХОД</string>
+    <string name="game_panel_display">ДИСПЛЕЙ</string>
+    <string name="game_panel_stop_action">Остановить генерацию</string>
+    <string name="game_panel_stop_confirm_title">Остановить Motion FG?</string>
+    <string name="game_panel_stop_confirm_message">Генерация кадров и захват экрана завершатся. Сама игра продолжит работать.</string>
+    <string name="game_panel_stop_now">Остановить</string>
+    <string name="game_panel_keep_running">Продолжить работу</string>
+    <string name="game_panel_low_latency_hint">Приоритет свежих кадров. Часть промежуточных кадров может пропускаться.</string>
 </resources>

@@ -1,5 +1,17 @@
 # Motion FG changes
 
+## 1.5.0 — in-game overlay redesign
+
+- Rebuild the in-game quick panel around live input FPS, generated output FPS, display refresh rate and an explicit waiting/live/original state.
+- Replace the target-FPS dialog with an inline non-modal grid so game focus is never handed to a separate picker window.
+- Add a two-step Stop Motion FG action, outside-tap dismissal and clearer separation between essential and advanced controls.
+- Keep diagnostic FPS metrics visible in the panel even when the optional floating FPS counter is disabled.
+- Preserve the experimental-engine preference when changing any live overlay setting.
+- Reconcile externally changed settings with the open panel, without rebuilding the window when the active values already match.
+
+Validation: Linux and Windows source suites, Android unit tests, lint, build parity, signed release build and signing-certificate continuity are required. Real-device touch, rotation, scaling and capture pass-through checks remain mandatory.
+
+
 ## 1.4.9 — render-fence pacing optimization
 
 - Remove the duplicate 1–2 ms Handler retry loop that re-entered the frame scheduler while a render-fence write slot remained busy.

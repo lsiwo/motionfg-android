@@ -75,7 +75,7 @@
     <string name="shows_original_frames_immediately" formatted="false">"Shows original frames immediately"</string>
     <string name="frames_are_processed_on_this_device" formatted="false">"Frames are processed on this device"</string>
     <string name="quality" formatted="false">"Quality"</string>
-    <string name="app_release_version" translatable="false">1.4.9</string>
+    <string name="app_release_version" translatable="false">1.5.0</string>
     <string name="advanced_controls_hint">Input limits, VSync, HDR and diagnostics.</string>
     <string name="codec" formatted="false">"Codec "</string>
     <string name="the_encoder_did_not_return_mp4_data" formatted="false">"The encoder did not return MP4 data"</string>
@@ -218,4 +218,13 @@
     <string name="experimental_engine_14">Motion FG 1.4 GPU engine</string>
     <string name="experimental_engine_14_hint">Primary frame-generation backend, enabled by default. Uses capability checks, a bounded GPU memory budget and non-blocking timing. During warm-up or missed deadlines, genuine source frames are shown; unsupported configurations return to the stable renderer.</string>
     <string name="experimental_engine_unavailable">Motion FG 1.4 cannot run with the current GPU capabilities or capture size. The stable renderer remains active.</string>
+    <string name="game_panel_input">INPUT</string>
+    <string name="game_panel_output">OUTPUT</string>
+    <string name="game_panel_display">DISPLAY</string>
+    <string name="game_panel_stop_action">Stop frame generation</string>
+    <string name="game_panel_stop_confirm_title">Stop this session?</string>
+    <string name="game_panel_stop_confirm_message">Frame generation and screen capture will end. The game itself will keep running.</string>
+    <string name="game_panel_stop_now">Stop now</string>
+    <string name="game_panel_keep_running">Keep running</string>
+    <string name="game_panel_low_latency_hint">Prefer fresh source frames. Some generated frames may be skipped.</string>
 </resources>
