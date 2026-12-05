@@ -399,11 +399,11 @@ def analytic_flow_target(sequence: dict[str, Any], x: float, y: float) -> tuple[
 def attach_analytic_flow_metrics(sequence: dict[str, Any],
                                  diagnostic: dict[str, Any],
                                  tile_size: int) -> None:
-    """Compare tile-centre flow with analytic global-transform ground truth.
+    """Compare tile-centre flow and confidence with analytic transform truth.
 
-    Border samples are excluded because the synthetic image generator clamps
-    out-of-bounds source coordinates; layered/occluded scenes are intentionally
-    not scored as a single global motion field.
+    Border samples are excluded because synthetic image generation clamps
+    out-of-bounds source coordinates. Layered/occluded scenes are not scored
+    as a single global motion field.
     """
     tiles = diagnostic.get("forward_tiles")
     if not isinstance(tiles, list):
@@ -412,19 +412,20 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
     expected_tile_count = ((width + tile_size - 1) // tile_size) * ((height + tile_size - 1) // tile_size)
     if len(tiles) != expected_tile_count:
         raise BenchmarkError("Per-tile flow count does not match the manifest geometry")
-    errors: list[float] = []
-    confident_errors: list[float] = []
+
+    samples: list[tuple[float, float, float, float]] = []
     for item in tiles:
         if not isinstance(item, list) or len(item) != 7:
             raise BenchmarkError("Malformed per-tile flow diagnostic")
         x, y, actual_dx, actual_dy, confidence, best_cost, second_best_cost = (
             float(value) for value in item)
-        if not all(math.isfinite(value) for value in
-                   (x, y, actual_dx, actual_dy, confidence, best_cost, second_best_cost)):
+        values = (x, y, actual_dx, actual_dy, confidence, best_cost, second_best_cost)
+        if not all(math.isfinite(value) for value in values):
             raise BenchmarkError("Per-tile flow diagnostic contains a non-finite value")
         if not (0.0 <= confidence <= 1.0 and 0.0 <= best_cost <= 1.0
                 and 0.0 <= second_best_cost <= 1.0):
             raise BenchmarkError("Per-tile confidence/cost is outside its normalized range")
+
         target = analytic_flow_target(sequence, x, y)
         if target is None:
             continue
@@ -436,9 +437,10 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
                 or mapped_x >= width - 1.0 or mapped_y >= height - 1.0):
             continue
         error = math.hypot(actual_dx - expected_dx, actual_dy - expected_dy)
-        errors.append(error)
-        if confidence > 0.0:
-            confident_errors.append(error)
+        samples.append((error, confidence, best_cost, second_best_cost))
+
+    errors = [sample[0] for sample in samples]
+    confident_errors = [sample[0] for sample in samples if sample[1] > 0.0]
     diagnostic["analytic_flow_ground_truth"] = {
         "valid_tile_count": len(errors),
         "mean_epe_px": sum(errors) / len(errors) if errors else None,
@@ -447,32 +449,26 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
                                   if confident_errors else None),
         "scope": "global affine/translation transform; border tiles excluded",
     }
-    # Confidence calibration is descriptive, not a trained probability estimate.
-    # Bins expose over-confident errors and confidence collapse by scene type.
+
+    # Descriptive empirical calibration only; confidence is not a probability.
     confidence_bins = []
     for lower, upper in ((0.0, 0.2), (0.2, 0.4), (0.4, 0.6),
                          (0.6, 0.8), (0.8, 1.000001)):
-        selected = [(error, confidence) for error, confidence in zip(errors, [
-            float(item[4]) for item in tiles
-            if analytic_flow_target(sequence, float(item[0]), float(item[1])) is not None
-            and float(item[0]) >= max(1.0, float(tile_size) * 0.5)
-            and float(item[1]) >= max(1.0, float(tile_size) * 0.5)
-            and float(item[0]) < width - max(1.0, float(tile_size) * 0.5)
-            and float(item[1]) < height - max(1.0, float(tile_size) * 0.5)
-            and float(item[0]) + analytic_flow_target(sequence, float(item[0]), float(item[1]))[0] >= 1.0
-            and float(item[1]) + analytic_flow_target(sequence, float(item[0]), float(item[1]))[1] >= 1.0
-            and float(item[0]) + analytic_flow_target(sequence, float(item[0]), float(item[1]))[0] < width - 1.0
-            and float(item[1]) + analytic_flow_target(sequence, float(item[0]), float(item[1]))[1] < height - 1.0])]
-            if lower <= confidence < upper]
+        selected = [sample for sample in samples if lower <= sample[1] < upper]
         confidence_bins.append({
-            "lower": lower, "upper": min(1.0, upper),
+            "lower": lower,
+            "upper": min(1.0, upper),
             "tile_count": len(selected),
-            "mean_epe_px": (sum(error for error, _ in selected) / len(selected)
+            "mean_epe_px": (sum(sample[0] for sample in selected) / len(selected)
                             if selected else None),
+            "mean_best_cost": (sum(sample[2] for sample in selected) / len(selected)
+                               if selected else None),
+            "mean_second_best_cost": (sum(sample[3] for sample in selected) / len(selected)
+                                      if selected else None),
         })
     diagnostic["confidence_calibration"] = {
         "bins": confidence_bins,
-        "interpretation": "empirical mean EPE by confidence bin; not a calibrated probability",
+        "interpretation": "empirical mean EPE and matching costs by confidence bin; not a calibrated probability",
     }
 
 
