@@ -243,3 +243,18 @@ adb logcat -v threadtime -s MotionFG:V
 - если очередь чистая, а изображения дают ghosting — тогда переходить к CPU golden references и точечному алгоритмическому изменению.
 
 Физические измерения в рамках этого аудита ещё не выполнены. Все перечисленные причины остаются гипотезами до получения логов и системного trace.
+
+
+## 11. Реализация после статического аудита: единая local-age policy
+
+В исследовательской ветке добавлен `SourceFrameStalenessPolicy` и подключён к обоим режимам `FramePacer`.
+
+- Adaptive mode сохраняет сравнение `scheduledContentTime` и `pendingTime`, потому что оба значения происходят из последовательности SurfaceTexture source timestamps.
+- Убрано сравнение `now - nextTime` между локальным Choreographer/System.nanoTime и source timestamp. Оно предполагало совместимую абсолютную clock epoch, которую нельзя гарантировать всем OEM.
+- И adaptive, и non-adaptive теперь используют `pendingArrival` и локальный `now` для queue-age проверки.
+- Non-adaptive stale pair переводится в режим factor 1: кадр остаётся реальным endpoint и показывается как source frame; flow estimation для этой пары не запускается.
+- Лимит возраста: максимум из трёх output periods и половины source cadence. Все входы этого policy используют положительные периоды и локальные monotonic timestamps.
+
+Добавлены host-side тесты для границы допуска, просроченного кадра, неизвестного/будущего arrival timestamp и overflow, а также scheduler regression tests для adaptive/non-adaptive stale pair fallback. Проверка исходников дополнена запретом на абсолютное сравнение producer timestamp с local clock.
+
+**Ограничение:** это защищает от задержки после app arrival/copy-submit. Возраст до SurfaceTexture latch по-прежнему не измеряется; для него нужен OEM runtime trace и проверенная clock-domain связь. Кодовая регрессия не заменяет тест на устройстве.
