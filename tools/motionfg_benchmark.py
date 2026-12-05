@@ -409,6 +409,9 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
     if not isinstance(tiles, list):
         raise BenchmarkError("CPU flow diagnostics are missing per-tile vectors")
     width, height = int(sequence["width"]), int(sequence["height"])
+    expected_tile_count = ((width + tile_size - 1) // tile_size) * ((height + tile_size - 1) // tile_size)
+    if len(tiles) != expected_tile_count:
+        raise BenchmarkError("Per-tile flow count does not match the manifest geometry")
     errors: list[float] = []
     confident_errors: list[float] = []
     for item in tiles:
