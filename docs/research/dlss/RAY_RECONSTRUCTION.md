@@ -6,7 +6,7 @@
 CONFIRMED: NVIDIA positions Ray Reconstruction as an AI-based reconstruction technology for ray-traced scenes, replacing multiple hand-tuned denoisers and generating higher-quality pixels between sampled rays [S01]. RR is tied to ray-tracing renderer data and is not a generic post-filter for any screenshot.
 
 ## Public integration boundary
-The Streamline DLSS-RR Programming Guide is the normative integration source for the selected SDK tag [S05]. It documents feature support checks, resource tagging, common per-frame constants, motion-vector scale and jitter requirements. The precise resource names, formats, extents and required/optional status must be extracted from the pinned v2.14.16 guide and corresponding headers before any engine plugin implementation.
+The Streamline DLSS-RR Programming Guide is the normative integration source for the selected SDK tag [S05]. It documents feature support checks, resource tagging, common per-frame constants, motion-vector scale and jitter requirements. 
 
 The research dossier should distinguish:
 - noisy ray-traced lighting/color inputs;
