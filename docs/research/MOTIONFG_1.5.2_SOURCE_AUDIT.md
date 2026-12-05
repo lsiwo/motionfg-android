@@ -127,3 +127,30 @@ These are audit hypotheses, not defect reports:
 - app/assets/shaders/engine_pyramid.frag
 - app/assets/shaders/engine_consistency.frag
 - app/assets/shaders/flow.frag
+
+## 7. Timestamp and presentation-deadline trace — first pass
+
+**CONFIRMED — source inspection of MotionEngine.consumeInput(), MotionEngine.present(), GlVideo.latch(), GlVideo.capture(), and GlVideo.drawExperimentalSafely().**
+
+- SurfaceTexture is latched with updateTexImage(); GlVideo.latch() returns SurfaceTexture.getTimestamp().
+- FramePacer receives that SurfaceTexture timestamp as the source/content timeline timestamp.
+- After the frame is copied from the external texture into a color slot, GlVideo.capture() records frameArrivalNs[slot] = System.nanoTime().
+- The experimental deadline gate uses the minimum frameArrivalNs of the two source slots, not the SurfaceTexture producer timestamp.
+- MotionEngine.present() constructs the experimental presentation deadline as presentStartedNs + one effective output period. The start point is taken immediately before gpu.output(), after earlier scheduler/input/motion work in drawTick().
+- The GL render path rechecks source age and completion deadline after the GPU submissions before declaring the experimental output ready.
+
+### HYPOTHESIS T-01 — capture-arrival time may understate content age
+
+The experimental pipeline's source-age check currently uses the time the app latched/copied a SurfaceTexture image (System.nanoTime at capture) rather than the SurfaceTexture timestamp that FramePacer uses as the content timeline. If a buffer is delayed in the producer/BufferQueue before latch, the app-arrival timestamp can make old content appear newer than it is. This is not yet a confirmed runtime defect; it requires a controlled delayed-buffer test.
+
+**Test:** inject known producer timestamps and controlled queue delay; compare producer timestamp, SurfaceTexture timestamp, app latch time, app copy-complete time, pair age at synthesis start, and actual present time. Repeat with one-buffer and multi-buffer queue pressure. If monotonic clock domains are compatible, use the producer timestamp for source-age checks or explicitly carry both content-time and arrival-time with separate semantics.
+
+### HYPOTHESIS T-02 — relative deadline may not equal the next display deadline
+
+MotionEngine.present() currently sets the experimental deadline from the time gpu.output() begins plus one target output period. In adaptive mode drawTick() itself is dispatched from a Choreographer frame callback, but the callback's frameTimeNanos is not passed into present() as an absolute display deadline. This may be intentional budgeting rather than a next-scanout deadline; the source alone cannot prove missed-vsync behavior.
+
+**Test:** record Choreographer frameTimeNanos, drawTick entry, presentStartedNs, calculated presentationDeadlineNs, GPU completion, eglSwapBuffers entry/return, and subsequent frame callback. Compare deadline admission against actual display cadence and BufferQueue backpressure. Do not change scheduler semantics until this trace is available.
+
+### Immediate priority
+
+T-01 and T-02 are higher-value latency investigations than increasing optical-flow search quality. They can affect whether stale or late frames are admitted even when all individual shader stages are correct. Add deterministic scheduler tests for distinct content-time and arrival-time values before changing production logic.
