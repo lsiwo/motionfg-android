@@ -121,16 +121,13 @@ A candidate may replace baseline only if:
 
 ## 10. Implementation work still required
 
-- deterministic synthetic scene/frame generator;
-- manifest/schema validator and input hash checks;
-- reference intermediate-frame generator;
+- reference intermediate-frame generator for future independent candidates;
 - output ingest for GLES/ML backends;
 - metric evaluator with versioned thresholds;
 - performance log parser and percentile report;
-- comparison report and artifacts (v0.7 now produces CPU flow diagnostics plus mean-std/gain-only/nearest/blend JSON reports in CI);
-- CI smoke test for deterministic CPU cases;
 - Android GLES output capture adapter and physical-device capture harness for Adreno/Mali;
-- stage timing ingestion, queue/fallback/cadence accounting and p50/p95/p99 reporting.
+- stage timing ingestion, queue/fallback/cadence accounting and p50/p95/p99 reporting;
+- CI smoke test for deterministic CPU cases and machine-readable reports;
 
 До реализации этих частей Gate 0A остаётся открытым. Настоящий документ описывает CPU synthetic v0.9 и оставшийся план; это ещё не end-to-end benchmark Android/GLES renderer. Pixel-flow extension has been committed to research source, but its latest CI run is pending.
 
