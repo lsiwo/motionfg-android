@@ -1,0 +1,496 @@
+#!/usr/bin/env python3
+"""Dependency-free deterministic golden-frame benchmark for Motion FG."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import shutil
+import sys
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+SCHEMA_VERSION = 1
+GENERATOR_VERSION = "motionfg-golden-v0.1"
+PHASES = (0.25, 0.50, 0.75)
+
+
+class BenchmarkError(Exception):
+    pass
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def safe_path(root: Path, relative: str) -> Path:
+    candidate = (root / relative).resolve()
+    try:
+        candidate.relative_to(root.resolve())
+    except ValueError as exc:
+        raise BenchmarkError("Manifest path escapes dataset root: " + relative) from exc
+    return candidate
+
+
+def write_pgm(path: Path, width: int, height: int, pixels: bytes) -> None:
+    if width <= 0 or height <= 0 or len(pixels) != width * height:
+        raise BenchmarkError("Invalid PGM dimensions or pixel count")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"P5\n" + str(width).encode("ascii") + b" "
+                     + str(height).encode("ascii") + b"\n255\n" + pixels)
+
+
+def read_pgm(path: Path) -> tuple[int, int, bytes]:
+    raw = path.read_bytes()
+    position = 0
+
+    def token() -> str:
+        nonlocal position
+        while position < len(raw):
+            byte = raw[position]
+            if byte in b" \t\r\n":
+                position += 1
+                continue
+            if byte == 35:
+                while position < len(raw) and raw[position] not in b"\r\n":
+                    position += 1
+                continue
+            break
+        start = position
+        while position < len(raw) and raw[position] not in b" \t\r\n#":
+            position += 1
+        if start == position:
+            raise BenchmarkError("Malformed PGM header: " + str(path))
+        return raw[start:position].decode("ascii")
+
+    if token() != "P5":
+        raise BenchmarkError("Only binary PGM (P5) is supported: " + str(path))
+    try:
+        width, height, maximum = int(token()), int(token()), int(token())
+    except ValueError as exc:
+        raise BenchmarkError("Malformed PGM dimensions: " + str(path)) from exc
+
+    if position >= len(raw) or raw[position] not in b" \t\r\n":
+        raise BenchmarkError("PGM header has no raster separator: " + str(path))
+    if raw[position:position + 2] == b"\r\n":
+        position += 2
+    else:
+        position += 1
+    pixels = raw[position:]
+    if width <= 0 or height <= 0 or maximum != 255 or len(pixels) != width * height:
+        raise BenchmarkError("Unsupported or truncated PGM raster: " + str(path))
+    return width, height, pixels
+
+
+def texture(width: int, height: int, seed: int) -> bytes:
+    output = bytearray(width * height)
+    for y in range(height):
+        for x in range(width):
+            cell = ((x // 3) * 73 + (y // 2) * 151
+                    + (x // 3) * (y // 2) * 19
+                    + ((x // 3) ^ ((y // 2) * 3)) * 29 + seed * 37)
+            fine = x * 17 + y * 31 + x * y * 7
+            output[y * width + x] = (cell + fine) & 255
+    return bytes(output)
+
+
+def sample_bilinear(image: bytes, width: int, height: int, x: float, y: float) -> int:
+    x = max(0.0, min(width - 1.0, x))
+    y = max(0.0, min(height - 1.0, y))
+    x0, y0 = int(math.floor(x)), int(math.floor(y))
+    x1, y1 = min(x0 + 1, width - 1), min(y0 + 1, height - 1)
+    fx, fy = x - x0, y - y0
+    a, b = image[y0 * width + x0], image[y0 * width + x1]
+    c, d = image[y1 * width + x0], image[y1 * width + x1]
+    top = a + (b - a) * fx
+    bottom = c + (d - c) * fx
+    return max(0, min(255, int(round(top + (bottom - top) * fy))))
+
+
+def translate(image: bytes, width: int, height: int, dx: float, dy: float) -> bytes:
+    output = bytearray(width * height)
+    for y in range(height):
+        for x in range(width):
+            output[y * width + x] = sample_bilinear(
+                image, width, height, x - dx, y - dy)
+    return bytes(output)
+
+
+def render_scene(scene: str, width: int, height: int, seed: int,
+                 motion: dict[str, Any], t: float) -> bytes:
+    base = texture(width, height, seed)
+    if scene in ("static", "duplicate"):
+        return base
+    if scene in ("translation_integer", "translation_subpixel",
+                 "diagonal", "variable_interval", "long_gap"):
+        return translate(base, width, height,
+                         float(motion["dx"]) * t, float(motion["dy"]) * t)
+    if scene == "occlusion_foreground":
+        output = bytearray(translate(base, width, height, 3.0 * t, 1.0 * t))
+        left = int(round(8 + 14 * t))
+        top = 14
+        object_width = max(5, width // 5)
+        object_height = max(7, height // 3)
+        for y in range(top, min(height, top + object_height)):
+            for x in range(max(0, left), min(width, left + object_width)):
+                output[y * width + x] = min(
+                    255, 205 + ((x * 11 + y * 7 + seed * 13) % 46))
+        return bytes(output)
+    if scene == "flash":
+        gain = 0.58 + 0.38 * t
+        return bytes(max(0, min(255, int(round(v * gain)))) for v in base)
+    if scene == "scene_cut":
+        return texture(width, height, seed if t < 0.5 else seed + 17)
+    raise BenchmarkError("Unknown synthetic scene: " + scene)
+
+
+def write_image_record(root: Path, relative: str, width: int, height: int,
+                       pixels: bytes) -> dict[str, Any]:
+    path = safe_path(root, relative)
+    write_pgm(path, width, height, pixels)
+    return {
+        "path": relative, "sha256": sha256_file(path),
+        "width": width, "height": height, "format": "PGM-P5-GRAY8",
+    }
+
+
+def generate_dataset(root: Path, width: int = 96, height: int = 64) -> dict[str, Any]:
+    if width < 24 or height < 24 or width > 2048 or height > 2048:
+        raise BenchmarkError("Dimensions must be in [24, 2048]")
+    if root.exists() and (not root.is_dir() or any(root.iterdir())):
+        raise BenchmarkError("Output directory is not empty: " + str(root))
+    root.mkdir(parents=True, exist_ok=True)
+
+    configurations = [
+        ("static", 1, {"dx": 0.0, "dy": 0.0}, 50_000_000, True, None),
+        ("translation_integer", 2, {"dx": 8.0, "dy": -4.0}, 50_000_000, True, None),
+        ("translation_subpixel", 3, {"dx": 5.5, "dy": -1.25}, 50_000_000, True, None),
+        ("diagonal", 4, {"dx": -6.0, "dy": 5.0}, 50_000_000, True, None),
+        ("occlusion_foreground", 5, {"dx": 3.0, "dy": 1.0}, 50_000_000, True, None),
+        ("flash", 6, {"exposure_start": 0.58, "exposure_end": 0.96}, 50_000_000, True, None),
+        ("scene_cut", 7, {"cut": True}, 50_000_000, False, "scene_cut"),
+        ("duplicate", 8, {"dx": 0.0, "dy": 0.0}, 50_000_000, True, None),
+        ("long_gap", 9, {"dx": 18.0, "dy": -9.0}, 360_000_000, False, "source_gap_exceeded"),
+        ("variable_interval", 10, {"dx": 4.0, "dy": 3.0}, 37_500_000, True, None),
+    ]
+
+    sequences = []
+    for index, (scene, seed, motion, interval_ns, synthesize, fallback_reason) in enumerate(configurations):
+        sequence_id = scene
+        pair_id = "pair_0"
+        t_a_ns = 1_000_000_000 + index * 1_000_000_000
+        t_b_ns = t_a_ns + interval_ns
+        source_a = write_image_record(
+            root, sequence_id + "/source_a.pgm", width, height,
+            render_scene(scene, width, height, seed, motion, 0.0))
+        source_b = write_image_record(
+            root, sequence_id + "/source_b.pgm", width, height,
+            render_scene(scene, width, height, seed, motion, 1.0))
+
+        phase_records = []
+        if synthesize:
+            for phase in PHASES:
+                suffix = int(round(phase * 100))
+                reference = write_image_record(
+                    root, sequence_id + "/reference_p" + str(suffix).zfill(2) + ".pgm",
+                    width, height, render_scene(scene, width, height, seed, motion, phase))
+                phase_records.append({
+                    "phase": phase,
+                    "timestamp_ns": t_a_ns + int(round(interval_ns * phase)),
+                    "reference": reference,
+                    "candidate_path": sequence_id + "/" + pair_id
+                                      + "/phase_" + str(suffix).zfill(3) + ".pgm",
+                })
+
+        sequences.append({
+            "sequence_id": sequence_id, "scene": scene, "seed": seed,
+            "pair_id": pair_id, "width": width, "height": height,
+            "source_a": dict(source_a, timestamp_ns=t_a_ns, frame_id=sequence_id + "_a"),
+            "source_b": dict(source_b, timestamp_ns=t_b_ns, frame_id=sequence_id + "_b"),
+            "source_interval_ns": interval_ns, "ground_truth": motion,
+            "expected": {"synthesize": synthesize, "fallback_reason": fallback_reason},
+            "phases": phase_records,
+        })
+
+    manifest = {
+        "schema_version": SCHEMA_VERSION, "generator_version": GENERATOR_VERSION,
+        "pixel_format": "GRAY8", "transfer_function": "linear_synthetic",
+        "width": width, "height": height, "phase_samples": list(PHASES),
+        "sequences": sequences,
+    }
+    (root / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return manifest
+
+
+def load_and_verify_dataset(root: Path) -> dict[str, Any]:
+    manifest_path = root / "manifest.json"
+    if not manifest_path.is_file():
+        raise BenchmarkError("Dataset manifest.json was not found")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BenchmarkError("Could not parse dataset manifest") from exc
+    if manifest.get("schema_version") != SCHEMA_VERSION:
+        raise BenchmarkError("Unsupported dataset schema version")
+    sequences = manifest.get("sequences")
+    if not isinstance(sequences, list) or not sequences:
+        raise BenchmarkError("Dataset must contain at least one sequence")
+
+    for sequence in sequences:
+        width, height = int(sequence["width"]), int(sequence["height"])
+        records = [sequence["source_a"], sequence["source_b"]]
+        records.extend(item["reference"] for item in sequence.get("phases", []))
+        for record in records:
+            path = safe_path(root, record["path"])
+            if not path.is_file():
+                raise BenchmarkError("Dataset image is missing: " + record["path"])
+            if sha256_file(path) != record["sha256"]:
+                raise BenchmarkError("SHA-256 mismatch: " + record["path"])
+            image_width, image_height, _ = read_pgm(path)
+            if (image_width, image_height) != (width, height):
+                raise BenchmarkError("Image geometry mismatch: " + record["path"])
+    return manifest
+
+
+def candidate_frame(mode: str, source_a: bytes, source_b: bytes, phase: float) -> bytes:
+    if len(source_a) != len(source_b):
+        raise BenchmarkError("Candidate input images have different sizes")
+    if mode == "nearest":
+        return source_a if phase < 0.5 else source_b
+    if mode == "blend":
+        return bytes(max(0, min(255, int(round(a * (1.0 - phase) + b * phase))))
+                     for a, b in zip(source_a, source_b))
+    raise BenchmarkError("Unknown baseline candidate mode: " + mode)
+
+
+def render_baseline(root: Path, output: Path, mode: str) -> int:
+    manifest = load_and_verify_dataset(root)
+    count = 0
+    for sequence in manifest["sequences"]:
+        if not sequence["expected"]["synthesize"]:
+            continue
+        _, _, source_a = read_pgm(safe_path(root, sequence["source_a"]["path"]))
+        _, _, source_b = read_pgm(safe_path(root, sequence["source_b"]["path"]))
+        for phase in sequence["phases"]:
+            pixels = candidate_frame(mode, source_a, source_b, float(phase["phase"]))
+            write_pgm(output / phase["candidate_path"], sequence["width"],
+                      sequence["height"], pixels)
+            count += 1
+    return count
+
+
+def image_metrics(reference: bytes, candidate: bytes) -> dict[str, Any]:
+    if len(reference) != len(candidate) or not reference:
+        raise BenchmarkError("Candidate and reference image size mismatch")
+    n = len(reference)
+    errors = [float(a) - float(b) for a, b in zip(candidate, reference)]
+    mse = sum(value * value for value in errors) / n
+    mae = sum(abs(value) for value in errors) / n
+    rmse = math.sqrt(mse)
+    psnr = None if mse == 0.0 else 20.0 * math.log10(255.0 / rmse)
+
+    mean_a = sum(candidate) / n
+    mean_b = sum(reference) / n
+    variance_a = sum((value - mean_a) ** 2 for value in candidate) / n
+    variance_b = sum((value - mean_b) ** 2 for value in reference) / n
+    covariance = sum((float(a) - mean_a) * (float(b) - mean_b)
+                     for a, b in zip(candidate, reference)) / n
+    c1, c2 = (0.01 * 255.0) ** 2, (0.03 * 255.0) ** 2
+    denominator = ((mean_a * mean_a + mean_b * mean_b + c1)
+                   * (variance_a + variance_b + c2))
+    ssim = (((2.0 * mean_a * mean_b + c1) * (2.0 * covariance + c2))
+            / denominator) if denominator else 1.0
+    return {
+        "mae": mae, "rmse": rmse, "psnr_db": psnr,
+        "ssim_global": ssim, "perfect_match": mse == 0.0,
+    }
+
+
+def edge_mae(reference: bytes, candidate: bytes, width: int, height: int) -> float:
+    total = 0.0
+    samples = 0
+    for y in range(height):
+        row = y * width
+        for x in range(width):
+            index = row + x
+            if x + 1 < width:
+                total += abs((candidate[index + 1] - candidate[index])
+                             - (reference[index + 1] - reference[index]))
+                samples += 1
+            if y + 1 < height:
+                total += abs((candidate[index + width] - candidate[index])
+                             - (reference[index + width] - reference[index]))
+                samples += 1
+    return total / max(samples, 1)
+
+
+def aggregate_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
+    keys = ("mae", "rmse", "psnr_db", "ssim_global", "edge_mae")
+    output: dict[str, Any] = {
+        "image_count": len(items),
+        "perfect_matches": sum(1 for item in items if item["perfect_match"]),
+    }
+    for key in keys:
+        values = [item[key] for item in items if item.get(key) is not None]
+        output[key + "_mean"] = sum(values) / len(values) if values else None
+    return output
+
+
+def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dict[str, Any]:
+    manifest = load_and_verify_dataset(root)
+    per_scene: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    rows = []
+    skipped_sequences = []
+    for sequence in manifest["sequences"]:
+        if not sequence["expected"]["synthesize"]:
+            skipped_sequences.append({
+                "sequence_id": sequence["sequence_id"],
+                "reason": sequence["expected"]["fallback_reason"],
+            })
+            continue
+        for phase in sequence["phases"]:
+            candidate_path = safe_path(candidate_root, phase["candidate_path"])
+            if not candidate_path.is_file():
+                raise BenchmarkError("Candidate output is missing: " + str(candidate_path))
+            cw, ch, candidate = read_pgm(candidate_path)
+            rw, rh, reference = read_pgm(safe_path(root, phase["reference"]["path"]))
+            if (cw, ch) != (sequence["width"], sequence["height"]) or (rw, rh) != (cw, ch):
+                raise BenchmarkError("Candidate/reference dimensions do not match")
+            metrics = image_metrics(reference, candidate)
+            metrics["edge_mae"] = edge_mae(reference, candidate, cw, ch)
+            metrics.update({
+                "sequence_id": sequence["sequence_id"], "scene": sequence["scene"],
+                "pair_id": sequence["pair_id"], "phase": phase["phase"],
+                "timestamp_ns": phase["timestamp_ns"],
+                "candidate_sha256": sha256_file(candidate_path),
+                "reference_sha256": phase["reference"]["sha256"],
+            })
+            rows.append(metrics)
+            per_scene[sequence["scene"]].append(metrics)
+
+    report = {
+        "schema_version": 1,
+        "dataset_manifest_sha256": sha256_file(root / "manifest.json"),
+        "generator_version": manifest["generator_version"],
+        "candidate_root": candidate_root.as_posix(),
+        "metric_definitions": {
+            "mae": "Mean absolute pixel error, range 0..255; lower is better",
+            "rmse": "Root mean square pixel error, range 0..255; lower is better",
+            "psnr_db": "Peak signal-to-noise ratio; higher is better; null for exact match",
+            "ssim_global": "Global grayscale SSIM approximation; higher is better",
+            "edge_mae": "Mean absolute horizontal/vertical gradient error; lower is better",
+        },
+        "aggregate": aggregate_metrics(rows),
+        "per_scene": {scene: aggregate_metrics(values) for scene, values in sorted(per_scene.items())},
+        "skipped_sequences": skipped_sequences,
+        "results": rows,
+        "warning": "Synthetic analytic scenes are not device certification or a DLSS-equivalence claim.",
+    }
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+    return report
+
+
+def self_test() -> None:
+    with tempfile.TemporaryDirectory(prefix="motionfg-benchmark-") as temporary:
+        temp = Path(temporary)
+        dataset, nearest, perfect = temp / "dataset", temp / "nearest", temp / "perfect"
+        manifest = generate_dataset(dataset, 48, 32)
+        checked = load_and_verify_dataset(dataset)
+        if len(checked["sequences"]) != 10:
+            raise BenchmarkError("Expected ten deterministic synthetic sequences")
+        required = {"static", "translation_integer", "translation_subpixel", "diagonal",
+                    "occlusion_foreground", "flash", "scene_cut", "duplicate",
+                    "long_gap", "variable_interval"}
+        if not required.issubset({item["scene"] for item in checked["sequences"]}):
+            raise BenchmarkError("Synthetic scene coverage is incomplete")
+        if render_baseline(dataset, nearest, "nearest") != 24:
+            raise BenchmarkError("Expected 24 nearest-control candidate phase images")
+        baseline = evaluate_dataset(dataset, nearest, temp / "nearest-report.json")
+        if baseline["aggregate"]["image_count"] != 24:
+            raise BenchmarkError("Candidate evaluation count mismatch")
+
+        for sequence in manifest["sequences"]:
+            if not sequence["expected"]["synthesize"]:
+                continue
+            for phase in sequence["phases"]:
+                source = safe_path(dataset, phase["reference"]["path"])
+                destination = safe_path(perfect, phase["candidate_path"])
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, destination)
+        perfect_report = evaluate_dataset(dataset, perfect, temp / "perfect-report.json")
+        if perfect_report["aggregate"]["perfect_matches"] != 24:
+            raise BenchmarkError("Perfect candidate sanity check failed")
+
+        source = safe_path(dataset, manifest["sequences"][0]["source_a"]["path"])
+        tampered = bytearray(source.read_bytes())
+        tampered[-1] ^= 1
+        source.write_bytes(tampered)
+        try:
+            load_and_verify_dataset(dataset)
+        except BenchmarkError:
+            pass
+        else:
+            raise BenchmarkError("Dataset checksum tampering was not detected")
+    print("MotionFG benchmark self-test passed: 10 scenes, 24 phases, hash validation, perfect-match metrics.")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    generate = commands.add_parser("generate", help="Generate deterministic PGM reference frames")
+    generate.add_argument("--out", required=True, type=Path)
+    generate.add_argument("--width", type=int, default=96)
+    generate.add_argument("--height", type=int, default=64)
+
+    verify = commands.add_parser("verify", help="Verify manifest paths, dimensions and hashes")
+    verify.add_argument("--dataset", required=True, type=Path)
+
+    baseline = commands.add_parser("baseline", help="Render a nearest or blend control candidate")
+    baseline.add_argument("--dataset", required=True, type=Path)
+    baseline.add_argument("--out", required=True, type=Path)
+    baseline.add_argument("--mode", choices=("nearest", "blend"), default="nearest")
+
+    evaluate = commands.add_parser("evaluate", help="Compare candidate frames with golden references")
+    evaluate.add_argument("--dataset", required=True, type=Path)
+    evaluate.add_argument("--candidate", required=True, type=Path)
+    evaluate.add_argument("--out", required=True, type=Path)
+
+    commands.add_parser("self-test", help="Run the dependency-free harness self-test")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "generate":
+            manifest = generate_dataset(args.out, args.width, args.height)
+            print("Generated", len(manifest["sequences"]), "sequences in", args.out)
+            print("Manifest SHA-256:", sha256_file(args.out / "manifest.json"))
+        elif args.command == "verify":
+            manifest = load_and_verify_dataset(args.dataset)
+            print("Verified", len(manifest["sequences"]), "sequences and all image SHA-256 hashes.")
+        elif args.command == "baseline":
+            print("Rendered", render_baseline(args.dataset, args.out, args.mode),
+                  args.mode, "control candidate frames into", args.out)
+        elif args.command == "evaluate":
+            report = evaluate_dataset(args.dataset, args.candidate, args.out)
+            print("Evaluated", report["aggregate"]["image_count"], "candidate frames.")
+            print(json.dumps(report["aggregate"], indent=2, sort_keys=True))
+            print("Report:", args.out)
+        elif args.command == "self-test":
+            self_test()
+        return 0
+    except (BenchmarkError, OSError, ValueError, KeyError) as exc:
+        print("BENCHMARK ERROR:", str(exc), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

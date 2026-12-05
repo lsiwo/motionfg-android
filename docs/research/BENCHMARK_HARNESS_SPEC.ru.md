@@ -110,3 +110,20 @@ A candidate may replace baseline only if:
 - physical-device capture harness for Adreno/Mali.
 
 До реализации этих частей Gate 0A остаётся открытым. Настоящий документ — план, а не заявление о наличии работающего end-to-end benchmark harness.
+
+
+## Executable golden-frame benchmark (research branch)
+
+The dependency-free benchmark harness is in `tools/motionfg_benchmark.py`. It emits deterministic PGM frames plus `manifest.json` with source timestamps, analytic scene parameters, intermediate phases, reference paths and SHA-256 hashes.
+
+```bash
+python3 tools/motionfg_benchmark.py generate --out out/motionfg-golden
+python3 tools/motionfg_benchmark.py verify --dataset out/motionfg-golden
+python3 tools/motionfg_benchmark.py baseline --dataset out/motionfg-golden --out out/baseline-nearest --mode nearest
+python3 tools/motionfg_benchmark.py evaluate --dataset out/motionfg-golden --candidate out/baseline-nearest --out out/baseline-report.json
+python3 tools/motionfg_benchmark.py self-test
+```
+
+`nearest` and `blend` are simple control candidates, not MotionFG renderer output. A real candidate adapter must write one PGM image for each manifest `candidate_path` into the candidate root. This allows future offline captures or device-specific export adapters to be compared against the same ground-truth phase images.
+
+Initial scenes cover static input, integer/subpixel and diagonal translation, foreground occlusion, brightness flash, scene cut, duplicate frame, excessive source gap and variable source interval. The evaluator reports MAE, RMSE, PSNR, global grayscale SSIM approximation and edge MAE. It verifies all source/reference hashes before evaluating. Synthetic tests validate math and data plumbing only; they are not physical-device performance certification and do not claim DLSS-equivalent output.

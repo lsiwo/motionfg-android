@@ -163,6 +163,7 @@ try {
     }
 
     $PythonTests = @(
+        'MotionFGBenchmarkHarnessSmokeTest.py',
         'PhotometricMetricSmokeTest.py',
         'InterpolationColorSmokeTest.py',
         'FlowRangeSmokeTest.py',
