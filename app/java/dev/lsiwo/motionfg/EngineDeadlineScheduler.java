@@ -90,7 +90,7 @@ final class EngineDeadlineScheduler {
                 fineEstimateNanos, holeFillEstimateNanos, presentationReserveNanos);
 
         if (frameCopySubmitNanos <= 0L || frameCopySubmitNanos > nowNanos) {
-            decision.reason = Reason.INVALID_SOURCE_TIMESTAMP;
+            decision.reason = Reason.INVALID_FRAME_COPY_SUBMIT_TIME;
             return decision;
         }
         if (presentationDeadlineNanos <= nowNanos) {
@@ -98,8 +98,8 @@ final class EngineDeadlineScheduler {
             return decision;
         }
         long copySubmitAge = nowNanos - frameCopySubmitNanos;
-        if (arrivalAge > maxSourceAgeNanos) {
-            decision.reason = Reason.SOURCE_TOO_OLD;
+        if (copySubmitAge > maxSourceAgeNanos) {
+            decision.reason = Reason.FRAME_COPY_SUBMIT_TOO_OLD;
             return decision;
         }
 
