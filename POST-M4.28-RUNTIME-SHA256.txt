@@ -89,7 +89,7 @@ edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/l
 11bcc55ec0e0d8de150ff1c006f6c27d6ab1fe9234028220f2eea0151591d0e8  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.5.2: single validated Native-max/Performance-bounded quality policy.
-c7912a6f2724abae0763be468ab29ad1eb5a38bf448984f57e0eb00759225392  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java
+f74978b773598108327ea91638aa1aa679b37e7bd46e12b2c2901e9001e1c6c7  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java
 
 # MotionFG Engine 1.4.0: worst-case full-pipeline pre-allocation memory plan.
 5ae2380a71849f77bdd1dbfeaf3d21512913715399025831c1d3fb01b9525996  app/java/dev/lsiwo/motionfg/EngineGpuFrameMemoryPlan.java
