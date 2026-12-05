@@ -174,3 +174,42 @@ assert confidence_gate(0.8,0.8,0.25,agreement)==(0.8,0.0)
 assert confidence_gate(0.8,0.8,0.75,agreement)==(0.0,0.8)
 assert confidence_gate(0.8,0.8,0.5,1.0)==(0.8,0.8)
 print("Engine reconstruction quality tests passed: edge-aware flow and linear-light color conflict gating.")
+
+
+# Screen-space HUD protection contract. Capture contains the already-composited UI,
+# so these checks validate only conservative image-space inference, not a true HUD mask.
+for token in (
+    "uniform int hudProtection;",
+    "float hudDifference(vec3 a, vec3 b)",
+    "bool screenSpaceHudGuard(vec2 pixel, float sourceMotionPx, float warpedMismatch",
+    "if (hudProtection == 0 || warpedMismatch < 0.055 || confidence < 0.30)",
+    "if (hudProtection == 1)",
+    "if (stable >= 3.0)",
+    "if (stable >= 6.0 || persistentTranslucentEdge)",
+    "edgeAgreement >= 0.88 && magnitudeAgreement >= 0.35",
+    "screenSpaceHudGuard(pixel, sourceMotionPx, warpedMismatch",
+):
+    if token not in SHADER:
+        raise SystemExit(f"FAIL: screen-space HUD protection contract missing: {token}")
+
+def hud_guard_model(level, mismatch, confidence, motion_px, center_delta,
+                    cardinal_stable, diagonal_stable=0, translucent_edge=False):
+    if level == 0 or mismatch < 0.055 or confidence < 0.30:
+        return False
+    if center_delta <= 0.012:
+        return motion_px >= 0.50
+    if level == 1:
+        return cardinal_stable >= 3
+    return cardinal_stable + diagonal_stable >= 6 or translucent_edge
+
+assert not hud_guard_model(0, 0.20, 0.9, 5.0, 0.20, 4, 4)
+assert not hud_guard_model(1, 0.20, 0.9, 5.0, 0.20, 2, 4)
+assert hud_guard_model(1, 0.20, 0.9, 5.0, 0.20, 3, 0)
+assert hud_guard_model(2, 0.20, 0.9, 5.0, 0.20, 4, 2)
+assert hud_guard_model(2, 0.20, 0.9, 5.0, 0.20, 2, 4)
+assert hud_guard_model(2, 0.20, 0.9, 5.0, 0.20, 1, 1, translucent_edge=True)
+assert not hud_guard_model(2, 0.20, 0.20, 5.0, 0.20, 4, 4)
+assert not hud_guard_model(2, 0.03, 0.9, 5.0, 0.20, 4, 4)
+assert hud_guard_model(2, 0.20, 0.9, 5.0, 0.005, 0, 0)
+assert not hud_guard_model(2, 0.20, 0.9, 0.1, 0.005, 0, 0)
+print("Engine reconstruction HUD guard checks passed: fixed UI, animated glyph stability, translucent-edge fallback and quality-tier gating.")
