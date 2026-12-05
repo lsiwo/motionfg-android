@@ -59,8 +59,8 @@ DLSS нельзя свести к одной модели интерполяци
 ## Первичные источники
 
 - NVIDIA DLSS overview: https://developer.nvidia.com/rtx/dlss
-- Streamline DLSS Super Resolution Programming Guide: https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md
-- Streamline DLSS Frame Generation Programming Guide: https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md
+- Streamline DLSS Super Resolution Programming Guide: https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/docs/ProgrammingGuideDLSS.md
+- Streamline DLSS Frame Generation Programming Guide: https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/docs/ProgrammingGuideDLSS_G.md
 - Streamline integration checklist: https://developer.nvidia.com/rtx/streamline/get-started
 - NVIDIA Reflex: https://developer.nvidia.com/performance-rendering-tools/reflex
 - Android MediaProjection: https://developer.android.com/media/grow/media-projection
