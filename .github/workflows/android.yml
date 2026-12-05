@@ -81,8 +81,10 @@ jobs:
           OUT="out/motionfg-benchmark-v0.3"
           python3 tools/motionfg_benchmark.py generate --out "$OUT/dataset" --width 96 --height 64
           python3 tools/motionfg_benchmark.py verify --dataset "$OUT/dataset"
-          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-reference"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-reference" --photometric-mode none
           python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-reference" --out "$OUT/cpu-reference-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-photometric" --photometric-mode auto-mean-std
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-photometric" --out "$OUT/cpu-photometric-report.json"
           python3 tools/motionfg_benchmark.py baseline --dataset "$OUT/dataset" --out "$OUT/nearest" --mode nearest
           python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/nearest" --out "$OUT/nearest-report.json"
           python3 tools/motionfg_benchmark.py baseline --dataset "$OUT/dataset" --out "$OUT/blend" --mode blend
@@ -93,7 +95,7 @@ jobs:
           import json
           from pathlib import Path
           root = Path("out/motionfg-benchmark-v0.3")
-          for name in ("cpu-reference", "nearest", "blend"):
+          for name in ("cpu-reference", "cpu-photometric", "nearest", "blend"):
               report = json.loads((root / (name + "-report.json")).read_text(encoding="utf-8"))
               aggregate = report["aggregate"]
               print(
@@ -116,6 +118,7 @@ jobs:
           path: |
             out/motionfg-benchmark-v0.3/dataset/manifest.json
             out/motionfg-benchmark-v0.3/cpu-reference-report.json
+            out/motionfg-benchmark-v0.3/cpu-photometric-report.json
             out/motionfg-benchmark-v0.3/nearest-report.json
             out/motionfg-benchmark-v0.3/blend-report.json
           if-no-files-found: ignore

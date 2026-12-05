@@ -1,8 +1,8 @@
 # Reproducible Benchmark Harness — спецификация
 
-Версия: 0.3  
+Версия: 0.4  
 Дата: 6 декабря 2026 года  
-Статус: CPU golden-frame CLI v0.3 и CPU reference candidate прошли Linux/Windows CI; GLES/device capture и runtime timing ingestion не реализованы
+Статус: CPU golden-frame CLI v0.4, CPU reference и experimental photometric candidate прошли Linux/Windows CI; GLES/device capture и runtime timing ingestion не реализованы
 
 ## 1. Цель
 
@@ -100,16 +100,17 @@ A candidate may replace baseline only if:
 ## 9. Что уже реализовано в v0.3
 
 - CLI `generate`, `verify`, `baseline`, `cpu-reference`, `evaluate`, `self-test`.
+- Optional offline `cpu-reference --photometric-mode auto-mean-std`: if pair-level global mean-luminance change reaches 12%, normalize only the two luma inputs to the flow estimator; reconstruction still uses original source pixels. The mode is experimental and disabled by default.
 - 15 deterministic grayscale scenes; 13 synthesis-eligible sequences × 3 reference phases = 39 candidate comparisons.
 - Source/reference SHA-256, path traversal guard, PGM dimension/format validation.
 - Timestamped pair manifest and analytic transform/scene parameters.
 - Nearest-frame and simple blend controls (не являются MotionFG output).
 - CPU reference candidate, который повторно использует существующие `ReferenceMotionSolver`, `EngineFlowConsistency` и `EngineBidirectionalReconstruction`; compile/run adapter пишет 39 PGM-кандидатов для тех же фаз. Это CPU correctness baseline, не production GLES output.
 - MAE, RMSE, PSNR, global grayscale SSIM approximation and edge MAE; per-scene and aggregate JSON report.
-- Self-test for scene coverage, baseline evaluation, perfect-match metrics and hash tamper detection.
+- Self-test for scene coverage, baseline evaluation, perfect-match metrics, hash tamper detection and a photometric-normalized CPU candidate across all 39 phases.
 - Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47578473322 passed Linux and Windows; the Linux job also generated and uploaded CPU/nearest/blend comparison reports.
 
-Важные ограничения v0.3: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, flow endpoint error, timestamp-latency sidecar и Android capture plugin. Отчёт не содержит реальных GPU timings или capture-to-present latency.
+Важные ограничения v0.4: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, flow endpoint error, timestamp-latency sidecar и Android capture plugin. Отчёт не содержит реальных GPU timings или capture-to-present latency.
 
 ## 10. Implementation work still required
 
@@ -124,7 +125,7 @@ A candidate may replace baseline only if:
 - Android GLES output capture adapter and physical-device capture harness for Adreno/Mali;
 - stage timing ingestion, queue/fallback/cadence accounting and p50/p95/p99 reporting.
 
-До реализации этих частей Gate 0A остаётся открытым. Настоящий документ описывает работающий CPU synthetic v0.2 и оставшийся план; это ещё не end-to-end benchmark Android/GLES renderer.
+До реализации этих частей Gate 0A остаётся открытым. Настоящий документ описывает работающий CPU synthetic v0.4 и оставшийся план; это ещё не end-to-end benchmark Android/GLES renderer.
 
 
 ## Executable golden-frame benchmark (research branch)

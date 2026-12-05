@@ -27,8 +27,8 @@ public final class MotionFGBenchmarkCpuReference {
     private MotionFGBenchmarkCpuReference() { }
 
     public static void main(String[] args) throws Exception {
-        if (args.length < 6) {
-            throw new IllegalArgumentException("Expected dataset/output roots, flow settings and sequence count");
+        if (args.length < 7) {
+            throw new IllegalArgumentException("Expected dataset/output roots, flow settings, photometric mode and sequence count");
         }
 
         Path datasetRoot = Paths.get(args[0]).toAbsolutePath().normalize();
@@ -36,13 +36,18 @@ public final class MotionFGBenchmarkCpuReference {
         int tileSize = positive(args[2], "tileSize");
         int patchRadius = positive(args[3], "patchRadius");
         int maxDisplacement = nonNegative(args[4], "maxDisplacement");
-        int sequenceCount = positive(args[5], "sequenceCount");
+        String photometricMode = args[5];
+        if (!"none".equals(photometricMode) && !"auto-mean-std".equals(photometricMode)) {
+            throw new IllegalArgumentException("photometricMode must be none or auto-mean-std");
+        }
+        int sequenceCount = positive(args[6], "sequenceCount");
         if (tileSize < 8 || tileSize > 64 || (tileSize & (tileSize - 1)) != 0) {
             throw new IllegalArgumentException("tileSize must be a power of two in [8, 64]");
         }
 
-        int cursor = 6;
+        int cursor = 7;
         int renderedFrames = 0;
+        int normalizedPairs = 0;
         for (int sequenceIndex = 0; sequenceIndex < sequenceCount; sequenceIndex++) {
             requireArguments(args, cursor, 5);
             int width = positive(args[cursor++], "width");
@@ -59,11 +64,22 @@ public final class MotionFGBenchmarkCpuReference {
                 throw new IllegalArgumentException("Source PGM geometry disagrees with the sequence manifest");
             }
 
+            byte[] flowFrameA = frameA.pixels;
+            byte[] flowFrameB = frameB.pixels;
+            if ("auto-mean-std".equals(photometricMode)
+                    && hasGlobalPhotometricShift(frameA.pixels, frameB.pixels)) {
+                flowFrameA = normalizeMeanStd(frameA.pixels);
+                flowFrameB = normalizeMeanStd(frameB.pixels);
+                normalizedPairs++;
+            }
+
+            // Optional normalization affects only flow estimation. The original source
+            // pixels are used by reconstruction below.
             ReferenceMotionSolver.FlowField forward = ReferenceMotionSolver.solve(
-                    frameA.pixels, frameB.pixels, width, height, width,
+                    flowFrameA, flowFrameB, width, height, width,
                     tileSize, patchRadius, maxDisplacement);
             ReferenceMotionSolver.FlowField backward = ReferenceMotionSolver.solve(
-                    frameB.pixels, frameA.pixels, width, height, width,
+                    flowFrameB, flowFrameA, width, height, width,
                     tileSize, patchRadius, maxDisplacement);
             if (forward.columns != backward.columns || forward.rows != backward.rows) {
                 throw new IllegalStateException("Forward/backward CPU flow grids do not match");
@@ -118,7 +134,9 @@ public final class MotionFGBenchmarkCpuReference {
         if (cursor != args.length) {
             throw new IllegalArgumentException("Unexpected trailing arguments");
         }
-        System.out.println("CPU reference candidate rendered " + renderedFrames + " frames.");
+        System.out.println("CPU reference candidate rendered " + renderedFrames
+                + " frames; normalized_pairs=" + normalizedPairs
+                + "; photometric_mode=" + photometricMode + ".");
     }
 
     private static float[] grayscaleToRgb(byte[] pixels) {

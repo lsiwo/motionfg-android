@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -366,8 +367,11 @@ def render_baseline(root: Path, output: Path, mode: str) -> int:
 
 
 def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
-                          patch_radius: int = 3, max_displacement: int = 32) -> int:
+                          patch_radius: int = 3, max_displacement: int = 32,
+                          photometric_mode: str = "none") -> int:
     manifest = load_and_verify_dataset(root)
+    if photometric_mode not in ("none", "auto-mean-std"):
+        raise BenchmarkError("Unsupported photometric mode: " + photometric_mode)
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise BenchmarkError("CPU reference output directory is not empty: " + str(output))
     javac = shutil.which("javac")
@@ -406,7 +410,8 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
         command = [
             java, "-cp", str(classes), "dev.lsiwo.motionfg.MotionFGBenchmarkCpuReference",
             str(root.resolve()), str(output.resolve()),
-            str(tile_size), str(patch_radius), str(max_displacement), str(len(sequences)),
+            str(tile_size), str(patch_radius), str(max_displacement),
+            photometric_mode, str(len(sequences)),
         ]
         expected_frames = 0
         for sequence in sequences:
@@ -428,6 +433,26 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
             raise BenchmarkError("MotionFG CPU reference candidate failed:\n" + rendered.stdout)
         if "CPU reference candidate rendered " + str(expected_frames) + " frames" not in rendered.stdout:
             raise BenchmarkError("CPU reference adapter did not render the expected frame count:\n" + rendered.stdout)
+        normalized_match = re.search(r"normalized_pairs=(\d+)", rendered.stdout)
+        if not normalized_match:
+            raise BenchmarkError("CPU reference adapter did not report normalized-pair accounting:\n" + rendered.stdout)
+        normalized_pairs = int(normalized_match.group(1))
+        if photometric_mode == "auto-mean-std" and normalized_pairs < 1:
+            raise BenchmarkError("Photometric normalization experiment did not activate on any synthetic pair")
+        metadata = {
+            "candidate": "motionfg-cpu-reference",
+            "photometric_mode": photometric_mode,
+            "normalized_pairs": normalized_pairs,
+            "eligible_pairs": len(sequences),
+            "flow_tile_size": tile_size,
+            "flow_patch_radius": patch_radius,
+            "flow_max_displacement_px": max_displacement,
+            "global_mean_shift_threshold": 0.12 if photometric_mode == "auto-mean-std" else None,
+            "note": "Experimental offline flow-input normalization only; reconstruction uses original source frames. Not enabled in production GLES.",
+        }
+        output.mkdir(parents=True, exist_ok=True)
+        (output / "candidate-metadata.json").write_text(
+            json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     return expected_frames
 
@@ -520,8 +545,17 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
             rows.append(metrics)
             per_scene[sequence["scene"]].append(metrics)
 
+    metadata_path = candidate_root / "candidate-metadata.json"
+    candidate_metadata = None
+    if metadata_path.is_file():
+        try:
+            candidate_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise BenchmarkError("Could not parse candidate metadata") from exc
+
     report = {
         "schema_version": 1,
+        "candidate_metadata": candidate_metadata,
         "dataset_manifest_sha256": sha256_file(root / "manifest.json"),
         "generator_version": manifest["generator_version"],
         "candidate_root": candidate_root.as_posix(),
@@ -549,6 +583,7 @@ def self_test() -> None:
         temp = Path(temporary)
         dataset, nearest, perfect = temp / "dataset", temp / "nearest", temp / "perfect"
         cpu_reference = temp / "cpu-reference"
+        cpu_photometric = temp / "cpu-photometric"
         manifest = generate_dataset(dataset, 48, 32)
         checked = load_and_verify_dataset(dataset)
         if len(checked["sequences"]) != 15:
@@ -572,6 +607,17 @@ def self_test() -> None:
         if cpu_report["aggregate"]["image_count"] != 39:
             raise BenchmarkError("CPU reference candidate evaluation count mismatch")
 
+        normalized_count = render_cpu_reference(
+            dataset, cpu_photometric, 8, 3, 32, "auto-mean-std")
+        if normalized_count != 39:
+            raise BenchmarkError("Photometric normalization candidate must render all 39 eligible phases")
+        normalized_report = evaluate_dataset(
+            dataset, cpu_photometric, temp / "cpu-photometric-report.json")
+        if normalized_report["aggregate"]["image_count"] != 39:
+            raise BenchmarkError("Photometric normalization candidate evaluation count mismatch")
+        if not normalized_report["candidate_metadata"] or normalized_report["candidate_metadata"]["normalized_pairs"] < 1:
+            raise BenchmarkError("Photometric normalization metadata was not preserved in the report")
+
         for sequence in manifest["sequences"]:
             if not sequence["expected"]["synthesize"]:
                 continue
@@ -594,7 +640,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 15 scenes, 39 phases, CPU reference reconstruction, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 15 scenes, 39 phases, CPU reference, photometric normalization candidate, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -620,6 +666,7 @@ def main(argv: list[str] | None = None) -> int:
     cpu_reference.add_argument("--tile-size", type=int, default=8)
     cpu_reference.add_argument("--patch-radius", type=int, default=3)
     cpu_reference.add_argument("--max-displacement", type=int, default=32)
+    cpu_reference.add_argument("--photometric-mode", choices=("none", "auto-mean-std"), default="none")
 
     evaluate = commands.add_parser("evaluate", help="Compare candidate frames with golden references")
     evaluate.add_argument("--dataset", required=True, type=Path)
@@ -641,8 +688,12 @@ def main(argv: list[str] | None = None) -> int:
                   args.mode, "control candidate frames into", args.out)
         elif args.command == "cpu-reference":
             count = render_cpu_reference(args.dataset, args.out,
-                    args.tile_size, args.patch_radius, args.max_displacement)
-            print("Rendered", count, "CPU reference candidate frames into", args.out)
+                    args.tile_size, args.patch_radius, args.max_displacement,
+                    args.photometric_mode)
+            metadata = json.loads((args.out / "candidate-metadata.json").read_text(encoding="utf-8"))
+            print("Rendered", count, "CPU reference candidate frames into", args.out,
+                  "; photometric mode =", args.photometric_mode,
+                  "; normalized pairs =", metadata["normalized_pairs"])
         elif args.command == "evaluate":
             report = evaluate_dataset(args.dataset, args.candidate, args.out)
             print("Evaluated", report["aggregate"]["image_count"], "candidate frames.")
