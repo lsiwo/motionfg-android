@@ -19,12 +19,17 @@ required = [
     ("texture(image, uv).rgb", present),
     ("displayColor(source, hdr, hdrWindow)", present),
     ("gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false,", engine),
-    ("presentStartedNs + frameBudgetNs, maxSourceAgeNs", engine),
+    ("FrameDeadlinePolicy.nextPresentationDeadline(", engine),
+    ("now, effectiveTargetFps()", engine),
+    ("presentationDeadlineNs, maxSourceAgeNs", engine),
     ("sourceOnlyFallback", engine),
 ]
 for needle, source in required:
     if needle not in source:
         raise SystemExit(f"Missing anti-artifact guard: {needle}")
+
+if "presentStartedNs + frameBudgetNs" in engine:
+    raise SystemExit("Generation deadline must not restart at GPU submission time")
 
 # At phase 0.5, verify the intended conservative branch: low confidence or a
 # large mismatch selects a single source rather than blending two silhouettes.
