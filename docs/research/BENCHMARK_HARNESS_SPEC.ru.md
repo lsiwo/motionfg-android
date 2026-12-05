@@ -107,7 +107,7 @@ A candidate may replace baseline only if:
 - CPU reference candidate, который повторно использует существующие `ReferenceMotionSolver`, `EngineFlowConsistency` и `EngineBidirectionalReconstruction`; compile/run adapter пишет 39 PGM-кандидатов для тех же фаз. Это CPU correctness baseline, не production GLES output.
 - MAE, RMSE, PSNR, global grayscale SSIM approximation and edge MAE; per-scene and aggregate JSON report.
 - Self-test for scene coverage, baseline evaluation, perfect-match metrics and hash tamper detection.
-- Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47577014726 passed both jobs.
+- Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47578473322 passed Linux and Windows; the Linux job also generated and uploaded CPU/nearest/blend comparison reports.
 
 Важные ограничения v0.3: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, flow endpoint error, timestamp-latency sidecar и Android capture plugin. Отчёт не содержит реальных GPU timings или capture-to-present latency.
 
@@ -119,9 +119,10 @@ A candidate may replace baseline only if:
 - output ingest for GLES/ML backends;
 - metric evaluator with versioned thresholds;
 - performance log parser and percentile report;
-- comparison report and artifacts;
+- comparison report and artifacts (v0.3 now produces CPU/nearest/blend JSON reports in CI);
 - CI smoke test for deterministic CPU cases;
-- physical-device capture harness for Adreno/Mali.
+- Android GLES output capture adapter and physical-device capture harness for Adreno/Mali;
+- stage timing ingestion, queue/fallback/cadence accounting and p50/p95/p99 reporting.
 
 До реализации этих частей Gate 0A остаётся открытым. Настоящий документ описывает работающий CPU synthetic v0.2 и оставшийся план; это ещё не end-to-end benchmark Android/GLES renderer.
 

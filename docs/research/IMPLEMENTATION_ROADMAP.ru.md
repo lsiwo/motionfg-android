@@ -44,6 +44,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 Реализовано:
 - `tools/motionfg_benchmark.py` с командами generate / verify / baseline / cpu-reference / evaluate / self-test;
+- CI report artifact с aggregate/per-scene JSON и manifest hash; итог внесён в `BENCHMARK_RESULTS_2026-12-06.ru.md`;
 - 15 grayscale synthetic scenes, 39 фазовых reference images, timestamps и ground-truth параметры (translation, rotation, scale, HUD, particles, blur);
 - SHA-256/path/dimension validation, MAE/RMSE/PSNR/global SSIM approximation/edge MAE;
 - nearest/blend controls, JSON report и подключённый CPU reference candidate на базе существующих `ReferenceMotionSolver` / `EngineFlowConsistency` / `EngineBidirectionalReconstruction`;
@@ -54,7 +55,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 - добавить color/HDR, masks, flow endpoint error, temporal warping and cadence metrics;
 - добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.
 
-Gate: идентичный dataset и hashes при повторном запуске; минимум один MotionFG CPU/GLES candidate реально оценивается на тех же inputs; метрики временной стабильности и производительности отдельно от image metrics.
+Gate: идентичный dataset и hashes при повторном запуске; минимум один MotionFG CPU/GLES candidate реально оценивается на тех же inputs; метрики временной стабильности и производительности отдельно от image metrics. На текущем v0.3 оценён CPU reference, но GLES output adapter и temporal/performance metrics ещё отсутствуют.
 
 ## Этап 2 — Укрепление GLES pipeline
 

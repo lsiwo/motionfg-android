@@ -114,7 +114,7 @@ jobs:
         with:
           name: MotionFG-golden-benchmark-v0.3
           path: |
-            out/motionfg-benchmark-v0.3/manifest.json
+            out/motionfg-benchmark-v0.3/dataset/manifest.json
             out/motionfg-benchmark-v0.3/cpu-reference-report.json
             out/motionfg-benchmark-v0.3/nearest-report.json
             out/motionfg-benchmark-v0.3/blend-report.json
