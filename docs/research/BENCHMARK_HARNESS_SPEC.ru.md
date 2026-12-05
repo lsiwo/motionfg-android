@@ -127,7 +127,6 @@ A candidate may replace baseline only if:
 - performance log parser and percentile report;
 - [source adapter added; CI pending] integrate the standalone GLES RGBA8 PBO adapter into a test-only renderer hook/capture harness; run on Adreno and Mali;
 - stage timing ingestion, queue/fallback/cadence accounting and p50/p95/p99 reporting;
-- CI smoke test for deterministic CPU cases and machine-readable reports;
 
 До реализации этих частей Gate 1 остаётся открытым. Настоящий документ описывает CPU synthetic v0.9 and a standalone GLES output-capture adapter source; это ещё не end-to-end benchmark Android/GLES renderer. Pixel-flow and adapter source changes await the latest CI run; no physical-device capture is claimed.
 
