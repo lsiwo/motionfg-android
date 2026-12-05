@@ -36,6 +36,7 @@ public final class FramePacerSmokeTest {
         pacer.presented();
 
         verifyQueuedInputDoesNotBusySpin();
+        verifyStalePendingPairFallsBackToSourceFrame();
 
         pacer.reset();
         pacer.setLimit(120);
@@ -52,6 +53,28 @@ public final class FramePacerSmokeTest {
         }
         System.out.println("FramePacer smoke test passed; generated phases=" + presented
                 + ", input limiter=120 FPS");
+    }
+
+    private static void verifyStalePendingPairFallsBackToSourceFrame() {
+        FramePacer pacer = new FramePacer(30);
+        pacer.setLowLatency(false);
+        long first = 3_000_000_000L;
+        pacer.submit(0, first, first);
+        if (!pacer.advanceFree(first, 4)) throw new AssertionError("Initial source frame missing");
+        pacer.presented();
+
+        long nextSource = first + 33_333_333L;
+        long arrival = nextSource + 1_000_000L;
+        pacer.submit(1, nextSource, arrival);
+        long delayedTick = arrival + 26_000_000L;
+        if (!pacer.advanceFree(delayedTick, 4)) {
+            throw new AssertionError("Delayed source must still be presented as a genuine frame");
+        }
+        if (pacer.startPair || pacer.factor() != 1 || pacer.target != 1
+                || Math.abs(pacer.time - 1f) > 1.0e-6f) {
+            throw new AssertionError("Stale pending pair must bypass motion estimation and use the real source frame");
+        }
+        pacer.presented();
     }
 
     private static void verifyQueuedInputDoesNotBusySpin() {
