@@ -863,7 +863,7 @@ def self_test() -> None:
         if background_target != (3.0, 1.0, 0):
             raise BenchmarkError("Occlusion-scene background motion ground truth is incorrect")
         occluded_target = analytic_flow_pixel_target(
-            sequence_by_scene["occlusion_foreground"], 19.0, 18.0)
+            sequence_by_scene["occlusion_foreground"], 29.0, 18.0)
         if occluded_target is not None:
             raise BenchmarkError("Background pixels occluded in the destination were not masked")
         if analytic_flow_pixel_target(
