@@ -19,6 +19,7 @@ if result.returncode != 0:
 if ("16 scenes, 42 phases" not in result.stdout
         or "per-tile flow vectors" not in result.stdout
         or "analytic translation/rotation/scale EPE" not in result.stdout
+        or "five-bin empirical confidence calibration" not in result.stdout
         or "photometric normalization candidates" not in result.stdout):
     raise SystemExit("Benchmark harness did not report expected deterministic coverage, flow diagnostics and photometric experiments")
 print(result.stdout.strip())
