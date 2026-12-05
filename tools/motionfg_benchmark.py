@@ -123,6 +123,23 @@ def translate(image: bytes, width: int, height: int, dx: float, dy: float) -> by
     return bytes(output)
 
 
+
+def affine_transform(image: bytes, width: int, height: int,
+                     angle_radians: float, scale: float = 1.0) -> bytes:
+    if scale <= 0.0:
+        raise BenchmarkError("Affine scale must be positive")
+    center_x, center_y = (width - 1.0) * 0.5, (height - 1.0) * 0.5
+    cosine, sine = math.cos(angle_radians), math.sin(angle_radians)
+    output = bytearray(width * height)
+    for y in range(height):
+        for x in range(width):
+            rx, ry = x - center_x, y - center_y
+            source_x = center_x + (cosine * rx + sine * ry) / scale
+            source_y = center_y + (-sine * rx + cosine * ry) / scale
+            output[y * width + x] = sample_bilinear(
+                image, width, height, source_x, source_y)
+    return bytes(output)
+
 def render_scene(scene: str, width: int, height: int, seed: int,
                  motion: dict[str, Any], t: float) -> bytes:
     base = texture(width, height, seed)
@@ -132,6 +149,60 @@ def render_scene(scene: str, width: int, height: int, seed: int,
                  "diagonal", "variable_interval", "long_gap"):
         return translate(base, width, height,
                          float(motion["dx"]) * t, float(motion["dy"]) * t)
+    if scene == "rotation":
+        return affine_transform(base, width, height,
+                                float(motion["angle_radians"]) * t, 1.0)
+    if scene == "scale":
+        return affine_transform(base, width, height, 0.0, 1.0 + 0.18 * t)
+    if scene == "motion_blur":
+        samples = []
+        for offset in (-0.08, -0.04, 0.0, 0.04, 0.08):
+            sample_t = max(0.0, min(1.0, t + offset))
+            samples.append(translate(
+                base, width, height,
+                float(motion["dx"]) * sample_t,
+                float(motion["dy"]) * sample_t))
+        return bytes(sum(sample[index] for sample in samples) // len(samples)
+                     for index in range(width * height))
+    if scene == "hud_over_motion":
+        output = bytearray(translate(
+            base, width, height, float(motion["dx"]) * t, float(motion["dy"]) * t))
+        for y in range(2, 11):
+            for x in range(3, min(width - 3, 25)):
+                output[y * width + x] = 26 if 3 < x < 24 and 2 < y < 10 else 104
+        glyphs = {
+            "H": ("10001", "10001", "11111", "10001", "10001"),
+            "U": ("10001", "10001", "10001", "10001", "01110"),
+            "D": ("11110", "10001", "10001", "10001", "11110"),
+        }
+        for char_index, character in enumerate("HUD"):
+            pattern = glyphs[character]
+            origin_x, origin_y = 5 + char_index * 6, 4
+            for glyph_y, line in enumerate(pattern):
+                for glyph_x, bit in enumerate(line):
+                    if bit == "1":
+                        x, y = origin_x + glyph_x, origin_y + glyph_y
+                        output[y * width + x] = 238
+        for x in range(4, min(width - 4, 33)):
+            output[(height - 5) * width + x] = 218 if x % 4 else 88
+        return bytes(output)
+    if scene == "transparent_particles":
+        output = bytearray(translate(
+            base, width, height, float(motion["dx"]) * t, float(motion["dy"]) * t))
+        centers = (
+            (12.0 + 22.0 * t, height * 0.36, 3.0),
+            (width * 0.62 - 13.0 * t, height * 0.64, 4.0),
+            (width * 0.42 + 8.0 * t, height * 0.24 + 6.0 * t, 2.5),
+        )
+        for center_x, center_y, radius in centers:
+            for y in range(max(0, int(center_y - radius - 1)),
+                           min(height, int(center_y + radius + 2))):
+                for x in range(max(0, int(center_x - radius - 1)),
+                               min(width, int(center_x + radius + 2))):
+                    if (x - center_x) ** 2 + (y - center_y) ** 2 <= radius ** 2:
+                        index = y * width + x
+                        output[index] = int(round(0.56 * output[index] + 0.44 * 238))
+        return bytes(output)
     if scene == "occlusion_foreground":
         output = bytearray(translate(base, width, height, 3.0 * t, 1.0 * t))
         left = int(round(8 + 14 * t))
@@ -173,6 +244,11 @@ def generate_dataset(root: Path, width: int = 96, height: int = 64) -> dict[str,
         ("translation_integer", 2, {"dx": 8.0, "dy": -4.0}, 50_000_000, True, None),
         ("translation_subpixel", 3, {"dx": 5.5, "dy": -1.25}, 50_000_000, True, None),
         ("diagonal", 4, {"dx": -6.0, "dy": 5.0}, 50_000_000, True, None),
+        ("rotation", 11, {"angle_radians": 0.18}, 50_000_000, True, None),
+        ("scale", 12, {"scale_end": 1.18}, 50_000_000, True, None),
+        ("hud_over_motion", 13, {"dx": 4.0, "dy": 1.0}, 50_000_000, True, None),
+        ("transparent_particles", 14, {"dx": 2.5, "dy": 0.5}, 50_000_000, True, None),
+        ("motion_blur", 15, {"dx": 7.0, "dy": 1.5}, 50_000_000, True, None),
         ("occlusion_foreground", 5, {"dx": 3.0, "dy": 1.0}, 50_000_000, True, None),
         ("flash", 6, {"exposure_start": 0.58, "exposure_end": 0.96}, 50_000_000, True, None),
         ("scene_cut", 7, {"cut": True}, 50_000_000, False, "scene_cut"),
@@ -406,17 +482,18 @@ def self_test() -> None:
         dataset, nearest, perfect = temp / "dataset", temp / "nearest", temp / "perfect"
         manifest = generate_dataset(dataset, 48, 32)
         checked = load_and_verify_dataset(dataset)
-        if len(checked["sequences"]) != 10:
-            raise BenchmarkError("Expected ten deterministic synthetic sequences")
+        if len(checked["sequences"]) != 15:
+            raise BenchmarkError("Expected fifteen deterministic synthetic sequences")
         required = {"static", "translation_integer", "translation_subpixel", "diagonal",
-                    "occlusion_foreground", "flash", "scene_cut", "duplicate",
-                    "long_gap", "variable_interval"}
+                    "occlusion_foreground", "flash", "scene_cut", "duplicate", "long_gap",
+                    "variable_interval", "rotation", "scale", "hud_over_motion",
+                    "transparent_particles", "motion_blur"}
         if not required.issubset({item["scene"] for item in checked["sequences"]}):
             raise BenchmarkError("Synthetic scene coverage is incomplete")
-        if render_baseline(dataset, nearest, "nearest") != 24:
+        if render_baseline(dataset, nearest, "nearest") != 39:
             raise BenchmarkError("Expected 24 nearest-control candidate phase images")
         baseline = evaluate_dataset(dataset, nearest, temp / "nearest-report.json")
-        if baseline["aggregate"]["image_count"] != 24:
+        if baseline["aggregate"]["image_count"] != 39:
             raise BenchmarkError("Candidate evaluation count mismatch")
 
         for sequence in manifest["sequences"]:
@@ -428,7 +505,7 @@ def self_test() -> None:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, destination)
         perfect_report = evaluate_dataset(dataset, perfect, temp / "perfect-report.json")
-        if perfect_report["aggregate"]["perfect_matches"] != 24:
+        if perfect_report["aggregate"]["perfect_matches"] != 39:
             raise BenchmarkError("Perfect candidate sanity check failed")
 
         source = safe_path(dataset, manifest["sequences"][0]["source_a"]["path"])
@@ -441,7 +518,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 10 scenes, 24 phases, hash validation, perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 15 scenes, 39 phases, hash validation, perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:

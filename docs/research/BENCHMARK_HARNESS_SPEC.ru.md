@@ -108,7 +108,7 @@ A candidate may replace baseline only if:
 - Self-test for scene coverage, baseline evaluation, perfect-match metrics and hash tamper detection.
 - Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47577014726 passed both jobs.
 
-Важные ограничения v0.1: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; candidate controls не оценивают текущий GLES renderer. В набор ещё не входят rotation/scale, explicit HUD/text, particle/transparency, motion blur, color/HDR, pixel masks и flow endpoint error. Отчёт не содержит реальных GPU timings или capture-to-present latency.
+Важные ограничения v0.2: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; candidate controls не оценивают текущий GLES renderer. В набор ещё не входят rotation/scale, explicit HUD/text, particle/transparency, motion blur, color/HDR, pixel masks и flow endpoint error. Отчёт не содержит реальных GPU timings или capture-to-present latency.
 
 ## 10. Implementation work still required
 

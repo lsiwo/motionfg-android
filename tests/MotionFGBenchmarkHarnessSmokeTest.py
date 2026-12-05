@@ -16,6 +16,6 @@ result = subprocess.run(
 )
 if result.returncode != 0:
     raise SystemExit("MotionFG benchmark harness self-test failed:\n" + result.stdout)
-if "10 scenes, 24 phases" not in result.stdout:
+if "15 scenes, 39 phases" not in result.stdout:
     raise SystemExit("Benchmark harness did not report expected deterministic coverage")
 print(result.stdout.strip())

@@ -40,17 +40,16 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 ## Этап 1 — Golden-frame harness
 
-**Статус: v0.1 CPU-срез реализован; полный Gate 1 ещё открыт.**
+**Статус: v0.2 CPU-срез реализован; полный Gate 1 ещё открыт.**
 
 Реализовано:
 - `tools/motionfg_benchmark.py` с командами generate / verify / baseline / evaluate / self-test;
-- 10 grayscale synthetic scenes, 24 фазовых reference images, timestamps и ground-truth параметры;
+- 15 grayscale synthetic scenes, 39 фазовых reference images, timestamps и ground-truth параметры (translation, rotation, scale, HUD, particles, blur);
 - SHA-256/path/dimension validation, MAE/RMSE/PSNR/global SSIM approximation/edge MAE;
 - nearest/blend controls и JSON report;
 - self-test включён в Linux/Windows verification; run 47577014726 прошёл обе платформы.
 
 Остаётся:
-- добавить rotation, scale, explicit thin text/HUD, particles/transparency, motion blur and richer disocclusion scenes;
 - подключить ReferenceMotionSolver/CPU reconstruction как отдельный настоящий candidate, не только nearest/blend controls;
 - определить формат и adapter для выгрузки GLES renderer output в candidate contract;
 - добавить color/HDR, masks, flow endpoint error, temporal warping and cadence metrics;
