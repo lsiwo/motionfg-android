@@ -182,7 +182,9 @@ public final class MotionFGBenchmarkCpuReference {
                             .append(centerY).append(',')
                             .append(jsonNumber(forwardX[tile])).append(',')
                             .append(jsonNumber(forwardY[tile])).append(',')
-                            .append(jsonNumber(forwardConfidence[tile])).append(']');
+                            .append(jsonNumber(forwardConfidence[tile])).append(',')
+                            .append(jsonNumber(forwardBestCost[tile])).append(',')
+                            .append(jsonNumber(forwardSecondBestCost[tile])).append(']');
                 }
             }
             flowDiagnostics.append("]}");
