@@ -28,9 +28,15 @@
 | Публичные контракты DLSS SR / FG / MFG / Reflex | Исследованы по официальным источникам |
 | Reverse Engineering Dossier и Contract Matrix | Черновик v0.1 подготовлен |
 | RTX black-box A/B эксперименты | Не проводились в этой среде |
-| Полный воспроизводимый benchmark harness | Спецификация готова; реализация и прогон впереди |
+| Runnable golden-frame harness | CPU v0.1 реализован: 10 сцен / 24 фазы; Linux и Windows CI прошли; GLES capture adapter и device metrics впереди |
 | Физическая проверка Adreno / Mali | Не проводилась в этой среде |
 | Массовая замена алгоритмов | Не начиналась и запрещена до закрытия gate 0A |
+
+## Обновление 6 декабря 2026 года: benchmark v0.1
+
+Реализован dependency-free CPU harness `tools/motionfg_benchmark.py`: генерация PGM golden frames, timestamped manifest, ground-truth параметры, SHA-256 verification, nearest/blend controls, MAE/RMSE/PSNR/global-SSIM approximation/edge-MAE и JSON report. Self-test проверяет 10 сцен, 24 фазы, идеальное совпадение и обнаружение повреждённого файла. CI run [47577014726](https://github.com/lsiwo/motionfg-android/actions/runs/47577014726) прошёл на Linux и Windows.
+
+Это только синтетический CPU baseline. Пока нет Android GLES capture/export adapter, temporal/latency sidecar, реальных GPU-stage measurements, цветных/HDR-метрик, flow EPE и физической сертификации Adreno/Mali.
 
 ## Метки доказательности
 

@@ -2,7 +2,7 @@
 
 Версия: 0.1  
 Дата: 6 декабря 2026 года  
-Статус: specification готова; runnable capture/metric harness ещё не реализован
+Статус: CPU golden-frame CLI v0.1 реализован и проверен на Linux/Windows CI; GLES/device capture и runtime timing ingestion не реализованы
 
 ## 1. Цель
 
@@ -97,7 +97,20 @@ A candidate may replace baseline only if:
 - fallback remains safe;
 - results reproduce on Adreno and at least one other GPU family before broad compatibility claims.
 
-## 9. Implementation work still required
+## 9. Что уже реализовано в v0.1
+
+- CLI `generate`, `verify`, `baseline`, `evaluate`, `self-test`.
+- 10 deterministic grayscale scenes; 8 synthesis-eligible sequences × 3 reference phases = 24 candidate comparisons.
+- Source/reference SHA-256, path traversal guard, PGM dimension/format validation.
+- Timestamped pair manifest and analytic transform/scene parameters.
+- Nearest-frame and simple blend controls (не являются MotionFG output).
+- MAE, RMSE, PSNR, global grayscale SSIM approximation and edge MAE; per-scene and aggregate JSON report.
+- Self-test for scene coverage, baseline evaluation, perfect-match metrics and hash tamper detection.
+- Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47577014726 passed both jobs.
+
+Важные ограничения v0.1: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; candidate controls не оценивают текущий GLES renderer. В набор ещё не входят rotation/scale, explicit HUD/text, particle/transparency, motion blur, color/HDR, pixel masks и flow endpoint error. Отчёт не содержит реальных GPU timings или capture-to-present latency.
+
+## 10. Implementation work still required
 
 - deterministic synthetic scene/frame generator;
 - manifest/schema validator and input hash checks;
@@ -109,7 +122,7 @@ A candidate may replace baseline only if:
 - CI smoke test for deterministic CPU cases;
 - physical-device capture harness for Adreno/Mali.
 
-До реализации этих частей Gate 0A остаётся открытым. Настоящий документ — план, а не заявление о наличии работающего end-to-end benchmark harness.
+До реализации этих частей Gate 0A остаётся открытым. Настоящий документ описывает работающий CPU synthetic v0.1 и оставшийся план; это ещё не end-to-end benchmark Android/GLES renderer.
 
 
 ## Executable golden-frame benchmark (research branch)

@@ -31,8 +31,8 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 Остаётся:
 - controlled black-box A/B на законно доступной RTX-системе;
-- implementation runnable benchmark harness;
-- воспроизводимые golden intermediate frames;
+- расширение runnable CPU golden harness за пределы v0.1;
+- Android/GLES candidate capture adapter и воспроизводимый экспорт intermediate frames;
 - утверждение thresholds после baseline measurements;
 - уточнение version-specific vector conventions and resource lifecycle.
 
@@ -40,13 +40,23 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 ## Этап 1 — Golden-frame harness
 
-- Реализовать deterministic scene generator и timestamped dataset manifest.
-- Добавить истинные промежуточные фазы для translation/rotation/scale/occlusion/HUD.
-- Добавить PSNR/SSIM/warping/edge/HUD/cadence metrics.
-- Подключить текущий ReferenceMotionSolver как CPU reference и GLES pipeline как candidate.
-- Добавить метрики и percentile output в CI source suite без зависимости от устройства.
+**Статус: v0.1 CPU-срез реализован; полный Gate 1 ещё открыт.**
 
-Gate: один и тот же dataset можно прогнать повторно и получить идентичный reference artifact/hash.
+Реализовано:
+- `tools/motionfg_benchmark.py` с командами generate / verify / baseline / evaluate / self-test;
+- 10 grayscale synthetic scenes, 24 фазовых reference images, timestamps и ground-truth параметры;
+- SHA-256/path/dimension validation, MAE/RMSE/PSNR/global SSIM approximation/edge MAE;
+- nearest/blend controls и JSON report;
+- self-test включён в Linux/Windows verification; run 47577014726 прошёл обе платформы.
+
+Остаётся:
+- добавить rotation, scale, explicit thin text/HUD, particles/transparency, motion blur and richer disocclusion scenes;
+- подключить ReferenceMotionSolver/CPU reconstruction как отдельный настоящий candidate, не только nearest/blend controls;
+- определить формат и adapter для выгрузки GLES renderer output в candidate contract;
+- добавить color/HDR, masks, flow endpoint error, temporal warping and cadence metrics;
+- добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.
+
+Gate: идентичный dataset и hashes при повторном запуске; минимум один MotionFG CPU/GLES candidate реально оценивается на тех же inputs; метрики временной стабильности и производительности отдельно от image metrics.
 
 ## Этап 2 — Укрепление GLES pipeline
 
