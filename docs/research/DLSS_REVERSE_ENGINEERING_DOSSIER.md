@@ -205,3 +205,50 @@ No candidate network is selected yet. Before choosing one, compare architecture,
 ## 12. Change log
 
 - 2026-12-05: Initial research dossier created from the MotionFG 1.5.2 repository baseline, NVIDIA public Streamline documentation, and Android MediaProjection documentation. No physical benchmark or RTX black-box experiment claimed.
+
+## 13. Expanded public contract findings — SR, DLAA and Reflex
+
+### 13.1 Super Resolution data contract
+
+**CONFIRMED — NVIDIA public Streamline DLSS Programming Guide (version 2.14.16 shown in the guide).**
+
+The documented DLSS resource set includes render-resolution input color, final-resolution output color, depth, and motion vectors. Exposure may be supplied as a resource; when it is absent or auto-exposure is enabled, Streamline configures auto-exposure behavior. Dynamic-resolution resources require explicit extents. Resource lifetime flags distinguish resources valid only now from those valid until present.
+
+The same public guide specifies that common per-frame constants include camera-related data and motion-vector scaling. Matrices are row-major and must not contain jitter offsets. Motion vectors in normalized [-1,1] space use unit scaling; pixel-space vectors require inverse render dimensions to normalize them. Jitter offsets are supplied in pixel space.
+
+**MotionFG implication:** the current MediaProjection pipeline cannot reproduce this full SR contract. A screenshot-derived image-space flow is not interchangeable with engine motion vectors, and no camera/jitter/depth metadata should be fabricated. Any SR-like feature in the current path must be named and evaluated as independent post-capture image reconstruction.
+
+### 13.2 DLAA distinction
+
+**CONFIRMED — NVIDIA public DLSS product documentation.** DLAA is presented as an AI anti-aliasing mode at native resolution, whereas SR produces a higher-resolution output from a lower-resolution input.
+
+**Not established:** the public product description does not reveal the private network architecture or all temporal sampling details. MotionFG must not claim equivalence based on matching output resolution or sharpening.
+
+### 13.3 Reflex is not merely a frame timer
+
+**CONFIRMED — NVIDIA public Streamline Reflex guide.**
+
+The guide separates Reflex Low Latency (hardware/vendor/driver-dependent) from PC Latency (PCL) statistics, which have broader hardware support. Reflex uses frame tokens, markers and an application sleep point (slReflexSleep) in the host render loop. The guide says the relevant sleep/marker calls remain part of the integration even when the Reflex low-latency mode is disabled.
+
+**MotionFG implication:** an external MediaProjection application cannot insert correct markers into a third-party game's simulation, render submission, driver queue or present path. MotionFG's bounded queue, deadline scheduler, Choreographer cadence and capture-to-present telemetry are useful local low-latency mechanisms, but they are not NVIDIA Reflex and cannot guarantee reduction of the game's internal input-to-render latency.
+
+### 13.4 Frame generation / MFG constraints
+
+**CONFIRMED — NVIDIA public DLSS-G programming guide.**
+- The documented plugin is coupled to the host present path and frame resource tagging.
+- Depth and motion vectors are required; HUD-less color and UI resources support improved UI treatment.
+- The guide defines fixed and dynamic modes, and generation count must be queried against reported capability.
+- For a fixed 4× multiplier, three generated frames accompany one original frame.
+- UI recomposition can interpolate scene and UI separately when the relevant resources are available, at additional performance/memory cost.
+- Frame index, camera constants, resource validity and Reflex integration must remain aligned.
+
+**MotionFG implication:** 2×/3×/4× should be treated as independent workload/quality modes with per-phase deadline checks. The public DLSS multiplier semantics are a useful functional reference, not a guarantee that a MediaProjection pipeline can sustain the same cadence.
+
+### 13.5 Research source additions
+
+- NVIDIA Streamline DLSS programming guide: https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md
+- NVIDIA Streamline Reflex programming guide: https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideReflex.md
+- NVIDIA public DLSS-SR integration checklist: https://developer.nvidia.com/rtx/streamline/get-started
+- NVIDIA DLSS product overview: https://developer.nvidia.com/rtx/dlss
+
+**Evidence status:** these are CONFIRMED public integration/product contracts. They do not reveal proprietary internal model architecture. No RTX black-box result has been added.
