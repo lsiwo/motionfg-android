@@ -260,10 +260,12 @@ if "outputInternal(prior, slot, phase" not in glvideo or "Frame reconstruction G
     fail("GPU output pass does not report GL errors to the safe fallback path")
 pacer = (APP / "java/dev/lsiwo/motionfg/FramePacer.java").read_text(encoding="utf-8")
 if "gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false," not in engine \
-        or "presentStartedNs + frameBudgetNs, maxSourceAgeNs" not in engine \
+        or "FrameDeadlinePolicy.nextPresentationDeadline(" not in engine \
+        or "now, effectiveTargetFps()" not in engine \
+        or "presentationDeadlineNs, maxSourceAgeNs" not in engine \
         or "lowLatency = settings.lowLatency" not in engine \
         or "fresher source supersedes forecasts" not in pacer:
-    fail("Low-latency mode must reschedule toward fresher source frames without shader extrapolation")
+    fail("Low-latency mode must preserve fresh-source scheduling and use the scheduled-tick generation deadline")
 if "smoothstep(0.024, 0.125, error)" not in reliability_shader:
     fail("Forward/backward validation is not using the conservative anti-ghost threshold")
 if "This setting could not be applied" not in (APP / "res/values/strings.xml").read_text(encoding="utf-8"):
