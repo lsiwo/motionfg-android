@@ -171,3 +171,24 @@ The previous implementation started the generation window at presentStartedNs + 
 ## 8. Related expanded trace
 
 See [MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md](MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md) for the detailed capture path, Android timestamp contracts, deadline change, and a device-runtime validation matrix.
+
+
+## 9. Дополнительная проверка stale-source handling
+
+**CONFIRMED — source inspection of `CaptureService.configureCapture()`, `GlVideo.openInput()`, `GlVideo.latch()`, `GlVideo.capture()`, and both `FramePacer` pair-start paths.**
+
+- The capture route is `MediaProjection → VirtualDisplay → Surface → SurfaceTexture → external OES texture`; this app path does not use CPU `ImageReader` readback as its primary capture route.
+- Source/content time comes from `SurfaceTexture.getTimestamp()`.
+- Local arrival time is recorded after the external-to-color copy draw is submitted.
+- Adaptive pair creation checks content-clock expiration and local pending-arrival age.
+- Non-adaptive pair creation checks source timestamp continuity but has no corresponding local pending-arrival age gate.
+
+**HYPOTHESIS T-03 — ordinary mode may admit a delayed pending pair.** This is not a confirmed user-visible defect. It depends on a stale pending slot remaining available after a scheduler/worker delay. The local arrival stamp is recorded after latch, so it cannot detect age accumulated before SurfaceTexture delivery.
+
+Do not compare `SurfaceTexture.getTimestamp()` directly against `System.nanoTime()` until the VirtualDisplay producer clock domain has been checked on the target OEM. Android documents the SurfaceTexture timestamp zero point as source-dependent. AOSP reference code queues a VirtualDisplay sink buffer with `systemTime()`, but this is not an all-OEM contract.
+
+### Next diagnostic action
+
+Add diagnostic-only local timestamps around callback, latch, copy submit, pair start, tick/deadline and swap; keep source timestamp in a separate field until clock-domain validation. Correlate logs with Android Perfetto FrameTimeline. If ordinary mode is confirmed to start stale pending pairs, add one shared, tested stale-source policy to both schedulers. Do not globally increase flow search radius before this trace.
+
+Detailed procedures and acceptance criteria are in [MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md](MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md), updated with the additional stale-pair and Perfetto protocol.
