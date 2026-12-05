@@ -238,7 +238,7 @@ adb logcat -v threadtime -s MotionFG:V
 Пока не найдено доказательства, что global flow search или patch radius недостаточны. Их расширение сейчас увеличит texture/ALU work и может ухудшить deadline admission.
 
 Следующий кодовый шаг должен быть адресным:
-- если локальная queue-age метрика покажет, что ordinary mode стартует pair со старым pending slot, добавить shared pure-Java stale-source policy и тесты для обоих режимов;
+- shared `SourceFrameStalenessPolicy` уже добавлен для adaptive и ordinary mode; следующий шаг — по runtime trace измерить, уменьшает ли он stale-pair fallback и видимые микрофризы, а также отдельно оценить задержку до SurfaceTexture latch;
 - если FrameTimeline покажет swap/compositor backpressure — доработать staging/pacing, не трогая flow;
 - если растёт GPU completion — анализировать стоимость конкретных flow/reconstruction stages и quality tier;
 - если очередь чистая, а изображения дают ghosting — тогда переходить к CPU golden references и точечному алгоритмическому изменению.
