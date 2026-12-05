@@ -2,7 +2,7 @@
 
 Версия: 0.2  
 Дата: 6 декабря 2026 года  
-Статус: CPU golden-frame CLI v0.2 реализован и проверен на Linux/Windows CI; GLES/device capture и runtime timing ingestion не реализованы
+Статус: CPU golden-frame CLI v0.3 реализован; интеграция CPU reference candidate проверяется на Linux/Windows CI; GLES/device capture и runtime timing ingestion не реализованы
 
 ## 1. Цель
 
@@ -97,7 +97,7 @@ A candidate may replace baseline only if:
 - fallback remains safe;
 - results reproduce on Adreno and at least one other GPU family before broad compatibility claims.
 
-## 9. Что уже реализовано в v0.2
+## 9. Что уже реализовано в v0.3
 
 - CLI `generate`, `verify`, `baseline`, `cpu-reference`, `evaluate`, `self-test`.
 - 15 deterministic grayscale scenes; 13 synthesis-eligible sequences × 3 reference phases = 39 candidate comparisons.
@@ -128,7 +128,7 @@ A candidate may replace baseline only if:
 
 ## Executable golden-frame benchmark (research branch)
 
-The Python benchmark CLI is in `tools/motionfg_benchmark.py`; the `cpu-reference` command requires JDK 17+ (`javac` and `java`) to compile and run the existing MotionFG CPU reference adapter. It emits deterministic PGM frames plus `manifest.json` with source timestamps, analytic scene parameters, intermediate phases, reference paths and SHA-256 hashes.
+The Python benchmark CLI is in `tools/motionfg_benchmark.py`. Python 3 is sufficient for dataset generation, verification, control candidates and metric evaluation; `cpu-reference` and the full `self-test` additionally require JDK 17+ (`javac` and `java`) to compile and run the existing MotionFG CPU reference adapter. It emits deterministic PGM frames plus `manifest.json` with source timestamps, analytic scene parameters, intermediate phases, reference paths and SHA-256 hashes.
 
 ```bash
 python3 tools/motionfg_benchmark.py generate --out out/motionfg-golden

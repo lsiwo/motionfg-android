@@ -669,6 +669,10 @@ if profile_capture.is_file():
 
 # Research-branch golden-frame benchmark must remain runnable and discoverable.
 
+benchmark_tool = ROOT / "tools/motionfg_benchmark.py"
+benchmark_smoke = ROOT / "tests/MotionFGBenchmarkHarnessSmokeTest.py"
+benchmark_spec = ROOT / "docs/research/BENCHMARK_HARNESS_SPEC.ru.md"
+
 # The golden-frame benchmark must exercise the repository's existing CPU reference,
 # not only nearest-frame and pixel-blend controls.
 benchmark_cpu_adapter = ROOT / "tools/MotionFGBenchmarkCpuReference.java"
@@ -685,9 +689,6 @@ if benchmark_cpu_adapter.is_file():
         if required_token not in adapter_source:
             fail(f"CPU benchmark adapter is missing required MotionFG reference stage: {required_token}")
 
-benchmark_tool = ROOT / "tools/motionfg_benchmark.py"
-benchmark_smoke = ROOT / "tests/MotionFGBenchmarkHarnessSmokeTest.py"
-benchmark_spec = ROOT / "docs/research/BENCHMARK_HARNESS_SPEC.ru.md"
 for required_path in (benchmark_tool, benchmark_smoke, benchmark_spec):
     if not required_path.is_file():
         fail(f"Missing research benchmark asset: {required_path.relative_to(ROOT)}")

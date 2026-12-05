@@ -651,7 +651,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "self-test":
             self_test()
         return 0
-    except (BenchmarkError, OSError, ValueError, KeyError) as exc:
+    except (BenchmarkError, OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print("BENCHMARK ERROR:", str(exc), file=sys.stderr)
         return 2
 
