@@ -193,7 +193,7 @@ public final class MotionFGBenchmarkCpuReference {
         if (cursor != args.length) {
             throw new IllegalArgumentException("Unexpected trailing arguments");
         }
-        flowDiagnostics.append("]}\\n");
+        flowDiagnostics.append("]}");
         Path diagnosticsPath = resolveSafe(outputRoot, "flow-diagnostics.json");
         writeUtf8(diagnosticsPath, flowDiagnostics.toString());
         System.out.println("CPU reference candidate rendered " + renderedFrames

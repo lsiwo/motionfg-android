@@ -423,6 +423,13 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
         expected_frames = 0
         for sequence in sequences:
             ground_truth = sequence.get("ground_truth", {})
+            # Only these scenes have one known global translation for all pixels.
+            # Occlusion/HUD/particles and affine camera scenes need pixel-level flow GT.
+            if sequence["scene"] not in {
+                "static", "duplicate", "translation_integer", "translation_subpixel",
+                "diagonal", "variable_interval", "flash_with_motion"
+            }:
+                ground_truth = {}
             command.extend([
                 str(sequence["width"]), str(sequence["height"]),
                 sequence["sequence_id"],
@@ -657,6 +664,13 @@ def self_test() -> None:
             raise BenchmarkError("Gain-only photometric candidate evaluation count mismatch")
         if not gain_report["candidate_metadata"] or gain_report["candidate_metadata"]["normalized_pairs"] < 2:
             raise BenchmarkError("Gain-only photometric candidate metadata was not preserved in the report")
+        for report in (cpu_report, normalized_report, gain_report):
+            diag = report["candidate_metadata"]["flow_diagnostics"]
+            moving_flash = next((item for item in diag if item["sequence_id"] == "flash_with_motion"), None)
+            if moving_flash is None or moving_flash["forward_mean_epe_px"] is None:
+                raise BenchmarkError("Missing flash-with-motion flow EPE diagnostics")
+            if moving_flash["confident_tiles"] < 1:
+                raise BenchmarkError("Flow diagnostics reported no confident flash-with-motion tiles")
 
         for sequence in manifest["sequences"]:
             if not sequence["expected"]["synthesize"]:
