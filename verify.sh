@@ -31,6 +31,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java" \
   "$project/app/java/dev/lsiwo/motionfg/FrameDeadlinePolicy.java" \
+  "$project/app/java/dev/lsiwo/motionfg/SourceFrameStalenessPolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/CaptureProfile.java" \
   "$project/app/java/dev/lsiwo/motionfg/GenerationModePolicy.java" \
@@ -67,6 +68,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/EngineGpuStageCostModelTest.java" \
   "$project/tests/EngineDeadlineSchedulerTest.java" \
   "$project/tests/FrameDeadlinePolicyTest.java" \
+  "$project/tests/SourceFrameStalenessPolicyTest.java" \
   "$project/tests/EngineTemporalHistoryPolicyTest.java" \
   "$project/tests/GenerationModePolicySmokeTest.java" \
   "$project/tests/DeviceRenderBudgetSmokeTest.java" \
@@ -99,6 +101,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.EngineBidirectionalReconstructionTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineGpuStageCostModelTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineDeadlineSchedulerTest
 java -cp "$tmp" dev.lsiwo.motionfg.FrameDeadlinePolicyTest
+java -cp "$tmp" dev.lsiwo.motionfg.SourceFrameStalenessPolicyTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalHistoryPolicyTest
 java -cp "$tmp" dev.lsiwo.motionfg.GenerationModePolicySmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.DeviceRenderBudgetSmokeTest
