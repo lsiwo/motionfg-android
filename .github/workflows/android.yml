@@ -143,6 +143,12 @@ jobs:
             out/motionfg-benchmark-v0.8/cpu-photometric/flow-diagnostics.json
             out/motionfg-benchmark-v0.8/cpu-photometric-gain-report.json
             out/motionfg-benchmark-v0.8/cpu-photometric-gain/flow-diagnostics.json
+            out/motionfg-benchmark-v0.8/cpu-wide-patch-report.json
+            out/motionfg-benchmark-v0.8/cpu-wide-patch/flow-diagnostics.json
+            out/motionfg-benchmark-v0.8/cpu-wide-search-report.json
+            out/motionfg-benchmark-v0.8/cpu-wide-search/flow-diagnostics.json
+            out/motionfg-benchmark-v0.8/cpu-coarse-grid-report.json
+            out/motionfg-benchmark-v0.8/cpu-coarse-grid/flow-diagnostics.json
             out/motionfg-benchmark-v0.8/nearest-report.json
             out/motionfg-benchmark-v0.8/blend-report.json
           if-no-files-found: ignore
