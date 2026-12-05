@@ -69,7 +69,7 @@ final class EngineDeadlineScheduler {
                     maxSourceAgeNanos, costs.aggregatePipelineNanos(), 1L, 1L,
                     0L, 0L, reserve);
         }
-        return plan(nowNanos, presentationDeadlineNanos, frameArrivalNanos, maxSourceAgeNanos,
+        return plan(nowNanos, presentationDeadlineNanos, frameCopySubmitNanos, maxSourceAgeNanos,
                 costs.flowNanos(), costs.consistencyNanos(), costs.reconstructionNanos(),
                 costs.fineNanos(), costs.holeFillNanos(), reserve);
     }
@@ -80,7 +80,7 @@ final class EngineDeadlineScheduler {
      * to express that the pass is unavailable or deliberately disabled.
      */
     Decision plan(long nowNanos, long presentationDeadlineNanos,
-            long frameArrivalNanos, long maxSourceAgeNanos,
+            long frameCopySubmitNanos, long maxSourceAgeNanos,
             long bidirectionalFlowEstimateNanos, long consistencyEstimateNanos,
             long reconstructionEstimateNanos, long fineEstimateNanos,
             long holeFillEstimateNanos, long presentationReserveNanos) {
@@ -89,7 +89,7 @@ final class EngineDeadlineScheduler {
                 consistencyEstimateNanos, reconstructionEstimateNanos,
                 fineEstimateNanos, holeFillEstimateNanos, presentationReserveNanos);
 
-        if (frameArrivalNanos <= 0L || frameArrivalNanos > nowNanos) {
+        if (frameCopySubmitNanos <= 0L || frameCopySubmitNanos > nowNanos) {
             decision.reason = Reason.INVALID_SOURCE_TIMESTAMP;
             return decision;
         }
@@ -97,7 +97,7 @@ final class EngineDeadlineScheduler {
             decision.reason = Reason.DEADLINE_EXPIRED;
             return decision;
         }
-        long copySubmitAge = nowNanos - frameArrivalNanos;
+        long copySubmitAge = nowNanos - frameCopySubmitNanos;
         if (arrivalAge > maxSourceAgeNanos) {
             decision.reason = Reason.SOURCE_TOO_OLD;
             return decision;
