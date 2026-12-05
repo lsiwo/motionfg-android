@@ -373,48 +373,143 @@ def render_baseline(root: Path, output: Path, mode: str) -> int:
 
 
 
-def analytic_flow_target(sequence: dict[str, Any], x: float, y: float) -> tuple[float, float] | None:
-    """Return exact previous-to-current displacement for fully defined global transforms."""
+def _inside_circle(x: float, y: float,
+                    center_x: float, center_y: float, radius: float) -> bool:
+    return (x - center_x) ** 2 + (y - center_y) ** 2 <= radius ** 2
+
+
+def _particle_centers(width: int, height: int, t: float) -> tuple[tuple[float, float, float], ...]:
+    return (
+        (12.0 + 22.0 * t, height * 0.36, 3.0),
+        (width * 0.62 - 13.0 * t, height * 0.64, 4.0),
+        (width * 0.42 + 8.0 * t, height * 0.24 + 6.0 * t, 2.5),
+    )
+
+
+def _hud_pixel(x: float, y: float, width: int, height: int) -> bool:
+    # Matches the fixed screen-space overlay primitives in render_scene().
+    if 3 <= x < min(width - 3, 25) and 2 <= y < 11:
+        return True
+    if y == height - 5 and 4 <= x < min(width - 4, 33):
+        return True
+    return False
+
+
+def analytic_flow_pixel_target(sequence: dict[str, Any],
+                               x: float, y: float) -> tuple[float, float, int] | None:
+    """Pixel-wise previous-to-current flow and validity region from scene transforms.
+
+    Region 0 is background/global motion; region 1 is independently moving
+    foreground. None denotes disocclusion, composited layers, or invalid borders.
+    """
     scene = sequence["scene"]
     motion = sequence["ground_truth"]
-    center_x = (float(sequence["width"]) - 1.0) * 0.5
-    center_y = (float(sequence["height"]) - 1.0) * 0.5
-    if scene in ("translation_integer", "translation_subpixel", "diagonal",
-                 "variable_interval", "flash_with_motion"):
-        return float(motion["dx"]), float(motion["dy"])
-    if scene == "rotation":
+    width, height = int(sequence["width"]), int(sequence["height"])
+
+    if scene in ("static", "duplicate", "flash"):
+        dx, dy, region = 0.0, 0.0, 0
+    elif scene in ("translation_integer", "translation_subpixel", "diagonal",
+                   "variable_interval", "flash_with_motion"):
+        dx, dy, region = float(motion["dx"]), float(motion["dy"]), 0
+    elif scene == "rotation":
         angle = float(motion["angle_radians"])
         cosine, sine = math.cos(angle), math.sin(angle)
+        center_x, center_y = (width - 1.0) * 0.5, (height - 1.0) * 0.5
         rx, ry = x - center_x, y - center_y
         mapped_x = center_x + cosine * rx - sine * ry
         mapped_y = center_y + sine * rx + cosine * ry
-        return mapped_x - x, mapped_y - y
-    if scene == "scale":
+        dx, dy, region = mapped_x - x, mapped_y - y, 0
+    elif scene == "scale":
         scale = float(motion["scale_end"])
-        return (center_x + scale * (x - center_x) - x,
-                center_y + scale * (y - center_y) - y)
-    return None
+        center_x, center_y = (width - 1.0) * 0.5, (height - 1.0) * 0.5
+        dx = center_x + scale * (x - center_x) - x
+        dy = center_y + scale * (y - center_y) - y
+        region = 0
+    elif scene == "occlusion_foreground":
+        top = 14
+        object_width = max(5, width // 5)
+        object_height = max(7, height // 3)
+        left_a, left_b = 8.0, 22.0
+        in_foreground_a = (left_a <= x < left_a + object_width
+                           and top <= y < top + object_height)
+        if in_foreground_a:
+            dx, dy, region = 14.0, 0.0, 1
+        else:
+            dx, dy, region = 3.0, 1.0, 0
+    elif scene == "hud_over_motion":
+        dx, dy, region = float(motion["dx"]), float(motion["dy"]), 0
+        if _hud_pixel(x, y, width, height):
+            return None
+    elif scene == "transparent_particles":
+        dx, dy, region = float(motion["dx"]), float(motion["dy"]), 0
+        if any(_inside_circle(x, y, *particle)
+               for particle in _particle_centers(width, height, 0.0)):
+            return None
+    else:
+        # Motion blur, scene cuts and long gaps have no single valid flow field.
+        return None
+
+    mapped_x, mapped_y = x + dx, y + dy
+    if (mapped_x < 0.0 or mapped_y < 0.0
+            or mapped_x >= width - 1.0 or mapped_y >= height - 1.0):
+        return None
+
+    if scene == "occlusion_foreground":
+        top = 14
+        object_width = max(5, width // 5)
+        object_height = max(7, height // 3)
+        left_b = 22.0
+        mapped_in_foreground_b = (left_b <= mapped_x < left_b + object_width
+                                  and top <= mapped_y < top + object_height)
+        if region == 0 and mapped_in_foreground_b:
+            return None
+        if region == 1 and not mapped_in_foreground_b:
+            return None
+
+    if scene == "hud_over_motion" and _hud_pixel(mapped_x, mapped_y, width, height):
+        return None
+
+    if scene == "transparent_particles":
+        if any(_inside_circle(mapped_x, mapped_y, *particle)
+               for particle in _particle_centers(width, height, 1.0)):
+            return None
+
+    return dx, dy, region
 
 
 def attach_analytic_flow_metrics(sequence: dict[str, Any],
                                  diagnostic: dict[str, Any],
                                  tile_size: int) -> None:
-    """Compare tile-centre flow and confidence with analytic transform truth.
+    """Score tile flow against a deterministic per-pixel transform/layer mask.
 
-    Border samples are excluded because synthetic image generation clamps
-    out-of-bounds source coordinates. Layered/occluded scenes are not scored
-    as a single global motion field.
+    A tile is scored only when at least 75% of its pixels have valid ground truth
+    and at least 90% of valid pixels belong to one motion region. This excludes
+    mixed foreground/background boundaries and disocclusions rather than
+    incorrectly treating them as one global vector.
     """
     tiles = diagnostic.get("forward_tiles")
     if not isinstance(tiles, list):
         raise BenchmarkError("CPU flow diagnostics are missing per-tile vectors")
     width, height = int(sequence["width"]), int(sequence["height"])
-    expected_tile_count = ((width + tile_size - 1) // tile_size) * ((height + tile_size - 1) // tile_size)
-    if len(tiles) != expected_tile_count:
+    grid_width = (width + tile_size - 1) // tile_size
+    grid_height = (height + tile_size - 1) // tile_size
+    if len(tiles) != grid_width * grid_height:
         raise BenchmarkError("Per-tile flow count does not match the manifest geometry")
 
+    pixel_targets: list[list[tuple[float, float, int] | None]] = []
+    valid_pixel_count = 0
+    for y in range(height):
+        row = []
+        for x in range(width):
+            target = analytic_flow_pixel_target(sequence, float(x), float(y))
+            row.append(target)
+            if target is not None:
+                valid_pixel_count += 1
+        pixel_targets.append(row)
+
     samples: list[tuple[float, float, float, float]] = []
-    for item in tiles:
+    ambiguous_tiles = 0
+    for tile_index, item in enumerate(tiles):
         if not isinstance(item, list) or len(item) != 7:
             raise BenchmarkError("Malformed per-tile flow diagnostic")
         x, y, actual_dx, actual_dy, confidence, best_cost, second_best_cost = (
@@ -426,28 +521,53 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
                 and 0.0 <= second_best_cost <= 1.0):
             raise BenchmarkError("Per-tile confidence/cost is outside its normalized range")
 
-        target = analytic_flow_target(sequence, x, y)
-        if target is None:
+        column, row_index = tile_index % grid_width, tile_index // grid_width
+        left, top = column * tile_size, row_index * tile_size
+        right, bottom = min(width, left + tile_size), min(height, top + tile_size)
+        tile_area = (right - left) * (bottom - top)
+        region_samples: dict[int, list[tuple[float, float]]] = {}
+        for py in range(top, bottom):
+            for px in range(left, right):
+                target = pixel_targets[py][px]
+                if target is None:
+                    continue
+                dx, dy, region = target
+                region_samples.setdefault(region, []).append((dx, dy))
+
+        valid_count = sum(len(values) for values in region_samples.values())
+        if valid_count < math.ceil(tile_area * 0.75) or not region_samples:
+            ambiguous_tiles += 1
             continue
-        expected_dx, expected_dy = target
-        mapped_x, mapped_y = x + expected_dx, y + expected_dy
-        margin = max(1.0, float(tile_size) * 0.5)
-        if (x < margin or y < margin or x >= width - margin
-                or y >= height - margin or mapped_x < 1.0 or mapped_y < 1.0
-                or mapped_x >= width - 1.0 or mapped_y >= height - 1.0):
+        dominant_region, dominant_values = max(
+            region_samples.items(), key=lambda entry: len(entry[1]))
+        if len(dominant_values) < math.ceil(valid_count * 0.90):
+            ambiguous_tiles += 1
             continue
+
+        expected_dx = sum(value[0] for value in dominant_values) / len(dominant_values)
+        expected_dy = sum(value[1] for value in dominant_values) / len(dominant_values)
         error = math.hypot(actual_dx - expected_dx, actual_dy - expected_dy)
         samples.append((error, confidence, best_cost, second_best_cost))
 
     errors = [sample[0] for sample in samples]
     confident_errors = [sample[0] for sample in samples if sample[1] > 0.0]
-    diagnostic["analytic_flow_ground_truth"] = {
-        "valid_tile_count": len(errors),
+    ground_truth = {
+        "valid_pixel_count": valid_pixel_count,
+        "valid_tile_count": len(samples),
+        "ambiguous_or_occluded_tile_count": ambiguous_tiles,
         "mean_epe_px": sum(errors) / len(errors) if errors else None,
         "confident_tile_count": len(confident_errors),
         "mean_confident_epe_px": (sum(confident_errors) / len(confident_errors)
                                   if confident_errors else None),
-        "scope": "global affine/translation transform; border tiles excluded",
+        "scope": "per-pixel analytic transform and layer-validity mask; homogeneous tiles only",
+    }
+    diagnostic["analytic_flow_ground_truth"] = ground_truth
+    diagnostic["pixel_flow_ground_truth"] = {
+        "valid_pixel_count": valid_pixel_count,
+        "valid_tile_count": len(samples),
+        "ambiguous_or_occluded_tile_count": ambiguous_tiles,
+        "mask_policy": ">=75% valid pixels and >=90% dominant motion region per tile",
+        "scope": "deterministic per-pixel previous-to-current displacement; not a learned or device flow map",
     }
 
     # Descriptive empirical calibration only; confidence is not a probability.
