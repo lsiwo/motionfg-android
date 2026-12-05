@@ -9,7 +9,6 @@ public final class AdaptiveFramePacerJitterTest {
     public static void main(String[] args) {
         int[] targets = { 15, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
         int[] sources = { 8, 10, 12, 15, 20, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
-        sourceTimestampPastOutputDeadlineSkipsMotion();
         staleQueuedSourceSkipsMotion();
         int cases = 0;
         for (int target : targets) {
@@ -23,35 +22,9 @@ public final class AdaptiveFramePacerJitterTest {
     }
 
     /**
-     * A callback can be delivered immediately after its source timestamp has
-     * already reached the display's current output deadline. No future motion
-     * interval exists to reconstruct, so promote the genuine frame immediately.
-     */
-    private static void sourceTimestampPastOutputDeadlineSkipsMotion() {
-        FramePacer pacer = new FramePacer(0);
-        pacer.setAdaptive(true, 60);
-        pacer.setLowLatency(false);
-        long start = 12_000_000_000L;
-        long period = SECOND / 60L;
-        submit(pacer, start, start);
-        presentAt(pacer, start, "initial source");
-        presentAt(pacer, start + period, "first held output");
-        presentAt(pacer, start + 2L * period, "second held output");
-
-        long frameBTime = start + 2L * period;
-        int slotB = submit(pacer, frameBTime, frameBTime + 1_000_000L);
-        if (!pacer.advanceFree(start + 5L * period, 4)) {
-            throw new AssertionError("Late B output deadline was not serviced");
-        }
-        if (!pacer.holdFrame || pacer.startPair || pacer.target != slotB) {
-            throw new AssertionError("Source timestamp older than two output periods must be promoted directly");
-        }
-        pacer.presented();
-    }
-
-    /**
-     * Defend against clock/queue mismatches too: an old queued frame is not worth
-     * an optical-flow pass even when its timestamp still appears slightly ahead.
+     * Use only local monotonic arrival age to reject a queued frame. The producer
+     * timestamp may still be ahead in its own content-time domain and is not compared
+     * against the app's local tick clock.
      */
     private static void staleQueuedSourceSkipsMotion() {
         FramePacer pacer = new FramePacer(0);
