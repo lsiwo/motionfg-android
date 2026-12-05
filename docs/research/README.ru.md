@@ -34,7 +34,7 @@
 
 ## Обновление 6 декабря 2026 года: benchmark v0.2
 
-Реализован dependency-free CPU harness `tools/motionfg_benchmark.py`: генерация PGM golden frames, timestamped manifest, ground-truth параметры, SHA-256 verification, nearest/blend controls, MAE/RMSE/PSNR/global-SSIM approximation/edge-MAE и JSON report. Self-test проверяет 15 сцен, 39 фаз, идеальное совпадение и обнаружение повреждённого файла. CI run [47577014726](https://github.com/lsiwo/motionfg-android/actions/runs/47577014726) прошёл на Linux и Windows.
+Реализован dependency-free CPU harness `tools/motionfg_benchmark.py`: генерация PGM golden frames, timestamped manifest, ground-truth параметры, SHA-256 verification, nearest/blend controls, отдельный CPU reference candidate на базе существующих flow/consistency/reconstruction классов, MAE/RMSE/PSNR/global-SSIM approximation/edge-MAE и JSON report. Self-test проверяет 15 сцен, 39 фаз, CPU reference reconstruction на всех 39 фазах, идеальное совпадение и обнаружение повреждённого файла. CI run [47577014726](https://github.com/lsiwo/motionfg-android/actions/runs/47577014726) прошёл на Linux и Windows.
 
 Это только синтетический CPU baseline. Пока нет Android GLES capture/export adapter, temporal/latency sidecar, реальных GPU-stage measurements, цветных/HDR-метрик, flow EPE и физической сертификации Adreno/Mali.
 

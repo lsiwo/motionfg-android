@@ -43,14 +43,13 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 **Статус: v0.2 CPU-срез реализован; полный Gate 1 ещё открыт.**
 
 Реализовано:
-- `tools/motionfg_benchmark.py` с командами generate / verify / baseline / evaluate / self-test;
+- `tools/motionfg_benchmark.py` с командами generate / verify / baseline / cpu-reference / evaluate / self-test;
 - 15 grayscale synthetic scenes, 39 фазовых reference images, timestamps и ground-truth параметры (translation, rotation, scale, HUD, particles, blur);
 - SHA-256/path/dimension validation, MAE/RMSE/PSNR/global SSIM approximation/edge MAE;
-- nearest/blend controls и JSON report;
+- nearest/blend controls, JSON report и подключённый CPU reference candidate на базе существующих `ReferenceMotionSolver` / `EngineFlowConsistency` / `EngineBidirectionalReconstruction`;
 - self-test включён в Linux/Windows verification; run 47577014726 прошёл обе платформы.
 
 Остаётся:
-- подключить ReferenceMotionSolver/CPU reconstruction как отдельный настоящий candidate, не только nearest/blend controls;
 - определить формат и adapter для выгрузки GLES renderer output в candidate contract;
 - добавить color/HDR, masks, flow endpoint error, temporal warping and cadence metrics;
 - добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.

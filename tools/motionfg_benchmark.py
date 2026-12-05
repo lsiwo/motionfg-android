@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import shutil
+import subprocess
 import sys
 import tempfile
 from collections import defaultdict
@@ -363,6 +364,73 @@ def render_baseline(root: Path, output: Path, mode: str) -> int:
     return count
 
 
+
+def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
+                          patch_radius: int = 3, max_displacement: int = 32) -> int:
+    manifest = load_and_verify_dataset(root)
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise BenchmarkError("CPU reference output directory is not empty: " + str(output))
+    javac = shutil.which("javac")
+    java = shutil.which("java")
+    if not javac or not java:
+        raise BenchmarkError("The CPU reference candidate requires JDK tools javac and java")
+
+    project_root = Path(__file__).resolve().parents[1]
+    source_paths = [
+        project_root / "app/java/dev/lsiwo/motionfg/ReferenceMotionSolver.java",
+        project_root / "app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java",
+        project_root / "app/java/dev/lsiwo/motionfg/EngineBidirectionalReconstruction.java",
+        project_root / "tools/MotionFGBenchmarkCpuReference.java",
+    ]
+    for source in source_paths:
+        if not source.is_file():
+            raise BenchmarkError("CPU reference source is missing: " + str(source))
+
+    sequences = [item for item in manifest["sequences"] if item["expected"]["synthesize"]]
+    if not sequences:
+        raise BenchmarkError("Dataset has no synthesis-eligible sequences")
+
+    with tempfile.TemporaryDirectory(prefix="motionfg-cpu-reference-") as temporary:
+        classes = Path(temporary) / "classes"
+        classes.mkdir(parents=True, exist_ok=True)
+        compile_command = [javac, "-encoding", "UTF-8", "-d", str(classes)]
+        compile_command.extend(str(source) for source in source_paths)
+        compiled = subprocess.run(
+            compile_command, cwd=project_root, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=120, check=False,
+        )
+        if compiled.returncode != 0:
+            raise BenchmarkError("Could not compile MotionFG CPU reference adapter:\n" + compiled.stdout)
+
+        command = [
+            java, "-cp", str(classes), "dev.lsiwo.motionfg.MotionFGBenchmarkCpuReference",
+            str(root.resolve()), str(output.resolve()),
+            str(tile_size), str(patch_radius), str(max_displacement), str(len(sequences)),
+        ]
+        expected_frames = 0
+        for sequence in sequences:
+            command.extend([
+                str(sequence["width"]), str(sequence["height"]),
+                sequence["source_a"]["path"], sequence["source_b"]["path"],
+                str(len(sequence["phases"])),
+            ])
+            for phase in sequence["phases"]:
+                command.extend([str(phase["phase"]), phase["candidate_path"]])
+                expected_frames += 1
+
+        rendered = subprocess.run(
+            command, cwd=project_root, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=180, check=False,
+        )
+        if rendered.returncode != 0:
+            raise BenchmarkError("MotionFG CPU reference candidate failed:\n" + rendered.stdout)
+        if "CPU reference candidate rendered " + str(expected_frames) + " frames" not in rendered.stdout:
+            raise BenchmarkError("CPU reference adapter did not render the expected frame count:\n" + rendered.stdout)
+
+    return expected_frames
+
 def image_metrics(reference: bytes, candidate: bytes) -> dict[str, Any]:
     if len(reference) != len(candidate) or not reference:
         raise BenchmarkError("Candidate and reference image size mismatch")
@@ -480,6 +548,7 @@ def self_test() -> None:
     with tempfile.TemporaryDirectory(prefix="motionfg-benchmark-") as temporary:
         temp = Path(temporary)
         dataset, nearest, perfect = temp / "dataset", temp / "nearest", temp / "perfect"
+        cpu_reference = temp / "cpu-reference"
         manifest = generate_dataset(dataset, 48, 32)
         checked = load_and_verify_dataset(dataset)
         if len(checked["sequences"]) != 15:
@@ -495,6 +564,13 @@ def self_test() -> None:
         baseline = evaluate_dataset(dataset, nearest, temp / "nearest-report.json")
         if baseline["aggregate"]["image_count"] != 39:
             raise BenchmarkError("Candidate evaluation count mismatch")
+
+        cpu_count = render_cpu_reference(dataset, cpu_reference, 8, 3, 32)
+        if cpu_count != 39:
+            raise BenchmarkError("CPU reference must render all 39 eligible phases")
+        cpu_report = evaluate_dataset(dataset, cpu_reference, temp / "cpu-reference-report.json")
+        if cpu_report["aggregate"]["image_count"] != 39:
+            raise BenchmarkError("CPU reference candidate evaluation count mismatch")
 
         for sequence in manifest["sequences"]:
             if not sequence["expected"]["synthesize"]:
@@ -518,7 +594,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 15 scenes, 39 phases, hash validation, perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 15 scenes, 39 phases, CPU reference reconstruction, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -538,6 +614,13 @@ def main(argv: list[str] | None = None) -> int:
     baseline.add_argument("--out", required=True, type=Path)
     baseline.add_argument("--mode", choices=("nearest", "blend"), default="nearest")
 
+    cpu_reference = commands.add_parser("cpu-reference", help="Run the existing MotionFG CPU flow/reconstruction reference")
+    cpu_reference.add_argument("--dataset", required=True, type=Path)
+    cpu_reference.add_argument("--out", required=True, type=Path)
+    cpu_reference.add_argument("--tile-size", type=int, default=8)
+    cpu_reference.add_argument("--patch-radius", type=int, default=3)
+    cpu_reference.add_argument("--max-displacement", type=int, default=32)
+
     evaluate = commands.add_parser("evaluate", help="Compare candidate frames with golden references")
     evaluate.add_argument("--dataset", required=True, type=Path)
     evaluate.add_argument("--candidate", required=True, type=Path)
@@ -556,6 +639,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "baseline":
             print("Rendered", render_baseline(args.dataset, args.out, args.mode),
                   args.mode, "control candidate frames into", args.out)
+        elif args.command == "cpu-reference":
+            count = render_cpu_reference(args.dataset, args.out,
+                    args.tile_size, args.patch_radius, args.max_displacement)
+            print("Rendered", count, "CPU reference candidate frames into", args.out)
         elif args.command == "evaluate":
             report = evaluate_dataset(args.dataset, args.candidate, args.out)
             print("Evaluated", report["aggregate"]["image_count"], "candidate frames.")

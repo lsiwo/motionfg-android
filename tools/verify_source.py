@@ -668,6 +668,23 @@ if profile_capture.is_file():
 
 
 # Research-branch golden-frame benchmark must remain runnable and discoverable.
+
+# The golden-frame benchmark must exercise the repository's existing CPU reference,
+# not only nearest-frame and pixel-blend controls.
+benchmark_cpu_adapter = ROOT / "tools/MotionFGBenchmarkCpuReference.java"
+if not benchmark_cpu_adapter.is_file():
+    fail("Missing MotionFGBenchmarkCpuReference.java CPU candidate adapter")
+if benchmark_tool.is_file():
+    benchmark_source = benchmark_tool.read_text(encoding="utf-8")
+    if "def render_cpu_reference(" not in benchmark_source or 'commands.add_parser("cpu-reference"' not in benchmark_source:
+        fail("Golden-frame benchmark does not expose the MotionFG CPU reference candidate path")
+if benchmark_cpu_adapter.is_file():
+    adapter_source = benchmark_cpu_adapter.read_text(encoding="utf-8")
+    for required_token in ("ReferenceMotionSolver.solve(", "EngineFlowConsistency.evaluate(",
+                           "EngineBidirectionalReconstruction.reconstruct(", "resolveSafe("):
+        if required_token not in adapter_source:
+            fail(f"CPU benchmark adapter is missing required MotionFG reference stage: {required_token}")
+
 benchmark_tool = ROOT / "tools/motionfg_benchmark.py"
 benchmark_smoke = ROOT / "tests/MotionFGBenchmarkHarnessSmokeTest.py"
 benchmark_spec = ROOT / "docs/research/BENCHMARK_HARNESS_SPEC.ru.md"

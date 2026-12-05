@@ -1,0 +1,257 @@
+package dev.lsiwo.motionfg;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+/**
+ * Offline adapter that exercises MotionFG's existing deterministic CPU reference
+ * flow, consistency and reconstruction implementations on the benchmark PGM pairs.
+ * This adapter is not the Android GLES production renderer.
+ */
+public final class MotionFGBenchmarkCpuReference {
+    private static final class PgmFrame {
+        final int width;
+        final int height;
+        final byte[] pixels;
+
+        PgmFrame(int width, int height, byte[] pixels) {
+            this.width = width;
+            this.height = height;
+            this.pixels = pixels;
+        }
+    }
+
+    private MotionFGBenchmarkCpuReference() { }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length < 6) {
+            throw new IllegalArgumentException("Expected dataset/output roots, flow settings and sequence count");
+        }
+
+        Path datasetRoot = Paths.get(args[0]).toAbsolutePath().normalize();
+        Path outputRoot = Paths.get(args[1]).toAbsolutePath().normalize();
+        int tileSize = positive(args[2], "tileSize");
+        int patchRadius = positive(args[3], "patchRadius");
+        int maxDisplacement = nonNegative(args[4], "maxDisplacement");
+        int sequenceCount = positive(args[5], "sequenceCount");
+        if (tileSize < 8 || tileSize > 64 || (tileSize & (tileSize - 1)) != 0) {
+            throw new IllegalArgumentException("tileSize must be a power of two in [8, 64]");
+        }
+
+        int cursor = 6;
+        int renderedFrames = 0;
+        for (int sequenceIndex = 0; sequenceIndex < sequenceCount; sequenceIndex++) {
+            requireArguments(args, cursor, 5);
+            int width = positive(args[cursor++], "width");
+            int height = positive(args[cursor++], "height");
+            String sourceARelative = args[cursor++];
+            String sourceBRelative = args[cursor++];
+            int phaseCount = positive(args[cursor++], "phaseCount");
+            requireArguments(args, cursor, phaseCount * 2);
+
+            PgmFrame frameA = readPgm(resolveSafe(datasetRoot, sourceARelative));
+            PgmFrame frameB = readPgm(resolveSafe(datasetRoot, sourceBRelative));
+            if (frameA.width != width || frameA.height != height
+                    || frameB.width != width || frameB.height != height) {
+                throw new IllegalArgumentException("Source PGM geometry disagrees with the sequence manifest");
+            }
+
+            ReferenceMotionSolver.FlowField forward = ReferenceMotionSolver.solve(
+                    frameA.pixels, frameB.pixels, width, height, width,
+                    tileSize, patchRadius, maxDisplacement);
+            ReferenceMotionSolver.FlowField backward = ReferenceMotionSolver.solve(
+                    frameB.pixels, frameA.pixels, width, height, width,
+                    tileSize, patchRadius, maxDisplacement);
+            if (forward.columns != backward.columns || forward.rows != backward.rows) {
+                throw new IllegalStateException("Forward/backward CPU flow grids do not match");
+            }
+
+            int gridWidth = forward.columns;
+            int gridHeight = forward.rows;
+            int cells = gridWidth * gridHeight;
+            float[] forwardX = new float[cells];
+            float[] forwardY = new float[cells];
+            float[] forwardConfidence = new float[cells];
+            float[] backwardX = new float[cells];
+            float[] backwardY = new float[cells];
+            float[] backwardConfidence = new float[cells];
+            for (int row = 0; row < gridHeight; row++) {
+                for (int column = 0; column < gridWidth; column++) {
+                    int index = row * gridWidth + column;
+                    forwardX[index] = forward.dxAt(column, row);
+                    forwardY[index] = forward.dyAt(column, row);
+                    forwardConfidence[index] = forward.confidenceAt(column, row);
+                    backwardX[index] = backward.dxAt(column, row);
+                    backwardY[index] = backward.dyAt(column, row);
+                    backwardConfidence[index] = backward.confidenceAt(column, row);
+                }
+            }
+
+            EngineFlowConsistency.Result consistencyA = EngineFlowConsistency.evaluate(
+                    width, height, tileSize,
+                    forwardX, forwardY, forwardConfidence,
+                    backwardX, backwardY, backwardConfidence);
+            EngineFlowConsistency.Result consistencyB = EngineFlowConsistency.evaluate(
+                    width, height, tileSize,
+                    backwardX, backwardY, backwardConfidence,
+                    forwardX, forwardY, forwardConfidence);
+            float[] rgbA = grayscaleToRgb(frameA.pixels);
+            float[] rgbB = grayscaleToRgb(frameB.pixels);
+
+            for (int phaseIndex = 0; phaseIndex < phaseCount; phaseIndex++) {
+                float phase = Float.parseFloat(args[cursor++]);
+                String outputRelative = args[cursor++];
+                float[] reconstructed = EngineBidirectionalReconstruction.reconstruct(
+                        width, height, tileSize, phase,
+                        rgbA, rgbB,
+                        forwardX, forwardY, consistencyA.reliability,
+                        backwardX, backwardY, consistencyB.reliability);
+                Path outputPath = resolveSafe(outputRoot, outputRelative);
+                writePgm(outputPath, width, height, rgbToGrayscale(reconstructed));
+                renderedFrames++;
+            }
+        }
+
+        if (cursor != args.length) {
+            throw new IllegalArgumentException("Unexpected trailing arguments");
+        }
+        System.out.println("CPU reference candidate rendered " + renderedFrames + " frames.");
+    }
+
+    private static float[] grayscaleToRgb(byte[] pixels) {
+        float[] rgb = new float[pixels.length * 3];
+        for (int i = 0; i < pixels.length; i++) {
+            float value = (pixels[i] & 0xff) / 255.0f;
+            int offset = i * 3;
+            rgb[offset] = value;
+            rgb[offset + 1] = value;
+            rgb[offset + 2] = value;
+        }
+        return rgb;
+    }
+
+    private static byte[] rgbToGrayscale(float[] rgb) {
+        if (rgb.length % 3 != 0) throw new IllegalArgumentException("Invalid reconstructed RGB output");
+        byte[] grayscale = new byte[rgb.length / 3];
+        for (int i = 0; i < grayscale.length; i++) {
+            float value = rgb[i * 3];
+            if (!Float.isFinite(value)) throw new IllegalStateException("CPU reconstruction returned a non-finite pixel");
+            int sample = Math.round(Math.max(0.0f, Math.min(1.0f, value)) * 255.0f);
+            grayscale[i] = (byte) sample;
+        }
+        return grayscale;
+    }
+
+    private static Path resolveSafe(Path root, String relative) throws IOException {
+        Path relativePath = Paths.get(relative);
+        if (relativePath.isAbsolute()) throw new IllegalArgumentException("Absolute benchmark image path is forbidden");
+        Path result = root.resolve(relativePath).normalize();
+        if (!result.startsWith(root)) throw new IllegalArgumentException("Benchmark image path escapes its root");
+        return result;
+    }
+
+    private static PgmFrame readPgm(Path path) throws IOException {
+        byte[] data = Files.readAllBytes(path);
+        int[] cursor = new int[] { 0 };
+        String magic = nextToken(data, cursor);
+        if (!"P5".equals(magic)) throw new IOException("Only binary PGM P5 is supported: " + path);
+        int width = parsePositive(nextToken(data, cursor), "PGM width");
+        int height = parsePositive(nextToken(data, cursor), "PGM height");
+        int maximum = parsePositive(nextToken(data, cursor), "PGM max value");
+        if (maximum != 255) throw new IOException("PGM max value must be 255: " + path);
+        consumeRasterSeparator(data, cursor);
+        long pixelCount = (long) width * height;
+        if (pixelCount > Integer.MAX_VALUE || data.length - cursor[0] != (int) pixelCount) {
+            throw new IOException("PGM raster size does not match dimensions: " + path);
+        }
+        byte[] pixels = new byte[(int) pixelCount];
+        System.arraycopy(data, cursor[0], pixels, 0, pixels.length);
+        return new PgmFrame(width, height, pixels);
+    }
+
+    private static String nextToken(byte[] data, int[] cursor) throws IOException {
+        int position = cursor[0];
+        while (position < data.length) {
+            int value = data[position] & 0xff;
+            if (isWhitespace(value)) {
+                position++;
+                continue;
+            }
+            if (value == '#') {
+                while (position < data.length && data[position] != '\n' && data[position] != '\r') {
+                    position++;
+                }
+                continue;
+            }
+            break;
+        }
+        int start = position;
+        while (position < data.length) {
+            int value = data[position] & 0xff;
+            if (isWhitespace(value) || value == '#') break;
+            position++;
+        }
+        if (start == position) throw new IOException("Malformed PGM header");
+        cursor[0] = position;
+        return new String(data, start, position - start, StandardCharsets.US_ASCII);
+    }
+
+    private static void consumeRasterSeparator(byte[] data, int[] cursor) throws IOException {
+        int position = cursor[0];
+        if (position >= data.length || !isWhitespace(data[position] & 0xff)) {
+            throw new IOException("PGM header has no raster separator");
+        }
+        if (data[position] == '\r' && position + 1 < data.length && data[position + 1] == '\n') {
+            position += 2;
+        } else {
+            position++;
+        }
+        cursor[0] = position;
+    }
+
+    private static boolean isWhitespace(int value) {
+        return value == 9 || value == 10 || value == 13 || value == 32;
+    }
+
+    private static void writePgm(Path path, int width, int height, byte[] pixels) throws IOException {
+        if (pixels.length != width * height) throw new IllegalArgumentException("PGM output size mismatch");
+        Files.createDirectories(path.getParent());
+        byte[] header = ("P5\n" + width + " " + height + "\n255\n")
+                .getBytes(StandardCharsets.US_ASCII);
+        byte[] output = new byte[header.length + pixels.length];
+        System.arraycopy(header, 0, output, 0, header.length);
+        System.arraycopy(pixels, 0, output, header.length, pixels.length);
+        Files.write(path, output);
+    }
+
+    private static int positive(String value, String name) {
+        int parsed = Integer.parseInt(value);
+        if (parsed <= 0) throw new IllegalArgumentException(name + " must be positive");
+        return parsed;
+    }
+
+    private static int parsePositive(String value, String name) throws IOException {
+        try {
+            int parsed = Integer.parseInt(value);
+            if (parsed <= 0) throw new IOException(name + " must be positive");
+            return parsed;
+        } catch (NumberFormatException exception) {
+            throw new IOException("Invalid " + name, exception);
+        }
+    }
+
+    private static int nonNegative(String value, String name) {
+        int parsed = Integer.parseInt(value);
+        if (parsed < 0) throw new IllegalArgumentException(name + " must not be negative");
+        return parsed;
+    }
+
+    private static void requireArguments(String[] args, int offset, int count) {
+        if (offset < 0 || count < 0 || offset > args.length - count) {
+            throw new IllegalArgumentException("Benchmark CPU adapter received an incomplete argument block");
+        }
+    }
+}
