@@ -147,3 +147,99 @@ deadline = scheduledOutputTick + 1 / targetFps
 - Новое deadline-правило не гарантирует scanout к точному физическому моменту: SurfaceFlinger, BufferQueue, EGL swap interval и display present fences остаются отдельными этапами.
 - Исправление не повышает точность optical flow само по себе; оно делает admission control строже и может увеличить число genuine-frame fallback в условиях перегрузки.
 - Release, main и stable backend не изменялись.
+
+
+## 7. Дополнительная проверка timestamp на VirtualDisplay
+
+Android API официально предупреждает, что timestamp из `SurfaceTexture.getTimestamp()` обычно монотонен, но его смысл и нулевая точка определяются источником. API рекомендует использовать его прежде всего для интервалов между соседними кадрами; абсолютные значения нельзя безоговорочно сопоставлять между источниками и запусками.
+
+В просмотренной AOSP reference implementation `VirtualDisplaySurface::onFrameCommitted()` sink buffer ставится в BufferQueue с `QueueBufferInput(systemTime(), false /* isAutoTimestamp */, ...)`. Это указывает на системную monotonic-time метку для соответствующей AOSP ветки. **Это не контракт для всех OEM/прошивок** и не заменяет проверку на устройстве.
+
+Источники:
+- Android API: https://developer.android.com/reference/android/graphics/SurfaceTexture#getTimestamp()
+- AOSP VirtualDisplaySurface reference: https://android.googlesource.com/platform/frameworks/native/+/3a9b9aec7a0c04b74a278be5773fcfdaa2a04f4e/services/surfaceflinger/DisplayHardware/VirtualDisplaySurface.cpp
+
+## 8. T-03 — различие stale-frame policy в adaptive и обычном режимах
+
+По исходникам `FramePacer.beginAdaptivePair()` проверяет:
+- был ли source timestamp уже пройден carried content clock;
+- не истекло ли display window;
+- не лежал ли уже принятый кадр слишком долго после локального arrival time.
+
+Обычный `FramePacer.beginPair()` проверяет непрерывность source timestamp между front/pending кадрами, но не использует `pendingArrival` и не имеет прямого аналога queue-age gate.
+
+Это **кандидат на регрессионный сценарий**, а не подтверждённая причина микрофризов. Он проявится лишь при наличии задержавшегося pending-кадра, который не был заменён/отброшен до начала обычной пары. Кроме того, arrival time записывается после latch/copy submission, поэтому сама по себе эта метрика не видит задержку до latch.
+
+До clock-domain validation запрещено вычислять абсолютный source age через `System.nanoTime() - surfaceTimestampNs`. Сначала следует сравнить разности соседних source timestamps с разностями соседних callback/latch локальных времён в одной активной сессии, проверить монотонность, reset после пересоздания VirtualDisplay/SurfaceTexture и устойчивость offset на серии измерений. Никакую абсолютную поправку не считать переносимой на другой запуск или OEM.
+
+## 9. Дополненный runtime протокол
+
+### Локальные метки, безопасные к сравнению
+
+Следующие времена записываются через `System.nanoTime()` и могут сравниваться друг с другом в рамках одного процесса:
+- callback entry;
+- latch start/end;
+- copy draw submit;
+- FrameCallback entry/dispatch;
+- drawTick start;
+- motion estimate start/end;
+- generation submission start/end;
+- swap enter/exit.
+
+`SurfaceTexture.getTimestamp()` хранить отдельно как source timestamp. Сопоставлять с локальными временами можно только после проверки конкретного VirtualDisplay implementation/device timebase. Для GPU completion использовать уже существующие неблокирующие timer-query/fence механизмы; не вставлять `glFinish()` в штатный realtime-путь.
+
+### Данные одного прогона
+
+В заголовке каждого прогона сохранить: build commit, backend stable/experimental, Android build fingerprint, GPU renderer, capture/output dimensions, input FPS, requested target FPS, actual display mode, profile, adaptive on/off, VSync on/off, staged/direct output, thermal status.
+
+В каждом 5–10 секундном окне собрать:
+- callbacks, latches, accepted source slots;
+- callback-to-latch p50/p95/max;
+- latch duration p50/p95/max;
+- latch-to-copy-submit p50/p95/max;
+- scheduler queue age по local arrival timestamp;
+- число stale/expired pair promotions и source-frame fallbacks;
+- drawTick dispatch lateness и tick-to-swap p50/p95/max;
+- swap duration p50/p95/max;
+- GPU completion/fence latency p50/p95/max и max pending fences;
+- missed output deadlines и replaced source frames.
+
+Не писать каждый frame event в Logcat постоянно: это может само усилить нагрузку и изменить симптомы. Предпочтительны bounded histograms и редкий агрегированный отчёт.
+
+### Perfetto / FrameTimeline
+
+Для поиска микрофризов системный trace обязателен хотя бы на одном целевом прогоне. В Perfetto UI следует выбрать поддерживаемые текущей Android-сборкой источники FrameTimeline, SurfaceFlinger/compositor, graphics, scheduler и CPU frequency. Затем связать конкретные MotionFG tick/swap окна по времени с app/compositor frames и missed/late presentation.
+
+Не полагаться на универсальный список trace categories shell-команды: набор data sources зависит от прошивки и версии Android. Системные snapshots дополняют trace:
+```bash
+adb shell dumpsys display
+adb shell dumpsys SurfaceFlinger
+adb shell dumpsys thermalservice
+```
+
+Сбор MotionFG:
+```bash
+adb logcat -v threadtime -s MotionFG:V
+./tools/capture-motionfg-logs.sh
+```
+Для PowerShell используйте `tools/capture-motionfg-logs.ps1`. Перед передачей лога удалить приватные package names и прочие персональные сведения.
+
+### План сравнения
+
+1. POCO F4 GT / Adreno 730: stable vs experimental; обычный vs adaptive; VSync off vs on.
+2. Удерживать сцену, разрешение, target, refresh mode и thermal state как можно более близкими.
+3. Отдельно воспроизвести панораму, статичный HUD с мелким текстом, scene cut, particles/disocclusion и искусственную задержку GPU worker.
+4. После этого повторить на устройстве другой GPU family (например, Mali); до такой проверки нельзя называть поведение универсальным.
+5. Провести минимум три повтора каждого случая и сравнивать p95/p99, missed presentation и fallback rate, а не средний FPS.
+
+## 10. Инженерное решение после дополнительного аудита
+
+Пока не найдено доказательства, что global flow search или patch radius недостаточны. Их расширение сейчас увеличит texture/ALU work и может ухудшить deadline admission.
+
+Следующий кодовый шаг должен быть адресным:
+- если локальная queue-age метрика покажет, что ordinary mode стартует pair со старым pending slot, добавить shared pure-Java stale-source policy и тесты для обоих режимов;
+- если FrameTimeline покажет swap/compositor backpressure — доработать staging/pacing, не трогая flow;
+- если растёт GPU completion — анализировать стоимость конкретных flow/reconstruction stages и quality tier;
+- если очередь чистая, а изображения дают ghosting — тогда переходить к CPU golden references и точечному алгоритмическому изменению.
+
+Физические измерения в рамках этого аудита ещё не выполнены. Все перечисленные причины остаются гипотезами до получения логов и системного trace.
