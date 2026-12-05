@@ -36,7 +36,7 @@
 
 Реализован Python/JDK CPU harness `tools/motionfg_benchmark.py`: генерация PGM golden frames, timestamped manifest, ground-truth параметры, SHA-256 verification, nearest/blend controls, отдельный CPU reference candidate на базе существующих flow/consistency/reconstruction классов, MAE/RMSE/PSNR/global-SSIM approximation/edge-MAE и JSON report. Self-test проверяет 16 сцен, 42 фазы, CPU reference reconstruction, per-sequence flow diagnostics/EPE и два photometric-normalized candidates на всех 42 фазах, идеальное совпадение и обнаружение повреждённого файла. CI run [47581232593](https://github.com/lsiwo/motionfg-android/actions/runs/47581232593) прошёл Linux и Windows для v0.7, включая flow-diagnostics sidecars and benchmark artifact. В Linux workflow сохраняются JSON-сравнения CPU reference / mean-std / gain-only / nearest / blend, manifest и per-sequence flow diagnostics. Результаты v0.3 и v0.6 зафиксированы в [Benchmark Results](BENCHMARK_RESULTS_2026-12-06.ru.md); v0.7 добавляет flow/EPE diagnostics.
 
-Это только синтетический CPU baseline. Пока нет Android GLES capture/export adapter, temporal/latency sidecar, реальных GPU-stage measurements, цветных/HDR-метрик, flow EPE и физической сертификации Adreno/Mali.
+Это только синтетический CPU baseline. Пока нет Android GLES capture/export adapter, temporal/latency sidecar, реальных GPU-stage measurements, цветных/HDR-метрик и физической сертификации Adreno/Mali. В v0.7 добавлен только aggregate tile-flow EPE для сцен с известной единой глобальной трансляцией; pixel-wise ground-truth flow и EPE для rotation/occlusion/particles отсутствуют.
 
 ## Метки доказательности
 

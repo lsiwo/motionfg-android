@@ -1,6 +1,6 @@
 # DLSS Input / Output Contract Matrix
 
-Версия: 0.1  
+Версия: 0.2  
 Дата: 6 декабря 2026 года
 
 Матрица фиксирует публичные интеграционные требования и отдельно показывает, какие поля существуют в текущем MotionFG MediaProjection path. Она не описывает закрытый tensor-level интерфейс моделей NVIDIA.
@@ -9,9 +9,9 @@
 
 | Feature | Input resources / metadata | Temporal / lifetime contract | Output | Доказательность |
 |---|---|---|---|---|
-| DLSS Super Resolution | Render-resolution input color; final-resolution output; depth; motion vectors; per-frame camera constants; vector scaling; jitter offset; optional exposure or auto-exposure; HDR option | Frame-index/viewport association; resource tags and valid extents; camera-reset on scene/view/camera jump; inputs must match same render frame | High-resolution reconstructed color | CONFIRMED: Streamline SR Programming Guide + official checklist |
+| DLSS Super Resolution | Render-resolution input color; final-resolution output; depth; motion vectors; per-frame camera constants; `mvecScale`; pixel-space jitter offset; optional 1×1 exposure resource or auto-exposure; HDR/color metadata | Frame/viewport association; camera reset for scene/view/camera jumps; resources tagged with valid extents and correct lifecycle; inputs must describe the same render frame | High-resolution reconstructed color | CONFIRMED: Streamline SR Programming Guide v2.14.16 + official checklist |
 | DLAA | SR-type input set at native output resolution; motion/depth/camera temporal metadata | Same history/reset correctness concerns as SR | Native-resolution AI anti-aliased image | CONFIRMED: NVIDIA DLSS overview; details inherited from SR integration |
-| Frame Generation | Backbuffer; depth; dense motion vectors including camera and dynamic-object motion; optional Hudless; UI Alpha or UI Color+Alpha; optional bidirectional distortion field | Frame-indexed tags; buffers must remain valid to their declared lifecycle/present; viewport consistency; feature mode/state query | One or more generated display frames and original application frame | CONFIRMED: Streamline FG Programming Guide |
+| Frame Generation | Backbuffer; depth; dense camera + dynamic-object motion vectors; optional Hudless scene color; UI Alpha (preferred) or UI Color+Alpha; optional bidirectional distortion field | Frame-indexed resources/constants must agree; Hudless and UI resources match backbuffer geometry/color contract; tagged resources remain valid through declared use/Present; capability/state queries before exposing optional controls | One or more generated display frames and original application frame | CONFIRMED: Streamline DLSS-G Programming Guide v2.14.16 |
 | Multi Frame Generation | FG inputs + configured frames-to-generate count + capability/state query | Supported count depends on hardware/configuration; presentation cadence and display target matter | Multiple intermediate frames per application-rendered frame | CONFIRMED: Streamline guide; current DLSS 4.5 page describes up to 5 generated frames on supported RTX 50 Series |
 | Dynamic MFG | FG inputs + dynamic mode + target frame rate/refresh policy; compatibility query | Dynamic multiplier changes with scene/performance and display goal; compatible limiter/presentation path required | Dynamically selected generated-frame count | CONFIRMED: Streamline FG guide and DLSS 4.5 page |
 | Reflex Low Latency | Game-side CPU/GPU submission and frame markers/latency integration; not merely a color texture | Coordinates application CPU scheduling and GPU work just-in-time; cannot be reconstructed from a screenshot alone | Lower queueing/back-pressure and latency metrics | CONFIRMED: NVIDIA Reflex developer page |
@@ -21,9 +21,9 @@
 
 ### Motion vectors
 
-- **CONFIRMED:** Streamline SR guide says pixel-space motion vectors must be scaled by inverse render width/height to map to normalized space; normalized [-1,1] vectors use unit scale.
+- **CONFIRMED:** Streamline SR guide v2.14.16 specifies `mvecScale = {1/renderWidth, 1/renderHeight}` for pixel-space vectors and `{1,1}` for normalized [-1,1] vectors. This scale contract does not by itself define a universal sign/direction convention for every engine/API path.
 - **CONFIRMED:** Streamline FG guide requires dense vectors with both camera and dynamic object motion.
-- **CONFIRMED:** jitter offsets are provided in pixel space.
+- **CONFIRMED:** jitter offsets are provided in pixel space; camera matrices supplied through the SR contract must not already include the jitter offset.
 - **OPEN:** sign/direction conventions must be checked against the exact SDK version and renderer integration; do not assume one convention for all pipelines without a round-trip test.
 - **MotionFG internal contract:** the existing engine shader documents RG as previous-to-current displacement in pixels of the corresponding pyramid level, B as confidence and A as normalized photometric error. This is a MotionFG contract, not NVIDIA's.
 
@@ -41,8 +41,8 @@
 
 ### Exposure and color
 
-- **CONFIRMED:** Streamline SR can receive a 1×1 exposure resource; if no exposure is provided or auto-exposure is requested, DLSS uses auto-exposure mode. The official checklist warns that incorrect exposure can increase ghosting/flickering.
-- **CONFIRMED:** FG HUD-less color should use the same color space and post-processing effects as the backbuffer. UI color, where supplied, is premultiplied by alpha under the documented compositing relation.
+- **CONFIRMED:** Streamline SR v2.14.16 accepts a 1×1 exposure resource. If the exposure resource is omitted or `useAutoExposure` is true, the guide specifies auto-exposure mode. This is a public input contract; the closed internal estimator is not described.
+- **CONFIRMED:** FG Hudless color should match the backbuffer's color space and post-processing effects. UI Alpha is the preferred UI input; UI Color+Alpha is an alternative with the documented blend/premultiplication convention. Resource dimensions must agree with the backbuffer.
 - **MotionFG:** source captures are normalized by the current GL color path; current reconstruction handles SDR sRGB and HDR PQ working-color comparisons. This is not equivalent to knowing the game's pre-tone-map scene color or exposure value.
 
 ## 3. MotionFG MediaProjection contract (observed in source, not a DLSS contract)
@@ -89,3 +89,10 @@ The SDK-facing contract must specify, per viewport and frame:
 - optional model/backend capability and memory-budget response.
 
 Без этих полей plugin path не имеет однозначного input/output contract и не должен рекламироваться как точная engine integration.
+
+
+### FG presentation-state contract
+
+- **CONFIRMED — Streamline DLSS-G v2.14.16:** query `bIsVsyncSupportAvailable` before exposing a DLSS-G VSync toggle; do not assume the capability exists on every runtime/device.
+- **CONFIRMED — Streamline DLSS-G v2.14.16:** disable FG during pause, loading, menus or when the application is not producing game frames. This is a Windows Streamline integration rule; it does not grant Android MediaProjection code control over a game's internal presentation queue.
+- **MotionFG implication — INFERRED:** its UI may present only the actual supported local synchronization state. App-side pacing is not NVIDIA Reflex and cannot change the game's render submission cadence.

@@ -113,7 +113,7 @@ A candidate may replace baseline only if:
 - Self-test for scene coverage, baseline evaluation, perfect-match metrics, hash tamper detection, two photometric-normalized CPU candidates and flash-with-motion EPE diagnostics across all 42 phases.
 - Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47581232593 passed Linux and Windows; the Linux job generated and uploaded CPU/mean-std/gain-only/nearest/blend reports and per-sequence flow diagnostics.
 
-Важные ограничения v0.7: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, flow endpoint error, timestamp-latency sidecar и Android capture plugin. Отчёт не содержит реальных GPU timings или capture-to-present latency.
+Важные ограничения v0.7: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, pixel-wise ground-truth flow masks и EPE для rotation/scale/occlusion/particles. v0.7 считает только aggregate tile-flow EPE для сцен с известной единой глобальной трансляцией. Timestamp/latency sidecar и Android capture plugin также отсутствуют. Отчёт не содержит реальных GPU timings или capture-to-present latency.
 
 ## 10. Implementation work still required
 

@@ -1,10 +1,10 @@
 # DLSS Reverse Engineering Dossier
 
-Версия dossier: 0.1  
+Версия dossier: 0.2  
 Дата: 6 декабря 2026 года  
 Целевой проект: MotionFG 1.5.2  
 Исходный commit: 55c41be7daaffa5baf07e0e71d52a9f7f7a38fe4  
-Статус: исследовательская база публичных контрактов; black-box-проверка не выполнена
+Статус: публичные интеграционные guides Streamline v2.14.16 сверены 6 декабря 2026 года; black-box-проверка не выполнена
 
 ## 1. Executive summary
 
@@ -12,15 +12,15 @@ DLSS следует рассматривать как набор связанн�
 
 **CONFIRMED —** официальное описание NVIDIA на дату исследования называет DLSS набором AI rendering technologies; SR использует несколько кадров низкого разрешения, motion data и feedback от предыдущих кадров; DLAA повторно использует SR-технологию при native resolution; Frame Generation и MFG формируют промежуточные кадры; Reflex предназначен для согласования CPU/GPU rendering pipeline. Источник: https://developer.nvidia.com/rtx/dlss
 
-**CONFIRMED —** Streamline SR integration guide требует input color в render resolution, output color в final resolution, depth и motion vectors. Exposure может передаваться отдельным ресурсом; при его отсутствии или соответствующей настройке используется auto-exposure. Per-frame camera constants включают матрицы и scale для motion vectors; jitter offsets должны передаваться в pixel space. Источники: ProgrammingGuideDLSS.md, разделы 4–7 и 10; Streamline integration checklist.
+**CONFIRMED —** Streamline DLSS SR Programming Guide v2.14.16 требует render-resolution input color, final-resolution output color, depth и motion vectors, связанные с соответствующим viewport/frame. Для motion vectors в pixel space `mvecScale` задаётся `{1/renderWidth, 1/renderHeight}`; для normalized [-1,1] vectors — `{1,1}`. Jitter offsets передаются в pixel space; camera matrices не должны включать jitter offset. Exposure может передаваться отдельным 1×1 resource; если ресурс не задан или включён `useAutoExposure`, guide указывает auto-exposure mode. Это публичный integration contract, не раскрытие внутреннего формата temporal history или model tensors. Источник: [Streamline SR Programming Guide v2.14.16](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md), sections 4–7 и 10; [integration checklist](https://developer.nvidia.com/rtx/streamline/get-started).
 
-**CONFIRMED —** Streamline FG guide требует backbuffer, depth и motion vectors. Для качественной обработки интерфейса рекомендуется HUD-less color до рисования UI и UI alpha либо UI color+alpha. Motion vectors должны быть dense и учитывать как camera motion, так и движение динамических объектов. Буферы должны оставаться валидными в согласованной части frame lifecycle вплоть до present. Источник: ProgrammingGuideDLSS_G.md, раздел 5.
+**CONFIRMED —** Streamline DLSS-G Programming Guide v2.14.16 требует backbuffer, depth и dense motion vectors, учитывающие camera motion и dynamic-object motion. Для UI recomposition предусмотрены Hudless scene color до UI и UI Alpha (preferred) либо UI Color+Alpha; размеры этих ресурсов должны согласовываться с backbuffer, а Hudless должен соответствовать color space/post-processing backbuffer. Frame-indexed constants/resources должны относиться к одному и тому же кадру, а tagged resources должны оставаться валидными до заявленного момента, включая Present. Guide отдельно требует capability-check `bIsVsyncSupportAvailable` перед показом соответствующего VSync control и рекомендует выключать FG в pause/loading/menu/no-game-frame состояниях. Источник: [Streamline DLSS-G Programming Guide v2.14.16](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md), sections 0, 5 and 22.
 
 **CONFIRMED —** DLSS 4.5 product page описывает Dynamic MFG и режим до пяти сгенерированных кадров на один отрисованный кадр (6× total multiplier) на поддерживаемом оборудовании RTX 50 Series. Целевой MotionFG scope 2×/3×/4× является более узким проектным пределом и не означает идентичности NVIDIA MFG. Источник: https://developer.nvidia.com/rtx/dlss
 
 **INFERRED —** качество DLSS связано не только с моделью, но и с тем, когда в render pipeline берутся данные, соответствуют ли motion/depth/camera constants одному frame token, правильно ли обработана история и не переиспользованы ли ресурсы преждевременно. Это следует из публичного resource-tagging API, lifecycle requirements и integration checklist.
 
-**OBSERVED — CI, не устройство —** исходный commit MotionFG 1.5.2 успешно прошёл workflow 47519994594: Linux source suite, AGP tests, lint, build parity, debug APK и Windows-native source suite / Android tests / lint / parity. Более поздний workflow 47561826374 для того же head завершился cancelled. Это не является измерением визуального качества, FPS, latency, энергии или температуры.
+**OBSERVED — CI, не устройство —** baseline MotionFG 1.5.2 прошёл Linux и Windows в workflow 47519994594. Исследовательский CPU benchmark v0.7 прошёл Linux и Windows в workflow 47581232593: 16 scene definitions, 14 synthesis-eligible pairs и 42 phases; report включает CPU flow diagnostics и aggregate tile-flow EPE только для сцен с известной глобальной трансляцией. Это не production GLES output и не измерение FPS, GPU latency, энергии, температуры или визуального качества на физическом телефоне.
 
 **HYPOTHESIS —** оптимальная независимая MotionFG-архитектура должна сохранять image-space baseline для универсального MediaProjection, но выделить отдельный, более информативный SDK/plugin-путь для движков, способных отдавать depth, object/camera motion vectors, jitter и UI layers.
 
@@ -117,6 +117,21 @@ DLSS следует рассматривать как набор связанн�
 
 **Решение:** RR не входит в image-space roadmap MotionFG. Вернуться к нему можно только в отдельном интегрированном renderer/plugin, с публичным и лицензированным контрактом исходных ray-tracing данных.
 
+
+### 3.7 Наблюдения из CPU benchmark v0.7 MotionFG (не DLSS black-box)
+
+**OBSERVED — synthetic CPU reference, CI 47581232593:** генератор `motionfg-golden-v0.4`, manifest SHA-256 `d7fdfa51eded094f5c31e9c50542bae71a89397371cee573ec5f8f589baf363e`, 16 sequence definitions, 14 eligible pairs × 3 phases = 42 comparisons. Это тест существующего MotionFG CPU reference chain, не тест NVIDIA DLSS и не production GLES pipeline.
+
+- Integer translation (GT 8/-4 px): средний forward vector 2.584/-2.195 px, aggregate EPE 7.566 px, confidence 0.751, consistency rejection 36.5%.
+- Subpixel translation (GT 5.5/-1.25 px): EPE 19.510 px, confidence 0.033, consistency rejection 100%.
+- Diagonal translation (GT -6/5 px): EPE 21.120 px, confidence 0.128, consistency rejection 100%.
+- Variable interval (GT 4/3 px): EPE 12.369 px, confidence 0.423, consistency rejection 96.9%.
+- Flash + translation (GT 6/-2 px): baseline EPE 27.392 px, confidence 0.036, consistency rejection 100%. Mean/std and gain-only photometric ablations снизили aggregate EPE до 21.068/20.884 px, но consistency rejection остался 100%, а reconstruction MAE для этой сцены не улучшился.
+
+**Interpretation — INFERRED:** текущая основная точка отказа — не только image blending/reconstruction. При нескольких классах движения tile-based matching теряет правильное смещение или выдаёт недостаточную confidence; затем forward/backward consistency консервативно отклоняет весь/почти весь поток. На flash+motion одна лишь нормализация среднего уровня яркости улучшает численный EPE, но не делает поле достаточно согласованным для синтеза. Не ослаблять consistency thresholds ради роста generated-frame count без оценки артефактов и false acceptance.
+
+EPE в этом harness — усреднённая ошибка tile-flow к известному **единому глобальному вектору** только для translation scenes. Это не pixel-wise optical-flow benchmark, не ground-truth flow для rotation/scale/occlusion/particles и не показатель качества DLSS.
+
 ## 4. Поведенческие выводы и frame pacing
 
 **CONFIRMED:** Streamline FG умеет fixed и dynamic multiplier; Dynamic MFG управляет целевым output frame rate и должен сочетаться с подходящей frame limiter/presentation policy. В guide отдельно отмечены ограничения VSync/presentation mode и рост latency при multiplier выше способности дисплея принять кадры.
@@ -186,9 +201,11 @@ DLSS следует рассматривать как набор связанн�
 
 ## 8. Источники
 
+Текущая версия открытых Streamline programming guides, сверенная при этой редакции: **v2.14.16**. Это версия публичных интеграционных документов, а не утверждение о доступности/идентичности всех закрытых DLSS runtime binaries, model weights или driver implementations.
+
 1. NVIDIA DLSS overview: https://developer.nvidia.com/rtx/dlss
-2. Streamline DLSS SR guide: https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md
-3. Streamline DLSS FG guide: https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md
+2. Streamline DLSS SR guide v2.14.16 (checked 2026-12-06): https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md
+3. Streamline DLSS FG guide v2.14.16 (checked 2026-12-06): https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md
 4. Streamline integration checklist: https://developer.nvidia.com/rtx/streamline/get-started
 5. NVIDIA Reflex: https://developer.nvidia.com/performance-rendering-tools/reflex
 6. Android MediaProjection: https://developer.android.com/media/grow/media-projection

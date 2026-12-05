@@ -1,6 +1,6 @@
 # Behavior & Artifact Atlas
 
-Версия: 0.1  
+Версия: 0.2  
 Дата: 6 декабря 2026 года
 
 Atlas разделяет публично документированные проблемы интеграции и инженерные выводы для image-space MotionFG. Строка «возможная причина» не является утверждением о закрытой внутренней реализации DLSS.
@@ -25,9 +25,14 @@ Atlas разделяет публично документированные п�
 | Large fast motion beyond search range | Displacement exceeds solver budget or source interval grows | Saturated vectors, boundary errors, consistency rejection | Multi-scale pyramid, bounded search expansion only after budget tests; reject stale long-gap pair | MotionFG search configuration source-verified |
 | Pause/menu/fullscreen overlay | Interpolation is unnecessary or UI dominates frame | Screen-wide UI; mostly static/flat image | Suppress generation or switch to source pass; preserve reusable resources where safe | CONFIRMED FG guide recommends disabling in fullscreen menus / large overlays |
 
+
+| Global brightness flash, static scene | Broad luminance/exposure shift changes matching cost without geometric motion | Global mean/luma change, apparent flow energy, consistency rejection | Do not interpret global brightness change as motion; test history reset/photometric normalization only as separately validated candidate | OBSERVED v0.7: CPU reference static flash had 100% rejection; mean/std and gain-only ablations raised mean confidence to ~0.99 and removed rejection in this synthetic case |
+| Flash plus real motion | Global photometric change and geometric displacement occur together; simple mean-shift normalization cannot separate them | EPE, mean tile vector, confidence and forward/backward rejection must be examined together | Keep conservative fallback; do not relax consistency solely to raise generated-frame count | OBSERVED v0.7: baseline EPE 27.392 px; mean/std 21.068 px; gain-only 20.884 px, but all modes retained 100% consistency rejection and image MAE did not improve |
+| Subpixel / diagonal translation | Tile search/refinement and cost-curve confidence may fail to resolve small or diagonal shifts | Known global translation EPE; confidence; percentage of tiles rejected | Investigate refinement and coarse-to-fine prediction independently; keep source-frame fallback until false acceptance is measured | OBSERVED v0.7: subpixel confidence 0.033 / rejection 100%; diagonal EPE 21.120 px / rejection 100% |
+
 ## 1. Диагностические правила
 
-1. Не судить о качестве только по одному screenshot. Для temporal artifacts нужны последовательности и reference output в одной временной фазе.
+1. Не судить о качестве только по одному screenshot. Для temporal artifacts нужны последовательности и reference output в одной временной фазе. Aggregate tile-flow EPE допустим только там, где известен единый ground-truth translation; он не заменяет pixel-wise flow ground truth.
 2. Разделять ошибки motion estimation, reconstruction, color management и presentation cadence.
 3. Сравнивать только одинаковые входные кадры, resolution, source interval, output phase и thermal condition.
 4. Сохранять метаданные эксперимента, но не писать пользовательские screen contents в логи приложения.
