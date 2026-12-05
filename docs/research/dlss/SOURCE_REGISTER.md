@@ -21,13 +21,14 @@
 
 ## Source quality and pinning
 
+Pinned Streamline v2.14.16 commit: 625db07d4bca5abc67d781c42af7e7fb0761f1b6. Retrieved blob IDs at this tag: license.txt 32b1654790d552e70194f70f9717f0eedfcb8f22; README.md 509f8cb476342c5e5bfb5536b50e2391b5f127e6; SR guide 9ae2b6cfa41700fe1df67dcbd5a6916845e9e4e1; FG guide 70768705a9c7fc4ec2f8735c5cae5a47b1179809; RR guide c10e772bcaae50d051c6a1d3ac3cfb53f78febf8; Reflex guide 534a9607e4264afb90b9a451d64df6f54372b895; headers sl_consts.h 15589e577df98edcbba1fcdb54e9b6cfbdc409b7, sl_dlss.h 9a875bd4f843fdd594ee1afd01eef8060b75b0f4, sl_dlss_g.h 67ba0a0505e4df314aeb9695f61ea3787dc26132, sl_dlss_d.h f17cab37510b835e4bb231a9a5e93843290f4ce5, sl_reflex.h ad821fe648c151681d047014441fc112789df58a. Blob IDs are content identifiers, not individual commit IDs.
+
 Pinned Streamline v2.14.16 commit: 625db07d4bca5abc67d781c42af7e7fb0761f1b6. Retrieved blob IDs at this tag: SR guide 9ae2b6cfa41700fe1df67dcbd5a6916845e9e4e1; FG guide 70768705a9c7fc4ec2f8735c5cae5a47b1179809; RR guide c10e772bcaae50d051c6a1d3ac3cfb53f78febf8; Reflex guide 534a9607e4264afb90b9a451d64df6f54372b895; headers sl_dlss.h 9a875bd4f843fdd594ee1afd01eef8060b75b0f4, sl_dlss_g.h 67ba0a0505e4df314aeb9695f61ea3787dc26132, sl_dlss_d.h f17cab37510b835e4bb231a9a5e93843290f4ce5, sl_reflex.h ad821fe648c151681d047014441fc112789df58a.
 High quality: official NVIDIA Streamline guides/releases, NVIDIA Research, Android Developers and Khronos specifications. Product/blog pages support product-level claims, not all API details. Forums, AI summaries and search snippets are not sole evidence.
 
-The release page identifies v2.14.16 and commit prefix 625db07. The online rendered GitHub guide can be cached at an older version; for engineering use, fetch the exact files from the v2.14.16 tag and record full commit SHA before treating any field as normative. This register does not claim that every tag-pinned page was locally archived or line-by-line diffed in this commit.
+The release page and pinned tag identify v2.14.16; the exact full commit and the relevant guide/header blob IDs above were fetched from the v2.14.16 ref. The online rendered GitHub pages may be cached at an older version, so use the pinned tag/blob identity rather than a mutable main URL.
 
 ## Open source tasks
-- Record full 40-character Streamline tag commit SHA and verify each guide header from that tag.
-- Verify Streamline LICENSE and DLSS-G plugin distribution restrictions at the pinned tag.
-- Archive SR/FG/RR/Reflex headers and changelog entries that changed each contract.
+- Diff the pinned v2.14.16 guides/headers against the prior tag and record only contract changes relevant to MotionFG.
+- Verify the separate terms for any binary package before redistribution; DLSS-G is prebuilt-only and is not included in this repository's source tree.
 - Add source records for every scientific paper/patent used by the independent algorithm design.
