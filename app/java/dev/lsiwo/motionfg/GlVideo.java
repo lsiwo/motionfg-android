@@ -71,7 +71,7 @@ final class GlVideo implements AutoCloseable {
     private final int[] colors, fineLuma, coarseLuma;
     private final boolean[] lumaCurrent;
     private final long[] frameIds;
-    private final long[] frameArrivalNs;
+    private final long[] frameCopySubmitNs;
     private final long[] renderFences = new long[2];
     private long completedRenderFrames;
     private final long[] renderFenceSubmittedNs = new long[2];
@@ -117,7 +117,7 @@ final class GlVideo implements AutoCloseable {
         coarseLuma = new int[count];
         lumaCurrent = new boolean[count];
         frameIds = new long[count];
-        frameArrivalNs = new long[count];
+        frameCopySubmitNs = new long[count];
         egl = new GlContext(outputMode, encoder);
         hdr = outputMode != GlContext.SDR;
         colorStorage = hdr ? GL_RGB10_A2 : GL_RGBA8;
@@ -649,7 +649,7 @@ final class GlVideo implements AutoCloseable {
             colors[i] = fineLuma[i] = coarseLuma[i] = 0;
             lumaCurrent[i] = false;
             frameIds[i] = 0;
-            frameArrivalNs[i] = 0L;
+            frameCopySubmitNs[i] = 0L;
         }
         releaseMotionGrids();
         motionUnavailable = false;
@@ -718,7 +718,7 @@ final class GlVideo implements AutoCloseable {
         draw();
         lumaCurrent[slot] = false;
         frameIds[slot] = ++sequence;
-        frameArrivalNs[slot] = System.nanoTime();
+        frameCopySubmitNs[slot] = System.nanoTime();
         return colors[slot];
     }
 
@@ -732,7 +732,7 @@ final class GlVideo implements AutoCloseable {
         draw();
         lumaCurrent[slot] = false;
         frameIds[slot] = ++sequence;
-        frameArrivalNs[slot] = System.nanoTime();
+        frameCopySubmitNs[slot] = System.nanoTime();
     }
 
     void submitProbe() {
@@ -1215,11 +1215,11 @@ final class GlVideo implements AutoCloseable {
             if (pipeline == null) return -1;
             // The optical-flow pair is only as fresh as its older source frame.
             // Checking slot alone would admit a stale prior frame after capture stalls.
-            // This is app-side arrival time recorded after the copy into our GL texture,
-            // not the producer's SurfaceTexture timestamp or end-to-end capture age.
-            long oldestFrameArrivalNs = Math.min(frameArrivalNs[prior], frameArrivalNs[slot]);
+            // Timestamp the CPU issued the external-to-color copy draw. This is neither
+            // producer time nor GPU copy completion nor end-to-end capture age.
+            long oldestFrameCopySubmitNs = Math.min(frameCopySubmitNs[prior], frameCopySubmitNs[slot]);
             EngineGpuFramePipeline.Result result = pipeline.buildRealtime(
-                    startedNs, presentationDeadlineNs, oldestFrameArrivalNs, maxSourceAgeNs,
+                    startedNs, presentationDeadlineNs, oldestFrameCopySubmitNs, maxSourceAgeNs,
                     1_500_000L, 1_500_000L,
                     colors[prior], colors[slot],
                     EngineQualityPolicy.forProfile(processingProfile), phase);
