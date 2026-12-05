@@ -2,7 +2,7 @@
 
 Версия: 0.9  
 Дата: 6 декабря 2026 года  
-Статус: CPU golden-frame CLI v0.8 и parameter sweep прошли Linux/Windows CI run 47582511782; GLES/device capture и runtime timing ingestion не реализованы
+Статус: CPU golden-frame CLI v0.8 и parameter sweep прошли Linux/Windows CI run 47582511782; per-pixel flow masks added in current research revision, CI pending; GLES/device capture и runtime timing ingestion не реализованы
 
 ## 1. Цель
 
@@ -109,13 +109,15 @@ A candidate may replace baseline only if:
 - CPU reference candidate, который повторно использует существующие `ReferenceMotionSolver`, `EngineFlowConsistency` и `EngineBidirectionalReconstruction`; compile/run adapter пишет 42 PGM-кандидата для тех же фаз. Это CPU correctness baseline, не production GLES output.
 - MAE, RMSE, PSNR, global grayscale SSIM approximation and edge MAE; per-scene and aggregate JSON report.
 - `flow-diagnostics.json` per sequence: mean forward dx/dy over confident tiles, mean confidence and best match cost, valid/confident tile counts, mean consistency reliability and rejection ratio; known-translation EPE is emitted only where a scene has one global translation ground truth.
-- Per-sequence flow diagnostics sidecar: mean forward dx/dy over confident tiles, mean confidence and best match cost, valid/confident tile counts, mean consistency reliability and rejection ratio; known-translation EPE is emitted only where the synthetic scene has a single global translation ground truth.
-- Self-test for scene coverage, baseline evaluation, perfect-match metrics, hash tamper detection, two photometric-normalized CPU candidates and flash-with-motion EPE diagnostics across all 42 phases.
+- Per-sequence flow diagnostics sidecar: mean forward dx/dy over confident tiles, mean confidence and best/second-best matching costs, valid/confident tile counts, mean consistency reliability and rejection ratio.
+- Current research revision adds deterministic per-pixel previous-to-current flow targets and validity masks for translation, rotation, scale, foreground/background occlusion, screen-space HUD and transparent-particle regions. Tile EPE is scored only when at least 75% of tile pixels have valid ground truth and at least 90% of valid pixels belong to one motion region; mixed boundaries and disocclusions are counted separately instead of being assigned a false single vector.
+- Five-bin empirical confidence calibration reports tile count, mean EPE and matching costs. Confidence remains a heuristic score, not a probability.
+- Self-test is extended to require per-pixel masks and valid tile EPE for global and layered scenes, confidence-bin coverage, occlusion exclusion, scene coverage, baseline/perfect-match metrics, hash tamper detection, photometric candidates and flash-with-motion diagnostics. Latest CI result is pending; this revision is not yet marked passed.
 - CI flow-solver parameter sweep on identical source/reference pairs: larger patch (tile 8 / radius 5 / displacement 32), wider search (8 / 3 / 48) and coarser grid (16 / 4 / 48). Run 47582511782 passed on Linux/Windows and artifacts include all three profile reports and sidecars.
 - Controlled neighboring patch-radius sweep: tile 8 / patch radius 4 and 6 / displacement 32, compared with reference radius 3 and observed radius 5. All profiles use identical inputs and emit the same per-scene image/flow diagnostic schema.
 - Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47581232593 passed Linux and Windows; the Linux job generated and uploaded CPU/mean-std/gain-only/nearest/blend reports and per-sequence flow diagnostics.
 
-Важные ограничения v0.9: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, pixel-wise ground-truth flow masks и EPE для rotation/scale/occlusion/particles. v0.7 считает только aggregate tile-flow EPE для сцен с известной единой глобальной трансляцией. Timestamp/latency sidecar и Android capture plugin также отсутствуют. Отчёт не содержит реальных GPU timings или capture-to-present latency.
+Важные ограничения v0.9: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. Новые pixel-wise masks и tile EPE пока основаны на детерминированных синтетических transforms/layer rules, а не на real-world ground truth или GPU flow. Color/HDR, perspective/real-game captures, GLES output adapter, temporal/cadence metrics, timestamp/latency sidecar и Android capture plugin отсутствуют. Отчёт не содержит реальных GPU timings или capture-to-present latency.
 
 ## 10. Implementation work still required
 
