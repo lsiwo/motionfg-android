@@ -37,8 +37,9 @@ public final class MotionFGBenchmarkCpuReference {
         int patchRadius = positive(args[3], "patchRadius");
         int maxDisplacement = nonNegative(args[4], "maxDisplacement");
         String photometricMode = args[5];
-        if (!"none".equals(photometricMode) && !"auto-mean-std".equals(photometricMode)) {
-            throw new IllegalArgumentException("photometricMode must be none or auto-mean-std");
+        if (!"none".equals(photometricMode) && !"auto-mean-std".equals(photometricMode)
+                && !"auto-mean-gain".equals(photometricMode)) {
+            throw new IllegalArgumentException("photometricMode must be none, auto-mean-std or auto-mean-gain");
         }
         int sequenceCount = positive(args[6], "sequenceCount");
         if (tileSize < 8 || tileSize > 64 || (tileSize & (tileSize - 1)) != 0) {
@@ -66,11 +67,17 @@ public final class MotionFGBenchmarkCpuReference {
 
             byte[] flowFrameA = frameA.pixels;
             byte[] flowFrameB = frameB.pixels;
-            if ("auto-mean-std".equals(photometricMode)
-                    && hasGlobalPhotometricShift(frameA.pixels, frameB.pixels)) {
-                flowFrameA = normalizeMeanStd(frameA.pixels);
-                flowFrameB = normalizeMeanStd(frameB.pixels);
-                normalizedPairs++;
+            if (hasGlobalPhotometricShift(frameA.pixels, frameB.pixels)) {
+                if ("auto-mean-std".equals(photometricMode)) {
+                    flowFrameA = normalizeMeanStd(frameA.pixels);
+                    flowFrameB = normalizeMeanStd(frameB.pixels);
+                    normalizedPairs++;
+                } else if ("auto-mean-gain".equals(photometricMode)) {
+                    byte[][] normalizedPair = normalizePairMean(frameA.pixels, frameB.pixels);
+                    flowFrameA = normalizedPair[0];
+                    flowFrameB = normalizedPair[1];
+                    normalizedPairs++;
+                }
             }
 
             // Optional normalization affects only flow estimation. The original source

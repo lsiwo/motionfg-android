@@ -686,7 +686,7 @@ if benchmark_cpu_adapter.is_file():
     adapter_source = benchmark_cpu_adapter.read_text(encoding="utf-8")
     for required_token in ("ReferenceMotionSolver.solve(", "EngineFlowConsistency.evaluate(",
                            "EngineBidirectionalReconstruction.reconstruct(", "resolveSafe(",
-                           "hasGlobalPhotometricShift(", "normalizeMeanStd(", "auto-mean-std"):
+                           "hasGlobalPhotometricShift(", "normalizeMeanStd(", "auto-mean-std", "normalizePairMean(", "auto-mean-gain"):
         if required_token not in adapter_source:
             fail(f"CPU benchmark adapter is missing required MotionFG reference stage or offline experiment hook: {required_token}")
 

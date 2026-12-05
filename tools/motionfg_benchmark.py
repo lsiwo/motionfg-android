@@ -370,7 +370,7 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
                           patch_radius: int = 3, max_displacement: int = 32,
                           photometric_mode: str = "none") -> int:
     manifest = load_and_verify_dataset(root)
-    if photometric_mode not in ("none", "auto-mean-std"):
+    if photometric_mode not in ("none", "auto-mean-std", "auto-mean-gain"):
         raise BenchmarkError("Unsupported photometric mode: " + photometric_mode)
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise BenchmarkError("CPU reference output directory is not empty: " + str(output))
@@ -447,7 +447,7 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
             "flow_tile_size": tile_size,
             "flow_patch_radius": patch_radius,
             "flow_max_displacement_px": max_displacement,
-            "global_mean_shift_threshold": 0.12 if photometric_mode == "auto-mean-std" else None,
+            "global_mean_shift_threshold": 0.12 if photometric_mode in ("auto-mean-std", "auto-mean-gain") else None,
             "note": "Experimental offline flow-input normalization only; reconstruction uses original source frames. Not enabled in production GLES.",
         }
         output.mkdir(parents=True, exist_ok=True)
@@ -584,6 +584,7 @@ def self_test() -> None:
         dataset, nearest, perfect = temp / "dataset", temp / "nearest", temp / "perfect"
         cpu_reference = temp / "cpu-reference"
         cpu_photometric = temp / "cpu-photometric"
+        cpu_photometric_gain = temp / "cpu-photometric-gain"
         manifest = generate_dataset(dataset, 48, 32)
         checked = load_and_verify_dataset(dataset)
         if len(checked["sequences"]) != 15:
@@ -618,6 +619,17 @@ def self_test() -> None:
         if not normalized_report["candidate_metadata"] or normalized_report["candidate_metadata"]["normalized_pairs"] < 1:
             raise BenchmarkError("Photometric normalization metadata was not preserved in the report")
 
+        gain_count = render_cpu_reference(
+            dataset, cpu_photometric_gain, 8, 3, 32, "auto-mean-gain")
+        if gain_count != 39:
+            raise BenchmarkError("Gain-only photometric candidate must render all 39 eligible phases")
+        gain_report = evaluate_dataset(
+            dataset, cpu_photometric_gain, temp / "cpu-photometric-gain-report.json")
+        if gain_report["aggregate"]["image_count"] != 39:
+            raise BenchmarkError("Gain-only photometric candidate evaluation count mismatch")
+        if not gain_report["candidate_metadata"] or gain_report["candidate_metadata"]["normalized_pairs"] < 1:
+            raise BenchmarkError("Gain-only photometric candidate metadata was not preserved in the report")
+
         for sequence in manifest["sequences"]:
             if not sequence["expected"]["synthesize"]:
                 continue
@@ -640,7 +652,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 15 scenes, 39 phases, CPU reference, photometric normalization candidate, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 15 scenes, 39 phases, CPU reference, photometric normalization candidates, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -666,7 +678,7 @@ def main(argv: list[str] | None = None) -> int:
     cpu_reference.add_argument("--tile-size", type=int, default=8)
     cpu_reference.add_argument("--patch-radius", type=int, default=3)
     cpu_reference.add_argument("--max-displacement", type=int, default=32)
-    cpu_reference.add_argument("--photometric-mode", choices=("none", "auto-mean-std"), default="none")
+    cpu_reference.add_argument("--photometric-mode", choices=("none", "auto-mean-std", "auto-mean-gain"), default="none")
 
     evaluate = commands.add_parser("evaluate", help="Compare candidate frames with golden references")
     evaluate.add_argument("--dataset", required=True, type=Path)

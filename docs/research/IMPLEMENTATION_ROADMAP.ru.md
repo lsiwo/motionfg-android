@@ -1,6 +1,6 @@
 # MotionFG Implementation Roadmap после baseline audit
 
-Версия: 0.4  
+Версия: 0.5  
 Дата: 6 декабря 2026 года  
 Working branch: research/dlss-reverse-engineering-2026-12-06
 
@@ -31,7 +31,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 Остаётся:
 - controlled black-box A/B на законно доступной RTX-системе;
-- расширение runnable CPU golden harness за пределы v0.4;
+- расширение runnable CPU golden harness за пределы v0.5;
 - Android/GLES candidate capture adapter и воспроизводимый экспорт intermediate frames;
 - утверждение thresholds после baseline measurements;
 - уточнение version-specific vector conventions and resource lifecycle.
@@ -40,12 +40,12 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 ## Этап 1 — Golden-frame harness
 
-**Статус: v0.4 CPU-срез реализован; полный Gate 1 ещё открыт.**
+**Статус: v0.5 CPU-срез реализован; полный Gate 1 ещё открыт.**
 
 Реализовано:
 - `tools/motionfg_benchmark.py` с командами generate / verify / baseline / cpu-reference / evaluate / self-test;
 - CI report artifact с aggregate/per-scene JSON и manifest hash; итог CPU reference внесён в `BENCHMARK_RESULTS_2026-12-06.ru.md`;
-- отдельный experimental candidate `auto-mean-std`, нормализующий global luminance shift только на flow inputs; default production candidate остаётся без normalization;
+- отдельный experimental candidate `auto-mean-std`, нормализующий global luminance shift только на flow inputs; оба experiment modes остаются offline-only; default production candidate остаётся без normalization;
 - 15 grayscale synthetic scenes, 39 фазовых reference images, timestamps и ground-truth параметры (translation, rotation, scale, HUD, particles, blur);
 - SHA-256/path/dimension validation, MAE/RMSE/PSNR/global SSIM approximation/edge MAE;
 - nearest/blend controls, JSON report и подключённый CPU reference candidate на базе существующих `ReferenceMotionSolver` / `EngineFlowConsistency` / `EngineBidirectionalReconstruction`;
