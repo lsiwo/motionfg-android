@@ -11,7 +11,7 @@ final class EngineDeadlineSchedulerTest {
         optionalPassesAreShedBeforeMandatoryWork();
         mandatoryWorkMustFitExactly();
         missedDeadlinesUseTheRealFrame();
-        staleAndInvalidSourceTimestampsAreRejected();
+        staleAndInvalidFrameArrivalsAreRejected();
         overflowMustFailClosed();
         invalidCostsAreRejectedAndDecisionIsReused();
         measuredPlanRequiresWarmGpuCostsAndSeparateReserves();
@@ -81,19 +81,19 @@ final class EngineDeadlineSchedulerTest {
                 1L, 1L, 1L, 0L, 0L, 1L);
         check(!d.syntheticAllowed()
                 && d.reason() == EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
-                "stale source frame must not be used for synthetic output");
+                "frame with stale app-side arrival time must not be used for synthetic output");
 
         d = scheduler.plan(NOW, NOW + 20_000_000L,
                 NOW + 1L, MAX_AGE, 1L, 1L, 1L, 0L, 0L, 1L);
         check(!d.syntheticAllowed()
                 && d.reason() == EngineDeadlineScheduler.Reason.INVALID_SOURCE_TIMESTAMP,
-                "future source timestamp must fail closed");
+                "future app-side arrival time must fail closed");
 
         d = scheduler.plan(NOW, NOW + 20_000_000L,
                 0L, MAX_AGE, 1L, 1L, 1L, 0L, 0L, 1L);
         check(!d.syntheticAllowed()
                 && d.reason() == EngineDeadlineScheduler.Reason.INVALID_SOURCE_TIMESTAMP,
-                "missing source timestamp must fail closed");
+                "missing frame arrival time must fail closed");
     }
 
     private static void overflowMustFailClosed() {
