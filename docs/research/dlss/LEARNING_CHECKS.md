@@ -16,6 +16,10 @@ The agent must answer each question with a source and evidence label. Passing th
 10. Why is DLSS 5 not FG? It generates final appearance as a renderer stage; it is not described as intermediate frame insertion. [S07] — CONFIRMED.
 11. What does MediaProjection lose? It provides flattened captured pixels and capture lifecycle metadata, not internal game depth/MVs/jitter/material guides. [S10][S11] plus product-path boundary — INFERRED.
 12. What is disclosed about DLSS 5 consistency supervision? Training uses consistency supervision from renderer-derived scene attributes; exact attributes, dataset, weights and full training pipeline remain undisclosed in cited public page. [S07] — CONFIRMED / UNKNOWN-NOT-PUBLIC.
+13. What does RAFT provide? A learned optical-flow estimator based on all-pairs correlation volumes and recurrent flow updates; it is not a frame-generation/presentation system. [S15] — CONFIRMED.
+14. What does RIFE provide? End-to-end intermediate-flow estimation with temporal encoding for arbitrary timestep interpolation; it is a separate VFI method, not DLSS. [S16] — CONFIRMED.
+15. What problem does Softmax Splatting address? Many-to-one forward-warp collisions using softmax importance, followed by synthesis. [S17] — CONFIRMED.
+16. What does DAIN add? Depth-aware flow projection to improve foreground/background handling under occlusion; it requires depth cues unavailable in flattened MediaProjection. [S18] — CONFIRMED / INFERRED.
 
 ## Status
 Written expected answers have been supplied. Automated quiz/scoring harness and independent reviewer check remain open. No RTX observation or physical Android-device test is implied by this document review.
