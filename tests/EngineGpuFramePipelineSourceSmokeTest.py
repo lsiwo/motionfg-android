@@ -70,7 +70,7 @@ for token in (
     "completedAtNanos >= presentationDeadlineNanos",
     "completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos",
     "EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED",
-    "EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD",
+    "EngineDeadlineScheduler.Reason.FRAME_COPY_SUBMIT_TOO_OLD",
     "EngineQualityPolicy.validate(quality)",
     "quality.coarseSearchRadius",
     "quality.refineSearchRadius",
