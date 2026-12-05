@@ -415,9 +415,16 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
     errors: list[float] = []
     confident_errors: list[float] = []
     for item in tiles:
-        if not isinstance(item, list) or len(item) != 5:
+        if not isinstance(item, list) or len(item) != 7:
             raise BenchmarkError("Malformed per-tile flow diagnostic")
-        x, y, actual_dx, actual_dy, confidence = (float(value) for value in item)
+        x, y, actual_dx, actual_dy, confidence, best_cost, second_best_cost = (
+            float(value) for value in item)
+        if not all(math.isfinite(value) for value in
+                   (x, y, actual_dx, actual_dy, confidence, best_cost, second_best_cost)):
+            raise BenchmarkError("Per-tile flow diagnostic contains a non-finite value")
+        if not (0.0 <= confidence <= 1.0 and 0.0 <= best_cost <= 1.0
+                and 0.0 <= second_best_cost <= 1.0):
+            raise BenchmarkError("Per-tile confidence/cost is outside its normalized range")
         target = analytic_flow_target(sequence, x, y)
         if target is None:
             continue
@@ -439,6 +446,33 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
         "mean_confident_epe_px": (sum(confident_errors) / len(confident_errors)
                                   if confident_errors else None),
         "scope": "global affine/translation transform; border tiles excluded",
+    }
+    # Confidence calibration is descriptive, not a trained probability estimate.
+    # Bins expose over-confident errors and confidence collapse by scene type.
+    confidence_bins = []
+    for lower, upper in ((0.0, 0.2), (0.2, 0.4), (0.4, 0.6),
+                         (0.6, 0.8), (0.8, 1.000001)):
+        selected = [(error, confidence) for error, confidence in zip(errors, [
+            float(item[4]) for item in tiles
+            if analytic_flow_target(sequence, float(item[0]), float(item[1])) is not None
+            and float(item[0]) >= max(1.0, float(tile_size) * 0.5)
+            and float(item[1]) >= max(1.0, float(tile_size) * 0.5)
+            and float(item[0]) < width - max(1.0, float(tile_size) * 0.5)
+            and float(item[1]) < height - max(1.0, float(tile_size) * 0.5)
+            and float(item[0]) + analytic_flow_target(sequence, float(item[0]), float(item[1]))[0] >= 1.0
+            and float(item[1]) + analytic_flow_target(sequence, float(item[0]), float(item[1]))[1] >= 1.0
+            and float(item[0]) + analytic_flow_target(sequence, float(item[0]), float(item[1]))[0] < width - 1.0
+            and float(item[1]) + analytic_flow_target(sequence, float(item[0]), float(item[1]))[1] < height - 1.0])]
+            if lower <= confidence < upper]
+        confidence_bins.append({
+            "lower": lower, "upper": min(1.0, upper),
+            "tile_count": len(selected),
+            "mean_epe_px": (sum(error for error, _ in selected) / len(selected)
+                            if selected else None),
+        })
+    diagnostic["confidence_calibration"] = {
+        "bins": confidence_bins,
+        "interpretation": "empirical mean EPE by confidence bin; not a calibrated probability",
     }
 
 
