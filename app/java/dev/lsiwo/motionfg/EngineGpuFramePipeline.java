@@ -227,7 +227,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         if (!timerQueries.isSupported()) pollAggregateWarmupFence();
         EngineGpuStageCostModel.Estimate estimate = costModel.estimate();
         EngineDeadlineScheduler.Decision decision = scheduler.planMeasured(
-                nowNanos, presentationDeadlineNanos, oldestFrameArrivalNanos, maxSourceAgeNanos,
+                nowNanos, presentationDeadlineNanos, oldestFrameCopySubmitNanos, maxSourceAgeNanos,
                 estimate, cpuSubmissionReserveNanos, presentationReserveNanos);
         result.clear(completed, decision.reason(),
                 decision.estimatedWorkNanos(), decision.slackNanos());
@@ -241,8 +241,8 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                     decision.estimatedWorkNanos(), 0L);
             return result;
         }
-        if (oldestFrameArrivalNanos > completedAtNanos
-                || completedAtNanos - oldestFrameArrivalNanos > maxSourceAgeNanos) {
+        if (oldestFrameCopySubmitNanos > completedAtNanos
+                || completedAtNanos - oldestFrameCopySubmitNanos > maxSourceAgeNanos) {
             result.clear(completed, EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
                     decision.estimatedWorkNanos(), 0L);
             return result;
