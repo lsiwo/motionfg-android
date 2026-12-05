@@ -4,8 +4,8 @@ package dev.lsiwo.motionfg;
  * Deadline gate for the experimental 1.4.0 frame-generation pipeline.
  *
  * The scheduler performs no rendering, waiting, GL calls or queue operations.
- * Its frame-age input is the app-side time when a captured frame was copied into
- * an owned GL texture, not the producer's SurfaceTexture timestamp.
+ * Its frame-age input is the CPU time immediately after queuing the external-to-color copy draw,
+ * not producer time or GPU copy completion.
  * It admits synthetic output only when the mandatory bidirectional coarse-flow, consistency,
  * reconstruction and presentation-reserve costs fit before the absolute deadline.
  * Fine refinement and hole filling are shed first. The instance is render-thread
@@ -16,8 +16,8 @@ final class EngineDeadlineScheduler {
         READY,
         COST_MODEL_WARMING_UP,
         DEADLINE_EXPIRED,
-        INVALID_SOURCE_TIMESTAMP,
-        SOURCE_TOO_OLD,
+        INVALID_FRAME_COPY_SUBMIT_TIME,
+        FRAME_COPY_SUBMIT_TOO_OLD,
         MANDATORY_WORK_EXCEEDS_BUDGET
     }
 
@@ -49,7 +49,7 @@ final class EngineDeadlineScheduler {
      * model must be warmed up for every mandatory stage; otherwise fail closed.
      */
     Decision planMeasured(long nowNanos, long presentationDeadlineNanos,
-            long frameArrivalNanos, long maxSourceAgeNanos,
+            long frameCopySubmitNanos, long maxSourceAgeNanos,
             EngineGpuStageCostModel.Estimate costs,
             long cpuSubmissionReserveNanos, long presentationReserveNanos) {
         clearDecision();
@@ -65,7 +65,7 @@ final class EngineDeadlineScheduler {
             // The aggregate sample covers the full flow + consistency + reconstruction
             // chain through completion. Positive one-nanosecond sentinels keep the
             // shared mandatory-stage validator conservative.
-            return plan(nowNanos, presentationDeadlineNanos, frameArrivalNanos,
+            return plan(nowNanos, presentationDeadlineNanos, frameCopySubmitNanos,
                     maxSourceAgeNanos, costs.aggregatePipelineNanos(), 1L, 1L,
                     0L, 0L, reserve);
         }
@@ -97,7 +97,7 @@ final class EngineDeadlineScheduler {
             decision.reason = Reason.DEADLINE_EXPIRED;
             return decision;
         }
-        long arrivalAge = nowNanos - frameArrivalNanos;
+        long copySubmitAge = nowNanos - frameArrivalNanos;
         if (arrivalAge > maxSourceAgeNanos) {
             decision.reason = Reason.SOURCE_TOO_OLD;
             return decision;
