@@ -1,6 +1,6 @@
 # Reproducible Benchmark Harness — спецификация
 
-Версия: 0.8  
+Версия: 0.9  
 Дата: 6 декабря 2026 года  
 Статус: CPU golden-frame CLI v0.8 и parameter sweep прошли Linux/Windows CI run 47582511782; GLES/device capture и runtime timing ingestion не реализованы
 
@@ -97,7 +97,7 @@ A candidate may replace baseline only if:
 - fallback remains safe;
 - results reproduce on Adreno and at least one other GPU family before broad compatibility claims.
 
-## 9. Что уже реализовано в v0.8
+## 9. Что уже реализовано в v0.9
 
 - CLI `generate`, `verify`, `baseline`, `cpu-reference`, `evaluate`, `self-test`.
 - Optional offline `cpu-reference --photometric-mode auto-mean-std`: if pair-level global mean-luminance change reaches 12%, normalize mean and standard deviation of only the two luma inputs to the flow estimator.
@@ -111,10 +111,11 @@ A candidate may replace baseline only if:
 - `flow-diagnostics.json` per sequence: mean forward dx/dy over confident tiles, mean confidence and best match cost, valid/confident tile counts, mean consistency reliability and rejection ratio; known-translation EPE is emitted only where a scene has one global translation ground truth.
 - Per-sequence flow diagnostics sidecar: mean forward dx/dy over confident tiles, mean confidence and best match cost, valid/confident tile counts, mean consistency reliability and rejection ratio; known-translation EPE is emitted only where the synthetic scene has a single global translation ground truth.
 - Self-test for scene coverage, baseline evaluation, perfect-match metrics, hash tamper detection, two photometric-normalized CPU candidates and flash-with-motion EPE diagnostics across all 42 phases.
-- CI flow-solver parameter sweep on identical source/reference pairs: larger patch (tile 8 / radius 5 / displacement 32), wider search (8 / 3 / 48) and coarser grid (16 / 4 / 48). Each profile writes the same image and flow diagnostic report schema; run 47582511782 passed on Linux/Windows and artifacts include all three profile reports and sidecars.
+- CI flow-solver parameter sweep on identical source/reference pairs: larger patch (tile 8 / radius 5 / displacement 32), wider search (8 / 3 / 48) and coarser grid (16 / 4 / 48). Run 47582511782 passed on Linux/Windows and artifacts include all three profile reports and sidecars.
+- Controlled neighboring patch-radius sweep: tile 8 / patch radius 4 and 6 / displacement 32, compared with reference radius 3 and observed radius 5. All profiles use identical inputs and emit the same per-scene image/flow diagnostic schema.
 - Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47581232593 passed Linux and Windows; the Linux job generated and uploaded CPU/mean-std/gain-only/nearest/blend reports and per-sequence flow diagnostics.
 
-Важные ограничения v0.8: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, pixel-wise ground-truth flow masks и EPE для rotation/scale/occlusion/particles. v0.7 считает только aggregate tile-flow EPE для сцен с известной единой глобальной трансляцией. Timestamp/latency sidecar и Android capture plugin также отсутствуют. Отчёт не содержит реальных GPU timings или capture-to-present latency.
+Важные ограничения v0.9: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, pixel-wise ground-truth flow masks и EPE для rotation/scale/occlusion/particles. v0.7 считает только aggregate tile-flow EPE для сцен с известной единой глобальной трансляцией. Timestamp/latency sidecar и Android capture plugin также отсутствуют. Отчёт не содержит реальных GPU timings или capture-to-present latency.
 
 ## 10. Implementation work still required
 
@@ -129,7 +130,7 @@ A candidate may replace baseline only if:
 - Android GLES output capture adapter and physical-device capture harness for Adreno/Mali;
 - stage timing ingestion, queue/fallback/cadence accounting and p50/p95/p99 reporting.
 
-До реализации этих частей Gate 0A остаётся открытым. Настоящий документ описывает работающий CPU synthetic v0.8 и оставшийся план; это ещё не end-to-end benchmark Android/GLES renderer.
+До реализации этих частей Gate 0A остаётся открытым. Настоящий документ описывает работающий CPU synthetic v0.9 и оставшийся план; это ещё не end-to-end benchmark Android/GLES renderer.
 
 
 ## Executable golden-frame benchmark (research branch)

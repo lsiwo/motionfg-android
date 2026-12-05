@@ -1,6 +1,6 @@
 # MotionFG Implementation Roadmap после baseline audit
 
-Версия: 0.8  
+Версия: 0.9  
 Дата: 6 декабря 2026 года  
 Working branch: research/dlss-reverse-engineering-2026-12-06
 
@@ -55,6 +55,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 - определить формат и adapter для выгрузки GLES renderer output в candidate contract;
 - добавить pixel-level flow masks/EPE for affine, occlusion and layered scenes; extend diagnostics beyond global translation EPE;
 - parameter sweep v0.8 result: larger patch improves aggregate/selected HUD+variable-interval scenes but regresses integer translation; wide search and coarse grid regress aggregate/EPE. Keep all profiles experimental and do not enable a global change;
+- v0.9 isolates patch radius 4 and 6 with tile size 8 and displacement bound 32 against existing radii 3/5;
 - keep aggregate EPE limited to known global translations; create pixel-wise ground-truth flow masks before reporting flow EPE on rotation/occlusion/particles;
 - добавить color/HDR, temporal warping and cadence metrics;
 - добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.
