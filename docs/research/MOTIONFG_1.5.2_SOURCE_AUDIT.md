@@ -196,3 +196,33 @@ Detailed procedures and acceptance criteria are in [MOTIONFG_FRAME_TIMELINE_AUDI
 
 
 **Implementation update:** `SourceFrameStalenessPolicy` is now covered by `SourceFrameStalenessPolicyTest`, and both scheduler paths have stale-source regression cases. These host-side checks are integrated into `verify.sh`; execution on the branch still requires CI or a local checkout.
+
+## 10. Experimental reconstruction HUD protection — profile-tiered
+
+**CONFIRMED — source inspection of `interpolate.frag`, `engine_reconstruct.frag`, `EngineQualityPolicy`, `EngineGpuFramePipeline`, and `EngineGpuReconstruction`.**
+
+The stable renderer already has a screen-space HUD guard because MediaProjection supplies the final composited image, not independent game-world and UI layers. The first experimental reconstruction shader did not carry that guard. This could allow a valid world-motion vector to pull fixed or changing screen-space glyphs into a synthetic position.
+
+The research branch now passes a profile-selected HUD guard tier into the experimental reconstruction pass:
+
+- **Performance (tier 1):** four cardinal neighbour comparisons; a dynamic centre is held from the nearer real capture when at least three neighbours remain stable between source images.
+- **Native (tier 2):** retains the cardinal comparisons, adds four diagonals, and checks Sobel-like edge direction and magnitude for persistent translucent HUD boundaries. A six-of-eight stable neighbourhood or the translucent-edge test selects the nearer genuine source observation.
+- Both tiers share conservative early gates on warped disagreement and motion confidence. Static screen-space pixels are blended at their original coordinates when the source image indicates the world is moving beneath them.
+- Tier 0 remains a supported explicit disable mode inside the reconstruction owner, but public Native/Performance profiles select tiers 2/1 respectively.
+
+This is image-space inference only. It is not a true HUD-less buffer, alpha mask, UI resource, or object classification. Animated world elements with locally stable neighbourhoods can still resemble UI; false positives can create a small temporal step because the guard deliberately chooses a real capture rather than inventing a glyph state.
+
+### CPU-reference boundary
+
+`EngineBidirectionalReconstruction` validates vector direction, tile-grid sampling, valid warp bounds, reliability weighting, one-sided fallback, nearest-source fallback, and RGB linear-light-independent sample fusion. It does **not** currently implement the shader's full photometric disagreement policy, screen-space HUD guard, translucent-edge Sobel checks, or exact SDR/PQ transfer functions. Its tests are not a complete golden-image oracle for `engine_reconstruct.frag`.
+
+Before promoting algorithm changes, build a small deterministic shader-vs-CPU corpus with:
+- static opaque HUD over a translating background;
+- timer/digit change with stable UI outline;
+- translucent reticle over a moving high-contrast edge;
+- text scroll or animation that must not be mistaken for fixed HUD;
+- world object with a locally stable silhouette;
+- disocclusion, screen border and large-motion cases;
+- SDR and PQ-encoded HDR inputs.
+
+Acceptance requires per-pixel error maps and separate HUD edge/character-region metrics, plus a GPU cost comparison for each profile. The current Python checks validate source wiring and selected threshold logic; they do not compile/run GLES shader output or establish device performance.
