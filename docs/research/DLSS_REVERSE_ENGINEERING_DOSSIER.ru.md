@@ -118,7 +118,11 @@ DLSS следует рассматривать как набор связанн�
 **Решение:** RR не входит в image-space roadmap MotionFG. Вернуться к нему можно только в отдельном интегрированном renderer/plugin, с публичным и лицензированным контрактом исходных ray-tracing данных.
 
 
-### 3.7 Наблюдения из CPU benchmark v0.7 MotionFG (не DLSS black-box)
+### 3.7 DLSS 5 — 3D-Guided Neural Rendering
+
+**CONFIRMED —** NVIDIA ADLR page (2026-09-01) describes DLSS 5 as a separate real-time generative rendering stage. Published inference conditioning includes current rendered frame, engine motion vectors, carried temporal state and artistic-direction values. The page describes a one-step pixel-space diffusion model, causal/deterministic inference and frame-to-frame temporal stability; training uses consistency supervision from renderer-derived scene attributes. This is not SR, DLAA, FG/MFG or RR. Exact model topology, weights, dataset, full scene-attribute schema and training pipeline remain **UNKNOWN-NOT-PUBLIC**. Source: https://research.nvidia.com/labs/adlr/DLSS5/.
+
+### 3.8 Наблюдения из CPU benchmark v0.7 MotionFG (не DLSS black-box)
 
 **OBSERVED — synthetic CPU reference, CI 47581232593:** генератор `motionfg-golden-v0.4`, manifest SHA-256 `d7fdfa51eded094f5c31e9c50542bae71a89397371cee573ec5f8f589baf363e`, 16 sequence definitions, 14 eligible pairs × 3 phases = 42 comparisons. Это тест существующего MotionFG CPU reference chain, не тест NVIDIA DLSS и не production GLES pipeline.
 
@@ -206,8 +210,8 @@ DLSS следует рассматривать как набор связанн�
 Текущая версия открытых Streamline programming guides, сверенная при этой редакции: **v2.14.16**. Это версия публичных интеграционных документов, а не утверждение о доступности/идентичности всех закрытых DLSS runtime binaries, model weights или driver implementations.
 
 1. NVIDIA DLSS overview: https://developer.nvidia.com/rtx/dlss
-2. Streamline DLSS SR guide v2.14.16 (checked 2026-12-06): https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md
-3. Streamline DLSS FG guide v2.14.16 (checked 2026-12-06): https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md
+2. Streamline DLSS SR guide v2.14.16 (checked 2026-12-06): https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/docs/ProgrammingGuideDLSS.md
+3. Streamline DLSS FG guide v2.14.16 (checked 2026-12-06): https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/docs/ProgrammingGuideDLSS_G.md
 4. Streamline integration checklist: https://developer.nvidia.com/rtx/streamline/get-started
 5. NVIDIA Reflex: https://developer.nvidia.com/performance-rendering-tools/reflex
 6. Android MediaProjection: https://developer.android.com/media/grow/media-projection
