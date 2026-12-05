@@ -53,10 +53,9 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 Остаётся:
 - определить формат и adapter для выгрузки GLES renderer output в candidate contract;
-- [implemented in current research source; latest CI pending] per-pixel analytic flow targets/validity masks for affine and layered scenes; homogeneous-tile EPE and explicit ambiguous/occluded counts;
+- [implemented in research source; latest CI pending] per-pixel analytic flow targets/validity masks for affine and layered scenes; homogeneous-tile EPE and explicit ambiguous/occluded counts;
 - parameter sweep v0.8 result: larger patch improves aggregate/selected HUD+variable-interval scenes but regresses integer translation; wide search and coarse grid regress aggregate/EPE. Keep all profiles experimental and do not enable a global change;
 - v0.9 isolates patch radius 4 and 6 with tile size 8 and displacement bound 32 against existing radii 3/5;
-- [research revision added; latest CI pending] deterministic per-pixel ground-truth flow targets and validity masks for translation, rotation, scale, foreground/background occlusion, HUD and transparent particles; tile EPE is accepted only for tiles with >=75% valid pixels and >=90% dominant motion region;
 - добавить color/HDR, temporal warping and cadence metrics;
 - добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.
 
