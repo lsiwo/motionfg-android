@@ -867,23 +867,34 @@ def self_test() -> None:
             raise BenchmarkError("Flow diagnostics are missing flash-with-motion ground truth")
         if moving_flash["forward_mean_epe_px"] is None or moving_flash["confident_tiles"] < 1:
             raise BenchmarkError("Flow diagnostics did not produce EPE for flash-with-motion")
-        for affine_scene in ("rotation", "scale"):
-            affine = next((item for item in diagnostics
-                           if item["sequence_id"] == affine_scene), None)
-            if affine is None:
-                raise BenchmarkError("Missing analytic-flow diagnostic for " + affine_scene)
-            ground_truth = affine.get("analytic_flow_ground_truth") or {}
-            if (ground_truth.get("valid_tile_count", 0) < 1
+        for flow_scene in ("translation_integer", "rotation", "scale",
+                           "occlusion_foreground", "hud_over_motion",
+                           "transparent_particles"):
+            flow_item = next((item for item in diagnostics
+                              if item["sequence_id"] == flow_scene), None)
+            if flow_item is None:
+                raise BenchmarkError("Missing pixel-flow diagnostic for " + flow_scene)
+            ground_truth = flow_item.get("analytic_flow_ground_truth") or {}
+            pixel_mask = flow_item.get("pixel_flow_ground_truth") or {}
+            if (ground_truth.get("valid_pixel_count", 0) < 1
+                    or ground_truth.get("valid_tile_count", 0) < 1
                     or ground_truth.get("mean_epe_px") is None):
-                raise BenchmarkError("Analytic affine flow EPE was not computed for " + affine_scene)
-            if not isinstance(affine.get("forward_tiles"), list) or not affine["forward_tiles"]:
-                raise BenchmarkError("Per-tile flow vectors are missing for " + affine_scene)
-            calibration = affine.get("confidence_calibration") or {}
+                raise BenchmarkError("Pixel-mask flow EPE was not computed for " + flow_scene)
+            if pixel_mask.get("scope", "").find("per-pixel") < 0:
+                raise BenchmarkError("Per-pixel flow ground-truth mask metadata is missing for " + flow_scene)
+            if not isinstance(flow_item.get("forward_tiles"), list) or not flow_item["forward_tiles"]:
+                raise BenchmarkError("Per-tile flow vectors are missing for " + flow_scene)
+            calibration = flow_item.get("confidence_calibration") or {}
             bins = calibration.get("bins")
             if not isinstance(bins, list) or len(bins) != 5:
-                raise BenchmarkError("Confidence calibration bins are missing for " + affine_scene)
+                raise BenchmarkError("Confidence calibration bins are missing for " + flow_scene)
             if sum(int(item.get("tile_count", 0)) for item in bins) != ground_truth["valid_tile_count"]:
-                raise BenchmarkError("Confidence calibration does not cover all valid tiles for " + affine_scene)
+                raise BenchmarkError("Confidence calibration does not cover all valid tiles for " + flow_scene)
+
+        occlusion = next(item for item in diagnostics
+                         if item["sequence_id"] == "occlusion_foreground")
+        if occlusion["analytic_flow_ground_truth"]["ambiguous_or_occluded_tile_count"] < 1:
+            raise BenchmarkError("Occlusion/mixed-motion tiles were not excluded from flow scoring")
 
         normalized_count = render_cpu_reference(
             dataset, cpu_photometric, 8, 3, 32, "auto-mean-std")
@@ -936,7 +947,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, per-tile vectors and matching costs, analytic translation/rotation/scale EPE, five-bin empirical confidence calibration, flash-with-motion diagnostics, photometric normalization candidates, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
