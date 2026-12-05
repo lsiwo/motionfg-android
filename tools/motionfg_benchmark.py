@@ -694,7 +694,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, CPU reference, flash-with-motion coverage, photometric normalization candidates, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, CPU reference flow diagnostics, flash-with-motion EPE, photometric normalization candidates, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:

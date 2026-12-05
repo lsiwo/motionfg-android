@@ -108,6 +108,7 @@ A candidate may replace baseline only if:
 - Nearest-frame and simple blend controls (не являются MotionFG output).
 - CPU reference candidate, который повторно использует существующие `ReferenceMotionSolver`, `EngineFlowConsistency` и `EngineBidirectionalReconstruction`; compile/run adapter пишет 42 PGM-кандидата для тех же фаз. Это CPU correctness baseline, не production GLES output.
 - MAE, RMSE, PSNR, global grayscale SSIM approximation and edge MAE; per-scene and aggregate JSON report.
+- `flow-diagnostics.json` per sequence: mean forward dx/dy over confident tiles, mean confidence and best match cost, valid/confident tile counts, mean consistency reliability and rejection ratio; known-translation EPE is emitted only where a scene has one global translation ground truth.
 - Per-sequence flow diagnostics sidecar: mean forward dx/dy over confident tiles, mean confidence and best match cost, valid/confident tile counts, mean consistency reliability and rejection ratio; known-translation EPE is emitted only where the synthetic scene has a single global translation ground truth.
 - Self-test for scene coverage, baseline evaluation, perfect-match metrics, hash tamper detection, two photometric-normalized CPU candidates and flash-with-motion EPE diagnostics across all 42 phases.
 - Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47578473322 passed Linux and Windows; the Linux job also generated and uploaded CPU/nearest/blend comparison reports.

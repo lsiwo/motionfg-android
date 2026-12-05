@@ -76,3 +76,37 @@ Scene-cut and long-gap rows are absent by design: the expected behavior is safe 
 - No CPU wall-time breakdown, GPU timings, capture-to-present latency, memory, battery, thermal or sustained-session measurements were collected in this artifact.
 - No physical Adreno 730/Mali test and no RTX black-box DLSS experiment was conducted.
 - These results are not a DLSS-equivalence claim and do not close Gate 0A.
+
+
+## Эксперимент v0.6: фотометрическая нормализация и движение одновременно
+
+CI: [run 47580459014](https://github.com/lsiwo/motionfg-android/actions/runs/47580459014) — Linux и Windows success.  
+Commit benchmark: `7940e91b5d7ff7506c1d7319beb50503402b3e1f`.  
+Generator: `motionfg-golden-v0.3`.  
+Manifest SHA-256: `588d00459388f08aab9d71fa6c824b3003e6eef6d1fdaa0bf11ce8a349ce8f19`.  
+Coverage: 16 scene definitions; 14 eligible sequences × 3 phases = 42 comparisons.
+
+### Aggregate image metrics
+
+| Metric | CPU reference | Mean/std normalization | Gain-only normalization | Blend |
+|---|---:|---:|---:|---:|
+| MAE ↓ | 45.4016 | 44.8479 | 44.8478 | 43.3626 |
+| RMSE ↓ | 57.4335 | 56.8540 | 56.8537 | 53.5154 |
+| PSNR per image mean ↑ | 17.3555 dB | 17.7710 dB | 17.7711 dB | 15.2625 dB |
+| Global SSIM approximation ↑ | 0.36218 | 0.36327 | 0.36327 | 0.29589 |
+| Edge MAE ↓ | 58.5028 | 58.1362 | 58.1356 | 57.4729 |
+
+Both normalization modes activated on 2 of 14 eligible pairs, with a 12% global-mean-shift threshold. Gain-only preserves per-frame contrast ratios and scales the brighter flow input down to the darker frame's mean. Both reduce aggregate MAE by about 1.22% versus CPU reference, but blend remains better on aggregate MAE.
+
+### Flash-specific results
+
+| Scene | CPU reference MAE | Mean/std MAE | Gain-only MAE | Blend MAE |
+|---|---:|---:|---:|---:|
+| Static brightness flash | 16.2649 | 8.5137 | 8.5115 | 0.1939 |
+| Flash + translation | 60.5175 | 60.5175 | 60.5175 | 47.8109 |
+
+**Interpretation:** photometric normalization substantially helps the pure global-flash case (~47.7% MAE reduction), but it does not help the combined movement-plus-flash case. The flow estimate/reconstruction remains the limiting factor under simultaneous motion and photometric change. Do not enable either normalization mode in production based on this evidence.
+
+### Scope
+
+Synthetic grayscale CPU quality results only. No production GLES shader output, device FPS, GPU timing, capture-to-present latency, power, thermal or memory measurement was collected. The composite case is one analytic translation + global gain scene, not a substitute for real gameplay captures.
