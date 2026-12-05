@@ -1215,9 +1215,11 @@ final class GlVideo implements AutoCloseable {
             if (pipeline == null) return -1;
             // The optical-flow pair is only as fresh as its older source frame.
             // Checking slot alone would admit a stale prior frame after capture stalls.
-            long oldestSourceTimestampNs = Math.min(frameArrivalNs[prior], frameArrivalNs[slot]);
+            // This is app-side arrival time recorded after the copy into our GL texture,
+            // not the producer's SurfaceTexture timestamp or end-to-end capture age.
+            long oldestFrameArrivalNs = Math.min(frameArrivalNs[prior], frameArrivalNs[slot]);
             EngineGpuFramePipeline.Result result = pipeline.buildRealtime(
-                    startedNs, presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,
+                    startedNs, presentationDeadlineNs, oldestFrameArrivalNs, maxSourceAgeNs,
                     1_500_000L, 1_500_000L,
                     colors[prior], colors[slot],
                     EngineQualityPolicy.forProfile(processingProfile), phase);
