@@ -78,7 +78,7 @@ jobs:
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         run: |
           set -euo pipefail
-          OUT="out/motionfg-benchmark-v0.7"
+          OUT="out/motionfg-benchmark-v0.8"
           python3 tools/motionfg_benchmark.py generate --out "$OUT/dataset" --width 96 --height 64
           python3 tools/motionfg_benchmark.py verify --dataset "$OUT/dataset"
           python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-reference" --photometric-mode none
@@ -87,6 +87,12 @@ jobs:
           python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-photometric" --out "$OUT/cpu-photometric-report.json"
           python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-photometric-gain" --photometric-mode auto-mean-gain
           python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-photometric-gain" --out "$OUT/cpu-photometric-gain-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-wide-patch" --photometric-mode none --tile-size 8 --patch-radius 5 --max-displacement 32
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-wide-patch" --out "$OUT/cpu-wide-patch-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-wide-search" --photometric-mode none --tile-size 8 --patch-radius 3 --max-displacement 48
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-wide-search" --out "$OUT/cpu-wide-search-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-coarse-grid" --photometric-mode none --tile-size 16 --patch-radius 4 --max-displacement 48
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-coarse-grid" --out "$OUT/cpu-coarse-grid-report.json"
           python3 tools/motionfg_benchmark.py baseline --dataset "$OUT/dataset" --out "$OUT/nearest" --mode nearest
           python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/nearest" --out "$OUT/nearest-report.json"
           python3 tools/motionfg_benchmark.py baseline --dataset "$OUT/dataset" --out "$OUT/blend" --mode blend
@@ -96,8 +102,8 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          root = Path("out/motionfg-benchmark-v0.7")
-          for name in ("cpu-reference", "cpu-photometric", "cpu-photometric-gain", "nearest", "blend"):
+          root = Path("out/motionfg-benchmark-v0.8")
+          for name in ("cpu-reference", "cpu-photometric", "cpu-photometric-gain", "cpu-wide-patch", "cpu-wide-search", "cpu-coarse-grid", "nearest", "blend"):
               report = json.loads((root / (name + "-report.json")).read_text(encoding="utf-8"))
               aggregate = report["aggregate"]
               print(
@@ -128,17 +134,17 @@ jobs:
         if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v7
         with:
-          name: MotionFG-golden-benchmark-v0.7
+          name: MotionFG-golden-benchmark-v0.8
           path: |
-            out/motionfg-benchmark-v0.7/dataset/manifest.json
-            out/motionfg-benchmark-v0.7/cpu-reference-report.json
-            out/motionfg-benchmark-v0.7/cpu-reference/flow-diagnostics.json
-            out/motionfg-benchmark-v0.7/cpu-photometric-report.json
-            out/motionfg-benchmark-v0.7/cpu-photometric/flow-diagnostics.json
-            out/motionfg-benchmark-v0.7/cpu-photometric-gain-report.json
-            out/motionfg-benchmark-v0.7/cpu-photometric-gain/flow-diagnostics.json
-            out/motionfg-benchmark-v0.7/nearest-report.json
-            out/motionfg-benchmark-v0.7/blend-report.json
+            out/motionfg-benchmark-v0.8/dataset/manifest.json
+            out/motionfg-benchmark-v0.8/cpu-reference-report.json
+            out/motionfg-benchmark-v0.8/cpu-reference/flow-diagnostics.json
+            out/motionfg-benchmark-v0.8/cpu-photometric-report.json
+            out/motionfg-benchmark-v0.8/cpu-photometric/flow-diagnostics.json
+            out/motionfg-benchmark-v0.8/cpu-photometric-gain-report.json
+            out/motionfg-benchmark-v0.8/cpu-photometric-gain/flow-diagnostics.json
+            out/motionfg-benchmark-v0.8/nearest-report.json
+            out/motionfg-benchmark-v0.8/blend-report.json
           if-no-files-found: ignore
           retention-days: 14
 

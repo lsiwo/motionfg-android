@@ -1,6 +1,6 @@
 # MotionFG Implementation Roadmap после baseline audit
 
-Версия: 0.7  
+Версия: 0.8  
 Дата: 6 декабря 2026 года  
 Working branch: research/dlss-reverse-engineering-2026-12-06
 
@@ -40,7 +40,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 ## Этап 1 — Golden-frame harness
 
-**Статус: v0.7 CPU-срез реализован и проверен на Linux/Windows CI; полный Gate 1 ещё открыт.**
+**Статус: v0.8 CPU-slice and parameter sweep added; Linux/Windows CI pending; полный Gate 1 ещё открыт.**
 
 Реализовано:
 - `tools/motionfg_benchmark.py` с командами generate / verify / baseline / cpu-reference / evaluate / self-test;
@@ -54,7 +54,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 Остаётся:
 - определить формат и adapter для выгрузки GLES renderer output в candidate contract;
 - добавить pixel-level flow masks/EPE for affine, occlusion and layered scenes; extend diagnostics beyond global translation EPE;
-- investigate subpixel refinement, diagonal search and forward/backward rejection thresholds using the v0.7 diagnostic baseline;
+- compare larger patch, wider displacement search and coarser tile grid on the same golden set; use v0.8 reports to select one constrained follow-up experiment;
 - keep aggregate EPE limited to known global translations; create pixel-wise ground-truth flow masks before reporting flow EPE on rotation/occlusion/particles;
 - добавить color/HDR, temporal warping and cadence metrics;
 - добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.
