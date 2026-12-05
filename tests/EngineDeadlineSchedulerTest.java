@@ -74,7 +74,7 @@ final class EngineDeadlineSchedulerTest {
                 "expired presentation deadline must not schedule synthetic output");
     }
 
-    private static void staleAndInvalidFrameArrivalsAreRejected() {
+    private static void staleAndInvalidCopySubmitTimesAreRejected() {
         EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
         EngineDeadlineScheduler.Decision d = scheduler.plan(NOW, NOW + 20_000_000L,
                 NOW - 101_000_000L, MAX_AGE,
