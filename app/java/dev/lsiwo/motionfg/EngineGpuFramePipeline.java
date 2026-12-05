@@ -207,13 +207,15 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         return true;
     }
     /**
-     * Deadline-gated realtime path. On a cold model, stale input, missed deadline
+     * Deadline-gated realtime path. The age gate uses app-side arrival time recorded
+     * after the captured image was copied into an app-owned GL texture; it does not
+     * measure producer-to-latch or end-to-end capture age. On a cold model, stale input, missed deadline
      * or insufficient budget it returns a source-frame fallback result without
      * submitting any new GPU generation stages. Exceptions from GL/resource owners
      * propagate to the caller so EGL context-loss recovery remains possible.
      */
     Result buildRealtime(long nowNanos, long presentationDeadlineNanos,
-            long sourceTimestampNanos, long maxSourceAgeNanos,
+            long oldestFrameArrivalNanos, long maxSourceAgeNanos,
             long cpuSubmissionReserveNanos, long presentationReserveNanos,
             int frameA, int frameB,
             EngineQualityPolicy.Settings quality, float phase) {
@@ -225,7 +227,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         if (!timerQueries.isSupported()) pollAggregateWarmupFence();
         EngineGpuStageCostModel.Estimate estimate = costModel.estimate();
         EngineDeadlineScheduler.Decision decision = scheduler.planMeasured(
-                nowNanos, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos,
+                nowNanos, presentationDeadlineNanos, oldestFrameArrivalNanos, maxSourceAgeNanos,
                 estimate, cpuSubmissionReserveNanos, presentationReserveNanos);
         result.clear(completed, decision.reason(),
                 decision.estimatedWorkNanos(), decision.slackNanos());
@@ -239,8 +241,8 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                     decision.estimatedWorkNanos(), 0L);
             return result;
         }
-        if (sourceTimestampNanos > completedAtNanos
-                || completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos) {
+        if (oldestFrameArrivalNanos > completedAtNanos
+                || completedAtNanos - oldestFrameArrivalNanos > maxSourceAgeNanos) {
             result.clear(completed, EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
                     decision.estimatedWorkNanos(), 0L);
             return result;
