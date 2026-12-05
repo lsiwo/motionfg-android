@@ -171,15 +171,15 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
 
             glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            glReadPixels(0, 0, width, height, GL_RGBA, format.type, 0);
-            GlContext.checkGlError(glGetError(), "asynchronous output texture readback");
-            // The PBO is now owned by the GPU even if fence creation fails. Keep
-            // this slot unavailable until a fence signals or close drains the error path.
+            // Reserve the slot before issuing readback. If any later GL operation fails,
+            // it remains unavailable until close drains the exceptional path.
             slot.width = width;
             slot.height = height;
             slot.frameIndex = frameIndex;
             slot.sourceTimestampNs = sourceTimestampNs;
             slot.inFlight = true;
+            glReadPixels(0, 0, width, height, GL_RGBA, format.type, 0);
+            GlContext.checkGlError(glGetError(), "asynchronous output texture readback");
 
             fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
             if (fence == 0L) {
@@ -222,7 +222,7 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                     continue;
                 }
                 if (wait != GL_ALREADY_SIGNALED && wait != GL_CONDITION_SATISFIED) {
-                    releaseSlot(slot);
+                    slot.fence = 0L;
                     droppedSamples++;
                     continue;
                 }
@@ -234,7 +234,7 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                         GL_PIXEL_PACK_BUFFER, 0, byteCount, GL_MAP_READ_BIT);
                 GlContext.checkGlError(glGetError(), "output capture PBO map");
                 if (mapped == null) {
-                    discardSlot(slot);
+                    releaseSlot(slot);
                     droppedSamples++;
                     continue;
                 }
@@ -311,11 +311,6 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             return;
         }
         GlContext.ensureCurrent(context, "GLES output capture close");
-        for (Slot slot : slots) {
-            if (slot.fence != 0L) glDeleteSync(slot.fence);
-            slot.fence = 0L;
-            slot.inFlight = false;
-        }
         boolean uncertainReadback = false;
         for (Slot slot : slots) {
             if (slot.inFlight && slot.fence == 0L) uncertainReadback = true;
@@ -324,6 +319,11 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             // Error-path drain only: never called from submitTexture() or pollCompleted().
             glFinish();
             GlContext.checkGlError(glGetError(), "output capture uncertain PBO drain");
+        }
+        for (Slot slot : slots) {
+            if (slot.fence != 0L) glDeleteSync(slot.fence);
+            slot.fence = 0L;
+            slot.inFlight = false;
         }
         int[] buffers = new int[slots.length];
         for (int i = 0; i < slots.length; i++) buffers[i] = slots[i].pbo;
