@@ -14,7 +14,7 @@ Thanks for helping improve Motion FG. The project is an offline Android graphics
 - JDK 17 or newer.
 - Android SDK Platform 37 and Build Tools 36.0.0.
 - Python 3 for source regression checks.
-- Android 13 (API 33) or newer for device validation; include Android 13 and Android 14+ in compatibility testing.
+- Android 14 (API 34) or newer for device validation; include at least two GPU families (for example Adreno and Mali) in compatibility testing.
 
 Build and run source checks:
 
@@ -27,14 +27,14 @@ On Windows use `gradlew.bat`. `:app:verifyBuildParity` additionally runs the ret
 
 ## Engineering rules
 
-1. Keep GLES 3.0 as the baseline. GLES 3.2 paths must probe capabilities and fail closed to a supported fallback.
+1. Keep GLES 3.0 as the only production baseline. Any optional higher-GLES path must probe capabilities at runtime and fail closed to the supported GLES 3.0 fallback.
 2. Do not claim access to another app's native motion vectors, depth, camera matrices, or jitter. MediaProjection provides completed images only.
 3. Do not add hidden APIs, root requirements, network permission, proprietary SDKs, blobs, or code with incompatible licensing.
 4. Keep GL resource creation/destruction on the owning GL thread. Keep MediaProjection consent and foreground-service requirements intact.
 5. Avoid per-frame allocations. Preserve existing renderer behavior unless a measured defect justifies a targeted change.
 6. Include a regression test for every behavior change. Do not weaken source guards merely to make a test pass.
 7. Do not report GPU execution time from fence-completion latency. Label measurements and device/driver conditions precisely.
-8. Preserve MIT and third-party notices, including AMD FSR MIT and Qualcomm SGSR2 BSD-3-Clause notices.
+8. Preserve the MIT license and the notices recorded in `THIRD_PARTY_NOTICES.md`. Retired spatial-upscaler implementations (AMD FSR, Qualcomm SGSR2) must not be reintroduced into the runtime.
 
 ## Pull request checklist
 

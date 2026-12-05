@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 result = subprocess.run(
     [sys.executable, str(ROOT / "tools/verify_m4_runtime_freeze.py")],
-    capture_output=True, text=True,
+    capture_output=True, text=True, encoding="utf-8",
 )
 if result.returncode != 0:
     raise SystemExit(result.stderr or result.stdout or "Current runtime pin check failed")

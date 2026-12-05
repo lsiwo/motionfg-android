@@ -17,6 +17,7 @@ import android.util.Log;
 import android.widget.Toast;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
+import android.widget.CompoundButton;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -499,7 +500,11 @@ final class Ui {
         s.setTrackTintList(new ColorStateList(new int[][] { { android.R.attr.state_checked }, {} },
                 new int[] { 0xff32685e, 0xff3b4657 }));
         s.setChecked(initial);
-        s.setOnCheckedChangeListener((button, checked) -> {
+        // Re-install the same listener after a rollback so every failure keeps the
+        // same protection; a weaker replacement listener would leave the switch
+        // visually disagreeing with the model after a second failed apply.
+        final CompoundButton.OnCheckedChangeListener[] listener = new CompoundButton.OnCheckedChangeListener[1];
+        listener[0] = (button, checked) -> {
             try {
                 change.selected(checked);
             } catch (RuntimeException error) {
@@ -507,15 +512,10 @@ final class Ui {
                 Toast.makeText(c, R.string.setting_could_not_be_applied, Toast.LENGTH_SHORT).show();
                 s.setOnCheckedChangeListener(null);
                 s.setChecked(!checked);
-                s.setOnCheckedChangeListener((control, value) -> {
-                    try { change.selected(value); }
-                    catch (RuntimeException retryError) {
-                        Log.e("MotionFG", "Switch retry failed: " + title, retryError);
-                        Toast.makeText(c, R.string.setting_could_not_be_applied, Toast.LENGTH_SHORT).show();
-                    }
-                });
+                s.setOnCheckedChangeListener(listener[0]);
             }
-        });
+        };
+        s.setOnCheckedChangeListener(listener[0]);
         return s;
     }
 

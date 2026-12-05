@@ -149,6 +149,11 @@ def render_text(result: dict[str, Any]) -> str:
 
 
 def main() -> int:
+    # Report paths verbatim on any host console. A Windows ANSI code page such as
+    # Cp1252 cannot encode a Cyrillic checkout path and would abort the report.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True, type=Path, help="baseline MotionFG logcat file")
     parser.add_argument("--candidate", required=True, type=Path, help="candidate MotionFG logcat file")

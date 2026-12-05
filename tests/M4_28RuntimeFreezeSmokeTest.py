@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools/verify_m4_runtime_freeze.py"
-result = subprocess.run([sys.executable, str(TOOL)], capture_output=True, text=True)
+result = subprocess.run([sys.executable, str(TOOL)], capture_output=True, text=True, encoding="utf-8")
 if result.returncode != 0:
     raise SystemExit(result.stderr or result.stdout or "Runtime freeze guard failed")
 assert "M4.28 baseline + approved frame-generation runtime passed" in result.stdout

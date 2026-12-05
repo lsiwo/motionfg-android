@@ -13,5 +13,13 @@ if not exist "%WRAPPER_JAR%" (
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $sha=[System.Security.Cryptography.SHA256]::Create(); $stream=[System.IO.File]::OpenRead('%WRAPPER_JAR%'); try { $hash=([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-','').ToLowerInvariant() } finally { $stream.Dispose(); $sha.Dispose() }; if ($hash -ne '%WRAPPER_SHA256%') { throw 'Gradle wrapper SHA-256 mismatch; refusing to run' }"
 if errorlevel 1 exit /b 1
 
-java %JAVA_OPTS% %GRADLE_OPTS% -Dorg.gradle.appname=gradlew -classpath "%WRAPPER_JAR%" org.gradle.wrapper.GradleWrapperMain %*
+rem The Windows java launcher decodes command-line arguments with the ANSI code
+rem page (sun.jnu.encoding). An absolute classpath under a non-ASCII checkout
+rem path (for example a Cyrillic user folder) arrives as '?' and the wrapper
+rem main class cannot be loaded. Use a project-relative classpath whenever the
+rem caller is already inside the project directory.
+set WRAPPER_CLASSPATH=%WRAPPER_JAR%
+if /i "%CD%\"=="%APP_HOME%" set WRAPPER_CLASSPATH=gradle\wrapper\gradle-wrapper.jar
+
+java %JAVA_OPTS% %GRADLE_OPTS% -Dorg.gradle.appname=gradlew -classpath "%WRAPPER_CLASSPATH%" org.gradle.wrapper.GradleWrapperMain %*
 exit /b %ERRORLEVEL%

@@ -84,4 +84,42 @@ for key in (
     require(f'name="{key}"' in EN and f'name="{key}"' in RU,
             f"English/Russian game panel string is missing: {key}")
 
+# 1.5.1: panel diagnostics must not depend on the optional floating FPS counter.
+ENGINE = (ROOT / "app/java/dev/lsiwo/motionfg/MotionEngine.java").read_text(encoding="utf-8")
+require("reportFps = showFps || panelMetrics;" in ENGINE,
+        "Engine meter must stay alive for an open panel when the floating counter is disabled")
+require("void setPanelMetricsEnabled(boolean enabled)" in ENGINE,
+        "Engine must expose an explicit panel-metrics switch")
+require("engine.setPanelMetricsEnabled(true)" in OVERLAY
+        and "engine.setPanelMetricsEnabled(false)" in OVERLAY,
+        "Opening/closing the panel must enable/disable panel diagnostics")
+
+# 1.5.1: the target-FPS heading must hide together with its inline grid.
+generation_controls = OVERLAY.split("private void updateGenerationControls()", 1)[1].split(
+    "private void selectTargetFps", 1
+)[0]
+require("targetLabel" in generation_controls
+        and "targetLabel.setVisibility(profile.adaptive ? View.VISIBLE : View.GONE)" in generation_controls,
+        "Fixed-multiplier mode must not leave an orphaned output-target heading")
+require("targetLabel = Ui.text(c, AppText.get(R.string.output_fps_target)" in OVERLAY,
+        "The output-target heading must be retained so its visibility can be controlled")
+
+# 1.5.1: an external counter change reconciles an already-open panel.
+counter_sync = OVERLAY.split("void setCounterEnabled(boolean enabled)", 1)[1].split(
+    "private void updateMeter()", 1
+)[0]
+require("if (panel != null) rebuildPanelContents();" in counter_sync,
+        "An external FPS-counter change must refresh the open panel controls")
+
+# 1.5.1: the draggable counter has a real tap action for touch and accessibility.
+require("meter.setOnClickListener(view -> togglePanel());" in OVERLAY
+        and "meter.setContentDescription(AppText.get(R.string.fps_counter));" in OVERLAY,
+        "The FPS counter must expose a click action and an accessible label")
+
+# 1.5.1: a failed switch apply must keep the same rollback protection on every retry.
+switcher = UI.split("static Switch switcher(", 1)[1].split("static LinearLayout switchRow(", 1)[0]
+require("s.setOnCheckedChangeListener(listener[0]);" in switcher
+        and "Switch retry failed" not in switcher,
+        "Switch rollback must re-install the identical listener instead of a weaker replacement")
+
 print("InGameOverlayRedesignSourceSmokeTest: PASS")

@@ -60,9 +60,9 @@ with tempfile.TemporaryDirectory(prefix="motionfg-android-jdk-image-") as tempor
     compile_result = subprocess.run(
         [
             javac, "-source", "11", "-target", "11", "--system", str(image),
-            "-encoding", "UTF-8", "-d", str(classes), str(fixture),
+            "-encoding", "UTF-8", "-d", str(classes), fixture.relative_to(ROOT).as_posix(),
         ],
-        text=True, capture_output=True, check=False,
+        text=True, capture_output=True, check=False, encoding="utf-8", cwd=ROOT,
     )
     if compile_result.returncode != 0:
         raise SystemExit("javac could not use the generated --system image:\n" + compile_result.stdout + compile_result.stderr)

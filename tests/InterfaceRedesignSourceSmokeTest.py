@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Source contract for the 1.4.7 normal UI and in-game overlay redesign."""
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = (ROOT / "app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt").read_text(encoding="utf-8")
@@ -57,6 +58,12 @@ require("1.2.2" not in COMPOSE and "beta_label" not in COMPOSE,
 require("name=\"app_release_version\"" in STRINGS_EN
         and "name=\"app_release_version\"" in STRINGS_RU,
         "English and Russian version labels must both exist")
+# The displayed version must not drift from the packaged versionName.
+RELEASE_VERSION = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE).group(1)
+for label, resource in (("English", STRINGS_EN), ("Russian", STRINGS_RU)):
+    shown = re.search(r'name="app_release_version"[^>]*>([^<]+)<', resource)
+    require(shown is not None and shown.group(1) == RELEASE_VERSION,
+            f"{label} app_release_version must equal the Gradle versionName {RELEASE_VERSION}")
 require("name=\"advanced_controls_hint\"" in STRINGS_EN
         and "name=\"advanced_controls_hint\"" in STRINGS_RU,
         "Advanced controls helper copy must be localized")
@@ -124,7 +131,7 @@ require("boolean show = !comparing && !systemUiVisible;" in OVERLAY
         and "surface.setAlpha(show ? 1f : 0f);" in OVERLAY,
         "Overlay visibility must stay idempotent and must not detach the EGL SurfaceView")
 
-require('versionCode = 50' in GRADLE and 'versionName = "1.5.0"' in GRADLE,
-        "App build metadata must identify Motion FG 1.5.0")
+require('versionCode = 51' in GRADLE and 'versionName = "1.5.1"' in GRADLE,
+        "App build metadata must identify Motion FG 1.5.1")
 
 print("InterfaceRedesignSourceSmokeTest: PASS")

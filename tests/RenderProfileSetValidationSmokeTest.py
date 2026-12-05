@@ -25,7 +25,7 @@ def invoke(baseline: Path, candidate: Path):
     return subprocess.run(
         [sys.executable, str(TOOL), "--baseline-dir", str(baseline),
          "--candidate-dir", str(candidate), "--json"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, encoding="utf-8",
     )
 
 
@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def seed(folder: Path, label: str, source: str, stamp: str = "20261122-100000"):
         stem = f"{label}-pan-camera-{stamp}"
-        (folder / f"{stem}.log").write_text((FIXTURES / source).read_text(), encoding="utf-8")
+        (folder / f"{stem}.log").write_text((FIXTURES / source).read_text(encoding="utf-8"), encoding="utf-8")
         metadata = {**META, "label": label}
         (folder / f"{stem}-metadata.txt").write_text(
             "\n".join(f"{key}={value}" for key, value in metadata.items()) + "\n", encoding="utf-8")

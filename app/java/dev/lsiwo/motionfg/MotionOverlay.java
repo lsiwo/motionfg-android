@@ -81,6 +81,7 @@ public final class MotionOverlay extends AccessibilityService {
     private LinearLayout multiplierControl;
     private View multiplierWarning;
     private View targetControl;
+    private View targetLabel;
     private FrameLayout screen;
     private SurfaceView surface;
     private Surface outputSurface;
@@ -188,6 +189,11 @@ public final class MotionOverlay extends AccessibilityService {
         meter.setPadding(pad, pad / 2, pad, pad / 2);
         meter.setVisibility(View.GONE);
         meter.setOnTouchListener(new DragMeter());
+        // A tap that never became a drag opens the same quick panel as the FG bubble.
+        // Without a click listener performClick() was a no-op and accessibility
+        // services had no action to offer on the counter window.
+        meter.setOnClickListener(view -> togglePanel());
+        meter.setContentDescription(AppText.get(R.string.fps_counter));
         screen.setOnApplyWindowInsetsListener((v, insets) -> {
             screen.post(this::applyInsets);
             return insets;
@@ -438,6 +444,17 @@ public final class MotionOverlay extends AccessibilityService {
                 profile.adaptive, profile.targetFps, profile.vsync, profile.experimentalEngine);
         if (screen != null) applyOutputVisibility();
         updateMeter();
+        // An external counter change must also reconcile an already-open panel.
+        if (panel != null) rebuildPanelContents();
+    }
+
+    /**
+     * Re-apply the "Show original" hold after the capture service changed engine
+     * suspension for a visibility or resize event. Both calls are queued on the same
+     * GPU worker, so this runs after the service's own update and is idempotent.
+     */
+    void reassertComparisonSuspension() {
+        if (comparing && engine != null) engine.setSuspended(true);
     }
 
     private void updateMeter() {
@@ -568,6 +585,8 @@ public final class MotionOverlay extends AccessibilityService {
         try {
             windows.addView(panel, panelLayout);
             if (bubble != null) bubble.setSelected(true);
+            // Panel diagnostics must stay live even when the floating counter is off.
+            if (engine != null) engine.setPanelMetricsEnabled(true);
         } catch (RuntimeException error) {
             android.util.Log.e("MotionFG", "Could not show in-game settings panel", error);
             closePanel();
@@ -589,6 +608,7 @@ public final class MotionOverlay extends AccessibilityService {
             multiplierControl = null;
             multiplierWarning = null;
             targetControl = null;
+            targetLabel = null;
             populatePanelContents(c);
             placePanel();
             safeUpdateWindow(target, panelLayout, "settings panel");
@@ -666,7 +686,8 @@ public final class MotionOverlay extends AccessibilityService {
         Ui.add(generation, multiplierControl, 5);
         multiplierWarning = Ui.note(c, AppText.get(R.string.high_multiplier_load_warning));
         Ui.add(generation, multiplierWarning, 3);
-        Ui.add(generation, Ui.text(c, AppText.get(R.string.output_fps_target), 12, Ui.SOFT, true), 8);
+        targetLabel = Ui.text(c, AppText.get(R.string.output_fps_target), 12, Ui.SOFT, true);
+        Ui.add(generation, targetLabel, 8);
         targetControl = Ui.pillGrid(c, Ui.outputRateLabels(), Ui.OUTPUT_RATES,
                 profile.targetFps, this::selectTargetFps, 4);
         Ui.add(generation, targetControl, 3);
@@ -807,6 +828,11 @@ public final class MotionOverlay extends AccessibilityService {
         if (targetControl != null) {
             targetControl.setVisibility(profile.adaptive ? View.VISIBLE : View.GONE);
         }
+        // The target grid is hidden in fixed-multiplier mode; its heading must not
+        // remain as an orphaned label above the next control.
+        if (targetLabel != null) {
+            targetLabel.setVisibility(profile.adaptive ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void selectTargetFps(int target) {
@@ -882,8 +908,10 @@ public final class MotionOverlay extends AccessibilityService {
             multiplierControl = null;
             multiplierWarning = null;
             targetControl = null;
+            targetLabel = null;
             stopConfirmationVisible = false;
             if (bubble != null) bubble.setSelected(false);
+            if (engine != null) engine.setPanelMetricsEnabled(false);
         }
     }
 
@@ -1152,8 +1180,10 @@ public final class MotionOverlay extends AccessibilityService {
         multiplierControl = null;
         multiplierWarning = null;
         targetControl = null;
+        targetLabel = null;
         quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = null;
         stopConfirmationVisible = false;
+        if (engine != null) engine.setPanelMetricsEnabled(false);
         engine = null;
         change = null;
         profile = null;

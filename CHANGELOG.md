@@ -1,5 +1,22 @@
 # Motion FG changes
 
+## 1.5.1 — overlay settings persistence and build/verification repair
+
+- Persist the in-game FPS-counter choice: `CaptureService.updateLiveSettings` omitted `fps_counter`, so panel counter changes were lost on the next session and a later settings sync could revert them mid-session.
+- Keep the panel's input/output diagnostics independent of the optional floating counter through an explicit `MotionEngine.setPanelMetricsEnabled` switch driven by panel open/close.
+- Re-apply the configured EGL swap mode after `EGL_CONTEXT_LOST` recovery instead of hardcoding interval 0, so "Force VSync" is preserved.
+- Re-assert the overlay's "Show original" suspension hold after capture visibility and resize updates, so comparison no longer renders into a hidden surface.
+- Reconcile an open panel when the counter is changed externally, hide the target-FPS heading together with its grid in fixed-multiplier mode, keep identical switch-rollback protection on every failed apply, and give the draggable FPS counter a real tap action and accessible label.
+- Align the Windows source suite with Linux (three Java tests and ten Python guards were missing) and register the capture-prompt guard in both suites after updating it to the API 34+/37 contract.
+- Support non-ASCII checkout paths on Windows: relative wrapper classpath in `gradlew.bat`, relative `javac` source paths and UTF-8 Python I/O in the verification scripts, and `android.overridePathCheck=true` for this NDK-free app.
+- Make `:app:verifyBuildParity` work from non-ASCII Windows paths by staging legacy `aapt2` inputs in an ASCII temporary directory and passing relative paths to the Android JDK image builder, `javac`, `jar`, `d8`, `zipalign` and `apksigner`.
+- Untrack `gradle/gradle-daemon-jvm.properties`, which pinned a JDK 25 daemon toolchain against the documented JDK 17 baseline.
+- Correct the Android 14 (API 34) baseline across docs and the website, describe the two shipping Native/Performance modes instead of retired Quality/Balanced profiles, and refresh stale versions, broken links, CI artifact names and F-Droid draft metadata.
+- Add regressions for counter persistence, panel-metric independence, VSync restoration, comparison-hold re-assertion, target-label visibility, switch rollback and `app_release_version`/`versionName` parity.
+
+Validation: Linux and Windows source suites, Android unit tests, lint, build parity, signed release build and signing-certificate continuity are required. The renderer, shaders, capture resolution and motion-search quality are unchanged; no FPS, latency, thermal or power improvement is claimed. Real-device checks of the counter toggle across sessions, panel metrics with the counter off, comparison during app background/foreground, forced VSync after context loss and sustained load remain mandatory.
+
+
 ## 1.5.0 — in-game overlay redesign
 
 - Rebuild the in-game quick panel around live input FPS, generated output FPS, display refresh rate and an explicit waiting/live/original state.

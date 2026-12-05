@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 project=$(cd -- "$(dirname -- "$0")" && pwd)
+# Keep Python I/O UTF-8 so reports and captured subprocess output survive hosts
+# whose locale cannot represent a non-ASCII checkout path.
+export PYTHONUTF8=1
+export PYTHONIOENCODING=utf-8
 bash -n "$project/build.sh"
 python3 "$project/tools/verify_source.py"
 tmp=$(mktemp -d)
@@ -106,6 +110,7 @@ python3 "$project/tests/ArtifactGuardSmokeTest.py"
 python3 "$project/tests/M5_10HudStructureGuardSmokeTest.py"
 python3 "$project/tests/NativeCaptureDefaultSourceSmokeTest.py"
 python3 "$project/tests/FullDisplayCaptureSourceSmokeTest.py"
+python3 "$project/tests/Android13CapturePromptSourceSmokeTest.py"
 python3 "$project/tests/EdgeAwareFlowSmokeTest.py"
 python3 "$project/tests/SpatialFlowReconstructionSmokeTest.py"
 python3 "$project/tests/M5_12QualityArtifactAndBudgetSmokeTest.py"

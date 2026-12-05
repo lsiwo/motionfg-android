@@ -13,6 +13,12 @@ Repo: https://github.com/lsiwo/motionfg-android.git
 RequiresRoot: false
 # Draft: review the AccessibilityService disclosure and reproducible build before submission.
 Builds:
+  - versionName: 1.5.1
+    versionCode: 51
+    commit: v1.5.1
+    subdir: .
+    gradle:
+      - yes
   - versionName: 1.1.1
     versionCode: 28
     commit: v1.1.1

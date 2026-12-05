@@ -75,7 +75,7 @@
     <string name="shows_original_frames_immediately" formatted="false">"Shows original frames immediately"</string>
     <string name="frames_are_processed_on_this_device" formatted="false">"Frames are processed on this device"</string>
     <string name="quality" formatted="false">"Quality"</string>
-    <string name="app_release_version" translatable="false">1.5.0</string>
+    <string name="app_release_version" translatable="false">1.5.1</string>
     <string name="advanced_controls_hint">Input limits, VSync, HDR and diagnostics.</string>
     <string name="codec" formatted="false">"Codec "</string>
     <string name="the_encoder_did_not_return_mp4_data" formatted="false">"The encoder did not return MP4 data"</string>

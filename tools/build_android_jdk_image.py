@@ -17,6 +17,13 @@ import sys
 import zipfile
 from pathlib import Path
 
+# Keep diagnostics printable on hosts whose ANSI code page cannot encode the
+# checkout path; verify.ps1 sets the same mode through the environment.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
 
 def run_checked(command: list[str], *, cwd: Path | None = None) -> None:
     result = subprocess.run(command, cwd=cwd, text=True, capture_output=True, check=False)
@@ -130,6 +137,13 @@ def build_android_jdk_image(system_modules_jar: Path, javac: Path, output: Path)
         shutil.rmtree(work)
     (work / "classes").mkdir(parents=True)
     (work / "jmods").mkdir(parents=True)
+    # The Windows JDK launcher decodes command-line arguments with the ANSI code
+    # page, so absolute non-ASCII paths arrive as '?'. Run every subprocess from
+    # the output parent and pass only relative, ASCII path names.
+    work_arg = work.name
+    output_arg = output.name
+    staged_modules = work / "system-modules.jar"
+    shutil.copy2(system_modules_jar, staged_modules)
 
     packages = packages_in_jar(system_modules_jar)
     descriptor = work / "module-info.java"
@@ -140,10 +154,10 @@ def build_android_jdk_image(system_modules_jar: Path, javac: Path, output: Path)
     run_checked([
         str(javac_bin),
         "--system=none",
-        f"--patch-module=java.base={system_modules_jar}",
-        "-d", str(work / "classes"),
-        str(descriptor),
-    ])
+        f"--patch-module=java.base={work_arg}/system-modules.jar",
+        "-d", f"{work_arg}/classes",
+        f"{work_arg}/module-info.java",
+    ], cwd=output.parent)
     module_info_class = work / "classes" / "module-info.class"
     if not module_info_class.is_file():
         raise RuntimeError("javac did not produce module-info.class for Android core libraries")
@@ -162,16 +176,16 @@ def build_android_jdk_image(system_modules_jar: Path, javac: Path, output: Path)
         str(jmod_bin), "create",
         "--module-version", version,
         "--target-platform", target_platform,
-        "--class-path", str(module_jar),
-        str(jmod_file),
-    ])
+        "--class-path", f"{work_arg}/module.jar",
+        f"{work_arg}/jmods/java.base.jmod",
+    ], cwd=output.parent)
     run_checked([
         str(jlink_bin),
-        "--module-path", str(work / "jmods"),
+        "--module-path", f"{work_arg}/jmods",
         "--add-modules", "java.base",
-        "--output", str(output),
+        "--output", output_arg,
         "--disable-plugin", "system-modules",
-    ])
+    ], cwd=output.parent)
 
     target_lib = output / "lib"
     target_lib.mkdir(parents=True, exist_ok=True)

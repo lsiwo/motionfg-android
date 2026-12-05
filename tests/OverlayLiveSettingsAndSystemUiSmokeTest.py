@@ -57,6 +57,11 @@ require("performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)" in OVERLAY,
         "The quick panel must preserve an explicit notification-shade action")
 require("engine.setSuspended(comparing);" in OVERLAY,
         "Only explicit original-frame comparison may suspend rendering")
+require("void reassertComparisonSuspension()" in OVERLAY
+        and "if (comparing && engine != null) engine.setSuspended(true);" in OVERLAY,
+        "The overlay must re-assert its comparison hold after a service suspension change")
+require("overlay.reassertComparisonSuspension();" in SERVICE,
+        "Capture visibility/resize updates must not resume interpolation during original-frame comparison")
 require("main.postDelayed(inspectSystemUi, 90L);" in OVERLAY,
         "System UI window inspection must be debounced instead of running for every event")
 require("hasBlockingSystemUiWindow()" in OVERLAY and "AccessibilityWindowInfo.TYPE_SYSTEM" in OVERLAY,

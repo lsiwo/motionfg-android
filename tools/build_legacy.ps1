@@ -1,6 +1,10 @@
 # Native Windows port of build.sh, used only for Gradle/build.sh parity checks.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+# Keep Python diagnostics UTF-8 when the checkout path contains non-ASCII
+# characters that the host ANSI code page cannot represent.
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8'
 
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $Sdk = $env:ANDROID_HOME
@@ -44,14 +48,36 @@ function Resolve-CommandPath([string]$Name) {
     return $command.Source
 }
 
-function Invoke-Checked([string]$FilePath, [string[]]$Arguments) {
+function Invoke-Checked([string]$FilePath, [string[]]$Arguments, [string]$WorkingDirectory = $ProjectRoot) {
     Write-Host (('> ' + $FilePath + ' ' + ($Arguments -join ' '))) -ForegroundColor DarkGray
-    & $FilePath @Arguments
-    $code = $LASTEXITCODE
+    Push-Location -LiteralPath $WorkingDirectory
+    try {
+        & $FilePath @Arguments
+        $code = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
     if ($code -ne 0) {
         throw "Command failed with exit code ${code}: $FilePath"
     }
 }
+
+function Get-ProjectRelativePath([string]$Path) {
+    $full = [System.IO.Path]::GetFullPath($Path)
+    $base = [System.IO.Path]::GetFullPath($ProjectRoot)
+    if (-not $base.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
+        $base += [System.IO.Path]::DirectorySeparatorChar
+    }
+    if (-not $full.StartsWith($base, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $full
+    }
+    $baseUri = New-Object System.Uri($base)
+    $fullUri = New-Object System.Uri($full)
+    $relative = [System.Uri]::UnescapeDataString($baseUri.MakeRelativeUri($fullUri).ToString())
+    return $relative.Replace('\', '/')
+}
+
+$StageRoot = $null
 
 try {
     $Aapt2 = Join-Path $Tools 'aapt2.exe'
@@ -99,7 +125,19 @@ try {
     $ClassesDir = Join-Path $BuildRoot 'classes'
     $DexDir = Join-Path $BuildRoot 'dex'
 
-    Invoke-Checked -FilePath $Aapt2 -Arguments @('compile', '--dir', (Join-Path $ProjectRoot 'app/res'), '-o', $Compiled)
+    # aapt2 36.0.0 silently compiles zero resources when --dir points at a
+    # relative path, and the Windows launcher mangles absolute non-ASCII paths.
+    # Stage the resource inputs under an ASCII temporary directory and invoke
+    # aapt2 with plain relative names there.
+    $StageRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('motionfg-legacy-' + [guid]::NewGuid().ToString('N'))
+    $StageRes = Join-Path $StageRoot 'res'
+    $StageAssets = Join-Path $StageRoot 'assets'
+    $StageManifest = Join-Path $StageRoot 'AndroidManifest.xml'
+    New-Item -ItemType Directory -Path $StageRoot -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $ProjectRoot 'app/res') -Destination $StageRes -Recurse
+    Copy-Item -LiteralPath (Join-Path $ProjectRoot 'app/assets') -Destination $StageAssets -Recurse
+
+    Invoke-Checked -FilePath $Aapt2 -Arguments @('compile', '--dir', 'res', '-o', 'compiled.zip') -WorkingDirectory $StageRoot
 
     $ManifestText = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot 'app/AndroidManifest.xml'), [System.Text.Encoding]::UTF8)
     $ManifestMatch = [regex]::Match($ManifestText, '(?s)<manifest\b[^>]*>')
@@ -118,37 +156,42 @@ try {
     }
     $VersionCode = $VersionCodeMatch.Groups['value'].Value
     $VersionName = $VersionNameMatch.Groups['value'].Value
-    [System.IO.File]::WriteAllText($ManifestOutput, $ManifestText, $Utf8NoBom)
+    [System.IO.File]::WriteAllText($StageManifest, $ManifestText, $Utf8NoBom)
+    Copy-Item -LiteralPath $StageManifest -Destination $ManifestOutput -Force
 
     Invoke-Checked -FilePath $Aapt2 -Arguments @(
-        'link', '-I', $AndroidJar, '--manifest', $ManifestOutput,
-        '--java', $GeneratedJava, '-A', (Join-Path $ProjectRoot 'app/assets'),
+        'link', '-I', $AndroidJar, '--manifest', 'AndroidManifest.xml',
+        '--java', 'gen', '-A', 'assets',
         '--min-sdk-version', '34', '--target-sdk-version', '35',
         '--version-code', $VersionCode, '--version-name', $VersionName,
-        '-o', $ResourcesApk, $Compiled
-    )
+        '-o', 'resources.apk', 'compiled.zip'
+    ) -WorkingDirectory $StageRoot
+    Copy-Item -LiteralPath (Join-Path $StageRoot 'resources.apk') -Destination $ResourcesApk -Force
+    Copy-Item -Path (Join-Path $StageRoot 'gen/*') -Destination $GeneratedJava -Recurse -Force
 
     $SourceFiles = @(
         Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'app/java') -Filter '*.java' -File -Recurse
         Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'legacy/java') -Filter '*.java' -File -Recurse
         Get-ChildItem -LiteralPath $GeneratedJava -Filter '*.java' -File -Recurse
-    ) | Sort-Object -Property FullName | ForEach-Object { $_.FullName }
+    ) | Sort-Object -Property FullName | ForEach-Object { Get-ProjectRelativePath $_.FullName }
     if ($SourceFiles.Count -eq 0) { throw 'No Java source files were found for the legacy build.' }
     $AndroidJdkImage = Join-Path $BuildRoot 'android-jdk-image'
     $JdkImageBuilder = Join-Path $PSScriptRoot 'build_android_jdk_image.py'
     Invoke-Checked -FilePath $Python -Arguments @(
         $JdkImageBuilder, '--system-modules-jar', $SystemModulesJar,
-        '--javac', $Javac, '--output', $AndroidJdkImage
+        '--javac', $Javac, '--output', (Get-ProjectRelativePath $AndroidJdkImage)
     )
     $JavacArgs = @(
-        '-source', '11', '-target', '11', '--system', $AndroidJdkImage,
+        '-source', '11', '-target', '11', '--system', (Get-ProjectRelativePath $AndroidJdkImage),
         '-classpath', $AndroidJar, '-encoding', 'UTF-8', '-proc:none',
-        '-d', $ClassesDir
+        '-d', (Get-ProjectRelativePath $ClassesDir)
     ) + $SourceFiles
     Invoke-Checked -FilePath $Javac -Arguments $JavacArgs
 
-    Invoke-Checked -FilePath $Jar -Arguments @('-cf', $JavaJar, '-C', $ClassesDir, '.')
-    Invoke-Checked -FilePath $D8 -Arguments @('--release', '--min-api', '34', '--lib', $AndroidJar, '--output', $DexDir, $JavaJar)
+    Invoke-Checked -FilePath $Jar -Arguments @('-cf', (Get-ProjectRelativePath $JavaJar),
+        '-C', (Get-ProjectRelativePath $ClassesDir), '.')
+    Invoke-Checked -FilePath $D8 -Arguments @('--release', '--min-api', '34', '--lib', $AndroidJar,
+        '--output', (Get-ProjectRelativePath $DexDir), (Get-ProjectRelativePath $JavaJar))
 
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -187,11 +230,16 @@ try {
     }
     finally { $Archive.Dispose() }
 
-    Invoke-Checked -FilePath $Zipalign -Arguments @('4', $ResourcesApk, $AlignedApk)
+    Invoke-Checked -FilePath $Zipalign -Arguments @('4', (Get-ProjectRelativePath $ResourcesApk),
+        (Get-ProjectRelativePath $AlignedApk))
+    $KeyStoreArg = $KeyStore
+    if ([System.IO.Path]::GetFullPath($KeyStore).StartsWith($ProjectRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $KeyStoreArg = Get-ProjectRelativePath $KeyStore
+    }
     if (-not (Test-Path -LiteralPath $KeyStore)) {
         if (-not $env:MOTION_FG_KEYSTORE) { New-Item -ItemType Directory -Path (Split-Path -Parent $KeyStore) -Force | Out-Null }
         Invoke-Checked -FilePath $Keytool -Arguments @(
-            '-genkeypair', '-noprompt', '-storetype', 'PKCS12', '-keystore', $KeyStore,
+            '-genkeypair', '-noprompt', '-storetype', 'PKCS12', '-keystore', $KeyStoreArg,
             '-storepass:env', 'MOTION_FG_STORE_PASS', '-keypass:env', 'MOTION_FG_KEY_PASS', '-alias', $KeyAlias,
             '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
             '-dname', 'CN=Motion FG Local Build'
@@ -200,12 +248,12 @@ try {
     $SignedApk = Join-Path $OutDir ('.motionfg-' + [guid]::NewGuid().ToString('N') + '.apk')
     try {
         Invoke-Checked -FilePath $ApkSigner -Arguments @(
-            'sign', '--ks', $KeyStore, '--ks-key-alias', $KeyAlias,
+            'sign', '--ks', $KeyStoreArg, '--ks-key-alias', $KeyAlias,
             '--ks-pass', 'env:MOTION_FG_STORE_PASS', '--key-pass', 'env:MOTION_FG_KEY_PASS',
             '--debuggable-apk-permitted', 'false', '--v4-signing-enabled', 'false',
-            '--out', $SignedApk, $AlignedApk
+            '--out', (Get-ProjectRelativePath $SignedApk), (Get-ProjectRelativePath $AlignedApk)
         )
-        Invoke-Checked -FilePath $ApkSigner -Arguments @('verify', $SignedApk)
+        Invoke-Checked -FilePath $ApkSigner -Arguments @('verify', (Get-ProjectRelativePath $SignedApk))
         Move-Item -LiteralPath $SignedApk -Destination $OutputApk -Force
     }
     finally {
@@ -219,4 +267,9 @@ catch {
     Write-Host ($_.ToString()) -ForegroundColor Red
     Write-Host "Legacy build intermediate files (if created) remain in: $BuildRoot" -ForegroundColor Yellow
     throw
+}
+finally {
+    if (Test-Path -LiteralPath $StageRoot) {
+        Remove-Item -LiteralPath $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }

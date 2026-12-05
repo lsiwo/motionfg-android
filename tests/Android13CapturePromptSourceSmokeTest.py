@@ -14,7 +14,7 @@ checks = {
         "MediaProjectionConfig.createConfigForUserChoice()" in main,
     "Android 17 enables only app-window projection":
         "PROJECTION_SOURCE_DISPLAY, false" in main and
-        "PROJECTION_SOURCE_APP, true" in main and
+        "setSourceEnabled(appSource, true)" in main and
         "PROJECTION_SOURCE_APP_CONTENT, false" in main and
         "setInitiallySelectedSource(appSource)" in main,
     "Android 13 always uses the standard full-screen consent intent":
@@ -24,13 +24,13 @@ checks = {
     "Consent result retains the effective capture-scope contract":
         "putExtra(CaptureService.CAPTURE_SCOPE, captureScope)" in main,
     "Compose presents API-specific capture guidance without a dangerous full-display switch":
-        "Description(state.captureNote)" in compose and "captureScopeSelectable = false" in main,
+        "state.captureNote" in compose and "captureScopeSelectable = false" in main,
     "English resources explain the API 33 limitation and app selection":
         "Android 13 supports full-display capture only" in en and
         "choose a single app" in en and "Android 17" in en,
     "Russian resources explain the API 33 limitation and app selection":
         "Android 13 поддерживает только захват всего дисплея" in ru and
-        "выбрать одно приложение" in ru and "Android 17" in ru,
+        "Одно приложение" in ru and "Android 17" in ru,
     "Display-rate display note does not force a 60 Hz minimum":
         "DemoActivity.rateLimit(display).toInt().coerceAtLeast(15)" in main,
 }

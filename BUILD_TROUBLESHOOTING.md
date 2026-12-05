@@ -42,3 +42,27 @@ Do not rename an SDK platform folder manually. Legacy parity now resolves the
 platform using `AndroidVersion.ApiLevel` from its `source.properties`, so a
 valid API 37 install under `platforms/android-37.0` is accepted just like
 `platforms/android-37`.
+
+### Checkout path contains non-ASCII characters
+
+Symptoms on Windows: `Could not find or load main class org.gradle.wrapper.GradleWrapperMain`,
+`javac: error: Invalid filename: ...??????...`, or AGP refusing to configure with
+"Your project path contains non-ASCII characters".
+
+Cause: the Windows JDK launcher decodes command-line arguments with the ANSI code
+page (`sun.jnu.encoding`). When the system locale cannot represent the checkout
+path (for example a Cyrillic user folder under an English locale), every absolute
+path argument arrives as `?`.
+
+The repository already handles this:
+
+- `gradlew.bat` passes a project-relative wrapper classpath when it is invoked
+  from the project directory.
+- `tools/verify.ps1` passes project-relative source paths to `javac` and runs
+  Python in UTF-8 mode (`PYTHONUTF8`, `PYTHONIOENCODING`).
+- `gradle.properties` sets `android.overridePathCheck=true`. The app has no
+  NDK/native build step, so the AGP path guard is not needed here.
+
+If a fork still fails, move the checkout to an ASCII-only path such as
+`C:\dev\motionfg-android`, or enable the Windows "Beta: Use Unicode UTF-8 for
+worldwide language support" region setting.

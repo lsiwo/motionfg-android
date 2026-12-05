@@ -81,6 +81,11 @@ def fail(message: str) -> int:
 
 
 def main() -> int:
+    # Failure details contain runtime paths; keep them readable on consoles whose
+    # ANSI code page cannot represent a non-ASCII checkout directory.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     if not BASELINE_MANIFEST.is_file() or not PATCH_MANIFEST.is_file():
         return fail("M4.28 baseline or approved post-M4.28 patch manifest is missing")
     try:

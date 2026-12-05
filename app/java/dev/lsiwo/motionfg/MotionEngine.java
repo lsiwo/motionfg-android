@@ -98,7 +98,7 @@ final class MotionEngine {
     private long lastAdaptiveVsyncNs, lastPresentedSwapNs;
     private float capacity;
     private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
-    private boolean reportFps;
+    private boolean reportFps, panelMetrics;
     private boolean sourceOnlyFallback;
     private boolean lowLatency, vsyncEnabled, stageFree, swapIntervalFree, displayQueued, stageDirty, inputResizing;
     private int captureRevision;
@@ -807,13 +807,25 @@ final class MotionEngine {
     }
 
     private void configureMeter() {
-        reportFps = showFps;
+        // The in-game panel shows input/output/display diagnostics independently of
+        // the optional floating counter, so an open panel keeps the 1 Hz meter alive.
+        reportFps = showFps || panelMetrics;
         if (!reportFps && statsStart != 0) {
             handler.removeCallbacks(meter);
             statsStart = 0;
             inputFrames = outputFrames = 0;
             if (gpu != null) gpu.takeCompletedRenderFrames();
         }
+    }
+
+    /** Enable panel diagnostics while the in-game quick settings window is open. */
+    void setPanelMetricsEnabled(boolean enabled) {
+        if (closed) return;
+        enqueue(() -> {
+            if (panelMetrics == enabled) return;
+            panelMetrics = enabled;
+            configureMeter();
+        });
     }
 
     private void reportRates() {
@@ -1339,8 +1351,9 @@ final class MotionEngine {
                     capacity = restoreCapacity;
                     updateDisplayPeriod(requestedRefreshRate);
                     pacer.setAdaptive(adaptive, effectiveTargetFps());
-                    swapIntervalFree = gpu.egl.swapInterval(0);
-                    stageFree = !swapIntervalFree;
+                    // Re-apply the user's VSync choice; a fresh context must not silently
+                    // drop back to interval 0 while "Force VSync" is still enabled.
+                    updateSwapMode();
                     refreshHint();
                 } catch (GlContext.EglException surfaceError) {
                     if (!surfaceError.isSurfaceLost()) throw surfaceError;

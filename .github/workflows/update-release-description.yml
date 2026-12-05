@@ -1,12 +1,14 @@
 name: Update published release description
 
 on:
-  push:
-    branches: ["main"]
-    paths:
-      - "release-notes/v1.1.1.ru.md"
-      - "release-notes/v1.1.1.en.md"
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without the leading v (for example 1.5.1)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -19,28 +21,53 @@ jobs:
       - name: Check out release notes
         uses: actions/checkout@v7
 
-      - name: Compose bilingual release description
+      - name: Determine release version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          set -euo pipefail
+          if [[ -n "${INPUT_VERSION:-}" ]]; then
+            VERSION="${INPUT_VERSION#v}"
+          elif [[ -n "${RELEASE_TAG:-}" ]]; then
+            VERSION="${RELEASE_TAG#v}"
+          else
+            VERSION="$(ls -1 release-notes/v*.en.md \
+              | sed -E 's#.*/v(.*)\.en\.md#\1#' | sort -V | tail -n1)"
+          fi
+          test -n "$VERSION"
+          test -s "release-notes/v${VERSION}.en.md"
+          test -s "release-notes/v${VERSION}.ru.md"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Compose bilingual release description
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
           {
-            printf '# Motion FG 1.1.1\n\n'
-            cat release-notes/v1.1.1.en.md
-            printf '\n---\n\n'
-            cat release-notes/v1.1.1.ru.md
-          } > /tmp/release-notes-v1.1.1.md
+            printf '# Motion FG %s\n\n## English\n\n' "$VERSION"
+            cat "release-notes/v${VERSION}.en.md"
+            printf '\n---\n\n## Русский\n\n'
+            cat "release-notes/v${VERSION}.ru.md"
+          } > "/tmp/release-notes-v${VERSION}.md"
 
       - name: Update GitHub Release description
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release edit v1.1.1 --notes-file /tmp/release-notes-v1.1.1.md
+          set -euo pipefail
+          gh release edit "v${VERSION}" --notes-file "/tmp/release-notes-v${VERSION}.md"
 
       - name: Verify published description
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release view v1.1.1 --json body --jq .body > /tmp/release-body.md
-          grep -Fq 'Intermediate frame generation for Android games and videos' /tmp/release-body.md
-          grep -Fq 'Known limitations' /tmp/release-body.md
-          grep -Fq 'Генерация промежуточных кадров для Android-игр и видео' /tmp/release-body.md
-          grep -Fq 'Известные ограничения' /tmp/release-body.md
-          echo 'Bilingual release v1.1.1 description updated and verified.'
+          set -euo pipefail
+          gh release view "v${VERSION}" --json body --jq .body > /tmp/release-body.md
+          grep -Fq "## English" /tmp/release-body.md
+          grep -Fq "## Русский" /tmp/release-body.md
+          echo "Bilingual release v${VERSION} description updated and verified."

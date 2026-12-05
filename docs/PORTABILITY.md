@@ -2,7 +2,7 @@
 
 ## Supported baseline
 
-- Android 13 (API 33) or newer (`minSdk = 33`).
+- Android 14 (API 34) or newer (`minSdk = 34`).
 - OpenGL ES 3.0 or newer, including a working external-image sampling path.
 - A device GPU/driver capable of allocating the renderer's EGL, texture and framebuffer resources.
 - Android Accessibility overlays and MediaProjection support.
@@ -11,19 +11,19 @@ The application does not use a vendor/SoC whitelist or a pre-capture hardware ga
 
 ## Android-version differences
 
-- Android 13 (API 33): uses the standard MediaProjection consent flow. Depending on the OS build, capture may cover the full display rather than a single selected app.
-- Android 14 (API 34) and newer: uses the system user-choice capture picker when available. A new MediaProjection consent is requested for each session.
-- Android 13 and newer: the app-language selector uses the platform per-app language API.
+- Android 14 (API 34) and newer: uses the system user-choice capture picker. A new MediaProjection consent is requested for each session.
+- Android 17 (API 37) and newer: the public source filter restricts that picker to a single application, so Motion FG's own presentation layer cannot be captured back into the input.
+- Android 13 and newer: the app-language selector uses the platform per-app language API (the supported runtime baseline is Android 14+).
 - Android 14 and newer: MediaProjection foreground-service permission and consent timing rules are enforced by the OS; the app declares the corresponding service type and permission.
 - HDR output is capability-dependent. If the requested EGL color space is unavailable, the renderer falls back to a supported output mode or SDR.
 
 ## Build
 
-The Gradle build uses JDK 17+, Android SDK Platform 37 and Android Build Tools 36.0.0. `compileSdk` does not raise the runtime minimum; the minimum installable API remains 33. See [`BUILDING.ru.md`](../BUILDING.ru.md) for Windows and Linux build commands.
+The Gradle build uses JDK 17+, Android SDK Platform 37 and Android Build Tools 36.0.0. `compileSdk` does not raise the runtime minimum; the minimum installable API remains 34. See [`BUILDING.ru.md`](../BUILDING.ru.md) for Windows and Linux build commands.
 
 ## Important limitations
 
-"Universal" cannot mean every Android phone: GLES 3.0, compatible external-image sampling, sufficient texture limits, and working EGL drivers are required by this GPU renderer. Vendor firmware can restrict accessibility overlays or screen capture. Test on Android 13 and newer devices and across GPU families before calling a build production-ready.
+"Universal" cannot mean every Android phone: GLES 3.0, compatible external-image sampling, sufficient texture limits, and working EGL drivers are required by this GPU renderer. Vendor firmware can restrict accessibility overlays or screen capture. Test on Android 14 and newer devices and across GPU families before calling a build production-ready.
 
 ## Graphics backend
 

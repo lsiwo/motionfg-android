@@ -24,6 +24,11 @@ function Invoke-Checked([string]$FilePath, [string[]]$Arguments) {
 }
 
 try {
+    # Keep Python I/O UTF-8 even when the host ANSI code page cannot represent the
+    # checkout path (for example a Cyrillic Windows user folder).
+    $env:PYTHONUTF8 = '1'
+    $env:PYTHONIOENCODING = 'utf-8'
+
     $pythonCommand = Get-Command 'python' -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($null -ne $pythonCommand -and -not [string]::IsNullOrWhiteSpace($pythonCommand.Source)) {
         $PythonPath = $pythonCommand.Source
@@ -40,7 +45,12 @@ try {
     $Classes = Join-Path $TempRoot 'classes'
     New-Item -ItemType Directory -Path $Classes -Force | Out-Null
 
-    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @((Join-Path $ProjectRoot 'tools/verify_source.py')))
+    # Pass project-relative paths to the JDK tools. On Windows the java/javac
+    # launcher decodes command-line arguments with the ANSI code page
+    # (sun.jnu.encoding), so an absolute checkout path containing non-ASCII
+    # characters (for example a Cyrillic user folder) arrives as '?' and javac
+    # rejects it with "Invalid filename". Relative paths stay ASCII-safe.
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/verify_source.py'))
 
     $JavaSources = @(
         'app/java/dev/lsiwo/motionfg/GenerationLimits.java',
@@ -101,8 +111,10 @@ try {
         'tests/AdaptiveFramePacerJitterTest.java',
         'tests/CaptureGeometrySmokeTest.java',
         'tests/GenerationModePolicySmokeTest.java',
-        'tests/DeviceRenderBudgetSmokeTest.java'
-    ) | ForEach-Object { Join-Path $ProjectRoot $_ }
+        'tests/DeviceRenderBudgetSmokeTest.java',
+        'tests/DeviceRenderBudgetMatrixSmokeTest.java',
+        'tests/FramePacerMotionDemandSmokeTest.java'
+    )
     foreach ($source in $JavaSources) {
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
             throw "Required Java test source is missing: $source"
@@ -138,7 +150,10 @@ try {
         'GlFramebufferStateSmokeTest',
         'GlTextureStateSmokeTest',
         'GlProgramStateSmokeTest',
-        'GlUniformStateSmokeTest'
+        'GlUniformStateSmokeTest',
+        'GlTextureAllocationLifecycleSmokeTest',
+        'FramePacerMotionDemandSmokeTest',
+        'DeviceRenderBudgetMatrixSmokeTest'
     )
     foreach ($test in $JavaTests) {
         Invoke-Checked -FilePath $JavaPath -Arguments @('-cp', $Classes, ('dev.lsiwo.motionfg.' + $test))
@@ -152,16 +167,25 @@ try {
         'M5_10HudStructureGuardSmokeTest.py',
         'NativeCaptureDefaultSourceSmokeTest.py',
         'FullDisplayCaptureSourceSmokeTest.py',
+        'Android13CapturePromptSourceSmokeTest.py',
 
         'EdgeAwareFlowSmokeTest.py',
+        'SpatialFlowReconstructionSmokeTest.py',
+        'M5_12QualityArtifactAndBudgetSmokeTest.py',
+        'MotionVectorEncodingFallbackSmokeTest.py',
+        'QualityProfileResolutionSmokeTest.py',
+        'AdaptiveGridPreallocationSourceSmokeTest.py',
+        'ProcessingModeNoReallocationSourceSmokeTest.py',
         'M2_9_SceneMotionGuardsSmokeTest.py',
         'GpuCompletionAdaptiveSourceSmokeTest.py',
         'RenderFenceSchedulingSourceSmokeTest.py',
         'ThermalStatusLifecycleSourceSmokeTest.py',
+        'PerformanceHintSessionSourceSmokeTest.py',
         'AdaptiveBudgetIntegrationSourceSmokeTest.py',
         'RenderPipelineProfilerSourceSmokeTest.py',
         'SwapBackpressurePolicySourceSmokeTest.py',
         'VsyncControlSourceSmokeTest.py',
+        'AdaptiveVsyncPacingSourceSmokeTest.py',
         'M4_25ProfilerHeartbeatSourceSmokeTest.py',
         'M4_25RuntimeDeltaSmokeTest.py',
         'RenderProfileComparisonToolSmokeTest.py',
@@ -212,6 +236,7 @@ try {
         'LiveModeUiGuardSmokeTest.py',
         'GenerationLimitSmokeTest.py',
         'CaptureLatencyPathSourceSmokeTest.py',
+        'M5_18DeviceAdaptiveAndLatencySmokeTest.py',
         'OverlayLiveSettingsAndSystemUiSmokeTest.py',
         'ThemeModeSourceSmokeTest.py',
         'InterfaceRedesignSourceSmokeTest.py',
@@ -232,7 +257,7 @@ try {
         'BuildParityClassRootSmokeTest.py'
     )
     foreach ($test in $PythonTests) {
-        Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @((Join-Path $ProjectRoot ('tests/' + $test))))
+        Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @(Join-Path 'tests' $test))
     }
 
     Write-Host 'Motion FG source verification passed (Windows native).' -ForegroundColor Green

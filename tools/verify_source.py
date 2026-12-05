@@ -240,8 +240,8 @@ if "outputFrames += completedRenders;" not in engine or "takeCompletedRenderFram
     fail("Output FPS must count GPU-completed frames, including staged generation")
 if "GL_WAIT_FAILED" not in glvideo or "glFinish();" not in glvideo or "pollCompletedRenderFrames()" not in glvideo:
     fail("GPU fence failures must have a safe completion fallback and completion polling")
-if "egl.swapInterval(0)" not in engine:
-    fail("The renderer does not request a non-blocking EGL swap interval")
+if "gpu.egl.swapInterval(vsyncEnabled ? 1 : 0)" not in engine:
+    fail("The renderer does not request the configured EGL swap interval")
 if "AdaptiveBudgetPolicy.activeTargetFps(targetFps, currentDisplayRefreshFps(), capacity)" not in engine:
     fail("Adaptive scheduler cadence is not bounded by the active display mode")
 if "AdaptiveBudgetPolicy.hintFps(targetFps, capacity)" not in engine:
@@ -559,7 +559,7 @@ if "sourceCompatibility = JavaVersion.VERSION_11" not in gradle_build or "target
     fail("Gradle Java source and bytecode targets must remain aligned to JVM 11")
 if "'-source', '11', '-target', '11'" not in legacy_windows:
     fail("Windows legacy parity compiler must target JVM 11 like the Gradle Java compiler")
-if "'--system', $AndroidJdkImage" not in legacy_windows or "'-classpath', $AndroidJar" not in legacy_windows:
+if "'--system', (Get-ProjectRelativePath $AndroidJdkImage)" not in legacy_windows or "'-classpath', $AndroidJar" not in legacy_windows:
     fail("Windows legacy parity compiler must use the Android JDK system image and android.jar classpath")
 if "javac -source 11 -target 11 --system" not in legacy_unix or '"$ECJ_JAR" -11 ' not in legacy_unix:
     fail("Unix/ECJ legacy parity compiler must target JVM 11 and use the Android JDK system image")

@@ -328,7 +328,10 @@ public final class CaptureService extends Service {
                 }
                 engine.setSuspended(!visible);
                 MotionOverlay overlay = MotionOverlay.getActive();
-                if (overlayShown && overlay != null) overlay.updateCaptureSize(size);
+                if (overlayShown && overlay != null) {
+                    overlay.updateCaptureSize(size);
+                    overlay.reassertComparisonSuspension();
+                }
             } catch (RuntimeException error) {
                 Log.e("MotionFG", "Cannot attach virtual display", error);
                 stopWithMessage(AppText.get(R.string.android_could_not_create_the_capture_display_select_the_app_again));
@@ -371,6 +374,7 @@ public final class CaptureService extends Service {
                 .putBoolean(RenderSettings.ADAPTIVE, changed.adaptive)
                 .putInt(RenderSettings.TARGET_FPS, changed.targetFps)
                 .putBoolean(RenderSettings.VSYNC, changed.vsync)
+                .putBoolean(COUNTER, changed.counter)
                 .putBoolean(RenderSettings.EXPERIMENTAL_ENGINE, changed.experimentalEngine).apply();
         if (resourceChange) {
             changed = new RenderSettings(changed.fps, changed.factor, changed.motion, settings.hdr, changed.counter, changed.profile,
@@ -423,6 +427,10 @@ public final class CaptureService extends Service {
                 overlay.hide();
                 overlayShown = false;
             }
+            // "Show original" owns suspension while it is active. A captured-content
+            // visibility round-trip must not resume interpolation into the hidden
+            // comparison surface, so re-assert the overlay's hold after our own update.
+            overlay.reassertComparisonSuspension();
         } catch (RuntimeException error) {
             Log.e("MotionFG", "Cannot show overlay", error);
             stopWithMessage(AppText.get(R.string.the_system_did_not_allow_the_overlay));

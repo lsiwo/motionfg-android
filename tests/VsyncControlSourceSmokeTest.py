@@ -24,6 +24,10 @@ require("gpu.egl.swapInterval(vsyncEnabled ? 1 : 0)" in ENGINE, "engine requests
 require("(!vsyncEnabled && !swapIntervalFree)" in ENGINE, "interval-zero fallback respects explicit VSync-on")
 require("if (vsyncChanged && gpu != null && window != null)" in ENGINE, "live switch updates EGL")
 require("putBoolean(RenderSettings.VSYNC, changed.vsync)" in SERVICE, "service persists VSync")
+require("putBoolean(COUNTER, changed.counter)" in SERVICE,
+        "service persists the in-game FPS-counter choice for the next session")
+require("updateSwapMode();" in ENGINE.split("private boolean recoverEglContext(", 1)[1],
+        "EGL context recovery must re-apply the configured VSync swap interval")
 require("profile.vsync, this::selectVsync" in OVERLAY, "in-game VSync switch")
 require("state.vsync" in COMPOSE and "RenderSettings.VSYNC" in COMPOSE, "main VSync switch")
 require("vsync = settings.vsync" in MAIN, "main UI state binding")
