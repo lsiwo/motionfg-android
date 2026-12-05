@@ -1,14 +1,19 @@
 # Статус Motion FG
 
-## Версия 1.5.1 — подготовлена к публикации
+## Версия 1.5.1 — опубликована 5 декабря 2026 года
 
-Исходники обновлены до **Motion FG 1.5.1** (`versionCode` 51). Релиз ещё не опубликован: ссылка на APK, его SHA-256 и размер будут добавлены сюда после успешного CI и публикации тега `v1.5.1`.
+Стабильный релиз **Motion FG 1.5.1** опубликован: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.5.1>
 
+- APK: <https://github.com/lsiwo/motionfg-android/releases/download/v1.5.1/MotionFG-Android-1.5.1.apk>
+- SHA-256 APK: `fe43b07d285c42937b17826ed89798934c7b2a1370249e6fb750ebb4bf95e605`.
+- Размер APK: 23 344 967 байт.
 - Версия приложения: `1.5.1`; `versionCode`: 51.
-- Заметки о выпуске: [русские](release-notes/v1.5.1.ru.md) · [English](release-notes/v1.5.1.en.md).
+- Исходный код тега: <https://github.com/lsiwo/motionfg-android/commit/46f696c00fee3d6692fc845760e2ca668d3d0a4b>.
+- GitHub Actions: <https://github.com/lsiwo/motionfg-android/actions/runs/47516548072>.
+- Linux и Windows source suite, Android tests, lint, build parity и signed release build завершились успешно.
+- Проверка подписи APK и непрерывности сертификата с опубликованной v1.3.0 прошла.
 - Минимальная ОС: Android 14 (API 34); графический API: OpenGL ES 3.0. Root и Magisk не требуются.
-- Локально проверено на Windows: полный исходный набор `tools/verify.ps1`, `:app:test`, `:app:lintDebug`, `:app:verifyBuildParity`, сборка `:app:assembleDebug`, контроль SHA-256 runtime-файлов.
-- Обязательно перед публикацией: Linux/Windows CI, Android unit-тесты, lint, build parity, подписанный release APK и совпадение сертификата с опубликованной v1.3.0.
+- Заметки о выпуске: [русские](release-notes/v1.5.1.ru.md) · [English](release-notes/v1.5.1.en.md).
 
 ### Что изменилось в 1.5.1
 
