@@ -96,6 +96,26 @@ MediaProjection path может только эвристически оцени
 
 Сначала зафиксировать текущий масштаб/формат и качество linear sample. Затем проверять отдельные spatial filters против reference. Только после этого вводить temporal accumulation с reprojection validity. Sharpening ≠ Super Resolution. Upscaling после full-resolution capture не снижает render cost исходной игры.
 
+## 4.1 Confidence calibration gate
+
+Текущий confidence = texture factor × best/second-best separation — это эвристический score, не вероятность корректного движения. Его нельзя напрямую трактовать как процент достоверности или использовать как универсальный порог без проверки.
+
+Golden benchmark теперь сохраняет для каждого flow tile:
+- координаты центра и оценку dx/dy;
+- confidence;
+- best matching cost и second-best matching cost.
+
+Для сцен с известным глобальным преобразованием (translation, rotation, scale) benchmark вычисляет EPE и группирует результаты в пять confidence bins. В каждом bin записываются количество тайлов, mean EPE и средние matching costs. Граничные тайлы и пиксели вне аналитически валидной области исключаются.
+
+Критерии анализа:
+1. Рост confidence должен в среднем соответствовать снижению EPE, но это проверяется на разных типах сцен, а не предполагается.
+2. Отдельно искать high-confidence / high-EPE ошибки — это наиболее опасные ложноположительные оценки.
+3. Пустые bins означают недостаточное покрытие, а не идеальную точность.
+4. Не калибровать пороги по synthetic suite единолично; после него нужны реальные записи с ручной/синтетической ground truth и разные GPU/разрешения.
+5. Изменять формулу confidence или consistency только отдельным экспериментальным candidate и сравнивать качество реконструкции, fallback rate и latency.
+
+До закрытия этого gate production GLES confidence policy не меняется.
+
 ## 5. Профили и множители
 
 - Original / Bypass: гарантированный genuine source output.
