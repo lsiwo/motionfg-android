@@ -1,5 +1,13 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v0.2
+
+- Pinned Streamline SDK v2.14.16 to full commit 625db07d4bca5abc67d781c42af7e7fb0761f1b6; recorded guide and header blob IDs and the source license notes.
+- Added exact DLSS-RR input resource names, formats, depth/MV and transparency requirements from the v2.14.16 guide.
+- Expanded FG UI/HUD composition, resource lifetime, generated-frame multiplier mapping and VSync capability notes from the v2.14.16 guide/header.
+- Clarified Reflex Low Latency versus cross-vendor PCL Stats.
+- Added DLSS 5 to the main reverse-engineering dossier as a separate rendering stage.
+
 ## 2026-12-06 — v0.1
 - Created required docs/research/dlss/ structure per MotionFG AI Agent ТЗ v1.2, section K1.6.
 - Added source register with NVIDIA Streamline v2.14.16, NVIDIA ADLR DLSS 5, NVIDIA DLSS product page, Android MediaProjection/Android 14 and ONNX Runtime QNN references.
