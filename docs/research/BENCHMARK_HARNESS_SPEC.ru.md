@@ -1,0 +1,112 @@
+# Reproducible Benchmark Harness — спецификация
+
+Версия: 0.1  
+Дата: 6 декабря 2026 года  
+Статус: specification готова; runnable capture/metric harness ещё не реализован
+
+## 1. Цель
+
+Создать фиксированный benchmark suite, где GLES baseline, будущий ML backend и альтернативные reconstruction passes получают одинаковые входные кадры и timestamps. Не допускать субъективного сравнения разных сцен, разных фаз и разных thermal conditions.
+
+Текущие ReferenceMotionSolver tests — полезные deterministic unit tests для статичного кадра, integer/subpixel translation, low-texture confidence, search bound, padded stride и invalid buffers. Они не заменяют end-to-end golden-frame suite и не покрывают полный список сцен из ТЗ.
+
+## 2. Dataset manifest
+
+Для каждого sequence сохранять:
+- immutable sequence ID и version;
+- width/height, color format/transfer, source timestamps;
+- frame IDs и expected capture cadence;
+- scene type and transform ground truth;
+- expected reference intermediate frames per phase;
+- motion/depth/UI masks, если они доступны от синтетического renderer;
+- generator version, random seed и SHA-256 всех inputs/references.
+
+Не использовать персональные screenshots как общественный golden dataset. Если пользователь предоставляет captures для частного теста, по умолчанию не включать их в репозиторий.
+
+## 3. Synthetic scene coverage
+
+Обязательные группы:
+1. Static: solid, gradient, checkerboard, fine lines, text-like edges.
+2. Translation: horizontal, vertical, diagonal, integer and subpixel.
+3. Camera: pan, rotation, zoom/scale, perspective-like transform.
+4. Layered scene: foreground object over static background, crossing objects, disocclusion.
+5. UI: thin glyphs, scrolling text, static HUD over motion, animated HUD, transparent overlay.
+6. Complex image: alpha particles, smoke/glass-like patterns, motion blur and specular-like highlights.
+7. Temporal anomalies: flash, exposure step, hard scene cut, repeated frame, dropped frame, invalid timestamp, variable intervals, long pause.
+8. Geometry/output: odd dimensions, crop/rotation, resize, HDR/SDR.
+
+Каждая сцена должна содержать known ground-truth transform, а не только два image files без ожидаемого движения.
+
+## 4. Quality metrics
+
+Обязательные:
+- PSNR and SSIM per phase against true intermediate frame;
+- temporal warping error / temporal consistency;
+- edge displacement and double-edge count;
+- HUD/text edge preservation/readability metric;
+- occlusion/disocclusion invalid-region error;
+- color error in linear working space;
+- output cadence interval error.
+
+LPIPS допустим как optional metric только при фиксированной версии модели/runtime и documented license. Ни один порог не назначать задним числом после просмотра результатов. Thresholds устанавливаются на baseline distribution и versioned.
+
+## 5. Performance metrics
+
+Для каждого режима и sequence:
+- source/input FPS, capture FPS, generated unique FPS, output FPS, display Hz;
+- capture-to-present latency p50/p95/p99;
+- CPU/GPU duration по stages p50/p95/p99;
+- queue wait, missed deadlines, dropped/replaced source frames;
+- generated/fallback/duplicate/repeated share;
+- memory peak and resource recreation count;
+- thermal status before/after warm-up and sustained run;
+- power/battery observation where publicly measurable.
+
+Считать отдельно cold start/warm-up, warm steady state and long sustained state. Один средний FPS не является acceptance metric.
+
+## 6. Benchmark run protocol
+
+1. Freeze commit, model SHA, shader/settings profile and dataset version.
+2. Record device/GPU/driver/OS, display mode, resolution and thermal state.
+3. Warm-up as a separate phase; don't blend warm-up frames into steady-state metrics.
+4. Run exactly the same timestamped frame pairs for every candidate.
+5. Repeat enough times to compute p50/p95/p99 and variance.
+6. Collect stage timings without synchronous GPU readback in the hot path.
+7. Verify generated output timestamps and count unique synthetic frames.
+8. Run at least 30-minute sustained capture on release candidate hardware.
+9. Publish raw aggregate metrics, scripts, hashes and conditions; never publish private screen content or credentials.
+
+## 7. A/B experiment matrix
+
+- MotionFG 1.5.2 baseline vs candidate;
+- Original/Bypass vs Performance vs Native;
+- bidirectional flow enabled/disabled only in a test harness, not production;
+- confidence/occlusion variants with same frames;
+- 2×, then 3× and 4× separately;
+- SDR/HDR and UI/no-UI;
+- cold vs warm and room-temperature vs thermally saturated device;
+- GLES vs Vulkan only after a functional Vulkan path exists.
+
+## 8. Gate for future algorithm changes
+
+A candidate may replace baseline only if:
+- it improves a predeclared quality/performance objective;
+- regression scenes are no worse beyond the agreed tolerance;
+- p95/p99 latency and deadline misses remain acceptable;
+- memory/thermal/power effects are measured;
+- fallback remains safe;
+- results reproduce on Adreno and at least one other GPU family before broad compatibility claims.
+
+## 9. Implementation work still required
+
+- deterministic synthetic scene/frame generator;
+- manifest/schema validator and input hash checks;
+- reference intermediate-frame generator;
+- output ingest for GLES/ML backends;
+- metric evaluator with versioned thresholds;
+- performance log parser and percentile report;
+- comparison report and artifacts;
+- CI smoke test for deterministic CPU cases;
+- physical-device capture harness for Adreno/Mali.
+
+До реализации этих частей Gate 0A остаётся открытым. Настоящий документ — план, а не заявление о наличии работающего end-to-end benchmark harness.
