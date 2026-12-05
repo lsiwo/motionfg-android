@@ -14,6 +14,7 @@ public final class AdaptiveFramePacerSmokeTest {
         assertCadence(60, 60);
         verifyStallHold();
         verifyContentClockPausesWhileWaitingForSource();
+        verifyStalePendingPairIsPromotedToSourceFrame();
         verifyLowLatencyPhaseOrder();
         verifyContinuousPhasePrecision();
         verifySixTimesCap();
@@ -160,6 +161,29 @@ public final class AdaptiveFramePacerSmokeTest {
                 || pacer.holdFrame || pacer.target != nextSlot
                 || Math.abs(pacer.time - 0.25f) > 0.03f) {
             throw new AssertionError("The fresh source pair must produce its first 0.25 interpolation phase");
+        }
+        pacer.presented();
+    }
+
+    private static void verifyStalePendingPairIsPromotedToSourceFrame() {
+        FramePacer pacer = new FramePacer(0);
+        pacer.setAdaptive(true, 120);
+        pacer.setLowLatency(false);
+        long first = 11_000_000_000L;
+        pacer.submit(0, first, first);
+        if (!pacer.advanceFree(first, 4)) throw new AssertionError("Initial adaptive frame missing");
+        pacer.presented();
+
+        long nextSource = first + SECOND / 30;
+        long arrival = nextSource + 1_000_000L;
+        pacer.submit(1, nextSource, arrival);
+        long delayedTick = arrival + 26_000_000L;
+        if (!pacer.advanceFree(delayedTick, 4)) {
+            throw new AssertionError("Stale adaptive source must remain presentable");
+        }
+        if (!pacer.holdFrame || pacer.startPair || pacer.target != 1
+                || Math.abs(pacer.time - 1f) > 1.0e-6f) {
+            throw new AssertionError("Stale adaptive pair must promote the genuine frame without synthesis");
         }
         pacer.presented();
     }
