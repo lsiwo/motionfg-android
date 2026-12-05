@@ -21,6 +21,16 @@ CONFIRMED: NVIDIA product page states up to five generated frames per rendered f
 
 CONFIRMED: DLSS 4.5 announcement introduced Dynamic MFG [S08]. Supported multiplier depends on hardware, display, driver and integration state. Do not infer universal multiplier availability.
 
+## Exact v2.14.16 integration details
+
+- The guide defines Final Color as intercepted automatically through the Streamline swapchain API; Depth and Motion Vectors are tagged renderer inputs.
+- HUD-less buffer must contain the full viewable scene without HUD/UI, and must match the backbuffer color space and post-processing. UI can be supplied as single-channel UI Alpha (preferred for performance) or UI Color+Alpha. If both are tagged, UI Alpha is used. UI color must be premultiplied; the documented composition is FinalColor = UI + (1 - UIAlpha) × Hudless.
+- Tagged resources are consumed at Present. Start with eValidUntilPresent and shorten lifecycle only when resource content/lifetime requires it; dynamic-resolution resources need explicit extents. Invalid/stale tags should be nulled while loading, paused or in menus.
+- Optional bidirectional distortion field is for strong post-process distortion; when used, MVs/depth are undistorted while FinalColor is distorted. It is not a universal required input.
+- The v2.14.16 header documents generated-frame count mapping: 2× multiplier = 1 generated frame, 3× = 2, 4× = 3. The requested count cannot exceed DLSSGState.numFramesToGenerateMax. Query state/capabilities rather than assuming a multiplier.
+- The same header exposes Dynamic mode, actual presentation counts and VSync support state. The guide requires checking VSync support before exposing a VSync control.
+- The Streamline guide's Windows FG integration requires Windows 10 20H1+ and Hardware-accelerated GPU Scheduling. It intercepts/coordinates the present path. These requirements confirm that this Windows integration cannot simply be embedded in Android MediaProjection.
+
 ## Presentation and latency
 FG is not merely an image-space interpolation shader. It participates in frame pacing/present scheduling. Streamline Windows FG integration has explicit Windows/HWS and swapchain requirements [S04]. Those requirements are not directly portable to Android MediaProjection.
 
