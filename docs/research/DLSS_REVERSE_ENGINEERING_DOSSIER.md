@@ -252,3 +252,20 @@ The guide separates Reflex Low Latency (hardware/vendor/driver-dependent) from P
 - NVIDIA DLSS product overview: https://developer.nvidia.com/rtx/dlss
 
 **Evidence status:** these are CONFIRMED public integration/product contracts. They do not reveal proprietary internal model architecture. No RTX black-box result has been added.
+## 14. MotionFG experimental reconstruction: HUD and image-space limits
+
+A source audit found that the stable `interpolate.frag` already contains a screen-space HUD guard, while the initial experimental `engine_reconstruct.frag` only used flow consistency and warped-colour agreement. This matters because Android MediaProjection receives a composited image: world pixels and UI pixels are already merged, and the capture path does not provide NVIDIA-style HUD-less colour or an independent UI resource.
+
+The research branch now carries a conservative image-space guard into the experimental shader. Performance samples four cardinal neighbours; Native adds the four diagonal neighbours and a Sobel-like persistent translucent-edge test. Dynamic-looking UI is taken from the nearer genuine capture instead of averaging two different glyph states. Fixed screen-space pixels can remain at their original coordinate while the scene moves.
+
+This is not equivalent to NVIDIA's HUD-less/UI resource contract, does not identify all UI correctly, and cannot guarantee perfect handling of animated world objects or HUD. It is a heuristic fallback intended to reduce ghost glyphs without requiring root or game-engine integration.
+
+The CPU reference reconstruction is incomplete relative to the production shader: it does not yet mirror screen-space HUD protection, the shader's photometric disagreement gating, or the full SDR/PQ transfer functions. Treat CPU tests as checks of vector sign, interpolation geometry and fallback semantics—not as a complete shader golden reference.
+
+Next validation should use paired synthetic SDR/PQ sequences with exact ground truth and report:
+- world-region reconstruction error;
+- HUD glyph edge/character error and ghosting;
+- false-positive HUD classifications on animated world elements;
+- GPU stage cost and p95/p99 presentation interval for Performance and Native.
+
+No quality gain or performance gain is claimed until GPU shader execution and device captures are measured.
