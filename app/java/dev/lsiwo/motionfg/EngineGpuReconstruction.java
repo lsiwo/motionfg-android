@@ -111,7 +111,8 @@ final class EngineGpuReconstruction implements AutoCloseable {
     int build(int frameA, int frameB, int forwardFlow, int backwardFlow,
             int consistencyMaskA, int consistencyMaskB,
             int forwardEncoding, int backwardEncoding,
-            float forwardRange, float backwardRange, float phase, boolean hdrOutput) {
+            float forwardRange, float backwardRange, float phase, boolean hdrOutput,
+            int hudProtection) {
         ensureOpen();
         if (outputTexture == 0) {
             throw new IllegalStateException("Configure reconstruction output before building");
@@ -136,7 +137,8 @@ final class EngineGpuReconstruction implements AutoCloseable {
         if (!Float.isFinite(forwardRange) || forwardRange < 1.0f || forwardRange > 64.0f
                 || !Float.isFinite(backwardRange) || backwardRange < 1.0f
                 || backwardRange > 64.0f || !Float.isFinite(phase)
-                || phase < 0.0f || phase > 1.0f) {
+                || phase < 0.0f || phase > 1.0f
+                || hudProtection < 0 || hudProtection > 2) {
             throw new IllegalArgumentException("Flow ranges or reconstruction phase are invalid");
         }
         if (frameA == outputTexture || frameB == outputTexture
@@ -167,6 +169,7 @@ final class EngineGpuReconstruction implements AutoCloseable {
             reconstructionProgram.scalar("backwardRange", backwardRange);
             reconstructionProgram.scalar("phase", phase);
             reconstructionProgram.integer("hdr", hdrOutput ? 1 : 0);
+            reconstructionProgram.integer("hudProtection", hudProtection);
             GlVideo.draw();
             checkGlError("bidirectional reconstruction");
             return outputTexture;
@@ -180,13 +183,13 @@ final class EngineGpuReconstruction implements AutoCloseable {
             int consistencyMaskA, int consistencyMaskB,
             int forwardEncoding, int backwardEncoding,
             float forwardRange, float backwardRange, float phase, boolean hdrOutput,
-            EngineGlesTimerQueryAdapter timerQueries) {
+            int hudProtection, EngineGlesTimerQueryAdapter timerQueries) {
         boolean measured = timerQueries != null
                 && timerQueries.begin(EngineGpuStageCostModel.RECONSTRUCTION);
         try {
             return build(frameA, frameB, forwardFlow, backwardFlow,
                     consistencyMaskA, consistencyMaskB, forwardEncoding, backwardEncoding,
-                    forwardRange, backwardRange, phase, hdrOutput);
+                    forwardRange, backwardRange, phase, hdrOutput, hudProtection);
         } finally {
             if (measured) timerQueries.end();
         }
