@@ -7,7 +7,7 @@
 В MotionFG используются несколько разных временных меток, которые нельзя считать взаимозаменяемыми:
 
 1. **Timestamp содержимого от производителя** — `SurfaceTexture.getTimestamp()`, получаемый сразу после `updateTexImage()`.
-2. **Время прихода кадра в приложение/GPU-путь** — `System.nanoTime()`, записываемое в `GlVideo.capture()` после копирования изображения из external texture в принадлежащую приложению GL-текстуру.
+2. **Время отправки copy draw-call** — `System.nanoTime()`, записываемое в `GlVideo.capture()` сразу после `glDrawArrays()`, который ставит преобразование external texture → app-owned color texture в очередь GL.
 3. **Время запланированного выходного тика** — аргумент `drawTick(now)`: `Choreographer.FrameCallback.frameTimeNanos` в адаптивном режиме либо `System.nanoTime()` в timer-driven режиме.
 4. **Время фактической отправки GPU-команд** — момент выполнения `gpu.output()` и последующего `eglSwapBuffers()`.
 
@@ -23,7 +23,7 @@
 - `GlVideo.openInput()` создаёт external OES texture, `SurfaceTexture` и `Surface`, связанный с ним.
 - `MotionEngine.consumeInput()` вызывает `gpu.latch()`; внутри `GlVideo.latch()` выполняется `updateTexImage()`, обновляется transform matrix и читается `getTimestamp()`.
 - Полученный timestamp передаётся как content-time в `FramePacer.submit()`.
-- Затем `GlVideo.capture()` копирует external texture в app-owned GL color texture и записывает `frameArrivalNs[slot] = System.nanoTime()`.
+- Затем `GlVideo.capture()` отправляет draw-call для преобразования external texture в app-owned GL color texture и сразу после `glDrawArrays()` записывает `frameCopySubmitNs[slot] = System.nanoTime()`. GPU-копирование в этот момент ещё не обязано завершиться.
 - `FramePacer` хранит content timestamp и application arrival time раздельно. Arrival используется для проверки, не простаивал ли уже принятый кадр в очереди приложения.
 
 Это не путь `ImageReader`: исследуемая конфигурация использует VirtualDisplay → Surface → SurfaceTexture → external OES texture.
@@ -32,7 +32,7 @@
 
 `GlVideo.drawExperimentalSafely()` передаёт в `EngineGpuFramePipeline.buildRealtime()` минимальное время прихода двух кадров пары. `EngineDeadlineScheduler` проверяет, не слишком ли давно эти изображения были скопированы в принадлежащие приложению GL-текстуры.
 
-Ранее этот параметр назывался `sourceTimestampNanos`, хотя фактически передавался `frameArrivalNs`. Название было семантически неверным: оно создавало впечатление, что gate оценивает возраст от момента производства изображения. Параметр переименован в `oldestFrameArrivalNanos` / `frameArrivalNanos`; алгоритм проверки возраста не менялся.
+Ранее этот параметр назывался `sourceTimestampNanos`, хотя фактически передавался timestamp после отправки GL draw-call. Он последовательно переименован в `oldestFrameCopySubmitNanos` / `frameCopySubmitNanos`: это не producer timestamp и не момент завершения GPU-копирования. Алгоритм admission-проверки возраста не менялся.
 
 **Следствие:** текущая проверка ограничивает время после копирования кадра в GL texture. Она не включает задержку от формирования кадра VirtualDisplay до вызова `updateTexImage()`. Поэтому её нельзя называть полной end-to-end capture age.
 
@@ -109,7 +109,7 @@ deadline = scheduledOutputTick + 1 / targetFps
 | Получено уведомление SurfaceTexture о новом буфере | callback time в `System.nanoTime()` |
 | Перед `updateTexImage()` | latch start |
 | Сразу после `updateTexImage()` | latch end + producer timestamp |
-| После копирования в app-owned GL texture | copy complete / `frameArrivalNs` |
+| Сразу после отправки copy draw-call | `frameCopySubmitNs` (GPU completion не подтверждён) |
 | Начало `drawTick()` | scheduled tick + callback dispatch |
 | Перед и после motion estimation | CPU submit duration |
 | Перед и после `gpu.output()` | generation submit duration |
