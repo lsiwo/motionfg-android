@@ -901,6 +901,11 @@ final class MotionEngine {
             if (draw || redraw && !pacer.hasWork()) {
                 int pacingFactor = Math.max(1, pacer.factor());
                 updatePresentationMode(pacingFactor);
+                // Anchor the generation deadline to this scheduled output tick.
+                // Work already spent latching input or estimating motion must not extend
+                // the frame's presentation budget.
+                long presentationDeadlineNs = FrameDeadlinePolicy.nextPresentationDeadline(
+                        now, effectiveTargetFps());
                 boolean staged = stageFree && gpu.ensureStage(outputWidth, outputHeight);
                 if (pacer.startPair) {
                     long motionStartedNs = System.nanoTime();
@@ -918,12 +923,12 @@ final class MotionEngine {
                 }
                 if (draw) {
                     int previous = pacer.holdFrame ? FramePacer.NONE : pacer.front;
-                    if (!present(previous, pacer.target, pacer.time, staged)) return;
+                    if (!present(previous, pacer.target, pacer.time, staged, presentationDeadlineNs)) return;
                     pacer.presented();
                     // The output counter is advanced only after a GPU fence confirms
                     // completion; a successful command submission alone is not a frame.
                     if (reportFps) beginMeter(System.nanoTime());
-                } else if (!present(FramePacer.NONE, pacer.front, 1f, staged)) return;
+                } else if (!present(FramePacer.NONE, pacer.front, 1f, staged, presentationDeadlineNs)) return;
                 repaint = false;
             }
             if (demo || pacer.hasWork()) requestDraw();
@@ -1110,7 +1115,8 @@ final class MotionEngine {
         }
     }
 
-    private boolean present(int previous, int current, float phase, boolean staged) {
+    private boolean present(int previous, int current, float phase, boolean staged,
+            long presentationDeadlineNs) {
         long renderStartedNs = System.nanoTime();
         if (sourceOnlyFallback) {
             gpu.outputSourceOnly(current, outputWidth, outputHeight, staged);
@@ -1119,13 +1125,11 @@ final class MotionEngine {
                 // Predicting beyond the newest captured frame creates large silhouette
                 // ghosts on camera pans, particles and occlusions. Low-latency mode now
                 // changes scheduling only; reconstruction always stays between two real frames.
-                long presentStartedNs = System.nanoTime();
-                long frameBudgetNs = SECOND / Math.max(15, effectiveTargetFps());
                 int inputRate = captureFps > 0 ? captureFps : 30;
                 long inputIntervalNs = SECOND / Math.max(10, inputRate);
                 long maxSourceAgeNs = Math.min(250_000_000L, Math.max(120_000_000L, inputIntervalNs * 3L));
                 gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false,
-                        presentStartedNs + frameBudgetNs, maxSourceAgeNs);
+                        presentationDeadlineNs, maxSourceAgeNs);
             } catch (RuntimeException generationFailure) {
                 sourceOnlyFallback = true;
                 gpu.disableMotionForSession();
