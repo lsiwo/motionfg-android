@@ -656,3 +656,13 @@ The research branch is separate from main. Do not merge or publish its changes u
 ---
 
 **Итог:** MotionFG должен стать самостоятельной Android-системой реконструкции и генерации кадров, опирающейся на глубокое исследование DLSS, корректные входные контракты, независимые алгоритмы, измеряемые performance/quality gates и безопасную hardware-adaptive архитектуру. Простой визуальный эффект или название функции не являются доказательством реализации.
+
+## 6.5 Experimental reconstruction HUD contract
+
+- MediaProjection captures the already-composited screen. Do not assume a separate HUD-less texture, alpha mask, depth buffer, object ID, or game motion-vector input exists.
+- Stable and experimental reconstruction must protect screen-space text and UI conservatively. The experimental shader uses profile-selected tiers: Performance = four-neighbour stability guard; Native = eight-neighbour plus persistent translucent-edge gradient test.
+- The guard is a heuristic, not UI semantic segmentation. It may preserve a genuine screen-space animated world detail incorrectly; evaluate false positives as well as ghost-text reduction.
+- When a dynamic glyph is ambiguous, prefer the nearer genuine source capture over blending incompatible text states. Do not fabricate intermediate characters.
+- The CPU reconstruction reference is not a full shader oracle: before claiming parity, extend it with the same SDR/PQ working-space transforms, photometric disagreement rule, HUD logic and edge handling, then compare deterministic per-pixel outputs.
+- Every new uniform must be validated and wired from the single quality policy; preserve a zero/off mode for fallback and keep Performance cost bounded.
+- Verify shader source guards on Windows and Linux CI, then verify actual GLSL compilation and output on at least two GPU families before calling the implementation universal.
