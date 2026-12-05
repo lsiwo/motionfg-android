@@ -54,7 +54,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 - self-test включён в Linux/Windows verification; run 47580459014 прошёл обе платформы для v0.6; v0.7 flow-diagnostic/EPE sidecar passed Linux and Windows CI run 47581232593; it emits known-translation EPE, confidence and consistency rejection diagnostics.
 
 Остаётся:
-- определить формат и adapter для выгрузки GLES renderer output в candidate contract;
+- [source adapter added; CI pending] добавить test-only GLES RGBA8 output capture adapter (PBO ring + zero-timeout fence); подключить его к отдельному renderer test hook/export harness без изменения production output path;
 - [implemented in research source; latest CI pending] per-pixel analytic flow targets/validity masks for affine and layered scenes; homogeneous-tile EPE and explicit ambiguous/occluded counts;
 - parameter sweep v0.8 result: larger patch improves aggregate/selected HUD+variable-interval scenes but regresses integer translation; wide search and coarse grid regress aggregate/EPE. Keep all profiles experimental and do not enable a global change;
 - v0.9 isolates patch radius 4 and 6 with tile size 8 and displacement bound 32 against existing radii 3/5;
