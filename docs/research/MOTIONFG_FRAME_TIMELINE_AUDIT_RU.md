@@ -159,18 +159,19 @@ Android API официально предупреждает, что timestamp и
 - Android API: https://developer.android.com/reference/android/graphics/SurfaceTexture#getTimestamp()
 - AOSP VirtualDisplaySurface reference: https://android.googlesource.com/platform/frameworks/native/+/3a9b9aec7a0c04b74a278be5773fcfdaa2a04f4e/services/surfaceflinger/DisplayHardware/VirtualDisplaySurface.cpp
 
-## 8. T-03 — различие stale-frame policy в adaptive и обычном режимах
+## 8. T-03 — ранее отсутствовавший stale-pair gate в обычном режиме
 
-По исходникам `FramePacer.beginAdaptivePair()` проверяет:
-- был ли source timestamp уже пройден carried content clock;
-- не истекло ли display window;
-- не лежал ли уже принятый кадр слишком долго после локального arrival time.
+**Подтверждено первоначальным аудитом:** до исправления `FramePacer.beginPair()` не проверял локальный возраст `pendingArrival`; адаптивная ветка имела локальную queue-age проверку, а также дополнительное сравнение с source timestamp.
 
-Обычный `FramePacer.beginPair()` проверяет непрерывность source timestamp между front/pending кадрами, но не использует `pendingArrival` и не имеет прямого аналога queue-age gate.
+**Статус после исправления в исследовательской ветке:**
+- обе ветки теперь применяют общий `SourceFrameStalenessPolicy` к локальным `pendingArrival` и `now`;
+- обычный режим при устаревшем pending pair снижает factor до 1 и отдаёт реальный source frame без motion estimation;
+- адаптивная ветка продолжает проверять, пройден ли source timestamp собственными content clock;
+- потенциально некорректное сравнение абсолютного SurfaceTexture timestamp с локальным `now` удалено.
 
-Это **кандидат на регрессионный сценарий**, а не подтверждённая причина микрофризов. Он проявится лишь при наличии задержавшегося pending-кадра, который не был заменён/отброшен до начала обычной пары. Кроме того, arrival time записывается после latch/copy submission, поэтому сама по себе эта метрика не видит задержку до latch.
+Первоначальный риск закрыт на уровне логики scheduler и покрыт host-side regression tests. Его влияние на микрофризы всё ещё требует runtime-теста: локальная arrival age не измеряет время до `updateTexImage()` и не доказывает возраст producer buffer до доставки в приложение.
 
-До clock-domain validation запрещено вычислять абсолютный source age через `System.nanoTime() - surfaceTimestampNs`. Сначала следует сравнить разности соседних source timestamps с разностями соседних callback/latch локальных времён в одной активной сессии, проверить монотонность, reset после пересоздания VirtualDisplay/SurfaceTexture и устойчивость offset на серии измерений. Никакую абсолютную поправку не считать переносимой на другой запуск или OEM.
+**Не внедрять:** прямое вычисление `System.nanoTime() - pendingTime`. Producer timestamp остаётся отдельной временной шкалой до проверки её clock domain на целевых OEM.
 
 ## 9. Дополненный runtime протокол
 
