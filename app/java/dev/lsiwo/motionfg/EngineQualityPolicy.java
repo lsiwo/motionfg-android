@@ -55,6 +55,14 @@ final class EngineQualityPolicy {
             validate(this);
         }
 
+        /**
+         * HUD protection cost tier: Performance uses a four-neighbour guard;
+         * Native adds the full neighbourhood and translucent-edge test.
+         */
+        int hudProtectionLevel() {
+            return "native-max".equals(id) ? 2 : 1;
+        }
+
         String summary() {
             return id + "{levels=" + pyramidLevels
                     + ",tile=" + preferredTileSize
