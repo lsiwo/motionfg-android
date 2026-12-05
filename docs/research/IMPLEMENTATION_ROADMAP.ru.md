@@ -53,14 +53,14 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 Остаётся:
 - определить формат и adapter для выгрузки GLES renderer output в candidate contract;
-- добавить pixel-level flow masks/EPE for affine, occlusion and layered scenes; extend diagnostics beyond global translation EPE;
+- [implemented in current research source; latest CI pending] per-pixel analytic flow targets/validity masks for affine and layered scenes; homogeneous-tile EPE and explicit ambiguous/occluded counts;
 - parameter sweep v0.8 result: larger patch improves aggregate/selected HUD+variable-interval scenes but regresses integer translation; wide search and coarse grid regress aggregate/EPE. Keep all profiles experimental and do not enable a global change;
 - v0.9 isolates patch radius 4 and 6 with tile size 8 and displacement bound 32 against existing radii 3/5;
 - [research revision added; latest CI pending] deterministic per-pixel ground-truth flow targets and validity masks for translation, rotation, scale, foreground/background occlusion, HUD and transparent particles; tile EPE is accepted only for tiles with >=75% valid pixels and >=90% dominant motion region;
 - добавить color/HDR, temporal warping and cadence metrics;
 - добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.
 
-Gate: идентичный dataset и hashes при повторном запуске; минимум один MotionFG CPU/GLES candidate реально оценивается на тех же inputs; метрики временной стабильности и производительности отдельно от image metrics. На текущем v0.7 оценён CPU reference, но GLES output adapter и temporal/performance metrics ещё отсутствуют.
+Gate: идентичный dataset и hashes при повторном запуске; минимум один MotionFG CPU/GLES candidate реально оценивается на тех же inputs; метрики временной стабильности и производительности отдельно от image metrics. CPU reference оценивается, но GLES output adapter и temporal/performance metrics ещё отсутствуют. Pixel-mask revision remains CI-pending until latest run completes.
 
 ## Этап 2 — Укрепление GLES pipeline
 
