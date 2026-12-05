@@ -31,7 +31,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 Остаётся:
 - controlled black-box A/B на законно доступной RTX-системе;
-- расширение runnable CPU golden harness за пределы v0.1;
+- расширение runnable CPU golden harness за пределы v0.2;
 - Android/GLES candidate capture adapter и воспроизводимый экспорт intermediate frames;
 - утверждение thresholds после baseline measurements;
 - уточнение version-specific vector conventions and resource lifecycle.

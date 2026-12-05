@@ -491,7 +491,7 @@ def self_test() -> None:
         if not required.issubset({item["scene"] for item in checked["sequences"]}):
             raise BenchmarkError("Synthetic scene coverage is incomplete")
         if render_baseline(dataset, nearest, "nearest") != 39:
-            raise BenchmarkError("Expected 24 nearest-control candidate phase images")
+            raise BenchmarkError("Expected 39 nearest-control candidate phase images")
         baseline = evaluate_dataset(dataset, nearest, temp / "nearest-report.json")
         if baseline["aggregate"]["image_count"] != 39:
             raise BenchmarkError("Candidate evaluation count mismatch")
