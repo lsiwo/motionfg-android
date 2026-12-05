@@ -243,7 +243,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         }
         if (oldestFrameCopySubmitNanos > completedAtNanos
                 || completedAtNanos - oldestFrameCopySubmitNanos > maxSourceAgeNanos) {
-            result.clear(completed, EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
+            result.clear(completed, EngineDeadlineScheduler.Reason.FRAME_COPY_SUBMIT_TOO_OLD,
                     decision.estimatedWorkNanos(), 0L);
             return result;
         }
