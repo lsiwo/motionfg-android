@@ -7,6 +7,7 @@ final class EngineQualityPolicySmokeTest {
         nativePolicyFitsProductionPreflight();
         performanceProfileRemainsCostBounded();
         profilesRemainDistinctAndValidated();
+        profilesSelectHudProtectionTiers();
         nullProfileDefaultsToNative();
         invalidSettingsFailClosed();
         System.out.println("EngineQualityPolicy tests passed.");
@@ -80,6 +81,20 @@ final class EngineQualityPolicySmokeTest {
         check(EngineQualityPolicy.validate(EngineQualityPolicy.forProfile(CaptureProfile.NATIVE))
                         == EngineQualityPolicy.forProfile(CaptureProfile.NATIVE),
                 "Validated settings must be reusable without allocation");
+    }
+
+    private static void profilesSelectHudProtectionTiers() {
+        EngineQualityPolicy.Settings nativeQuality =
+                EngineQualityPolicy.forProfile(CaptureProfile.NATIVE);
+        EngineQualityPolicy.Settings performance =
+                EngineQualityPolicy.forProfile(CaptureProfile.PERFORMANCE);
+        check(nativeQuality.hudProtectionLevel() == 2,
+                "Native must enable the full eight-neighbour and translucent-edge HUD guard");
+        check(performance.hudProtectionLevel() == 1,
+                "Performance must use the four-neighbour low-cost HUD guard");
+        check(nativeQuality.summary().contains("hud=2")
+                        && performance.summary().contains("hud=1"),
+                "Profile diagnostics must include the applied HUD protection tier");
     }
 
     private static void nullProfileDefaultsToNative() {
