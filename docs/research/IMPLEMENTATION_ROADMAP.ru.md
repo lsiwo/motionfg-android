@@ -40,7 +40,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 ## Этап 1 — Golden-frame harness
 
-**Статус: v0.7 CPU-срез реализован; полный Gate 1 ещё открыт.**
+**Статус: v0.7 CPU-срез реализован и проверен на Linux/Windows CI; полный Gate 1 ещё открыт.**
 
 Реализовано:
 - `tools/motionfg_benchmark.py` с командами generate / verify / baseline / cpu-reference / evaluate / self-test;
@@ -49,11 +49,12 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 - 16 grayscale synthetic scenes, 42 phased reference images, timestamps and ground-truth parameters; per-sequence flow diagnostics expose forward vectors, confidence, matching cost, consistency rejection and known-translation EPE for controlled scenes;
 - SHA-256/path/dimension validation, MAE/RMSE/PSNR/global SSIM approximation/edge MAE plus CPU flow diagnostics (mean dx/dy, confidence, match cost, consistency rejection, EPE);
 - nearest/blend controls, JSON report и подключённый CPU reference candidate на базе существующих `ReferenceMotionSolver` / `EngineFlowConsistency` / `EngineBidirectionalReconstruction`;
-- self-test включён в Linux/Windows verification; run 47580459014 прошёл обе платформы для v0.6; v0.7 adds flow-diagnostic/EPE sidecar and CI summaries and is being verified separately.
+- self-test включён в Linux/Windows verification; run 47580459014 прошёл обе платформы для v0.6; v0.7 flow-diagnostic/EPE sidecar passed Linux and Windows CI run 47581232593; it emits known-translation EPE, confidence and consistency rejection diagnostics.
 
 Остаётся:
 - определить формат и adapter для выгрузки GLES renderer output в candidate contract;
 - добавить pixel-level flow masks/EPE for affine, occlusion and layered scenes; extend diagnostics beyond global translation EPE;
+- investigate subpixel refinement, diagonal search and forward/backward rejection thresholds using the v0.7 diagnostic baseline;
 - добавить color/HDR, temporal warping and cadence metrics;
 - добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.
 

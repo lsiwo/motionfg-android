@@ -110,3 +110,49 @@ Both normalization modes activated on 2 of 14 eligible pairs, with a 12% global-
 ### Scope
 
 Synthetic grayscale CPU quality results only. No production GLES shader output, device FPS, GPU timing, capture-to-present latency, power, thermal or memory measurement was collected. The composite case is one analytic translation + global gain scene, not a substitute for real gameplay captures.
+
+
+## Flow diagnostics v0.7 — где теряется движение
+
+CI: [run 47581232593](https://github.com/lsiwo/motionfg-android/actions/runs/47581232593), Linux and Windows **success**.  
+Code revision: `f368bfa4a958ad8ec21b5c23dca222f8c21cd207` (+ documentation/CI revisions).  
+Generator: `motionfg-golden-v0.4`.  
+Manifest SHA-256: `d7fdfa51eded094f5c31e9c50542bae71a89397371cee573ec5f8f589baf363e`.  
+Coverage: 16 scene definitions; 14 eligible sequences × 3 phases = 42 comparisons.
+
+For scenes with one known global translation, the adapter reports mean forward vector over tiles with confidence > 0, EPE against the known translation, matching confidence/cost, and forward consistency rejection. This is a per-tile aggregate diagnostic, not pixel-wise optical-flow EPE.
+
+### Forward flow diagnostics — CPU reference
+
+| Scene | Expected dx/dy | Mean dx/dy | EPE px ↓ | Confidence ↑ | Consistency rejection ↓ |
+|---|---:|---:|---:|---:|---:|
+| Static | 0 / 0 | -0.000 / -0.001 | 0.023 | 1.000 | 0.0% |
+| Integer translation | 8 / -4 | 2.584 / -2.195 | 7.566 | 0.751 | 36.5% |
+| Subpixel translation | 5.5 / -1.25 | 0.660 / -0.674 | 19.510 | 0.033 | 100.0% |
+| Diagonal translation | -6 / 5 | -3.588 / -1.379 | 21.120 | 0.128 | 100.0% |
+| Variable interval | 4 / 3 | 1.725 / 0.258 | 12.369 | 0.423 | 96.9% |
+| Flash + translation | 6 / -2 | -2.921 / 4.913 | 27.392 | 0.036 | 100.0% |
+
+### Photometric ablation on flash + translation
+
+| Candidate | Mean dx/dy | EPE px ↓ | Confidence ↑ | Consistency rejection ↓ |
+|---|---:|---:|---:|---:|
+| No normalization | -2.921 / 4.913 | 27.392 | 0.036 | 100.0% |
+| Mean/std normalize | -1.343 / -3.281 | 21.068 | 0.147 | 100.0% |
+| Gain-only normalize | -2.289 / -3.570 | 20.884 | 0.148 | 100.0% |
+
+On the pure flash scene, normalization removes the apparent global flow: no-normalization confidence is 0.040 with 100% rejection, while mean/std and gain-only confidence are approximately 0.990 and 0.993, with zero consistency rejection. That confirms the photometric ablation handles a broad global luminance change when the scene itself is static.
+
+On flash + motion, all candidates still have 100% forward consistency rejection. The normalizers reduce EPE by about 23–24% relative to the CPU reference, but the remaining vector is still far from ground truth and no tile is accepted by the consistency pass. The flow/consistency chain, not reconstruction alone, is therefore a primary failure point for this combined case.
+
+The same diagnostics show additional weaknesses: subpixel translation has only 0.033 mean confidence and 100% rejection; diagonal translation has 21.12 px EPE and 100% rejection; variable-interval translation has 12.37 px EPE and 96.9% rejection. Integer translation is the strongest motion case, but still has 7.57 px mean EPE.
+
+### Engineering consequence
+
+Do not enable either photometric normalizer in the production GLES path. The evidence supports only an offline experiment and does not justify a universal fallback. The next controlled algorithm studies should isolate:
+1. subpixel refinement and cost-curve conditioning;
+2. diagonal/coarse-to-fine search prediction;
+3. forward/backward consistency thresholds, especially when flow confidence is low;
+4. a flash-with-motion detector that distinguishes global photometric shift from genuine displacement.
+
+No renderer or shader was changed in v0.7. These remain synthetic grayscale CPU diagnostics, not Adreno/Mali performance measurements or a DLSS-equivalence result.

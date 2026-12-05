@@ -28,13 +28,13 @@
 | Публичные контракты DLSS SR / FG / MFG / Reflex | Исследованы по официальным источникам |
 | Reverse Engineering Dossier и Contract Matrix | Черновик v0.1 подготовлен |
 | RTX black-box A/B эксперименты | Не проводились в этой среде |
-| Runnable golden-frame harness | CPU v0.7: 16 сцен / 42 фазы, CPU reference, mean/std normalization и gain-only normalization candidates; CI pending; GLES capture adapter and device metrics remain open |
+| Runnable golden-frame harness | CPU v0.7: 16 сцен / 42 фазы, CPU reference, flow EPE/confidence/consistency diagnostics и mean/std/gain-only ablations; Linux/Windows CI run 47581232593 прошёл; GLES capture adapter/device metrics remain open |
 | Физическая проверка Adreno / Mali | Не проводилась в этой среде |
 | Массовая замена алгоритмов | Не начиналась и запрещена до закрытия gate 0A |
 
 ## Обновление 6 декабря 2026 года: benchmark v0.7
 
-Реализован Python/JDK CPU harness `tools/motionfg_benchmark.py`: генерация PGM golden frames, timestamped manifest, ground-truth параметры, SHA-256 verification, nearest/blend controls, отдельный CPU reference candidate на базе существующих flow/consistency/reconstruction классов, MAE/RMSE/PSNR/global-SSIM approximation/edge-MAE и JSON report. Self-test проверяет 16 сцен, 42 фазы, CPU reference reconstruction, per-sequence flow diagnostics/EPE и два photometric-normalized candidates на всех 42 фазах, идеальное совпадение и обнаружение повреждённого файла. CI run [47580459014](https://github.com/lsiwo/motionfg-android/actions/runs/47580459014) прошёл на Linux и Windows для v0.6; v0.7 adds flow diagnostics/EPE and is awaiting CI. В Linux workflow сохраняются JSON-сравнения CPU reference / mean-std / gain-only / nearest / blend, manifest и per-sequence flow diagnostics. Результаты v0.3 и v0.6 зафиксированы в [Benchmark Results](BENCHMARK_RESULTS_2026-12-06.ru.md); v0.7 добавляет flow/EPE diagnostics.
+Реализован Python/JDK CPU harness `tools/motionfg_benchmark.py`: генерация PGM golden frames, timestamped manifest, ground-truth параметры, SHA-256 verification, nearest/blend controls, отдельный CPU reference candidate на базе существующих flow/consistency/reconstruction классов, MAE/RMSE/PSNR/global-SSIM approximation/edge-MAE и JSON report. Self-test проверяет 16 сцен, 42 фазы, CPU reference reconstruction, per-sequence flow diagnostics/EPE и два photometric-normalized candidates на всех 42 фазах, идеальное совпадение и обнаружение повреждённого файла. CI run [47581232593](https://github.com/lsiwo/motionfg-android/actions/runs/47581232593) прошёл Linux и Windows для v0.7, включая flow-diagnostics sidecars and benchmark artifact. В Linux workflow сохраняются JSON-сравнения CPU reference / mean-std / gain-only / nearest / blend, manifest и per-sequence flow diagnostics. Результаты v0.3 и v0.6 зафиксированы в [Benchmark Results](BENCHMARK_RESULTS_2026-12-06.ru.md); v0.7 добавляет flow/EPE diagnostics.
 
 Это только синтетический CPU baseline. Пока нет Android GLES capture/export adapter, temporal/latency sidecar, реальных GPU-stage measurements, цветных/HDR-метрик, flow EPE и физической сертификации Adreno/Mali.
 

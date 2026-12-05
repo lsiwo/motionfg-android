@@ -2,7 +2,7 @@
 
 Версия: 0.7  
 Дата: 6 декабря 2026 года  
-Статус: CPU golden-frame CLI v0.7; per-sequence flow diagnostics/EPE sidecar добавлен, Linux/Windows CI ожидают проверки; GLES/device capture и runtime timing ingestion не реализованы
+Статус: CPU golden-frame CLI v0.7 и flow diagnostics/EPE sidecar прошли Linux/Windows CI run 47581232593; GLES/device capture и runtime timing ingestion не реализованы
 
 ## 1. Цель
 
@@ -111,7 +111,7 @@ A candidate may replace baseline only if:
 - `flow-diagnostics.json` per sequence: mean forward dx/dy over confident tiles, mean confidence and best match cost, valid/confident tile counts, mean consistency reliability and rejection ratio; known-translation EPE is emitted only where a scene has one global translation ground truth.
 - Per-sequence flow diagnostics sidecar: mean forward dx/dy over confident tiles, mean confidence and best match cost, valid/confident tile counts, mean consistency reliability and rejection ratio; known-translation EPE is emitted only where the synthetic scene has a single global translation ground truth.
 - Self-test for scene coverage, baseline evaluation, perfect-match metrics, hash tamper detection, two photometric-normalized CPU candidates and flash-with-motion EPE diagnostics across all 42 phases.
-- Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47578473322 passed Linux and Windows; the Linux job also generated and uploaded CPU/nearest/blend comparison reports.
+- Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47581232593 passed Linux and Windows; the Linux job generated and uploaded CPU/mean-std/gain-only/nearest/blend reports and per-sequence flow diagnostics.
 
 Важные ограничения v0.7: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, flow endpoint error, timestamp-latency sidecar и Android capture plugin. Отчёт не содержит реальных GPU timings или capture-to-present latency.
 
