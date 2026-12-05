@@ -3,7 +3,7 @@ package dev.lsiwo.motionfg;
 /** Deadline and quality-shedding tests for the experimental scheduler. */
 final class EngineDeadlineSchedulerTest {
     private static final long NOW = 10_000_000_000L;
-    private static final long FRAME_ARRIVAL = NOW - 10_000_000L;
+    private static final long FRAME_COPY_SUBMIT = NOW - 10_000_000L;
     private static final long MAX_AGE = 100_000_000L;
 
     public static void main(String[] args) {
@@ -11,7 +11,7 @@ final class EngineDeadlineSchedulerTest {
         optionalPassesAreShedBeforeMandatoryWork();
         mandatoryWorkMustFitExactly();
         missedDeadlinesUseTheRealFrame();
-        staleAndInvalidFrameArrivalsAreRejected();
+        staleAndInvalidCopySubmitTimesAreRejected();
         overflowMustFailClosed();
         invalidCostsAreRejectedAndDecisionIsReused();
         measuredPlanRequiresWarmGpuCostsAndSeparateReserves();
@@ -80,20 +80,20 @@ final class EngineDeadlineSchedulerTest {
                 NOW - 101_000_000L, MAX_AGE,
                 1L, 1L, 1L, 0L, 0L, 1L);
         check(!d.syntheticAllowed()
-                && d.reason() == EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
-                "frame with stale app-side arrival time must not be used for synthetic output");
+                && d.reason() == EngineDeadlineScheduler.Reason.FRAME_COPY_SUBMIT_TOO_OLD,
+                "frame with stale GL copy-submit time must not be used for synthetic output");
 
         d = scheduler.plan(NOW, NOW + 20_000_000L,
                 NOW + 1L, MAX_AGE, 1L, 1L, 1L, 0L, 0L, 1L);
         check(!d.syntheticAllowed()
-                && d.reason() == EngineDeadlineScheduler.Reason.INVALID_SOURCE_TIMESTAMP,
-                "future app-side arrival time must fail closed");
+                && d.reason() == EngineDeadlineScheduler.Reason.INVALID_FRAME_COPY_SUBMIT_TIME,
+                "future GL copy-submit time must fail closed");
 
         d = scheduler.plan(NOW, NOW + 20_000_000L,
                 0L, MAX_AGE, 1L, 1L, 1L, 0L, 0L, 1L);
         check(!d.syntheticAllowed()
                 && d.reason() == EngineDeadlineScheduler.Reason.INVALID_SOURCE_TIMESTAMP,
-                "missing frame arrival time must fail closed");
+                "missing GL copy-submit time must fail closed");
     }
 
     private static void overflowMustFailClosed() {
