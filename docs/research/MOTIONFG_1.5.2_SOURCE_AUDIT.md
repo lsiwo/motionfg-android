@@ -190,7 +190,7 @@ Do not compare `SurfaceTexture.getTimestamp()` directly against `System.nanoTime
 
 ### Next diagnostic action
 
-Add diagnostic-only local timestamps around callback, latch, copy submit, pair start, tick/deadline and swap; keep source timestamp in a separate field until clock-domain validation. Correlate logs with Android Perfetto FrameTimeline. If ordinary mode is confirmed to start stale pending pairs, add one shared, tested stale-source policy to both schedulers. Do not globally increase flow search radius before this trace.
+Add diagnostic-only local timestamps around callback, latch, copy submit, pair start, tick/deadline and swap; keep source timestamp in a separate field until clock-domain validation. Correlate logs with Android Perfetto FrameTimeline. The shared `SourceFrameStalenessPolicy` is already implemented and host-tested in both schedulers; runtime traces must determine whether its threshold should be tuned. Do not globally increase flow search radius before this trace.
 
 Detailed procedures and acceptance criteria are in [MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md](MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md), updated with the additional stale-pair and Perfetto protocol.
 
