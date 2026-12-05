@@ -245,7 +245,7 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 boolean unmapped = glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
                 GlContext.checkGlError(glGetError(), "output capture PBO unmap");
                 if (!unmapped) {
-                    discardSlot(slot);
+                    releaseSlot(slot);
                     droppedSamples++;
                     continue;
                 }
