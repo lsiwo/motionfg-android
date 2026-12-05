@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = 1
-GENERATOR_VERSION = "motionfg-golden-v0.1"
+GENERATOR_VERSION = "motionfg-golden-v0.2"
 PHASES = (0.25, 0.50, 0.75)
 
 

@@ -1,6 +1,6 @@
 # MotionFG Implementation Roadmap после baseline audit
 
-Версия: 0.1  
+Версия: 0.2  
 Дата: 6 декабря 2026 года  
 Working branch: research/dlss-reverse-engineering-2026-12-06
 

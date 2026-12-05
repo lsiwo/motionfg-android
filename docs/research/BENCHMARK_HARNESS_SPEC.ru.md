@@ -1,6 +1,6 @@
 # Reproducible Benchmark Harness — спецификация
 
-Версия: 0.1  
+Версия: 0.2  
 Дата: 6 декабря 2026 года  
 Статус: CPU golden-frame CLI v0.2 реализован и проверен на Linux/Windows CI; GLES/device capture и runtime timing ingestion не реализованы
 
