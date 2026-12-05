@@ -68,7 +68,7 @@ for token in (
     "runMeasuredStages(",
     "long completedAtNanos = System.nanoTime()",
     "completedAtNanos >= presentationDeadlineNanos",
-    "completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos",
+    "completedAtNanos - oldestFrameCopySubmitNanos > maxSourceAgeNanos",
     "EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED",
     "EngineDeadlineScheduler.Reason.FRAME_COPY_SUBMIT_TOO_OLD",
     "EngineQualityPolicy.validate(quality)",
@@ -150,7 +150,7 @@ for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync("):
 run_start = live.index("int output = runMeasuredStages(")
 completion_time = live.index("long completedAtNanos = System.nanoTime()", run_start)
 deadline_check = live.index("completedAtNanos >= presentationDeadlineNanos", completion_time)
-age_check = live.index("completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos", deadline_check)
+age_check = live.index("completedAtNanos - oldestFrameCopySubmitNanos > maxSourceAgeNanos", deadline_check)
 ready_publish = live.index("result.ready(output, reconstruction.usesHalfFloatOutput())", age_check)
 if not (run_start < completion_time < deadline_check < age_check < ready_publish):
     raise SystemExit("Synthetic output must be withheld after a deadline miss or stale source frame")
