@@ -377,14 +377,14 @@ final class FramePacer {
         pending = NONE;
         pendingArrival = 0;
 
-        long staleThreshold = Math.max(targetPeriod * 3L,
-                Math.max(1L, Math.max(capturePeriod, effectiveInputPeriod()) / 2L));
+        long cadence = Math.max(1L, Math.max(capturePeriod, effectiveInputPeriod()));
+        long staleThreshold = SourceFrameStalenessPolicy.maxPendingAgeNanos(targetPeriod, cadence);
         boolean sourceAlreadyConsumed = scheduledContentTime + TIMER_TOLERANCE >= nextTime;
-        boolean displayWindowExpired = now > nextTime
-                && now - nextTime > 2L * Math.max(1L, targetPeriod);
-        boolean inputQueueStale = arrival > 0L && now > arrival
-                && now - arrival > staleThreshold;
-        if (sourceAlreadyConsumed || displayWindowExpired || inputQueueStale) {
+        // Do not compare SurfaceTexture source time against Choreographer/System.nanoTime:
+        // the producer timestamp zero point is source-dependent. Arrival and now are both
+        // local monotonic timestamps, so this queue-age check is safe across OEMs.
+        boolean inputQueueStale = SourceFrameStalenessPolicy.isStale(arrival, now, staleThreshold);
+        if (sourceAlreadyConsumed || inputQueueStale) {
             front = next;
             frontTime = nextTime;
             pair = NONE;
@@ -437,11 +437,16 @@ final class FramePacer {
 
         pair = pending;
         pairTime = pendingTime;
+        long arrival = pendingArrival;
         pending = NONE;
+        pendingArrival = 0L;
         long pairSpan = pairTime - frontTime;
-        long cadence = Math.max(capturePeriod, effectiveInputPeriod());
-        boolean continuous = front != NONE && pairSpan > 0
-                && pairSpan <= 3 * Math.max(1L, cadence);
+        long cadence = Math.max(1L, Math.max(capturePeriod, effectiveInputPeriod()));
+        long outputPeriod = Math.max(1L, cadence / Math.max(1, requested));
+        long staleThreshold = SourceFrameStalenessPolicy.maxPendingAgeNanos(outputPeriod, cadence);
+        boolean pendingStale = SourceFrameStalenessPolicy.isStale(arrival, now, staleThreshold);
+        boolean continuous = !pendingStale && front != NONE && pairSpan > 0
+                && pairSpan <= 3 * cadence;
         pairDuration = continuous ? Math.min(cadence, pairSpan) : cadence;
         factor = continuous ? requested : 1;
         phasePeriod = continuous ? Math.max(1L, pairDuration / factor) : 0L;
