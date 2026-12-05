@@ -90,6 +90,11 @@ for token in (
     if token not in PIPELINE:
         raise SystemExit(f"Frame-pipeline coordinator guard failed: missing {token!r}")
 
+if "quality.hudProtectionLevel(), timerQueries);" not in PIPELINE:
+    raise SystemExit("GPU reconstruction must receive the HUD protection tier from the selected quality profile")
+if "int hudProtection)" not in RECONSTRUCTION or 'reconstructionProgram.integer("hudProtection", hudProtection)' not in RECONSTRUCTION:
+    raise SystemExit("GPU reconstruction owner must validate and bind the selected HUD protection tier")
+
 warm_start = PIPELINE.index("boolean calibratePairAndDiscardSynthetic(")
 warm_end = PIPELINE.index("Result buildRealtime(", warm_start)
 warm = PIPELINE[warm_start:warm_end]
