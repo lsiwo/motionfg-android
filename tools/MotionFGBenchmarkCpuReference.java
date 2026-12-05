@@ -107,6 +107,8 @@ public final class MotionFGBenchmarkCpuReference {
             float[] forwardX = new float[cells];
             float[] forwardY = new float[cells];
             float[] forwardConfidence = new float[cells];
+            float[] forwardBestCost = new float[cells];
+            float[] forwardSecondBestCost = new float[cells];
             float[] backwardX = new float[cells];
             float[] backwardY = new float[cells];
             float[] backwardConfidence = new float[cells];
@@ -116,6 +118,8 @@ public final class MotionFGBenchmarkCpuReference {
                     forwardX[index] = forward.dxAt(column, row);
                     forwardY[index] = forward.dyAt(column, row);
                     forwardConfidence[index] = forward.confidenceAt(column, row);
+                    forwardBestCost[index] = forward.bestCostAt(column, row);
+                    forwardSecondBestCost[index] = forward.secondBestCostAt(column, row);
                     backwardX[index] = backward.dxAt(column, row);
                     backwardY[index] = backward.dyAt(column, row);
                     backwardConfidence[index] = backward.confidenceAt(column, row);
