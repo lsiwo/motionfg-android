@@ -33,6 +33,7 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java",
     "app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java",
     "app/java/dev/lsiwo/motionfg/FrameDeadlinePolicy.java",
+    "app/java/dev/lsiwo/motionfg/SourceFrameStalenessPolicy.java",
     "app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java",
     "app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java",
     "app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java",
