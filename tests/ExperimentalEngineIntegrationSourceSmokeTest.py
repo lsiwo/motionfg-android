@@ -41,8 +41,8 @@ require(ENGINE, "gpu.setExperimentalEngineEnabled(experimentalEngineEnabled)", "
 require(ENGINE, "GPU context recovered", "context recovery path")
 require(ENGINE, "FrameDeadlinePolicy.nextPresentationDeadline(", "scheduled-tick output deadline")
 require(ENGINE, "presentationDeadlineNs, maxSourceAgeNs", "absolute output deadline propagation")
-require(VIDEO, "Math.min(frameArrivalNs[prior], frameArrivalNs[slot])", "source-pair age uses the oldest capture timestamp")
-require(VIDEO, "oldestFrameArrivalNs, maxSourceAgeNs", "reject a stale prior frame even when the current slot is fresh")
+require(VIDEO, "Math.min(frameCopySubmitNs[prior], frameCopySubmitNs[slot])", "source-pair age uses the oldest capture timestamp")
+require(VIDEO, "oldestFrameCopySubmitNs, maxSourceAgeNs", "reject a stale prior frame even when the current slot is fresh")
 require(SERVICE, "changed.experimentalEngine", "persist preview state during live settings updates")
 require(SERVICE, "settings.vsync, settings.experimentalEngine)", "retain preview setting on counter updates")
 require(SERVICE, "changed.vsync,\n                    changed.experimentalEngine)", "retain preview setting when capture resource changes are deferred")
@@ -82,7 +82,7 @@ target = dispatch.index("if (staged) target(stage[0], w, h);", restore)
 warp = dispatch.index("drawWarpSafely(colors[prior], colors[slot]", target)
 if not (refresh < legacy < restore < target < warp):
     raise SystemExit("Legacy fallback must refresh the exact pair, restore the presentation framebuffer, then draw the warp")
-require(VIDEO, "frameArrivalNs[slot] = System.nanoTime()", "monotonic source timestamp")
+require(VIDEO, "frameCopySubmitNs[slot] = System.nanoTime()", "monotonic GL copy-submit timestamp")
 require(VIDEO, "releaseExperimentalPipeline();", "resource teardown on resize/close")
 
 # No GPU wait is permitted in live engine submission. Blocking is kept out of its hot path.
