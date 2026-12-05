@@ -184,7 +184,7 @@ See [MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md](MOTIONFG_FRAME_TIMELINE_AUDIT_RU.md) f
 - The prior adaptive comparison of local `now` against the absolute SurfaceTexture source timestamp was removed because Android does not guarantee a common zero point for every source/OEM.
 - A stale non-adaptive pair is reduced to factor 1 and presented as a genuine source frame, so optical-flow estimation is skipped.
 
-**HYPOTHESIS T-03 — ordinary mode may admit a delayed pending pair.** This is not a confirmed user-visible defect. It depends on a stale pending slot remaining available after a scheduler/worker delay. The local arrival stamp is recorded after latch, so it cannot detect age accumulated before SurfaceTexture delivery.
+**Initial hypothesis T-03 — ordinary mode may admit a delayed pending pair (code-path gap now closed).** This was not a confirmed user-visible defect. The local monotonic stale-pair gate is now shared by adaptive and ordinary schedulers; runtime traces must establish whether it reduces visible stutter. The local arrival stamp is recorded after latch, so it cannot detect age accumulated before SurfaceTexture delivery.
 
 Do not compare `SurfaceTexture.getTimestamp()` directly against `System.nanoTime()` until the VirtualDisplay producer clock domain has been checked on the target OEM. Android documents the SurfaceTexture timestamp zero point as source-dependent. AOSP reference code queues a VirtualDisplay sink buffer with `systemTime()`, but this is not an all-OEM contract.
 
