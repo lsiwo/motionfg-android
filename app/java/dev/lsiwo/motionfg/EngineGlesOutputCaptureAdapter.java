@@ -1,0 +1,335 @@
+package dev.lsiwo.motionfg;
+
+import static android.opengl.GLES30.*;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Test-only, opt-in GLES 3.0 output readback adapter for the golden-frame harness.
+ *
+ * It is deliberately not referenced by MotionEngine or GlVideo. Capture uses a
+ * bounded pixel-pack-buffer ring and zero-timeout fences; a busy ring drops the
+ * diagnostic sample instead of stalling the renderer. Captured bytes are returned
+ * to the caller and are never persisted or logged by this class.
+ *
+ * All methods must run on the owning EGL/GL thread and context. Readback rows retain
+ * OpenGL's bottom-left origin; the offline exporter must flip rows when writing images.
+ */
+final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
+    enum PixelFormat {
+        RGBA8(GL_UNSIGNED_BYTE, 4),
+        RGBA16F(GL_HALF_FLOAT, 8);
+
+        final int type;
+        final int bytesPerPixel;
+
+        PixelFormat(int type, int bytesPerPixel) {
+            this.type = type;
+            this.bytesPerPixel = bytesPerPixel;
+        }
+    }
+
+    static final class CapturedFrame {
+        final int width;
+        final int height;
+        final long frameIndex;
+        final long sourceTimestampNs;
+        final PixelFormat format;
+        final boolean rowOriginBottomLeft = true;
+        final byte[] pixels;
+
+        CapturedFrame(int width, int height, long frameIndex,
+                long sourceTimestampNs, PixelFormat format, byte[] pixels) {
+            this.width = width;
+            this.height = height;
+            this.frameIndex = frameIndex;
+            this.sourceTimestampNs = sourceTimestampNs;
+            this.format = format;
+            this.pixels = pixels;
+        }
+    }
+
+    private static final class Slot {
+        int pbo;
+        long fence;
+        int width;
+        int height;
+        long frameIndex;
+        long sourceTimestampNs;
+        boolean inFlight;
+    }
+
+    private final GlContext context;
+    private final int maxWidth;
+    private final int maxHeight;
+    private final int maxBytes;
+    private final PixelFormat format;
+    private final Slot[] slots;
+    private final int framebuffer;
+    private int nextSlot;
+    private long droppedSamples;
+    private boolean closed;
+
+    EngineGlesOutputCaptureAdapter(GlContext context, int maxWidth, int maxHeight,
+            int slotCount, PixelFormat format) {
+        if (context == null || format == null) {
+            throw new IllegalArgumentException("Owning context and pixel format are required");
+        }
+        if (maxWidth <= 0 || maxHeight <= 0 || slotCount < 2 || slotCount > 4) {
+            throw new IllegalArgumentException("Capture geometry or PBO ring size is invalid");
+        }
+        long bytes = (long) maxWidth * maxHeight * format.bytesPerPixel;
+        if (bytes <= 0L || bytes > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Capture buffer exceeds GLES buffer size limits");
+        }
+        this.context = context;
+        this.maxWidth = maxWidth;
+        this.maxHeight = maxHeight;
+        this.maxBytes = (int) bytes;
+        this.format = format;
+        this.slots = new Slot[slotCount];
+        for (int i = 0; i < slotCount; i++) slots[i] = new Slot();
+
+        GlContext.ensureCurrent(context, "GLES output capture initialization");
+        int[] handles = new int[1];
+        glGenFramebuffers(1, handles, 0);
+        GlContext.checkGlError(glGetError(), "output capture framebuffer allocation");
+        framebuffer = handles[0];
+        if (framebuffer == 0) throw new IllegalStateException("Could not allocate output capture framebuffer");
+
+        int allocated = 0;
+        try {
+            int[] buffers = new int[slotCount];
+            glGenBuffers(slotCount, buffers, 0);
+            GlContext.checkGlError(glGetError(), "output capture PBO allocation");
+            for (int i = 0; i < slotCount; i++) {
+                if (buffers[i] == 0) throw new IllegalStateException("Could not allocate output capture PBO");
+                slots[i].pbo = buffers[i];
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, buffers[i]);
+                glBufferData(GL_PIXEL_PACK_BUFFER, maxBytes, null, GL_STREAM_READ);
+                GlContext.checkGlError(glGetError(), "output capture PBO storage allocation");
+                allocated++;
+            }
+        } catch (RuntimeException failure) {
+            if (!context.isContextLost()) {
+                for (int i = 0; i < allocated; i++) {
+                    handles[0] = slots[i].pbo;
+                    glDeleteBuffers(1, handles, 0);
+                    slots[i].pbo = 0;
+                }
+                handles[0] = framebuffer;
+                glDeleteFramebuffers(1, handles, 0);
+            }
+            throw failure;
+        } finally {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            GlContext.checkGlError(glGetError(), "output capture initialization restore");
+        }
+    }
+
+    /**
+     * Queue one texture readback. Returns false if every PBO slot is still in flight.
+     * This method never waits for GPU completion and never calls glFinish.
+     */
+    boolean submitTexture(int texture, int width, int height,
+            long frameIndex, long sourceTimestampNs) {
+        ensureOpen();
+        if (texture <= 0 || width <= 0 || height <= 0
+                || width > maxWidth || height > maxHeight
+                || frameIndex < 0L || sourceTimestampNs <= 0L) {
+            throw new IllegalArgumentException("Output texture metadata is invalid");
+        }
+
+        Slot slot = acquireFreeSlot();
+        if (slot == null) {
+            droppedSamples++;
+            return false;
+        }
+
+        int[] previousFramebuffer = new int[1];
+        int[] previousPackBuffer = new int[1];
+        int[] previousPackAlignment = new int[1];
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, previousFramebuffer, 0);
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, previousPackBuffer, 0);
+        glGetIntegerv(GL_PACK_ALIGNMENT, previousPackAlignment, 0);
+        GlContext.checkGlError(glGetError(), "output capture state query");
+
+        long fence = 0L;
+        try {
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                    GL_TEXTURE_2D, texture, 0);
+            int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+            GlContext.checkGlError(glGetError(), "output capture framebuffer validation");
+            if (status != GL_FRAMEBUFFER_COMPLETE) {
+                throw new IllegalStateException("Output texture framebuffer is incomplete: 0x"
+                        + Integer.toHexString(status));
+            }
+
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, width, height, GL_RGBA, format.type, 0);
+            GlContext.checkGlError(glGetError(), "asynchronous output texture readback");
+
+            fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (fence == 0L) {
+                GlContext.checkGlError(glGetError(), "output capture fence creation");
+                throw new IllegalStateException("Could not create output capture fence");
+            }
+            glFlush();
+            GlContext.checkGlError(glGetError(), "output capture command flush");
+
+            slot.width = width;
+            slot.height = height;
+            slot.frameIndex = frameIndex;
+            slot.sourceTimestampNs = sourceTimestampNs;
+            slot.fence = fence;
+            slot.inFlight = true;
+            fence = 0L;
+            return true;
+        } finally {
+            if (fence != 0L && !context.isContextLost()) glDeleteSync(fence);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
+            glPixelStorei(GL_PACK_ALIGNMENT, previousPackAlignment[0]);
+            glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer[0]);
+            GlContext.checkGlError(glGetError(), "output capture state restore");
+        }
+    }
+
+    /**
+     * Return only readbacks whose GPU fences have signaled. Every wait uses timeout 0.
+     * The returned RGBA byte array is a detached copy; the PBO slot is immediately reusable.
+     */
+    List<CapturedFrame> pollCompleted() {
+        ensureOpen();
+        List<CapturedFrame> completed = new ArrayList<>();
+        int[] previousPackBuffer = new int[1];
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, previousPackBuffer, 0);
+        GlContext.checkGlError(glGetError(), "output capture poll state query");
+        try {
+            for (Slot slot : slots) {
+                if (!slot.inFlight || slot.fence == 0L) continue;
+                int wait = glClientWaitSync(slot.fence, 0, 0L);
+                if (wait == GL_TIMEOUT_EXPIRED) continue;
+                if (wait == GL_WAIT_FAILED) {
+                    GlContext.checkGlError(glGetError(), "output capture fence polling");
+                    discardSlot(slot);
+                    droppedSamples++;
+                    continue;
+                }
+                if (wait != GL_ALREADY_SIGNALED && wait != GL_CONDITION_SATISFIED) {
+                    discardSlot(slot);
+                    droppedSamples++;
+                    continue;
+                }
+
+                int byteCount = Math.multiplyExact(
+                        Math.multiplyExact(slot.width, slot.height), format.bytesPerPixel);
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
+                ByteBuffer mapped = glMapBufferRange(
+                        GL_PIXEL_PACK_BUFFER, 0, byteCount, GL_MAP_READ_BIT);
+                GlContext.checkGlError(glGetError(), "output capture PBO map");
+                if (mapped == null) {
+                    discardSlot(slot);
+                    droppedSamples++;
+                    continue;
+                }
+
+                byte[] pixels = new byte[byteCount];
+                mapped.order(ByteOrder.nativeOrder());
+                mapped.get(pixels);
+                boolean unmapped = glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+                GlContext.checkGlError(glGetError(), "output capture PBO unmap");
+                if (!unmapped) {
+                    discardSlot(slot);
+                    droppedSamples++;
+                    continue;
+                }
+
+                completed.add(new CapturedFrame(slot.width, slot.height,
+                        slot.frameIndex, slot.sourceTimestampNs, format, pixels));
+                releaseSlot(slot);
+            }
+        } finally {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
+            GlContext.checkGlError(glGetError(), "output capture poll state restore");
+        }
+        return completed;
+    }
+
+    long droppedSamples() {
+        return droppedSamples;
+    }
+
+    void abandonContext() {
+        for (Slot slot : slots) {
+            slot.pbo = 0;
+            slot.fence = 0L;
+            slot.inFlight = false;
+        }
+        closed = true;
+    }
+
+    private Slot acquireFreeSlot() {
+        for (int offset = 0; offset < slots.length; offset++) {
+            int index = (nextSlot + offset) % slots.length;
+            if (!slots[index].inFlight) {
+                nextSlot = (index + 1) % slots.length;
+                return slots[index];
+            }
+        }
+        return null;
+    }
+
+    private void discardSlot(Slot slot) {
+        if (slot.fence != 0L && !context.isContextLost()) {
+            glDeleteSync(slot.fence);
+            GlContext.checkGlError(glGetError(), "output capture discarded fence cleanup");
+        }
+        slot.fence = 0L;
+        slot.inFlight = false;
+    }
+
+    private void releaseSlot(Slot slot) {
+        if (slot.fence != 0L) {
+            glDeleteSync(slot.fence);
+            GlContext.checkGlError(glGetError(), "output capture fence cleanup");
+        }
+        slot.fence = 0L;
+        slot.inFlight = false;
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("Output capture adapter is closed");
+        GlContext.ensureCurrent(context, "GLES output capture");
+        if (GlContext.isCurrentContextLost()) {
+            abandonContext();
+            throw new IllegalStateException("Output capture EGL context was lost");
+        }
+    }
+
+    @Override public void close() {
+        if (closed) return;
+        if (context.isContextLost() || GlContext.isCurrentContextLost()) {
+            abandonContext();
+            return;
+        }
+        GlContext.ensureCurrent(context, "GLES output capture close");
+        for (Slot slot : slots) {
+            if (slot.fence != 0L) glDeleteSync(slot.fence);
+            slot.fence = 0L;
+            slot.inFlight = false;
+        }
+        int[] buffers = new int[slots.length];
+        for (int i = 0; i < slots.length; i++) buffers[i] = slots[i].pbo;
+        glDeleteBuffers(slots.length, buffers, 0);
+        int[] handle = {framebuffer};
+        glDeleteFramebuffers(1, handle, 0);
+        GlContext.checkGlError(glGetError(), "output capture adapter cleanup");
+        framebuffer = 0;
+        closed = true;
+    }
+}
