@@ -139,6 +139,42 @@ public final class MotionFGBenchmarkCpuReference {
                 + "; photometric_mode=" + photometricMode + ".");
     }
 
+
+    /** Offline-only detector for a broad global mean-luminance shift. */
+    private static boolean hasGlobalPhotometricShift(byte[] first, byte[] second) {
+        if (first.length != second.length || first.length == 0) return false;
+        double meanA = mean(first);
+        double meanB = mean(second);
+        double denominator = Math.max(32.0, Math.max(meanA, meanB));
+        return Math.abs(meanA - meanB) / denominator >= 0.12;
+    }
+
+    /** Normalize one luma frame to mean 127.5 and standard deviation 48. */
+    private static byte[] normalizeMeanStd(byte[] source) {
+        double mean = mean(source);
+        double variance = 0.0;
+        for (byte sample : source) {
+            double difference = (sample & 0xff) - mean;
+            variance += difference * difference;
+        }
+        double standardDeviation = Math.sqrt(variance / source.length);
+        if (standardDeviation < 1.0) return source.clone();
+        double scale = 48.0 / standardDeviation;
+        byte[] normalized = new byte[source.length];
+        for (int i = 0; i < source.length; i++) {
+            double value = 127.5 + (((source[i] & 0xff) - mean) * scale);
+            normalized[i] = (byte) Math.round(Math.max(0.0, Math.min(255.0, value)));
+        }
+        return normalized;
+    }
+
+    private static double mean(byte[] pixels) {
+        if (pixels.length == 0) return 0.0;
+        double sum = 0.0;
+        for (byte sample : pixels) sum += sample & 0xff;
+        return sum / pixels.length;
+    }
+
     private static float[] grayscaleToRgb(byte[] pixels) {
         float[] rgb = new float[pixels.length * 3];
         for (int i = 0; i < pixels.length; i++) {
