@@ -68,7 +68,8 @@ final class EngineQualityPolicy {
                     + ",tile=" + preferredTileSize
                     + ",displacement=" + maxBaseDisplacement
                     + ",search=" + coarseSearchRadius + "/" + refineSearchRadius
-                    + ",patch=" + patchRadius + "}";
+                    + ",patch=" + patchRadius
+                    + ",hud=" + hudProtectionLevel() + "}";
         }
     }
 
