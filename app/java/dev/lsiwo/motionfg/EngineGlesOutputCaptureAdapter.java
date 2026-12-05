@@ -154,12 +154,20 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             return false;
         }
 
-        int[] previousFramebuffer = new int[1];
+        int[] previousDrawFramebuffer = new int[1];
+        int[] previousReadFramebuffer = new int[1];
         int[] previousPackBuffer = new int[1];
         int[] previousPackAlignment = new int[1];
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, previousFramebuffer, 0);
+        int[] previousPackRowLength = new int[1];
+        int[] previousPackSkipRows = new int[1];
+        int[] previousPackSkipPixels = new int[1];
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, previousDrawFramebuffer, 0);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, previousReadFramebuffer, 0);
         glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, previousPackBuffer, 0);
         glGetIntegerv(GL_PACK_ALIGNMENT, previousPackAlignment, 0);
+        glGetIntegerv(GL_PACK_ROW_LENGTH, previousPackRowLength, 0);
+        glGetIntegerv(GL_PACK_SKIP_ROWS, previousPackSkipRows, 0);
+        glGetIntegerv(GL_PACK_SKIP_PIXELS, previousPackSkipPixels, 0);
         GlContext.checkGlError(glGetError(), "output capture state query");
 
         long fence = 0L;
@@ -177,6 +185,9 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
 
             glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+            glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+            glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
             // Reserve the slot before issuing readback. If any later GL operation fails,
             // it remains unavailable until close drains the exceptional path.
             slot.width = width;
@@ -204,7 +215,11 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 if (fence != 0L) glDeleteSync(fence);
                 glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
                 glPixelStorei(GL_PACK_ALIGNMENT, previousPackAlignment[0]);
-                glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer[0]);
+                glPixelStorei(GL_PACK_ROW_LENGTH, previousPackRowLength[0]);
+                glPixelStorei(GL_PACK_SKIP_ROWS, previousPackSkipRows[0]);
+                glPixelStorei(GL_PACK_SKIP_PIXELS, previousPackSkipPixels[0]);
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousDrawFramebuffer[0]);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, previousReadFramebuffer[0]);
                 GlContext.checkGlError(glGetError(), "output capture state restore");
             }
         }
