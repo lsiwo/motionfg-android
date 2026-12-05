@@ -1,8 +1,8 @@
 # Reproducible Benchmark Harness — спецификация
 
-Версия: 0.2  
+Версия: 0.3  
 Дата: 6 декабря 2026 года  
-Статус: CPU golden-frame CLI v0.3 реализован; интеграция CPU reference candidate проверяется на Linux/Windows CI; GLES/device capture и runtime timing ingestion не реализованы
+Статус: CPU golden-frame CLI v0.3 и CPU reference candidate прошли Linux/Windows CI; GLES/device capture и runtime timing ingestion не реализованы
 
 ## 1. Цель
 
@@ -109,7 +109,7 @@ A candidate may replace baseline only if:
 - Self-test for scene coverage, baseline evaluation, perfect-match metrics and hash tamper detection.
 - Linux `verify.sh` and Windows `tools/verify.ps1` registration; CI run 47577014726 passed both jobs.
 
-Важные ограничения v0.2: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, flow endpoint error, timestamp-latency sidecar и Android capture plugin. Отчёт не содержит реальных GPU timings или capture-to-present latency.
+Важные ограничения v0.3: изображения grayscale PGM и synthetic linear intensity; global SSIM — упрощённая метрика, а не стандартное windowed SSIM/LPIPS; nearest/blend controls не оценивают текущий GLES renderer; CPU reference candidate оценивает существующую deterministic CPU reference path, но не production GLES runtime. В набор ещё не входят color/HDR, pixel masks, flow endpoint error, timestamp-latency sidecar и Android capture plugin. Отчёт не содержит реальных GPU timings или capture-to-present latency.
 
 ## 10. Implementation work still required
 

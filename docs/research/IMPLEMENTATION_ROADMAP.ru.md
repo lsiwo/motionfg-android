@@ -1,6 +1,6 @@
 # MotionFG Implementation Roadmap после baseline audit
 
-Версия: 0.2  
+Версия: 0.3  
 Дата: 6 декабря 2026 года  
 Working branch: research/dlss-reverse-engineering-2026-12-06
 
@@ -40,7 +40,7 @@ Working branch: research/dlss-reverse-engineering-2026-12-06
 
 ## Этап 1 — Golden-frame harness
 
-**Статус: v0.2 CPU-срез реализован; полный Gate 1 ещё открыт.**
+**Статус: v0.3 CPU-срез реализован; полный Gate 1 ещё открыт.**
 
 Реализовано:
 - `tools/motionfg_benchmark.py` с командами generate / verify / baseline / cpu-reference / evaluate / self-test;

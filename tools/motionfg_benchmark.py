@@ -626,7 +626,7 @@ def main(argv: list[str] | None = None) -> int:
     evaluate.add_argument("--candidate", required=True, type=Path)
     evaluate.add_argument("--out", required=True, type=Path)
 
-    commands.add_parser("self-test", help="Run the dependency-free harness self-test")
+    commands.add_parser("self-test", help="Run Python dataset checks and the JDK-backed CPU reference smoke test")
     args = parser.parse_args(argv)
     try:
         if args.command == "generate":
