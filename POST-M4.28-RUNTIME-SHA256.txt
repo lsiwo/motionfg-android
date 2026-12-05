@@ -102,4 +102,5 @@ ddb03163c79f43af5e40f4f822bf996eb810f6d4455abbecf0dbeed54bfc4b7f  app/assets/sha
 f2646805164d16f8c453bbeb7492dc7deca823a23c92233a28e3c05c49f4f376  app/java/dev/lsiwo/motionfg/EngineGpuFramePipelineFactory.java
 
 
-# MotionFG Engine 1.4.0: EGL context-loss propagation and safe GPU owner teardown.836ba5cd5bce001eaadd8dd28f8655441b121883b7d9bd20d55bfd7e0b51fa2a  app/java/dev/lsiwo/motionfg/FrameDeadlinePolicy.java
+# MotionFG Engine 1.4.0: EGL context-loss propagation and safe GPU owner teardown.
+836ba5cd5bce001eaadd8dd28f8655441b121883b7d9bd20d55bfd7e0b51fa2a  app/java/dev/lsiwo/motionfg/FrameDeadlinePolicy.java
