@@ -1,5 +1,33 @@
 # Статус Motion FG
 
+## Версия 1.5.2 — опубликована 5 декабря 2026 года
+
+Стабильный релиз **Motion FG 1.5.2** опубликован: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.5.2>
+
+- Исходный код тега: <https://github.com/lsiwo/motionfg-android/commit/55c41be7daaffa5baf07e0e71d52a9f7f7a38fe4>.
+- GitHub Actions: <https://github.com/lsiwo/motionfg-android/actions/runs/47519994594>.
+- Проверены успешные задания Linux verify/build, Windows verify/build и publish-release.
+- CI выполнил source suite, Android tests, lint, build parity и signed release build.
+- Подпись релизного APK совпадает с сертификатом стабильной версии 1.3.0: `7937af1ab713990462b10bbcb311b0e17f1fda50f010435fadc7933640be08ec`.
+- Версия приложения: `1.5.2`; `versionCode`: 52.
+- Минимальная ОС: Android 14 (API 34); графический API: OpenGL ES 3.0. Root и Magisk не требуются.
+- APK asset опубликован workflow под именем `MotionFG-Android-1.5.2.apk`.
+- SHA-256 и размер APK не были независимо пересчитаны в рамках этого документационного исправления; не переносить digest от предыдущих версий.
+
+### Что изменилось в 1.5.2
+
+- Native использует пять уровней пирамиды, смещение до 64 пикселей, радиусы поиска 8/4 и патч 5×5.
+- Единая валидируемая `EngineQualityPolicy` используется при preflight, warm-up и realtime генерации.
+- Performance сохраняет прежний ограниченный вычислительный профиль.
+- Сохранены GLES 3.0, Android 14+, rootless path и fallback на реальные исходные кадры.
+- Улучшение среднего FPS, задержки, нагрева или энергопотребления не заявляется без физического тестирования.
+
+Автоматические проверки и подписанная сборка не заменяют физическую проверку на POCO F4 GT / Adreno 730 и устройстве с GPU другой архитектуры. См. [английские заметки 1.5.2](release-notes/v1.5.2.en.md) и [русские заметки 1.5.2](release-notes/v1.5.2.ru.md).
+
+---
+
+# Статус Motion FG
+
 ## Версия 1.5.1 — опубликована 5 декабря 2026 года
 
 Стабильный релиз **Motion FG 1.5.1** опубликован: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.5.1>
