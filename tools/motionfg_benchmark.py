@@ -714,6 +714,17 @@ def self_test() -> None:
             raise BenchmarkError("Flow diagnostics are missing flash-with-motion ground truth")
         if moving_flash["forward_mean_epe_px"] is None or moving_flash["confident_tiles"] < 1:
             raise BenchmarkError("Flow diagnostics did not produce EPE for flash-with-motion")
+        for affine_scene in ("rotation", "scale"):
+            affine = next((item for item in diagnostics
+                           if item["sequence_id"] == affine_scene), None)
+            if affine is None:
+                raise BenchmarkError("Missing analytic-flow diagnostic for " + affine_scene)
+            ground_truth = affine.get("analytic_flow_ground_truth") or {}
+            if (ground_truth.get("valid_tile_count", 0) < 1
+                    or ground_truth.get("mean_epe_px") is None):
+                raise BenchmarkError("Analytic affine flow EPE was not computed for " + affine_scene)
+            if not isinstance(affine.get("forward_tiles"), list) or not affine["forward_tiles"]:
+                raise BenchmarkError("Per-tile flow vectors are missing for " + affine_scene)
 
         normalized_count = render_cpu_reference(
             dataset, cpu_photometric, 8, 3, 32, "auto-mean-std")
@@ -766,7 +777,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, CPU reference flow diagnostics, flash-with-motion EPE, photometric normalization candidates, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, per-tile flow vectors, analytic translation/rotation/scale EPE, flash-with-motion diagnostics, photometric normalization candidates, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
