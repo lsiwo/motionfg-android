@@ -142,6 +142,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Quality-first RGB temporal AA reference comparison (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_rgb_temporal_aa.py --out out/motionfg-rgb-temporal-aa-v1
+
+      - name: Upload RGB temporal AA reference comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-rgb-temporal-AA-v1
+          path: out/motionfg-rgb-temporal-aa-v1
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Generate CPU golden-frame comparison reports (research branches)
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         run: |
