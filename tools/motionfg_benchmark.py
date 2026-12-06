@@ -266,7 +266,7 @@ def generate_dataset(root: Path, width: int = 96, height: int = 64) -> dict[str,
         ("hud_over_motion", 13, {"dx": 4.0, "dy": 1.0}, 50_000_000, True, None),
         ("transparent_particles", 14, {"dx": 2.5, "dy": 0.5}, 50_000_000, True, None),
         ("motion_blur", 15, {"dx": 7.0, "dy": 1.5}, 50_000_000, True, None),
-        ("thin_foreground", 17, {"dx": 2.0, "dy": 1.0, "foreground_dx": 10.0, "foreground_dy": 4.0}, 50_000_000, True, None),
+        ("thin_foreground", 17, {"dx": 2.0, "dy": 1.0, "foreground_dx": 10.0, "foreground_dy": 0.0}, 50_000_000, True, None),
         ("occlusion_foreground", 5, {"dx": 3.0, "dy": 1.0}, 50_000_000, True, None),
         ("flash", 6, {"exposure_start": 0.58, "exposure_end": 0.96}, 50_000_000, True, None),
         ("flash_with_motion", 16, {"dx": 6.0, "dy": -2.0, "exposure_start": 0.58, "exposure_end": 0.96}, 50_000_000, True, None),
@@ -441,7 +441,7 @@ def analytic_flow_pixel_target(sequence: dict[str, Any],
         in_foreground_a = (18.0 <= x < 20.0
                            and top <= y < top + object_height)
         if in_foreground_a:
-            dx, dy, region = 10.0, 4.0, 1
+            dx, dy, region = 10.0, 0.0, 1
         else:
             dx, dy, region = 2.0, 1.0, 0
     elif scene == "occlusion_foreground":
@@ -1307,7 +1307,7 @@ def self_test() -> None:
             raise BenchmarkError("Integer-translation pixel ground truth is incorrect")
         thin_sequence = sequence_by_scene["thin_foreground"]
         thin_foreground_target = analytic_flow_pixel_target(thin_sequence, 18.5, 18.0)
-        if thin_foreground_target != (10.0, 4.0, 1):
+        if thin_foreground_target != (10.0, 0.0, 1):
             raise BenchmarkError("Thin foreground motion ground truth is incorrect")
         thin_background_target = analytic_flow_pixel_target(thin_sequence, 15.0, 20.0)
         if thin_background_target != (2.0, 1.0, 0):
