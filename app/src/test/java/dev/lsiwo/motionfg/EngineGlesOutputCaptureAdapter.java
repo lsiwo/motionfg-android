@@ -96,35 +96,52 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
         GlContext.ensureCurrent(context, "GLES output capture initialization");
         int[] handles = new int[1];
         glGenFramebuffers(1, handles, 0);
-        GlContext.checkGlError(glGetError(), "output capture framebuffer allocation");
+        int framebufferError = glGetError();
+        if (framebufferError != GL_NO_ERROR) {
+            if (handles[0] != 0 && !context.isContextLost()) {
+                glDeleteFramebuffers(1, handles, 0);
+                glGetError();
+            }
+            GlContext.checkGlError(framebufferError, "output capture framebuffer allocation");
+        }
         framebuffer = handles[0];
         if (framebuffer == 0) throw new IllegalStateException("Could not allocate output capture framebuffer");
 
-        int allocated = 0;
         int[] previousPackBuffer = new int[1];
         glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, previousPackBuffer, 0);
         GlContext.checkGlError(glGetError(), "output capture initialization state query");
+        int[] buffers = new int[slotCount];
         try {
-            int[] buffers = new int[slotCount];
             glGenBuffers(slotCount, buffers, 0);
             GlContext.checkGlError(glGetError(), "output capture PBO allocation");
             for (int i = 0; i < slotCount; i++) {
                 if (buffers[i] == 0) throw new IllegalStateException("Could not allocate output capture PBO");
                 slots[i].pbo = buffers[i];
-                allocated++;
                 glBindBuffer(GL_PIXEL_PACK_BUFFER, buffers[i]);
                 glBufferData(GL_PIXEL_PACK_BUFFER, maxBytes, null, GL_STREAM_READ);
                 GlContext.checkGlError(glGetError(), "output capture PBO storage allocation");
             }
         } catch (RuntimeException failure) {
             if (!context.isContextLost()) {
-                for (int i = 0; i < allocated; i++) {
-                    handles[0] = slots[i].pbo;
-                    glDeleteBuffers(1, handles, 0);
-                    slots[i].pbo = 0;
+                // glGenBuffers may have allocated handles beyond the first slot
+                // whose storage setup failed. Delete every generated name, not
+                // only the prefix that was fully initialized.
+                glDeleteBuffers(slotCount, buffers, 0);
+                for (Slot slot : slots) slot.pbo = 0;
+                int cleanupError = glGetError();
+                if (cleanupError != GL_NO_ERROR) {
+                    failure.addSuppressed(new IllegalStateException(
+                            "GLES error 0x" + Integer.toHexString(cleanupError)
+                                    + " during output capture PBO cleanup"));
                 }
                 handles[0] = framebuffer;
                 glDeleteFramebuffers(1, handles, 0);
+                int framebufferCleanupError = glGetError();
+                if (framebufferCleanupError != GL_NO_ERROR) {
+                    failure.addSuppressed(new IllegalStateException(
+                            "GLES error 0x" + Integer.toHexString(framebufferCleanupError)
+                                    + " during output capture framebuffer cleanup"));
+                }
             }
             throw failure;
         } finally {
