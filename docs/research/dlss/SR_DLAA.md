@@ -34,3 +34,8 @@ INFERRED: an image-space temporal reconstruction path may improve some cases but
 CONFIRMED — independent academic precedent: Irani and Peleg, Improving resolution by image registration (1991), describes an iterative reconstruction approach related to back-projection and relying on accurately known image shifts and imaging model: https://cris.huji.ac.il/en/publications/improving-resolution-by-image-registration/ . This is not a description of DLSS internals.
 
 INFERRED: a spatial-only reconstruction can enforce an assumed low-resolution observation model before attempting multi-frame reconstruction. The new MotionFG reference uses a constrained projection of a Lanczos initialization, not the paper's multi-frame algorithm. Its input has no engine depth, temporal jitter, or motion vector buffers. See [SPATIAL_SR_REFERENCE.md](../SPATIAL_SR_REFERENCE.md) for precise objective and test limitations. No claim of actual lost-detail recovery, DLSS equivalence or GPU performance.
+
+
+## Registered temporal reference v1
+
+The quality-first temporal experiment uses explicitly supplied subpixel registration (integer shifts on the output grid), overlapping box observations, a spatial initialization and robust iterative residual back-projection. It deliberately separates known-jitter/translation input from estimated screen-space motion. No HR reference or true visibility mask is passed to the solver. Epoch/time reset and photometric rejection limit inappropriate reuse. See [TEMPORAL_SR_REFERENCE.md](../TEMPORAL_SR_REFERENCE.md). Known-registration results do not prove that MediaProjection supplies those shifts, that arbitrary scene motion is supported, or that DLSS uses this algorithm.
