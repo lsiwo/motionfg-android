@@ -1,5 +1,12 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v0.9
+
+- Added per-pixel evaluation of bilinearly interpolated tile-flow vectors, split into motion-boundary and region-interior samples.
+- Added a controlled two-region regression probe that verifies bilinear tile interpolation leaks motion across an independently moving foreground boundary.
+- The new metric is offline synthetic flow-field diagnostics only; it does not alter runtime reconstruction and does not establish device or perceptual quality.
+
+
 ## 2026-12-06 — v0.8
 
 - Corrected framebuffer-allocation failure handling so GL context loss is surfaced and marked before any cleanup call is attempted on the lost context.
