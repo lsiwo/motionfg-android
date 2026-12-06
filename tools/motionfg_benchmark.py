@@ -1228,6 +1228,20 @@ def self_test() -> None:
         baseline = evaluate_dataset(dataset, nearest, temp / "nearest-report.json")
         if baseline["aggregate"]["image_count"] != 42:
             raise BenchmarkError("Candidate evaluation count mismatch")
+        boundary_rows = [item for item in baseline["results"]
+                         if item["scene"] == "occlusion_foreground"]
+        if not boundary_rows:
+            raise BenchmarkError("Occlusion scene image-metric rows are missing")
+        for item in boundary_rows:
+            region_metrics = item.get("region_image_metrics") or {}
+            for category in ("all_valid_pixels", "motion_boundary_pixels",
+                             "validity_boundary_pixels", "region_interior_pixels"):
+                if not isinstance(region_metrics.get(category, {}).get("pixel_count"), int):
+                    raise BenchmarkError("Region image metric category is missing: " + category)
+            if (region_metrics["motion_boundary_pixels"]["pixel_count"] < 1
+                    or region_metrics["validity_boundary_pixels"]["pixel_count"] < 1
+                    or region_metrics["region_interior_pixels"]["pixel_count"] < 1):
+                raise BenchmarkError("Occlusion image metrics did not cover all region classes")
 
         cpu_count = render_cpu_reference(dataset, cpu_reference, 8, 3, 32)
         if cpu_count != 42:
@@ -1380,6 +1394,12 @@ def self_test() -> None:
             raise BenchmarkError("Temporal evaluation must cover every adjacent golden phase")
         if perfect_report["temporal_aggregate"]["temporal_delta_mae_mean"] != 0.0:
             raise BenchmarkError("Perfect candidate must have zero temporal-delta error")
+        for item in perfect_report["results"]:
+            for category, metric in item["region_image_metrics"].items():
+                if category == "evaluation_scope":
+                    continue
+                if metric["pixel_count"] and metric["mae"] != 0.0:
+                    raise BenchmarkError("Perfect candidate must have zero region MAE")
         moving_temporal = perfect_report["temporal_per_scene"]["translation_integer"]
         if moving_temporal["temporal_activity_ratio_mean"] != 1.0:
             raise BenchmarkError("Perfect moving candidate must preserve reference temporal activity")
