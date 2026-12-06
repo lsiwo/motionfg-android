@@ -65,6 +65,19 @@
 
 ML flow можно тестировать позже рядом с GLES baseline. Он принимается только если полная цепочка preprocess + inference + synchronization + postprocess показывает лучшую Pareto trade-off на реальных телефонах.
 
+### Motion-boundary-aware flow sampling (research proposal)
+
+Новый offline benchmark разделяет три класса: границы разных motion regions, границы validity/disocclusion и внутренние пиксели. Это важно: высокий EPE около disocclusion нельзя автоматически приписывать смешиванию двух движущихся объектов.
+
+Следующий кандидат для исследования — edge-aware sampling tile-flow, но не изменение production shader:
+- сначала интерполировать confidence/reliability и признаки неоднозначности отдельно от dx/dy;
+- не смешивать соседние tile vectors, если их forward/backward consistency или motion-boundary evidence указывают на разные поверхности;
+- сравнить bilinear baseline с confidence-weighted interpolation и nearest-valid-region fallback;
+- на invalid/disocclusion boundary не экстраполировать flow из соседнего объекта; выбирать genuine-frame fallback на этапе реконструкции;
+- отдельно считать EPE по motion boundary, validity boundary и region interior, а также image MAE/edge MAE, fallback rate и число high-confidence/high-EPE ошибок.
+
+Это только план controlled offline ablation. Pixel masks синтетические и не дают доступного MediaProjection depth/segmentation. До полного benchmark и latency evidence ни один вариант не переносится в production GLES.
+
 ### Confidence-aware reconstruction
 
 На каждом output pixel сравнивать:
