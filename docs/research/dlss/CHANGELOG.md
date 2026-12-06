@@ -1,5 +1,11 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v0.7
+
+- Hardened GLES capture adapter partial-construction cleanup: all generated PBO names are deleted on allocation/storage failure, including names beyond the first failing slot.
+- Moved initialization state capture inside the guarded allocation transaction and restore the previous PBO binding only after it was successfully queried.
+- Extended source guards to cover partial-allocation cleanup and initialization query ordering.
+
 ## 2026-12-06 — v0.6
 
 - Extended the deterministic golden-frame evaluator with adjacent-phase temporal-delta MAE/RMSE and candidate/reference temporal-activity ratio.
