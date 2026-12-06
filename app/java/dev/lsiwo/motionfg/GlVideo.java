@@ -219,7 +219,7 @@ final class GlVideo implements AutoCloseable {
             spatialPresentation = program("spatial_reconstruct.frag");
             return true;
         } catch (IOException | RuntimeException failure) {
-            rethrowIfContextLost(failure);
+            if (failure instanceof RuntimeException) rethrowIfContextLost((RuntimeException) failure);
             clearGlErrorsAndInvalidateState();
             android.util.Log.w("MotionFG", "Spatial reconstruction is unavailable", failure);
             return false;
