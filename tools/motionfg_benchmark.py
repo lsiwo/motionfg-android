@@ -1319,6 +1319,22 @@ def self_test() -> None:
                     or region_metrics["region_interior_pixels"]["pixel_count"] < 1):
                 raise BenchmarkError("Occlusion image metrics did not cover all region classes")
 
+        occlusion_temporal_rows = [
+            item for item in baseline["temporal_results"]
+            if item["scene"] == "occlusion_foreground"
+        ]
+        if not occlusion_temporal_rows:
+            raise BenchmarkError("Occlusion regional temporal-metric rows are missing")
+        temporal_categories = ("all_valid_pixels", "motion_boundary_pixels",
+                               "validity_boundary_pixels", "region_interior_pixels")
+        for item in occlusion_temporal_rows:
+            regional = item.get("region_temporal_metrics") or {}
+            for category in temporal_categories:
+                if not isinstance(regional.get(category, {}).get("pixel_count"), int):
+                    raise BenchmarkError("Regional temporal category is missing: " + category)
+                if regional[category]["pixel_count"] < 1:
+                    raise BenchmarkError("Occlusion temporal metrics did not cover: " + category)
+
         cpu_count = render_cpu_reference(dataset, cpu_reference, 8, 3, 32)
         if cpu_count != 42:
             raise BenchmarkError("CPU reference must render all 42 eligible phases")
