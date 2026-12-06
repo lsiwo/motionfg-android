@@ -549,6 +549,62 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
         error = math.hypot(actual_dx - expected_dx, actual_dy - expected_dy)
         samples.append((error, confidence, best_cost, second_best_cost))
 
+    # Measure how the runtime's bilinear tile-grid sampling smears vectors
+    # across independently moving regions. This is a diagnostic only: it does
+    # not feed ground truth into the candidate algorithm.
+    def sample_tile_component(component: int, x: float, y: float) -> float:
+        gx = max(0.0, min(grid_width - 1.0, (x - 0.5 * tile_size) / tile_size))
+        gy = max(0.0, min(grid_height - 1.0, (y - 0.5 * tile_size) / tile_size))
+        x0, y0 = int(math.floor(gx)), int(math.floor(gy))
+        x1, y1 = min(x0 + 1, grid_width - 1), min(y0 + 1, grid_height - 1)
+        tx, ty = gx - x0, gy - y0
+        def value(column: int, row: int) -> float:
+            return float(tiles[row * grid_width + column][component])
+        top = value(x0, y0) + (value(x1, y0) - value(x0, y0)) * tx
+        bottom = value(x0, y1) + (value(x1, y1) - value(x0, y1)) * tx
+        return top + (bottom - top) * ty
+
+    interpolation_errors: dict[str, list[float]] = {
+        "all": [], "motion_boundary": [], "region_interior": []}
+    for py in range(height):
+        for px in range(width):
+            target = pixel_targets[py][px]
+            if target is None:
+                continue
+            actual_dx = sample_tile_component(2, float(px), float(py))
+            actual_dy = sample_tile_component(3, float(px), float(py))
+            error = math.hypot(actual_dx - target[0], actual_dy - target[1])
+            interpolation_errors["all"].append(error)
+            boundary = False
+            for ny in range(max(0, py - 1), min(height, py + 2)):
+                for nx in range(max(0, px - 1), min(width, px + 2)):
+                    if nx == px and ny == py:
+                        continue
+                    neighbor = pixel_targets[ny][nx]
+                    if neighbor is None or neighbor[2] != target[2]:
+                        boundary = True
+                        break
+                if boundary:
+                    break
+            interpolation_errors["motion_boundary" if boundary else "region_interior"].append(error)
+
+    def error_summary(values: list[float]) -> dict[str, Any]:
+        ordered = sorted(values)
+        return {
+            "pixel_count": len(values),
+            "mean_epe_px": sum(values) / len(values) if values else None,
+            "p95_epe_px": (ordered[min(len(ordered) - 1,
+                int(math.ceil(len(ordered) * 0.95)) - 1)] if ordered else None),
+        }
+
+    diagnostic["pixel_flow_interpolation"] = {
+        "sampling": "bilinear interpolation of the reported tile-centred forward vectors",
+        "all_valid_pixels": error_summary(interpolation_errors["all"]),
+        "motion_boundary_pixels": error_summary(interpolation_errors["motion_boundary"]),
+        "region_interior_pixels": error_summary(interpolation_errors["region_interior"]),
+        "interpretation": "offline synthetic flow-field diagnostic; boundary leakage is not a device or perceptual measurement",
+    }
+
     errors = [sample[0] for sample in samples]
     confident_errors = [sample[0] for sample in samples if sample[1] > 0.0]
     ground_truth = {
@@ -999,6 +1055,32 @@ def self_test() -> None:
                          if item["sequence_id"] == "occlusion_foreground")
         if occlusion["analytic_flow_ground_truth"]["ambiguous_or_occluded_tile_count"] < 1:
             raise BenchmarkError("Occlusion/mixed-motion tiles were not excluded from flow scoring")
+        interpolation = occlusion.get("pixel_flow_interpolation") or {}
+        boundary_metrics = interpolation.get("motion_boundary_pixels") or {}
+        interior_metrics = interpolation.get("region_interior_pixels") or {}
+        if boundary_metrics.get("pixel_count", 0) < 1 or interior_metrics.get("pixel_count", 0) < 1:
+            raise BenchmarkError("Occlusion scene did not produce both boundary and interior flow-interpolation samples")
+
+        # A controlled two-region tile field must expose bilinear boundary leakage.
+        probe = {"forward_tiles": []}
+        for tile_y in range((occlusion_sequence["height"] + 7) // 8):
+            for tile_x in range((occlusion_sequence["width"] + 7) // 8):
+                center_x = min(occlusion_sequence["width"] - 1, tile_x * 8 + 4)
+                center_y = min(occlusion_sequence["height"] - 1, tile_y * 8 + 4)
+                target = analytic_flow_pixel_target(
+                    occlusion_sequence, float(center_x), float(center_y))
+                dx, dy = (target[0], target[1]) if target is not None else (3.0, 1.0)
+                probe["forward_tiles"].append(
+                    [center_x, center_y, dx, dy, 1.0, 0.0, 1.0])
+        attach_analytic_flow_metrics(occlusion_sequence, probe, 8)
+        probe_metrics = probe["pixel_flow_interpolation"]
+        probe_boundary = probe_metrics["motion_boundary_pixels"]
+        probe_interior = probe_metrics["region_interior_pixels"]
+        if (probe_boundary["pixel_count"] < 1 or probe_interior["pixel_count"] < 1
+                or probe_boundary["mean_epe_px"] is None
+                or probe_interior["mean_epe_px"] is None
+                or probe_boundary["mean_epe_px"] <= probe_interior["mean_epe_px"]):
+            raise BenchmarkError("Bilinear tile-flow boundary leakage regression probe was not detected")
 
         normalized_count = render_cpu_reference(
             dataset, cpu_photometric, 8, 3, 32, "auto-mean-std")
