@@ -211,3 +211,4 @@ python3 "$project/tools/motionfg_rgb_temporal_sr.py" --self-test
 python3 "$project/tools/motionfg_neural_sr.py" --self-test
 python3 "$project/tools/motionfg_deep_sr.py" --self-test
 python3 "$project/tools/motionfg_neural_temporal_sr.py" --self-test
+python3 "$project/tools/motionfg_neural_fg.py" --self-test
