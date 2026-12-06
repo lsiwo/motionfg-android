@@ -10,6 +10,8 @@ uniform int flowEncoding;
 uniform int tileSize;
 uniform int searchRadius;
 uniform int patchRadius;
+// 0 = established SAD, 1 = experimental normalized correlation.
+uniform int matchingMode;
 uniform int levelScale;
 uniform int maxBaseDisplacement;
 uniform vec2 flowGridSize;
@@ -18,7 +20,7 @@ out vec4 flowConfidence;
 
 // Bounded integer patch match for one motion tile.
 // RG = previous-to-current displacement in pixels of this pyramid level;
-// B = confidence; A = normalized photometric error.
+// B = confidence; A = normalized matching cost (mode-dependent).
 // The render target must use RGBA16F (or another signed-float format).
 ivec2 clampPixel(ivec2 point, ivec2 size) {
     return clamp(point, ivec2(0), size - ivec2(1));
@@ -51,6 +53,50 @@ float patchSad(ivec2 center, ivec2 offset, ivec2 previousSize,
     return error / max(samples, 1.0);
 }
 
+// Native research candidate: same bounded search grid and <=25 samples per
+// candidate, but compare zero-mean normalized correlation instead of raw SAD.
+// Invalid target footprints are rejected instead of manufacturing edge matches.
+float patchCorrelation(ivec2 center, ivec2 offset, ivec2 previousSize,
+        ivec2 currentSize, int radius) {
+    ivec2 lo = max(ivec2(-radius), -center);
+    ivec2 hi = min(ivec2(radius), previousSize - ivec2(1) - center);
+    ivec2 target = center + offset;
+    if (any(lessThan(target + lo, ivec2(0)))
+            || any(greaterThanEqual(target + hi, currentSize))) return 1.0e6;
+    float sumA = 0.0, sumB = 0.0, sumAA = 0.0, sumBB = 0.0, sumAB = 0.0;
+    float samples = 0.0;
+    for (int py = -2; py <= 2; ++py) {
+        if (py < lo.y || py > hi.y) continue;
+        for (int px = -2; px <= 2; ++px) {
+            if (px < lo.x || px > hi.x) continue;
+            ivec2 d = ivec2(px, py);
+            float a = texelFetch(previousLuma, center + d, 0).r;
+            float b = texelFetch(currentLuma, target + d, 0).r;
+            sumA += a; sumB += b;
+            sumAA += a * a; sumBB += b * b; sumAB += a * b;
+            samples += 1.0;
+        }
+    }
+    if (samples < 4.0) return 1.0e6;
+    float va = max(0.0, samples * sumAA - sumA * sumA);
+    float vb = max(0.0, samples * sumBB - sumB * sumB);
+    // Four squared 8-bit luma units: reject near-flat patches.
+    float varianceFloor = (4.0 / 65025.0) * samples * samples;
+    if (va < varianceFloor || vb < varianceFloor) return 1.0e6;
+    float covariance = samples * sumAB - sumA * sumB;
+    float correlation = clamp(covariance * inversesqrt(va * vb), -1.0, 1.0);
+    return 0.5 * (1.0 - correlation);
+}
+
+float matchingCost(ivec2 center, ivec2 offset, ivec2 previousSize,
+        ivec2 currentSize, int radius, float cutoff) {
+    if (matchingMode == 1) {
+        // SAD's partial-sum cutoff is not valid for correlation.
+        return patchCorrelation(center, offset, previousSize, currentSize, radius);
+    }
+    return patchSad(center, offset, previousSize, currentSize, radius, cutoff);
+}
+
 float patchVariance(ivec2 center, ivec2 size, int radius) {
     float sum = 0.0;
     float sumSquared = 0.0;
@@ -73,6 +119,8 @@ float patchVariance(ivec2 center, ivec2 size, int radius) {
 float parabolicSubpixel(float minusCost, float centerCost, float plusCost) {
     float curvature = minusCost - 2.0 * centerCost + plusCost;
     if (curvature <= 1.0e-5) return 0.0;
+    if (matchingMode == 1 && (minusCost >= 1.0e5 || plusCost >= 1.0e5
+            || minusCost < centerCost || plusCost < centerCost)) return 0.0;
     return clamp(0.5 * (minusCost - plusCost) / curvature, -0.5, 0.5);
 }
 
@@ -130,9 +178,10 @@ void main() {
             if (abs(candidateX) > safeSearchRadius) continue;
             ivec2 candidate = predicted + ivec2(candidateX, candidateY);
             if (any(greaterThan(abs(candidate), ivec2(displacementLimit)))) continue;
-            float cost = patchSad(center, candidate, previousSize,
+            float cost = matchingCost(center, candidate, previousSize,
                     currentSize, safePatchRadius, secondCost);
-            if (cost < bestCost) {
+            if (cost < bestCost || (matchingMode == 1 && found && cost == bestCost
+                    && dot(vec2(candidate), vec2(candidate)) < dot(vec2(bestOffset), vec2(bestOffset)))) {
                 secondCost = bestCost;
                 bestCost = cost;
                 bestOffset = candidate;
@@ -154,7 +203,9 @@ void main() {
     float uniqueness = secondCost < 1.0e5
             ? clamp((secondCost - bestCost) / max(secondCost, 0.02), 0.0, 1.0)
             : 0.0;
-    float photometricConfidence = 1.0 - smoothstep(0.04, 0.22, bestCost);
+    float photometricConfidence = matchingMode == 1
+            ? clamp(1.0 - 2.0 * bestCost, 0.0, 1.0)
+            : 1.0 - smoothstep(0.04, 0.22, bestCost);
     float confidence = clamp(textureConfidence * uniqueness
             * photometricConfidence, 0.0, 1.0);
 
@@ -167,9 +218,9 @@ void main() {
         if (localX > -safeSearchRadius && localX < safeSearchRadius
                 && bestOffset.x > -displacementLimit
                 && bestOffset.x < displacementLimit) {
-            float minusCostX = patchSad(center, bestOffset - ivec2(1, 0),
+            float minusCostX = matchingCost(center, bestOffset - ivec2(1, 0),
                     previousSize, currentSize, safePatchRadius, 1.0e6);
-            float plusCostX = patchSad(center, bestOffset + ivec2(1, 0),
+            float plusCostX = matchingCost(center, bestOffset + ivec2(1, 0),
                     previousSize, currentSize, safePatchRadius, 1.0e6);
             refinedOffset.x += parabolicSubpixel(minusCostX, bestCost, plusCostX);
         }
@@ -177,9 +228,9 @@ void main() {
         if (localY > -safeSearchRadius && localY < safeSearchRadius
                 && bestOffset.y > -displacementLimit
                 && bestOffset.y < displacementLimit) {
-            float minusCostY = patchSad(center, bestOffset - ivec2(0, 1),
+            float minusCostY = matchingCost(center, bestOffset - ivec2(0, 1),
                     previousSize, currentSize, safePatchRadius, 1.0e6);
-            float plusCostY = patchSad(center, bestOffset + ivec2(0, 1),
+            float plusCostY = matchingCost(center, bestOffset + ivec2(0, 1),
                     previousSize, currentSize, safePatchRadius, 1.0e6);
             refinedOffset.y += parabolicSubpixel(minusCostY, bestCost, plusCostY);
         }

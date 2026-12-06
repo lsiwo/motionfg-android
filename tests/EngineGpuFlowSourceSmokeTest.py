@@ -50,3 +50,7 @@ for forbidden in ("glReadPixels", "glFinish", "glClientWaitSync", "glWaitSync"):
     if forbidden in OWNER:
         raise SystemExit(f"FAIL: flow owner must not block or read back pixels: {forbidden}")
 print("Engine GPU flow plan/resource-owner source checks passed.")
+
+# Native research dispatch is explicit on each pass; Performance keeps SAD.
+assert 'flowProgram.integer("matchingMode",' in OWNER
+assert 'patchRadius == 2 && level.imageWidth >= 8 && level.imageHeight >= 8 ? 1 : 0' in OWNER

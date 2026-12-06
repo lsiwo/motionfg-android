@@ -117,6 +117,11 @@ final class EngineGpuFlow implements AutoCloseable {
                 flowProgram.integer("searchRadius",
                         hasPrior ? refineSearchRadius : coarseSearchRadius);
                 flowProgram.integer("patchRadius", patchRadius);
+                // Current Native policy uses radius 2; Performance uses radius 1.
+                // Preserve SAD on Performance. Small pyramid levels retain SAD
+                // because a full correlation footprint cannot be formed reliably.
+                flowProgram.integer("matchingMode",
+                        patchRadius == 2 && level.imageWidth >= 8 && level.imageHeight >= 8 ? 1 : 0);
                 flowProgram.integer("levelScale", level.levelScale);
                 flowProgram.integer("maxBaseDisplacement", maxBaseDisplacement);
                 GlVideo.draw();

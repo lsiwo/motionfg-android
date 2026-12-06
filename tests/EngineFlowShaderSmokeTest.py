@@ -265,3 +265,56 @@ exhaustive = patch_match(previous, current, (30,24), radius=2,
 assert pruned[:3] == exhaustive, (pruned[:3], exhaustive)
 assert pruned[3] < pruned[4], (pruned[3], pruned[4])
 print("Engine flow exact SAD pruning passed: the best/second-best result is unchanged with fewer candidate texture fetches.")
+
+
+# MotionFG 2.0: independent host numerical checks for the new correlation cost.
+# This is not a GPU execution or driver certification.
+import math
+
+for token in (
+    "uniform int matchingMode;",
+    "float patchCorrelation(",
+    "any(lessThan(target + lo, ivec2(0)))",
+    "any(greaterThanEqual(target + hi, currentSize))",
+    "if (va < varianceFloor || vb < varianceFloor) return 1.0e6;",
+    "covariance * inversesqrt(va * vb)",
+    "return 0.5 * (1.0 - correlation);",
+    "return patchSad(center, offset, previousSize, currentSize, radius, cutoff);",
+    "float cost = matchingCost(center, candidate, previousSize,",
+    "minusCost >= 1.0e5 || plusCost >= 1.0e5",
+):
+    assert token in SOURCE, token
+
+def correlation_cost(a, b, center, offset, radius):
+    w, h = len(a[0]), len(a)
+    cx, cy = center
+    dx, dy = offset
+    lo_x, hi_x = max(-radius, -cx), min(radius, w - 1 - cx)
+    lo_y, hi_y = max(-radius, -cy), min(radius, h - 1 - cy)
+    if (cx + dx + lo_x < 0 or cx + dx + hi_x >= w
+            or cy + dy + lo_y < 0 or cy + dy + hi_y >= h):
+        return 1e6
+    pairs = [(a[cy+y][cx+x], b[cy+y+dy][cx+x+dx])
+             for y in range(lo_y, hi_y+1) for x in range(lo_x, hi_x+1)]
+    n = len(pairs)
+    if n < 4:
+        return 1e6
+    sa = sum(x for x, y in pairs)
+    sb = sum(y for x, y in pairs)
+    va = max(0, n*sum(x*x for x, y in pairs)-sa*sa)
+    vb = max(0, n*sum(y*y for x, y in pairs)-sb*sb)
+    if min(va, vb) < 4/65025*n*n:
+        return 1e6
+    cov = n*sum(x*y for x, y in pairs)-sa*sb
+    return .5*(1-clamp(cov/math.sqrt(va*vb), -1, 1))
+
+a, b = translated_pair(64, 48, 3, -2, seed=2020)
+b = [[0.55*x+0.38 for x in row] for row in b]
+scores = [(correlation_cost(a, b, (30,24), (dx,dy), 2), dx*dx+dy*dy, dx, dy)
+          for dy in range(-4,5) for dx in range(-4,5)]
+assert min(scores)[2:] == (3,-2)
+assert min(scores)[0] < 1e-8
+assert correlation_cost(a, b, (0,0), (-1,0), 2) == 1e6
+assert correlation_cost(flat, flat, (12,12), (0,0), 2) == 1e6
+assert correlation_cost(a, a, (30,24), (0,0), 2) < 1e-8
+print("MotionFG 2.0 correlation shader numerical contract passed: translation, gain/offset, flat rejection, border rejection and static match.")
