@@ -9,7 +9,7 @@
 
 ## Реализация
 
-Класс: app/java/dev/lsiwo/motionfg/EngineGlesOutputCaptureAdapter.java
+Класс: app/src/test/java/dev/lsiwo/motionfg/EngineGlesOutputCaptureAdapter.java (local unit-test source set; excluded from production APK).
 
 - GLES 3.0 Pixel Pack Buffer ring, 2–4 slots; размеры PBO preallocated from maxWidth × maxHeight × 4.
 - Readback issued via glReadPixels into PBO offset 0.
@@ -26,7 +26,7 @@
 - First revision supports SDR RGBA8 only. HDR/PQ/scRGB and half-float readback are deliberately excluded until exact readback format, color-space/transfer-function and conversion behavior are validated.
 - Input must be a complete 2D RGBA8 texture attached to a complete framebuffer. External OES textures must first be rendered into a 2D target by the caller.
 - Readback is asynchronous by design but driver implementations may still vary. No zero-copy or guaranteed non-blocking GPU claim is made.
-- The adapter is not referenced from MotionEngine.java or GlVideo.java. It is not instantiated in normal application flow and does not change production GLES rendering.
+- The adapter lives in app/src/test/java, is compiled with the local unit-test source set, and is excluded from the production APK. It is not referenced from MotionEngine.java or GlVideo.java and does not change production GLES rendering.
 - It does not persist or log captured screen content. Test harness must use synthetic/public test frames and explicit local export only.
 
 Android GLES30 API reference confirms the PBO-offset glReadPixels overload (available from API 24+) and that glMapBufferRange returns a Buffer guaranteed to be a ByteBuffer [SOURCE_REGISTER S19]. The adapter preserves separate read/draw framebuffer bindings, PBO binding, pack alignment and row/skip pixel-store state.
@@ -45,4 +45,4 @@ This source test does not execute GLES calls. The following remain mandatory bef
 
 ## Rollback
 
-Remove EngineGlesOutputCaptureAdapter.java, its source guard, verify registrations and this document. No production renderer or capture path depends on the adapter.
+Remove app/src/test/java/dev/lsiwo/motionfg/EngineGlesOutputCaptureAdapter.java, its source guard, verify registrations and this document. No production renderer or capture path depends on the adapter.
