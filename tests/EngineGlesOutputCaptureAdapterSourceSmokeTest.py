@@ -64,7 +64,15 @@ if "EngineGlesOutputCaptureAdapter" in gl_video or "EngineGlesOutputCaptureAdapt
     raise SystemExit("Test-only output capture adapter must not be wired into production rendering")
 
 # Cleanup invariants: caller GL state is restored even if texture detach fails,
-# and a failed PBO map/copy/unmap cannot permanently consume a ring slot.
+# a failed PBO map/copy/unmap cannot permanently consume a ring slot, and
+# partially allocated constructor resources are fully released.
+constructor = adapter[adapter.index("EngineGlesOutputCaptureAdapter(GlContext"):adapter.index("boolean submitTexture(")]
+if "glDeleteBuffers(slotCount, buffers, 0);" not in constructor:
+    raise SystemExit("Partial initialization must delete every generated PBO name")
+if "boolean previousPackBufferCaptured = false;" not in constructor:
+    raise SystemExit("Constructor must track whether the caller PBO binding was captured")
+if constructor.index("try {") > constructor.index("glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING"):
+    raise SystemExit("Initialization GL state query must be covered by constructor cleanup")
 submit_cleanup = adapter[adapter.index("boolean submitTexture("):adapter.index("List<CapturedFrame> pollCompleted()")]
 if "try {" not in submit_cleanup or "glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0," not in submit_cleanup:
     raise SystemExit("Texture detach must be isolated from the unconditional GL state restore")
