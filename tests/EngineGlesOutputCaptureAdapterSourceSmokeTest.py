@@ -69,6 +69,8 @@ if "EngineGlesOutputCaptureAdapter" in gl_video or "EngineGlesOutputCaptureAdapt
 constructor = adapter[adapter.index("EngineGlesOutputCaptureAdapter(GlContext"):adapter.index("boolean submitTexture(")]
 if "glDeleteBuffers(slotCount, buffers, 0);" not in constructor:
     raise SystemExit("Partial initialization must delete every generated PBO name")
+if constructor.index("GlContext.checkGlError(framebufferError") > constructor.index("glDeleteFramebuffers(1, handles, 0);"):
+    raise SystemExit("Context loss must be surfaced before framebuffer cleanup")
 if "boolean previousPackBufferCaptured = false;" not in constructor:
     raise SystemExit("Constructor must track whether the caller PBO binding was captured")
 if constructor.index("try {") > constructor.index("glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING"):
