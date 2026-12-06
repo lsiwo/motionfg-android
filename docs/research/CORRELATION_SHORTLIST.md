@@ -1,0 +1,9 @@
+# Correlation flow: shortlist acceleration experiment
+
+Observed baseline: exact b1f08b0743ccec0f57c0308fe0accb72930fb477 passed push 47697746990 and PR 47697752462, Linux/Windows. Linux job 146234526006: 45 images, MAE 22.4271 (reference 46.1721, blend 43.4544), edge MAE 27.4021 (reference 59.9800), SSIM_global 0.66920, PSNR 19.8462 dB. Flash-with-motion EPE 5.0447 px vs reference 27.3916 px, rejected tile ratio 0.375 vs 1.0. All numbers are synthetic grayscale host results, not Android GPU evidence.
+
+New mode: correlation-shortlist. Screen legal integer displacements using a fixed checkerboard subset, retain 12 best hypotheses, exactly score their deduplicated 3x3 neighborhoods. Small/flat sparse patches or absent valid shortlist use exhaustive fallback. Reuse full correlation cost, subpixel estimator, consistency, reconstruction. Confidence from the shortlist runner-up may be overoptimistic, since other full-patch candidates are not all evaluated. No quality equivalence claim.
+
+Work counters count actual pixel-pair samples in matching cost, including subpixel flanks, not source statistics, sorting, allocation, or GPU instructions. Host elapsed nanoseconds include only both CPU solves; CI timing is observational and not a latency gate. Self-test requires reduced total sample work on its small dataset; no speedup or quality gain claimed before comparative results. Full search remains available, default production unchanged. Neither path is realtime or GPU parity. For a future GPU implementation use bounded hypotheses and budget-aware admission, not a direct exhaustive port.
+
+Run: `python3 tools/motionfg_benchmark.py cpu-reference --dataset DATASET --out CANDIDATE --flow-mode correlation-shortlist --reconstruction-mode edge-aware-sdr`. Evaluate against full correlation under identical settings.

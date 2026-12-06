@@ -48,9 +48,14 @@ public final class MotionFGBenchmarkCpuReference {
         }
         if ("edge-aware-sdr".equals(reconstructionMode)) MotionFGBenchmarkEdgeReconstruction.selfTest();
         String flowMode = args[7];
-        if (!"reference".equals(flowMode) && !"correlation".equals(flowMode))
+        if (!"reference".equals(flowMode) && !"correlation".equals(flowMode)
+                && !"correlation-shortlist".equals(flowMode))
             throw new IllegalArgumentException("Unsupported flow mode");
-        if ("correlation".equals(flowMode)) MotionFGBenchmarkCorrelationFlow.selfTest();
+        boolean correlation = !"reference".equals(flowMode);
+        boolean shortlist = "correlation-shortlist".equals(flowMode);
+        if (correlation) MotionFGBenchmarkCorrelationFlow.selfTest();
+        MotionFGBenchmarkCorrelationFlow.Work work = new MotionFGBenchmarkCorrelationFlow.Work();
+        long flowNanos = 0;
         int sequenceCount = positive(args[8], "sequenceCount");
         if (tileSize < 8 || tileSize > 64 || (tileSize & (tileSize - 1)) != 0) {
             throw new IllegalArgumentException("tileSize must be a power of two in [8, 64]");
@@ -100,16 +105,18 @@ public final class MotionFGBenchmarkCpuReference {
 
             // Optional normalization affects only flow estimation. The original source
             // pixels are used by reconstruction below.
-            ReferenceMotionSolver.FlowField forward = "correlation".equals(flowMode)
+            long flowStarted = System.nanoTime();
+            ReferenceMotionSolver.FlowField forward = correlation
                     ? MotionFGBenchmarkCorrelationFlow.solve(flowFrameA, flowFrameB, width, height,
-                            tileSize, patchRadius, maxDisplacement)
+                            tileSize, patchRadius, maxDisplacement, shortlist, work)
                     : ReferenceMotionSolver.solve(flowFrameA, flowFrameB, width, height, width,
                             tileSize, patchRadius, maxDisplacement);
-            ReferenceMotionSolver.FlowField backward = "correlation".equals(flowMode)
+            ReferenceMotionSolver.FlowField backward = correlation
                     ? MotionFGBenchmarkCorrelationFlow.solve(flowFrameB, flowFrameA, width, height,
-                            tileSize, patchRadius, maxDisplacement)
+                            tileSize, patchRadius, maxDisplacement, shortlist, work)
                     : ReferenceMotionSolver.solve(flowFrameB, flowFrameA, width, height, width,
                             tileSize, patchRadius, maxDisplacement);
+            flowNanos += System.nanoTime() - flowStarted;
             if (forward.columns != backward.columns || forward.rows != backward.rows) {
                 throw new IllegalStateException("Forward/backward CPU flow grids do not match");
             }
@@ -237,7 +244,9 @@ public final class MotionFGBenchmarkCpuReference {
         Path diagnosticsPath = resolveSafe(outputRoot, "flow-diagnostics.json");
         writeUtf8(diagnosticsPath, flowDiagnostics.toString());
         System.out.println("CPU reference candidate rendered " + renderedFrames
-                + " frames; normalized_pairs=" + normalizedPairs
+                + " frames; flow_ns=" + flowNanos
+                + "; sparse_samples=" + work.sparseSamples + "; full_samples=" + work.fullSamples
+                + "; normalized_pairs=" + normalizedPairs
                 + "; flow_diagnostics=" + diagnosticCount
                 + "; photometric_mode=" + photometricMode + ".");
     }

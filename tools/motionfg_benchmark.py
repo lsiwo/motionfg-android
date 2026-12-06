@@ -839,7 +839,7 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
                           reconstruction_mode: str = "reference",
                           flow_mode: str = "reference") -> int:
     manifest = load_and_verify_dataset(root)
-    if flow_mode not in ("reference", "correlation"):
+    if flow_mode not in ("reference", "correlation", "correlation-shortlist"):
         raise BenchmarkError("Unsupported flow mode: " + flow_mode)
     if reconstruction_mode not in ("reference", "edge-aware-sdr"):
         raise BenchmarkError("Unsupported reconstruction mode: " + reconstruction_mode)
@@ -923,6 +923,16 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
         if not normalized_match:
             raise BenchmarkError("CPU reference adapter did not report normalized-pair accounting:\n" + rendered.stdout)
         normalized_pairs = int(normalized_match.group(1))
+        work_match = re.search(r"flow_ns=(\d+); sparse_samples=(\d+); full_samples=(\d+)", rendered.stdout)
+        if not work_match:
+            raise BenchmarkError("Missing flow work accounting:\n" + rendered.stdout)
+        flow_elapsed, sparse_samples, full_samples = map(int, work_match.groups())
+        if flow_mode != "reference" and full_samples < 1:
+            raise BenchmarkError("Correlation flow did not account for exact patch samples")
+        if flow_mode == "correlation-shortlist" and sparse_samples < 1:
+            raise BenchmarkError("Shortlist flow did not account for sparse patch samples")
+        if flow_mode == "correlation" and sparse_samples != 0:
+            raise BenchmarkError("Exhaustive control must not use sparse screening")
         if photometric_mode == "auto-mean-std" and normalized_pairs < 1:
             raise BenchmarkError("Photometric normalization experiment did not activate on any synthetic pair")
         diagnostics_path = output / "flow-diagnostics.json"
@@ -947,7 +957,13 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
             "photometric_mode": photometric_mode,
             "reconstruction_mode": reconstruction_mode,
             "flow_mode": flow_mode,
-            "matching_cost_semantics": "half-one-minus-normalized-correlation" if flow_mode == "correlation" else "normalized-absolute-difference",
+            "matching_cost_semantics": "normalized-absolute-difference" if flow_mode == "reference" else "half-one-minus-normalized-correlation",
+            "flow_work": {
+                "host_flow_elapsed_ns": flow_elapsed,
+                "sparse_patch_samples": sparse_samples if flow_mode != "reference" else None,
+                "full_patch_samples": full_samples if flow_mode != "reference" else None,
+                "total_patch_samples": sparse_samples + full_samples if flow_mode != "reference" else None,
+            },
             "normalized_pairs": normalized_pairs,
             "eligible_pairs": len(sequences),
             "flow_tile_size": tile_size,
@@ -1649,7 +1665,19 @@ def self_test() -> None:
             raise BenchmarkError("Correlation flow candidate coverage or metadata mismatch")
         if corr_report["candidate_metadata"]["flow_diagnostics"] == edge_report["candidate_metadata"]["flow_diagnostics"]:
             raise BenchmarkError("Correlation ablation did not change motion diagnostics")
-        for report in (cpu_report, normalized_report, gain_report, edge_report, corr_report):
+        fast_candidate = temp / "cpu-correlation-shortlist"
+        fast_count = render_cpu_reference(dataset, fast_candidate, 8, 3, 32, "none", "edge-aware-sdr", "correlation-shortlist")
+        fast_report = evaluate_dataset(dataset, fast_candidate, temp / "cpu-correlation-shortlist-report.json")
+        if (fast_count != 45 or fast_report["aggregate"]["image_count"] != 45
+                or fast_report["temporal_aggregate"]["transition_count"] != 30
+                or fast_report["candidate_metadata"]["flow_mode"] != "correlation-shortlist"):
+            raise BenchmarkError("Correlation shortlist coverage or metadata mismatch")
+        full_work = corr_report["candidate_metadata"]["flow_work"]
+        fast_work = fast_report["candidate_metadata"]["flow_work"]
+        if not (0 < fast_work["total_patch_samples"] < full_work["total_patch_samples"]
+                and fast_work["sparse_patch_samples"] > 0):
+            raise BenchmarkError("Shortlist must reduce patch sample work on the benchmark")
+        for report in (cpu_report, normalized_report, gain_report, edge_report, corr_report, fast_report):
             diag = report["candidate_metadata"]["flow_diagnostics"]
             moving_flash = next((item for item in diag if item["sequence_id"] == "flash_with_motion"), None)
             if moving_flash is None or moving_flash["forward_mean_epe_px"] is None:
@@ -1776,7 +1804,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 17 scenes, 45 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, phase-aware overlay metrics, edge-aware SDR reconstruction ablation, normalized-correlation flow ablation, motion-boundary bilinear-flow leakage diagnostics, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 17 scenes, 45 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, phase-aware overlay metrics, edge-aware SDR reconstruction ablation, normalized-correlation flow and shortlist work ablation, motion-boundary bilinear-flow leakage diagnostics, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1804,7 +1832,7 @@ def main(argv: list[str] | None = None) -> int:
     cpu_reference.add_argument("--max-displacement", type=int, default=32)
     cpu_reference.add_argument("--photometric-mode", choices=("none", "auto-mean-std", "auto-mean-gain"), default="none")
     cpu_reference.add_argument("--reconstruction-mode", choices=("reference", "edge-aware-sdr"), default="reference")
-    cpu_reference.add_argument("--flow-mode", choices=("reference", "correlation"), default="reference")
+    cpu_reference.add_argument("--flow-mode", choices=("reference", "correlation", "correlation-shortlist"), default="reference")
 
     evaluate = commands.add_parser("evaluate", help="Compare candidate frames with golden references")
     evaluate.add_argument("--dataset", required=True, type=Path)

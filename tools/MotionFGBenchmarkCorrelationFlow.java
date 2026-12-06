@@ -8,11 +8,35 @@ package dev.lsiwo.motionfg;
 final class MotionFGBenchmarkCorrelationFlow {
     private static final long MAX_SAMPLE_WORK = 100_000_000L;
     private static final float INF = Float.POSITIVE_INFINITY;
+    private static final int SHORTLIST_SIZE = 12;
+
+    static final class Work {
+        long sparseSamples;
+        long fullSamples;
+        long total() { return sparseSamples + fullSamples; }
+    }
+
+    private static final class Search {
+        float best = INF, second = INF;
+        int x, y;
+        void offer(float cost, int dx, int dy) {
+            if (!Float.isFinite(cost)) return;
+            if (cost < best || (cost == best && dx * dx + dy * dy < x * x + y * y)) {
+                second = best; best = cost; x = dx; y = dy;
+            } else if (cost < second) second = cost;
+        }
+    }
 
     private MotionFGBenchmarkCorrelationFlow() {}
 
     static ReferenceMotionSolver.FlowField solve(byte[] a, byte[] b,
             int w, int h, int tile, int radius, int bound) {
+        return solve(a, b, w, h, tile, radius, bound, false, new Work());
+    }
+
+    static ReferenceMotionSolver.FlowField solve(byte[] a, byte[] b,
+            int w, int h, int tile, int radius, int bound, boolean shortlist, Work work) {
+        if (work == null) throw new IllegalArgumentException("Work counter required");
         if (w < 8 || h < 8 || w > 8192 || h > 8192 || a == null || b == null
                 || (long) w * h != a.length || a.length != b.length
                 || tile < 8 || tile > 64 || (tile & (tile - 1)) != 0
@@ -34,28 +58,22 @@ final class MotionFGBenchmarkCorrelationFlow {
                 int cy = Math.min(h - 1, row * tile + tile / 2);
                 int x0 = Math.max(0, cx - radius), x1 = Math.min(w - 1, cx + radius);
                 int y0 = Math.max(0, cy - radius), y1 = Math.min(h - 1, cy + radius);
-                Patch source = new Patch(a, w, x0, x1, y0, y1);
+                Patch source = new Patch(a, w, x0, x1, y0, y1, false);
                 best[i] = second[i] = 1f;
                 if (source.variance < 4.0) continue;
-                float lo = INF, next = INF;
-                int bx = 0, by = 0;
-                for (int vy = Math.max(-bound, -y0); vy <= Math.min(bound, h - 1 - y1); vy++) {
-                    for (int vx = Math.max(-bound, -x0); vx <= Math.min(bound, w - 1 - x1); vx++) {
-                        float c = source.cost(b, w, vx, vy);
-                        if (!Float.isFinite(c)) continue;
-                        if (c < lo || (c == lo && vx * vx + vy * vy < bx * bx + by * by)) {
-                            next = lo;
-                            lo = c; bx = vx; by = vy;
-                        } else if (c < next) next = c;
-                    }
-                }
+                int minX = Math.max(-bound, -x0), maxX = Math.min(bound, w - 1 - x1);
+                int minY = Math.max(-bound, -y0), maxY = Math.min(bound, h - 1 - y1);
+                Patch sparse = shortlist ? new Patch(a, w, x0, x1, y0, y1, true) : null;
+                Search match = search(source, sparse, b, w, minX, maxX, minY, maxY, work);
+                float lo = match.best, next = match.second;
+                int bx = match.x, by = match.y;
                 if (!Float.isFinite(lo)) continue;
                 // Refine only when both adjacent candidates are valid local flanks.
                 float subX = 0, subY = 0;
                 if (bx > -bound && bx < bound && x0 + bx > 0 && x1 + bx < w - 1)
-                    subX = offset(source.cost(b, w, bx - 1, by), lo, source.cost(b, w, bx + 1, by));
+                    subX = offset(source.cost(b, w, bx - 1, by, work), lo, source.cost(b, w, bx + 1, by, work));
                 if (by > -bound && by < bound && y0 + by > 0 && y1 + by < h - 1)
-                    subY = offset(source.cost(b, w, bx, by - 1), lo, source.cost(b, w, bx, by + 1));
+                    subY = offset(source.cost(b, w, bx, by - 1, work), lo, source.cost(b, w, bx, by + 1, work));
                 dx[i] = bx + subX; dy[i] = by + subY;
                 best[i] = lo;
                 second[i] = Float.isFinite(next) ? next : 1f;
@@ -72,27 +90,90 @@ final class MotionFGBenchmarkCorrelationFlow {
                 valid == 0 ? 1 : (float) (sumBest / valid), valid);
     }
 
+    private static Search search(Patch full, Patch sparse, byte[] target, int w,
+            int minX, int maxX, int minY, int maxY, Work work) {
+        Search best = new Search();
+        // Sparse variance cannot safely screen a flat or tiny subset.
+        int candidates = (maxX - minX + 1) * (maxY - minY + 1);
+        if (sparse == null || sparse.count < 8 || sparse.variance < 4 || candidates <= SHORTLIST_SIZE * 9) {
+            for (int y = minY; y <= maxY; y++)
+                for (int x = minX; x <= maxX; x++)
+                    best.offer(full.cost(target, w, x, y, work), x, y);
+            return best;
+        }
+        // Screen every legal displacement using the same fixed checkerboard.
+        // Keep K distinct hypotheses, then evaluate their 3x3 neighborhoods
+        // exactly. Ranking is approximate; full-search parity is not assumed.
+        float[] costs = new float[SHORTLIST_SIZE];
+        int[] xs = new int[SHORTLIST_SIZE], ys = new int[SHORTLIST_SIZE];
+        int size = 0;
+        for (int y = minY; y <= maxY; y++) for (int x = minX; x <= maxX; x++) {
+            float cost = sparse.cost(target, w, x, y, work);
+            if (!Float.isFinite(cost)) continue;
+            int k = size;
+            while (k > 0 && (cost < costs[k - 1] || (cost == costs[k - 1]
+                    && x * x + y * y < xs[k - 1] * xs[k - 1] + ys[k - 1] * ys[k - 1]))) k--;
+            if (k >= SHORTLIST_SIZE) continue;
+            int end = Math.min(size, SHORTLIST_SIZE - 1);
+            for (int j = end; j > k; j--) {
+                costs[j] = costs[j - 1]; xs[j] = xs[j - 1]; ys[j] = ys[j - 1];
+            }
+            costs[k] = cost; xs[k] = x; ys[k] = y;
+            size = Math.min(size + 1, SHORTLIST_SIZE);
+        }
+        if (size == 0) {
+            for (int y = minY; y <= maxY; y++)
+                for (int x = minX; x <= maxX; x++)
+                    best.offer(full.cost(target, w, x, y, work), x, y);
+            return best;
+        }
+        // Unique exact evaluations; duplicate candidates must not become
+        // artificial runner-up matches and suppress confidence.
+        int spanX = maxX - minX + 1;
+        boolean[] seen = new boolean[candidates];
+        for (int k = 0; k < size; k++)
+            for (int y = Math.max(minY, ys[k] - 1); y <= Math.min(maxY, ys[k] + 1); y++)
+                for (int x = Math.max(minX, xs[k] - 1); x <= Math.min(maxX, xs[k] + 1); x++) {
+                    int i = (y - minY) * spanX + x - minX;
+                    if (seen[i]) continue;
+                    seen[i] = true;
+                    best.offer(full.cost(target, w, x, y, work), x, y);
+                }
+        // A sparse winner can have insufficient full-patch variance.
+        if (!Float.isFinite(best.best))
+            for (int y = minY; y <= maxY; y++)
+                for (int x = minX; x <= maxX; x++)
+                    if (!seen[(y - minY) * spanX + x - minX])
+                        best.offer(full.cost(target, w, x, y, work), x, y);
+        return best;
+    }
+
     private static final class Patch {
         final byte[] a;
         final int x0, x1, y0, y1, count;
         final long sumA, sumAA;
         final double variance;
-        Patch(byte[] a, int w, int x0, int x1, int y0, int y1) {
+        final boolean sparse;
+        Patch(byte[] a, int w, int x0, int x1, int y0, int y1, boolean sparse) {
             this.a = a; this.x0 = x0; this.x1 = x1; this.y0 = y0; this.y1 = y1;
-            count = (x1 - x0 + 1) * (y1 - y0 + 1);
+            this.sparse = sparse;
+            int n = 0;
             long s = 0, ss = 0;
-            for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
-                int v = a[y * w + x] & 255;
-                s += v; ss += v * v;
-            }
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0 + (sparse ? (y - y0) % 2 : 0); x <= x1; x += sparse ? 2 : 1) {
+                    int v = a[y * w + x] & 255;
+                    s += v; ss += v * v; n++;
+                }
+            count = n;
             sumA = s; sumAA = ss;
             variance = Math.max(0, (double) ss / count - (double) s * s / count / count);
         }
-        float cost(byte[] b, int w, int dx, int dy) {
+        float cost(byte[] b, int w, int dx, int dy, Work work) {
+            if (sparse) work.sparseSamples += count; else work.fullSamples += count;
             long sumB = 0, sumBB = 0, sumAB = 0;
             for (int y = y0; y <= y1; y++) {
                 int ar = y * w, br = (y + dy) * w + dx;
-                for (int x = x0; x <= x1; x++) {
+                for (int x = x0 + (sparse ? (y - y0) % 2 : 0); x <= x1; x += sparse ? 2 : 1) {
                     int av = a[ar + x] & 255, bv = b[br + x] & 255;
                     sumB += bv; sumBB += bv * bv; sumAB += av * bv;
                 }
@@ -131,6 +212,13 @@ final class MotionFGBenchmarkCorrelationFlow {
                 && f.confidenceAt(2, 1) > 0.2, "Gain/offset-invariant forward translation");
         check(Math.hypot(r.dxAt(3, 1) + shiftX, r.dyAt(3, 1) + shiftY) < 0.5
                 && r.confidenceAt(3, 1) > 0.2, "Gain/offset-invariant backward translation");
+        Work fullWork = new Work(), fastWork = new Work();
+        solve(a, b, w, h, 8, 3, 8, false, fullWork);
+        ReferenceMotionSolver.FlowField fast = solve(a, b, w, h, 8, 3, 8, true, fastWork);
+        check(Math.hypot(fast.dxAt(2, 1) - shiftX, fast.dyAt(2, 1) - shiftY) < 0.5
+                && fast.confidenceAt(2, 1) > 0.2, "Shortlist gain/offset translation");
+        check(fastWork.sparseSamples > 0 && fullWork.sparseSamples == 0
+                && fastWork.total() > 0, "Work accounting must distinguish sparse and exact samples");
         byte[] flat = new byte[w * h];
         ReferenceMotionSolver.FlowField blank = solve(flat, flat, w, h, 8, 3, 8);
         check(blank.validTiles == 0 && blank.meanConfidence == 0, "Flat patches must not claim motion");
