@@ -11,3 +11,7 @@ Reuse the guarded registered temporal inverse problem and existing three-layer M
 Run `python3 tools/motionfg_neural_temporal_sr.py --self-test --out out/motionfg-neural-temporal-sr-v1`. Linux/Windows source self-tests and Linux training/report/artifact step added; pending. Main/release unchanged.
 
 Next independent experiment: [NEURAL_FG_REFERENCE.md](NEURAL_FG_REFERENCE.md), endpoint-derived dense matching and learned fusion at fractional phases. This is separate from known-registration temporal SR.
+
+## Verified training outcome
+
+Head fa6757eb0f5d40ec6a122e0bc7befa63016503b0 push 47715489652 and PR 47715494541 succeeded Linux/Windows. Train MSE .0072369565 -> .0026524846; validation .0062264832 -> .0026667615. Registered development MAE 6.5573 analytic vs 13.3815 neural; corrupted 9.8235 vs 14.3867; wrong registration 27.6651 vs 21.4975 (spatial 17.4655). Guard rejected every correction on both evaluation sets. No neural promotion. Wrong-registration failure persists; measurement objective is not an adequate visual quality criterion. Model SHA256 c303ee3b378d86f9311310a61e5e0bfae90c3eaf0818eb5c3a01de8fa6745547.

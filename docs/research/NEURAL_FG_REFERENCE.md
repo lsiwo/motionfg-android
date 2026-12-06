@@ -15,3 +15,5 @@ Run `python3 tools/motionfg_neural_fg.py --self-test --out out/motionfg-neural-f
 ## Validation notes
 
 Local reproduction of the isolated integer-match and training functions: both expected translation signs were exact, three finite-difference gradient deviations below 3.2e-12, and single-sample residual MSE ratio 0.0269116681 after the test sequence. This is not a full-file or complete repository execution. Preserve active research workflows rather than canceling on a new commit (main/tag cancellation unchanged). A newer queued run can still replace an older pending run under GitHub Actions concurrency semantics. Prior Neural Temporal SR full CI remained active at preparation; no success or quality claim for it yet.
+
+Next coverage-repair experiment: [FG_COVERAGE_REPAIR.md](FG_COVERAGE_REPAIR.md). Full neural FG training still pending on the cumulative branch at preparation. The new experiment is separate, not promotion of the fusion model.
