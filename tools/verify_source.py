@@ -306,13 +306,13 @@ if "float structureWeight = 0.62 * smoothstep" not in reliability_shader or "flo
     fail("Forward/backward motion validation is missing exposure-robust patch comparison")
 generation_mode_policy = (APP / "java/dev/lsiwo/motionfg/GenerationModePolicy.java").read_text(encoding="utf-8")
 if ("boolean performance = profile == CaptureProfile.PERFORMANCE || motionQuality == MOTION_FAST" not in generation_mode_policy
-        or "case 0: return 6" not in generation_mode_policy
-        or "case 0: return 32" not in generation_mode_policy
+        or "? 12 : 6" not in generation_mode_policy
+        or "? 38 : 32" not in generation_mode_policy
         or "case 0: return 16" not in generation_mode_policy
         or "case 0: return 44" not in generation_mode_policy):
     fail("Native/Performance optical-flow sampling grids are missing or not mode-specific")
-if "CaptureProfile.values().length == 2" not in (ROOT / "tests/GenerationModePolicySmokeTest.java").read_text(encoding="utf-8"):
-    fail("The generation policy must expose only Native and Performance")
+if "CaptureProfile.values().length == 3" not in (ROOT / "tests/GenerationModePolicySmokeTest.java").read_text(encoding="utf-8"):
+    fail("The generation policy must expose Quality, Balanced and Performance")
 motion_rebuild = glvideo.split("private void rebuildMotionAnalysis()", 1)[1].split("private void configureMotionGrid()", 1)[0]
 if "deleteTextures(fineLuma)" in motion_rebuild or "deleteTextures(coarseLuma)" in motion_rebuild:
     fail("Live mode changes should retain source luminance textures when their dimensions are unchanged")

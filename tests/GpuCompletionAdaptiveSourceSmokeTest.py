@@ -21,7 +21,7 @@ for token in (
 ):
     if token not in VIDEO:
         raise SystemExit(f"GPU completion renderer guard failed: missing {token!r}")
-for token in ('case 0: return 6', 'case 0: return 16',
+for token in ('? 12 : 6', 'case 0: return 16',
               'profile == CaptureProfile.PERFORMANCE ? MOTION_FAST : MOTION_PRECISE'):
     if token not in POLICY:
         raise SystemExit(f"GPU completion generation-mode policy guard failed: missing {token!r}")
