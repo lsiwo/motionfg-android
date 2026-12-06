@@ -107,3 +107,6 @@ f2646805164d16f8c453bbeb7492dc7deca823a23c92233a28e3c05c49f4f376  app/java/dev/l
 # MotionFG 2.0: explicit optional launcher access, no renderer changes.
 cf982dae8afc9117f1c361b77c0dd3789f1baf898523e6743a3d4729245f18bf  app/java/dev/lsiwo/motionfg/RootAccessProbe.java
 c9b726d604dabd14732a0f23613a8db430adc027eefeb7f4e59a5a85e9d54b9d  app/java/dev/lsiwo/motionfg/RootAccessController.java
+
+# MotionFG 2.0: portable neural reference (not connected to the renderer).
+9b3069a69fd391f622d33ce07460a8cd0988d82c4a545bfb722d2c0bed44d694  app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java

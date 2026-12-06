@@ -31,6 +31,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/CaptureProfile.java" \
   "$project/app/java/dev/lsiwo/motionfg/GenerationModePolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java" \
@@ -66,6 +67,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/EngineGpuStageCostModelTest.java" \
   "$project/tests/EngineDeadlineSchedulerTest.java" \
   "$project/tests/EngineTemporalHistoryPolicyTest.java" \
+  "$project/tests/EngineNeuralFusionReferenceTest.java" \
   "$project/tests/GenerationModePolicySmokeTest.java" \
   "$project/tests/DeviceRenderBudgetSmokeTest.java" \
   "$project/tests/FramePacerSmokeTest.java" \
@@ -214,3 +216,4 @@ python3 "$project/tools/motionfg_neural_temporal_sr.py" --self-test
 python3 "$project/tools/motionfg_neural_fg.py" --self-test
 python3 "$project/tools/motionfg_fg_repair.py" --self-test
 python3 "$project/tools/motionfg_joint_mfg.py" --self-test
+python3 "$project/tools/motionfg_neural_export.py" --classes "$tmp" --self-test
