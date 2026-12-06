@@ -75,10 +75,17 @@ for token in (
     "ByteBuffer mapped = null;",
     "catch (RuntimeException failure)",
     "if (mapped != null && !context.isContextLost())",
+    "catch (RuntimeException unmapFailure)",
+    "finally {",
     "releaseSlot(slot);",
 ):
     if token not in poll_cleanup:
         raise SystemExit(f"PBO polling failure recovery is missing: {token}")
+recovery_start = poll_cleanup.index("catch (RuntimeException failure)")
+recovery_end = poll_cleanup.index("throw failure;", recovery_start)
+recovery = poll_cleanup[recovery_start:recovery_end]
+if recovery.index("catch (RuntimeException unmapFailure)") > recovery.index("releaseSlot(slot);"):
+    raise SystemExit("PBO slot release must still run after recovery unmap failure")
 release_cleanup = adapter[adapter.index("private void releaseSlot(Slot slot)"):adapter.index("private void ensureOpen()")]
 if release_cleanup.index("slot.inFlight = false;") > release_cleanup.index("GlContext.checkGlError"):
     raise SystemExit("PBO slot state must be reset before fence cleanup can throw")
