@@ -1177,6 +1177,101 @@ def aggregate_temporal_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
     return output
 
 
+def overlay_mask(sequence: dict[str, Any], phase: float) -> list[bool] | None:
+    """Analytic output-phase overlay footprint; scoring only, never candidate input."""
+    scene = sequence["scene"]
+    width, height = int(sequence["width"]), int(sequence["height"])
+    if scene == "hud_over_motion":
+        return [_hud_pixel(x, y, width, height)
+                for y in range(height) for x in range(width)]
+    if scene == "transparent_particles":
+        centers = _particle_centers(width, height, phase)
+        return [any(_inside_circle(x, y, *particle) for particle in centers)
+                for y in range(height) for x in range(width)]
+    return None
+
+
+def _subset_image_metrics(reference: bytes, candidate: bytes,
+                          indices: list[int]) -> dict[str, Any]:
+    count = len(indices)
+    if not count:
+        return {"pixel_count": 0, "mae": None, "rmse": None, "max_abs_error": None}
+    errors = [abs(candidate[i] - reference[i]) for i in indices]
+    return {"pixel_count": count, "mae": sum(errors) / count,
+            "rmse": math.sqrt(sum(e * e for e in errors) / count),
+            "max_abs_error": max(errors)}
+
+
+def overlay_image_metrics(sequence: dict[str, Any], phase: float,
+                          reference: bytes, candidate: bytes) -> dict[str, Any] | None:
+    mask = overlay_mask(sequence, phase)
+    if mask is None:
+        return None
+    if len(mask) != len(reference) or len(mask) != len(candidate):
+        raise BenchmarkError("Overlay image metric dimensions do not match")
+    inside = [i for i, covered in enumerate(mask) if covered]
+    outside = [i for i, covered in enumerate(mask) if not covered]
+    width, height = int(sequence["width"]), int(sequence["height"])
+    edge = []
+    for i in inside:
+        y, x = divmod(i, width)
+        if any(not mask[ny * width + nx]
+               for ny in range(max(0, y - 1), min(height, y + 2))
+               for nx in range(max(0, x - 1), min(width, x + 2))):
+            edge.append(i)
+    return {
+        "overlay_pixels": _subset_image_metrics(reference, candidate, inside),
+        "background_pixels": _subset_image_metrics(reference, candidate, outside),
+        "overlay_edge_pixels": _subset_image_metrics(reference, candidate, edge),
+        "evaluation_scope": "analytic composited footprint at output phase; overlay edge is a subset of overlay; scoring only",
+    }
+
+
+def overlay_temporal_metrics(sequence: dict[str, Any], previous_phase: float,
+                             current_phase: float, reference_previous: bytes,
+                             reference_current: bytes, candidate_previous: bytes,
+                             candidate_current: bytes) -> dict[str, Any] | None:
+    previous = overlay_mask(sequence, previous_phase)
+    current = overlay_mask(sequence, current_phase)
+    if previous is None or current is None:
+        return None
+    if any(len(frame) != len(previous) for frame in (
+            current, reference_previous, reference_current,
+            candidate_previous, candidate_current)):
+        raise BenchmarkError("Overlay temporal metric dimensions do not match")
+    groups: dict[str, list[int]] = {
+        "overlay_union_pixels": [], "persistent_pixels": [],
+        "entering_pixels": [], "leaving_pixels": [], "background_pixels": [],
+    }
+    for i, (was, now) in enumerate(zip(previous, current)):
+        if was or now:
+            groups["overlay_union_pixels"].append(i)
+            name = "persistent_pixels" if was and now else (
+                "entering_pixels" if now else "leaving_pixels")
+        else:
+            name = "background_pixels"
+        groups[name].append(i)
+    output: dict[str, Any] = {}
+    for name, indices in groups.items():
+        count = len(indices)
+        if count:
+            values = temporal_pair_metrics(
+                bytes(reference_previous[i] for i in indices),
+                bytes(reference_current[i] for i in indices),
+                bytes(candidate_previous[i] for i in indices),
+                bytes(candidate_current[i] for i in indices))
+        else:
+            values = {key: None for key in (
+                "temporal_delta_mae", "temporal_delta_rmse",
+                "candidate_temporal_activity", "reference_temporal_activity",
+                "temporal_activity_ratio")}
+        output[name] = {"pixel_count": count, **values}
+    output["evaluation_scope"] = (
+        "screen-space union of overlay footprints at both output phases; "
+        "persistent/entering/leaving partition union; background is its complement; scoring only")
+    return output
+
+
 def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dict[str, Any]:
     manifest = load_and_verify_dataset(root)
     per_scene: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -1204,6 +1299,8 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
             metrics["edge_mae"] = edge_mae(reference, candidate, cw, ch)
             metrics["region_image_metrics"] = region_image_metrics(
                 sequence, reference, candidate)
+            metrics["overlay_image_metrics"] = overlay_image_metrics(
+                sequence, float(phase["phase"]), reference, candidate)
             metrics.update({
                 "sequence_id": sequence["sequence_id"], "scene": sequence["scene"],
                 "pair_id": sequence["pair_id"], "phase": phase["phase"],
@@ -1225,6 +1322,9 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
             temporal["region_temporal_metrics"] = temporal_region_metrics(
                 sequence, previous_reference, current_reference,
                 previous_candidate, current_candidate)
+            temporal["overlay_temporal_metrics"] = overlay_temporal_metrics(
+                sequence, float(previous_phase["phase"]), float(current_phase["phase"]),
+                previous_reference, current_reference, previous_candidate, current_candidate)
             temporal.update({
                 "sequence_id": sequence["sequence_id"], "scene": sequence["scene"],
                 "pair_id": sequence["pair_id"],
@@ -1553,6 +1653,60 @@ def self_test() -> None:
                     continue
                 if metric["pixel_count"] and metric["temporal_delta_mae"] != 0.0:
                     raise BenchmarkError("Perfect candidate must have zero regional temporal error")
+        # Overlay masks are evaluated at the actual output phase, not at source A.
+        # Test mask partitioning, perfect-reference behavior and local corruption.
+        for overlay_scene in ("hud_over_motion", "transparent_particles"):
+            sequence = sequence_by_scene[overlay_scene]
+            width, height = sequence["width"], sequence["height"]
+            for row in (r for r in perfect_report["results"] if r["scene"] == overlay_scene):
+                overlay = row["overlay_image_metrics"]
+                if overlay["overlay_pixels"]["pixel_count"] < 1:
+                    raise BenchmarkError("Empty overlay image mask: " + overlay_scene)
+                if (overlay["overlay_pixels"]["pixel_count"]
+                        + overlay["background_pixels"]["pixel_count"] != width * height
+                        or overlay["overlay_edge_pixels"]["pixel_count"]
+                        > overlay["overlay_pixels"]["pixel_count"]):
+                    raise BenchmarkError("Overlay image partition is invalid")
+                if any(m["mae"] != 0.0 for k, m in overlay.items()
+                       if k != "evaluation_scope" and m["pixel_count"]):
+                    raise BenchmarkError("Perfect overlay candidate must have zero MAE")
+            transitions = [r for r in perfect_report["temporal_results"]
+                           if r["scene"] == overlay_scene]
+            if len(transitions) != 2:
+                raise BenchmarkError("Missing overlay transitions")
+            for row in transitions:
+                overlay = row["overlay_temporal_metrics"]
+                count = lambda k: overlay[k]["pixel_count"]
+                if (count("overlay_union_pixels") != count("persistent_pixels")
+                        + count("entering_pixels") + count("leaving_pixels")
+                        or count("overlay_union_pixels") + count("background_pixels") != width * height):
+                    raise BenchmarkError("Overlay temporal partition is invalid")
+                if count("overlay_union_pixels") < 1 or any(
+                        m["temporal_delta_mae"] != 0.0 for k, m in overlay.items()
+                        if k != "evaluation_scope" and m["pixel_count"]):
+                    raise BenchmarkError("Perfect overlay temporal metric is invalid")
+                if overlay_scene == "hud_over_motion" and (
+                        count("entering_pixels") or count("leaving_pixels")):
+                    raise BenchmarkError("Static HUD footprint must not move")
+                if overlay_scene == "transparent_particles" and (
+                        not count("entering_pixels") or not count("leaving_pixels")):
+                    raise BenchmarkError("Moving particle footprints must enter and leave pixels")
+            pa, pb = sequence["phases"][:2]
+            _, _, a = read_pgm(safe_path(dataset, pa["reference"]["path"]))
+            _, _, b = read_pgm(safe_path(dataset, pb["reference"]["path"]))
+            mask = overlay_mask(sequence, float(pb["phase"]))
+            damaged = bytearray(b)
+            probe = next(i for i, covered in enumerate(mask) if covered)
+            damaged[probe] ^= 0xFF
+            image = overlay_image_metrics(sequence, float(pb["phase"]), b, bytes(damaged))
+            temporal = overlay_temporal_metrics(sequence, float(pa["phase"]), float(pb["phase"]),
+                                                a, b, a, bytes(damaged))
+            if (image["overlay_pixels"]["mae"] <= 0.0
+                    or image["background_pixels"]["mae"] != 0.0
+                    or temporal["overlay_union_pixels"]["temporal_delta_mae"] <= 0.0
+                    or temporal["background_pixels"]["temporal_delta_mae"] != 0.0):
+                raise BenchmarkError("Overlay-local corruption was not correctly isolated")
+
         moving_temporal = perfect_report["temporal_per_scene"]["translation_integer"]
         if moving_temporal["temporal_activity_ratio_mean"] != 1.0:
             raise BenchmarkError("Perfect moving candidate must preserve reference temporal activity")
@@ -1590,7 +1744,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 17 scenes, 45 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, motion-boundary bilinear-flow leakage diagnostics, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 17 scenes, 45 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, phase-aware overlay metrics, motion-boundary bilinear-flow leakage diagnostics, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
