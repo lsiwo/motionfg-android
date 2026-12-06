@@ -39,8 +39,8 @@ final class MotionFGBenchmarkEdgeReconstruction {
                 double ax = x - t * f[0], ay = y - t * f[1];
                 double rx = x - (1 - t) * r[0], ry = y - (1 - t) * r[1];
                 double wa = f[2] * f[3], wb = r[2] * r[3];
-                boolean va = wa > 0 && inside(ax, ay, width, height);
-                boolean vb = wb > 0 && inside(rx, ry, width, height);
+                boolean va = wa > 1.0e-5 && inside(ax, ay, width, height);
+                boolean vb = wb > 1.0e-5 && inside(rx, ry, width, height);
                 if (!va && !vb) {
                     out[i] = t < 0.5 ? a[i] : b[i];
                     continue;
@@ -58,8 +58,11 @@ final class MotionFGBenchmarkEdgeReconstruction {
                     else if (wb > wa * 1.15) wa *= agreement;
                     else if (t < 0.5) wb *= agreement;
                     else wa *= agreement;
-                    double weightB = wb / Math.max(wa + wb, 1.0e-5);
-                    color = encoded(la + (lb - la) * weightB);
+                    double weightA = (1 - t) * wa;
+                    double temporalWeightB = t * wb;
+                    double weightB = temporalWeightB / (weightA + temporalWeightB);
+                    color = weightB <= 0 || ca == cb ? ca
+                            : weightB >= 1 ? cb : encoded(la + (lb - la) * weightB);
                 } else color = va ? ca : cb;
                 out[i] = (byte) Math.round(clamp01(color) * 255);
             }
@@ -121,11 +124,14 @@ final class MotionFGBenchmarkEdgeReconstruction {
         int x0 = (int) x, y0 = (int) y;
         int x1 = Math.min(x0 + 1, w - 1), y1 = Math.min(y0 + 1, h - 1);
         double dx = x - x0, dy = y - y0;
-        double top = (frame[y0 * w + x0] & 255) * (1 - dx)
-                + (frame[y0 * w + x1] & 255) * dx;
-        double bottom = (frame[y1 * w + x0] & 255) * (1 - dx)
-                + (frame[y1 * w + x1] & 255) * dx;
-        return (top * (1 - dy) + bottom * dy) / 255.0;
+        double a = (frame[y0 * w + x0] & 255) / 255.0;
+        double b = (frame[y0 * w + x1] & 255) / 255.0;
+        double c = (frame[y1 * w + x0] & 255) / 255.0;
+        double d = (frame[y1 * w + x1] & 255) / 255.0;
+        if ((dx == 0 && dy == 0) || (a == b && a == c && a == d)) return a;
+        double top = linear(a) * (1 - dx) + linear(b) * dx;
+        double bottom = linear(c) * (1 - dx) + linear(d) * dx;
+        return encoded(top * (1 - dy) + bottom * dy);
     }
 
     private static double clamp01(double v) { return Math.max(0, Math.min(1, v)); }
@@ -155,6 +161,24 @@ final class MotionFGBenchmarkEdgeReconstruction {
                 zero, zero, zero, zero, zero, zero, one, one), bright), "One-sided valid warp");
         check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.75f, dark, bright,
                 zero, zero, zero, zero, zero, zero, zero, zero), bright), "No valid warp falls back to genuine B");
+        byte[] mildA = new byte[9], mildB = new byte[9];
+        java.util.Arrays.fill(mildA, (byte) 180);
+        java.util.Arrays.fill(mildB, (byte) 185);
+        for (float t : new float[]{0.25f, 0.33333334f, 0.5f, 0.6666667f, 0.75f}) {
+            byte[] generated = reconstruct(3, 3, 8, t, mildA, mildB,
+                    zero, zero, one, one, zero, zero, one, one);
+            int expected = (int) Math.round(255 * encoded((1-t)*linear(180/255.0)+t*linear(185/255.0)));
+            for (byte value : generated) check((value & 255)==expected, "Phase-aware fusion");
+        }
+        float[] tiny = {1.0e-6f};
+        check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.75f, dark, bright,
+                zero, zero, tiny, one, zero, zero, tiny, one), bright),
+                "Low-confidence two-direction fallback must preserve nearest real B");
+        check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.25f, dark, bright,
+                zero, zero, zero, one, zero, zero, tiny, one), dark),
+                "Low-confidence lone direction must fall back to nearest real A");
+        check(Math.abs(sampleFrame(new byte[]{0,(byte)255},2,1,.5,0)-encoded(.5))<1e-9,
+                "Fractional warp must interpolate decoded linear light");
         byte[] identical = {(byte) 17, (byte) 42, (byte) 100, (byte) 250, 0, 1, 2, 3, 4};
         check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.5f, identical, identical,
                 zero, zero, one, one, zero, zero, one, one), identical), "Static image must remain unchanged");

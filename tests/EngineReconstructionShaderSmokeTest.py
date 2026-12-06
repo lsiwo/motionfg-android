@@ -245,3 +245,62 @@ for hdr in (False,True):
         "positions":100,"channel_count":len(old_errors),"old_linear_mae":old_mae,
         "new_linear_mae":new_mae,"black_white_midpoint_encoded":center[0]},sort_keys=True))
 print("MotionFG 2.0 RGB warp numerical contract passed: linear-light SDR/PQ, boundaries, exact samples and constant colors.")
+
+
+# MotionFG 2.0 phase-correct, bounded confidence fusion.
+# Mirrors the policy in shader; no claim to execute GLSL.
+for token in (
+    "const float minimumReliability = 1.0e-5;",
+    "validA = validA && reliabilityA > minimumReliability;",
+    "validB = validB && reliabilityB > minimumReliability;",
+    "float weightA = (1.0 - safePhase) * reliabilityA;",
+    "float temporalWeightB = safePhase * reliabilityB;",
+    "float weightB = temporalWeightB / (weightA + temporalWeightB);",
+    "if (weightB <= 0.0 || all(equal(a, b))) return a;",
+    "if (weightB >= 1.0) return b;",
+):
+    assert token in SHADER, token
+assert "reliabilityB / max(total, 1.0e-5)" not in SHADER
+
+def phase_weight(ra,rb,t,agreement=1.,inside_a=True,inside_b=True):
+    t=local_clamp(t,.001,.999)
+    va,vb=inside_a and ra>1e-5,inside_b and rb>1e-5
+    if not va and not vb:
+        return None
+    if not va:
+        return 1.
+    if not vb:
+        return 0.
+    ra,rb=confidence_gate(ra,rb,t,agreement)
+    wa,wb=(1-t)*ra,t*rb
+    assert wa+wb>0
+    return wb/(wa+wb)
+
+phases=(.25,1/3,.5,2/3,.75)
+for t in phases:
+    assert abs(phase_weight(.8,.8,t)-t)<1e-12
+    assert phase_weight(1e-6,1e-6,t) is None
+    assert phase_weight(0.,1e-6,t) is None
+    assert phase_weight(.9,0.,t)==0.
+    assert phase_weight(0.,.9,t)==1.
+    assert phase_weight(.9,.9,t,inside_a=False)==1.
+    assert phase_weight(.9,.9,t,inside_a=False,inside_b=False) is None
+    assert phase_weight(.9,.6,t,0.)==0.
+    assert phase_weight(.6,.9,t,0.)==1.
+    assert phase_weight(.8,.8,t,0.)==(0. if t<.5 else 1.)
+# Away from the deliberate equal-phase conflict tie, exchanging endpoints
+# and time must complement the blend weight.
+for ra,rb,agreement,t in itertools.product((.000011,.2,.6,.9),(.000011,.2,.6,.9),
+                                              (0.,.25,1.),(.25,1/3,2/3,.75)):
+    p=phase_weight(ra,rb,t,agreement)
+    q=phase_weight(rb,ra,1-t,agreement)
+    assert 0<=p<=1 and abs(p+q-1)<1e-12
+# A controlled agreeing linear-light ramp (not an actual visibility scene).
+# The old 50/50 equal-reliability fusion ignored phase and yielded an
+# identical color at every target phase.
+old_error=sum(abs(.5-t) for t in phases)/len(phases)
+new_error=sum(abs(phase_weight(.8,.8,t)-t) for t in phases)/len(phases)
+assert new_error<1e-12 and old_error>0
+print("FG_PHASE_CONTRACT",json.dumps({"phases":list(phases),
+    "old_weight_mae":old_error,"new_weight_mae":new_error,
+    "reciprocal_cases":192,"minimum_reliability":1e-5},sort_keys=True))
