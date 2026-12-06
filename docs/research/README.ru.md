@@ -54,7 +54,7 @@ DLSS нельзя свести к одной модели интерполяци
 
 ## GLES output capture adapter
 
-Добавлен изолированный asynchronous GLES 3.0 RGBA8 PBO adapter для будущего golden-frame test harness: [GLES_OUTPUT_CAPTURE_ADAPTER.ru.md](GLES_OUTPUT_CAPTURE_ADAPTER.ru.md). Он не подключён к MotionEngine/GlVideo и не меняет production renderer. CI/build и физические Adreno/Mali тесты ещё не завершены.
+Добавлен изолированный asynchronous GLES 3.0 RGBA8 PBO adapter в app/src/test/java (не входит в production APK) для будущего golden-frame test harness: [GLES_OUTPUT_CAPTURE_ADAPTER.ru.md](GLES_OUTPUT_CAPTURE_ADAPTER.ru.md). Он не подключён к MotionEngine/GlVideo и не меняет production renderer. CI/build и физические Adreno/Mali тесты ещё не завершены.
 
 ## DLSS Knowledge Pack
 
