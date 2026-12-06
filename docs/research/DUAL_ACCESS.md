@@ -1,0 +1,11 @@
+# One launcher, two access modes (MotionFG 2.0)
+
+Owner request 2026-12-06: retain universal rootless Android 14+ path, add an optional Magisk-backed Advanced path in the same launcher. This explicitly extends the earlier rootless-only scope, not the minimum requirement.
+
+Standard is the default and retains all supported rendering features; it never invokes su. Advanced requires explicit user action in Access mode, a successful uid-0 probe, a Magisk daemon version and an active matching module protocol. A failed, denied, timed-out or incompatible probe leaves Standard active. This first increment verifies access and optionally reads the vendor-specific KGSL GPU clock; other GPU families do not require that counter. It does not expose a persistent root shell, arbitrary commands, privileged rendering, or performance claims. The selected diagnostic state is launcher-session scoped, not persisted; returning to Standard clears it (Magisk's independent remembered authorization must be revoked in Magisk if desired).
+
+Build: python3 tools/build_magisk_module.py --out out/MotionFG-Advanced-0.1.0.zip. Install this preview manually in Magisk, reboot, then explicitly connect from the MotionFG access panel. Rootless users do not install it. Module has only metadata and protocol marker, no boot hooks, mounts, SELinux changes or system property changes. No app auto-installs it. CI checks deterministic package generation and Java parser tests; physical Magisk/Android tests remain required before release.
+
+Roadmap: shared independent FG/SR algorithms for Standard and Advanced; optional privileged read-only GPU/thermal/cadence diagnostics capability-probed per vendor, local export with user consent. Real engine depth/motion vectors/jitter/HUD require an authorized SDK integration; root does not supply these automatically. No protected-content bypass, game injection, hidden buffer extraction, proprietary weights, or claims of full DLSS equivalence. Research public contracts, publications, and independently implemented algorithms only. Advanced functional scope still incomplete.
+
+Source: https://github.com/topjohnwu/Magisk/blob/master/docs/guides.md and https://github.com/topjohnwu/Magisk/blob/master/docs/tools.md .

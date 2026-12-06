@@ -227,4 +227,20 @@
     <string name="game_panel_stop_now">Stop now</string>
     <string name="game_panel_keep_running">Keep running</string>
     <string name="game_panel_low_latency_hint">Prefer fresh source frames. Some generated frames may be skipped.</string>
+    <string name="access_mode">Access mode</string>
+    <string name="access_description">Standard uses the full supported rootless renderer. Advanced connects to your optional Magisk module for read-only diagnostics. Experimental rendering features require separate validation.</string>
+    <string name="access_connect">Connect / recheck Magisk</string>
+    <string name="access_standard">Use Standard</string>
+    <string name="access_standard_active">Standard (rootless) is active.</string>
+    <string name="access_checking">Checking root permission and module. Approve only if you trust this application.</string>
+    <string name="access_ready">Advanced diagnostics verified for this launcher session. No persistent root process is kept.</string>
+    <string name="access_no_root">Root unavailable or denied.</string>
+    <string name="access_no_magisk">Magisk daemon version unavailable.</string>
+    <string name="access_module_missing">Install the MotionFG Advanced module in Magisk and reboot, then recheck.</string>
+    <string name="access_module_inactive">MotionFG Advanced module is disabled or pending removal.</string>
+    <string name="access_incompatible">Incompatible module protocol.</string>
+    <string name="access_timeout">Root request timed out.</string>
+    <string name="access_failed">Capability check failed.</string>
+    <string name="access_magisk_version">Magisk version code: %1$d</string>
+    <string name="access_gpu_clock">Optional KGSL GPU clock snapshot: %1$s Hz</string>
 </resources>

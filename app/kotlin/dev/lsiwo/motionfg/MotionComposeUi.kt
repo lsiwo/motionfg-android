@@ -369,7 +369,8 @@ internal fun MainScreen(
     onOpenVideo: () -> Unit,
     onLanguage: (String) -> Unit,
     onOpenProject: () -> Unit,
-    onCanvas: (Int, Int) -> Unit
+    onCanvas: (Int, Int) -> Unit,
+    onAccessMode: () -> Unit
 ) {
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var showCanvas by rememberSaveable { mutableStateOf(false) }
@@ -645,6 +646,9 @@ internal fun MainScreen(
         item(key = "app-preferences") {
             SectionCard {
                 SectionTitle(stringResource(R.string.app_section))
+                OutlinedButton(onClick = onAccessMode, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.access_mode))
+                }
                 ChoiceRow(
                     stringResource(R.string.appearance),
                     listOf(stringResource(R.string.theme_amoled), stringResource(R.string.theme_light)),

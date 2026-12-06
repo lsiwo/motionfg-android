@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var captureLauncher: ActivityResultLauncher<Intent>
     private lateinit var notificationLauncher: ActivityResultLauncher<String>
     private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var rootAccess: RootAccessController
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        rootAccess = RootAccessController(this)
 
         captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val data = result.data
@@ -110,7 +112,8 @@ class MainActivity : ComponentActivity() {
                     },
                     onLanguage = ::applyLanguage,
                     onOpenProject = ::openProject,
-                    onCanvas = ::saveCanvas
+                    onCanvas = ::saveCanvas,
+                    onAccessMode = rootAccess::show
                 )
             }
         }
@@ -308,6 +311,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        rootAccess.close()
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

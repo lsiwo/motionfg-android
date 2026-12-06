@@ -14,6 +14,8 @@ TRACKED_DIRS = ("app/java", "app/kotlin", "app/assets")
 # New runtime code is allowed only through this explicit additive allow-list;
 # all pre-existing paths still require the historical baseline + patch digest.
 APPROVED_ADDED_RUNTIME_PATHS = {
+    "app/java/dev/lsiwo/motionfg/RootAccessProbe.java",
+    "app/java/dev/lsiwo/motionfg/RootAccessController.java",
     "app/java/dev/lsiwo/motionfg/GenerationModePolicy.java",
     "app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java",
     "app/java/dev/lsiwo/motionfg/CaptureScope.java",

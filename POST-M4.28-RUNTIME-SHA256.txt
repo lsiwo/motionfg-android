@@ -28,9 +28,9 @@ fc8a887c1a6490f0244af4ec21597b91f2e6217a01fd13ff80ae29e74cf185e2  app/kotlin/dev
 # floating counter, re-assert the comparison hold after service suspension changes, restore the
 # configured VSync interval after EGL context recovery, and keep switch rollback protection.
 36346ef38f45d262f88f033d5e4a38671b73b1b37183df2782f2c424e9463881  app/java/dev/lsiwo/motionfg/MotionOverlay.java
-f7fe2046c991cc8a4a63b29f15fefb621caed6f094ebe0c92f5d35fd98b51dbc  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
+62d721291c56f4042c2b053c965759aaf5763c6480a180e698a2c8ce8a051761  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
 8025e05ea074c741530d96e4bf7889d00479eed3ce94c0d1bf5f765ed4ea0325  app/java/dev/lsiwo/motionfg/CaptureScope.java
-c4bc98463a2d99d75ffc80faa8407e4b9593e52e221407b33092867fe258da18  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
+8d015020242c686569c51591ae6542a9aa07f46d02ee8383c8d92dd2b0b3dff0  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 804f1a775052ad9151a4ee8844558e7d45fd31779de66dad5da6265d5014c25a  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
 429699293175791719a6b39dd7c4da0765b07f11575b427f91620a84bfcef6ff  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
 4385b1d1422cd045f4b99f0fafd0d90fc00c6dec9ab6c19c43f3a617bfc0ee10  app/java/dev/lsiwo/motionfg/MotionEngine.java
@@ -103,3 +103,7 @@ f2646805164d16f8c453bbeb7492dc7deca823a23c92233a28e3c05c49f4f376  app/java/dev/l
 
 
 # MotionFG Engine 1.4.0: EGL context-loss propagation and safe GPU owner teardown.
+
+# MotionFG 2.0: explicit optional launcher access, no renderer changes.
+cf982dae8afc9117f1c361b77c0dd3789f1baf898523e6743a3d4729245f18bf  app/java/dev/lsiwo/motionfg/RootAccessProbe.java
+c9b726d604dabd14732a0f23613a8db430adc027eefeb7f4e59a5a85e9d54b9d  app/java/dev/lsiwo/motionfg/RootAccessController.java

@@ -74,6 +74,22 @@ jobs:
           retention-days: 14
 
 
+      - name: Build optional Magisk diagnostics preview (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: |
+          python3 tools/build_magisk_module.py --out out/magisk/MotionFG-Advanced-0.1.0.zip
+          python3 tools/build_magisk_module.py --out out/magisk/repeat.zip
+          cmp out/magisk/MotionFG-Advanced-0.1.0.zip out/magisk/repeat.zip
+
+      - name: Upload optional Magisk diagnostics preview
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-Advanced-Magisk-0.1.0-preview
+          path: out/magisk/MotionFG-Advanced-0.1.0.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Generate CPU golden-frame comparison reports (research branches)
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         run: |
