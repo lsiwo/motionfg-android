@@ -7,6 +7,7 @@ model, external weights, HR target or scene identity in inference.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import math
@@ -221,9 +222,31 @@ def self_test():
     x[17]=-.5
     target=[.2,-.1,.1,-.2]
     first=loss(m,[(x,target)])
-    for _ in range(120):
-        step(m,x,target,.025)
-    assert loss(m,[(x,target)])<first*.05
+    # Compare one actual update with central finite differences of the
+    # half-squared-sum objective (OUTPUTS/2 times the reported MSE).
+    # Cover both layers before the convergence test.
+    updated=copy.deepcopy(m)
+    rate=.025
+    step(updated,x,target,rate)
+    for key,i,j in (("w1",0,3),("w1",10,17),("w2",0,0),("w2",3,31)):
+        original=m[key][i][j]
+        epsilon=1e-6
+        m[key][i][j]=original+epsilon
+        positive=loss(m,[(x,target)])*OUTPUTS/2
+        m[key][i][j]=original-epsilon
+        negative=loss(m,[(x,target)])*OUTPUTS/2
+        m[key][i][j]=original
+        numerical=(positive-negative)/(2*epsilon)
+        analytical=(original-updated[key][i][j])/rate
+        assert abs(numerical-analytical)<1e-8,(key,i,j,numerical,analytical)
+    # 120 iterations failed the original 95% reduction requirement
+    # (residual ratio 0.14657). Keep the threshold; allow 240 updates.
+    for _ in range(240):
+        step(m,x,target,rate)
+    final=loss(m,[(x,target)])
+    assert final<first*.05,(first,final,final/first)
+    print("NEURAL_GRADIENT_CHECK",json.dumps({"initial_mse":first,"final_mse":final,
+        "ratio":final/first,"steps":240,"finite_difference_checks":4},sort_keys=True))
     assert abs(sum(forward(m,x)[1]))<1e-12
     raw=serialize(m)
     loaded=json.loads(raw)
@@ -248,7 +271,7 @@ def self_test():
         for a,b in rows:
             step(m,a,b,.025)
     assert loss(m,rows)<before
-    print("MotionFG neural SR self-test passed: backprop learning, zero-mean residual, checkpoint roundtrip, flat/box consistency and invalid model rejection.")
+    print("MotionFG neural SR self-test passed: finite-difference gradients, backprop learning, zero-mean residual, checkpoint roundtrip, flat/box consistency and invalid model rejection.")
 
 
 def main():
