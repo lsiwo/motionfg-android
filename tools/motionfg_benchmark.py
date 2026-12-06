@@ -966,6 +966,62 @@ def edge_mae(reference: bytes, candidate: bytes, width: int, height: int) -> flo
     return total / max(samples, 1)
 
 
+def region_image_metrics(sequence: dict[str, Any], reference: bytes,
+                        candidate: bytes) -> dict[str, dict[str, Any]]:
+    """Score image reconstruction by analytic motion/validity region.
+
+    Ground-truth masks are evaluation-only; they are never passed to a candidate.
+    A one-pixel neighborhood marks motion boundaries before validity boundaries.
+    """
+    width, height = int(sequence["width"]), int(sequence["height"])
+    if len(reference) != width * height or len(candidate) != width * height:
+        raise BenchmarkError("Region image metric dimensions do not match")
+    categories = ("all_valid_pixels", "motion_boundary_pixels",
+                  "validity_boundary_pixels", "region_interior_pixels")
+    errors: dict[str, list[float]] = {key: [] for key in categories}
+    for y in range(height):
+        for x in range(width):
+            target = analytic_flow_pixel_target(sequence, float(x), float(y))
+            if target is None:
+                continue
+            category = "region_interior_pixels"
+            motion_boundary = False
+            validity_boundary = False
+            for ny in range(max(0, y - 1), min(height, y + 2)):
+                for nx in range(max(0, x - 1), min(width, x + 2)):
+                    if nx == x and ny == y:
+                        continue
+                    neighbor = analytic_flow_pixel_target(sequence, float(nx), float(ny))
+                    if neighbor is None:
+                        validity_boundary = True
+                    elif neighbor[2] != target[2]:
+                        motion_boundary = True
+                if motion_boundary:
+                    break
+            if motion_boundary:
+                category = "motion_boundary_pixels"
+            elif validity_boundary:
+                category = "validity_boundary_pixels"
+            error = abs(float(candidate[y * width + x]) -
+                        float(reference[y * width + x]))
+            errors["all_valid_pixels"].append(error)
+            errors[category].append(error)
+    output = {}
+    for category, values in errors.items():
+        count = len(values)
+        output[category] = {
+            "pixel_count": count,
+            "mae": sum(values) / count if count else None,
+            "max_abs_error": max(values) if count else None,
+        }
+    output["evaluation_scope"] = {
+        "mask_source": "analytic synthetic scene transforms; evaluation only",
+        "candidate_access": "no ground-truth mask or per-pixel target is passed to candidate",
+        "boundary_priority": "motion boundary, then validity/disocclusion boundary, then region interior",
+    }
+    return output
+
+
 def aggregate_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
     keys = ("mae", "rmse", "psnr_db", "ssim_global", "edge_mae")
     output: dict[str, Any] = {
@@ -1044,6 +1100,8 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
                 raise BenchmarkError("Candidate/reference dimensions do not match")
             metrics = image_metrics(reference, candidate)
             metrics["edge_mae"] = edge_mae(reference, candidate, cw, ch)
+            metrics["region_image_metrics"] = region_image_metrics(
+                sequence, reference, candidate)
             metrics.update({
                 "sequence_id": sequence["sequence_id"], "scene": sequence["scene"],
                 "pair_id": sequence["pair_id"], "phase": phase["phase"],
@@ -1099,6 +1157,7 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
             "candidate_temporal_activity": "Mean absolute candidate frame-to-frame pixel change",
             "reference_temporal_activity": "Mean absolute golden-reference frame-to-frame pixel change",
             "temporal_activity_ratio": "Candidate/reference temporal activity ratio; 1.0 matches reference activity",
+            "region_image_metrics": "MAE and maximum absolute error within analytically valid motion-boundary, validity/disocclusion-boundary and region-interior pixels; synthetic evaluation masks are never candidate inputs",
         },
         "aggregate": aggregate_metrics(rows),
         "per_scene": {scene: aggregate_metrics(values) for scene, values in sorted(per_scene.items())},
