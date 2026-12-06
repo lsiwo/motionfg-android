@@ -33,7 +33,7 @@ The runtime compositor uses OpenGL ES 3.0. The capture path consumes an Android 
 
 Motion FG is not a neural/AI frame-generation model. It receives completed images through MediaProjection and estimates motion with a GPU optical-flow pipeline, validates forward/backward motion, applies scene-cut and occlusion guards, then reconstructs intermediate phases. Android MediaProjection does not provide in-game depth, engine motion vectors, camera matrices, or separate game/UI layers. Complex transparency, particles, blur, large disocclusions, scene cuts and rapidly changing HUD elements can therefore still produce artifacts.
 
-The current runtime uses ordinary `GL_LINEAR` output sampling. Spatial upscalers, temporal upscalers and sharpening stages are not part of the active renderer.
+The linear present pass is the default. The opt-in spatial filter uses GLES 3.0 `texelFetch` with four central reads and up to four additional reads along the stronger gradient. It runs in the presentation draw for SDR when the image is enlarged and the GPU/thermal policy permits it. The direct legacy interpolation path and raw stage copy use their existing sampling. Compile or draw failure resolves to linear output. `spatialDraws` in the pipeline heartbeat counts successful CPU submissions through the spatial shader, so it is distinct from display scanout. Temporal and neural upscaling require separate implementations.
 
 ## Video codec fallback
 

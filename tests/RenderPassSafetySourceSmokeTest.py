@@ -13,13 +13,13 @@ def region(start_marker, end_marker):
 
 output = region("private void outputInternal(", "boolean ensureStage(")
 assert "drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)" in output
-assert "prepareImage(colors[slot], egl.mode);" in output
+assert "drawPresentationImage(colors[slot], w, h);" in output
 assert "A failed warp never poisons the session" in output
 assert "drawWarpSafely" in VIDEO and "handleWarpFailure(failure)" in VIDEO
 
 fallback = region("void outputSourceOnly(", "void output(")
 for bind in ("target(stage[0], w, h);", "bindDefaultFramebuffer(w, h);"):
-    assert fallback.index(bind) < fallback.index("prepareImage(colors[slot], egl.mode);")
+    assert fallback.index(bind) < fallback.index("drawPresentationImage(colors[slot], w, h);")
 assert output.index("!generationWindowOpen(") < output.index("drawExperimentalSafely(")
 backend_fallback = output[output.index("if (engineResult == 0"):output.index("if (engineResult == 1)")]
 assert "outputSourceOnly(slot, w, h, staged);" in backend_fallback
@@ -27,6 +27,14 @@ assert backend_fallback.index("!generationWindowOpen(") < backend_fallback.index
 legacy_fallback = output[output.index("if (legacyEstimateSubmitted)"):]
 assert legacy_fallback.index("!generationWindowOpen(") < legacy_fallback.index("drawWarpSafely(")
 assert "outputSourceOnly(slot, w, h, staged);" in legacy_fallback
+
+presentation = region("private void drawPresentationImage(", "private void prepareImage(")
+assert "w >= width && h >= height && (w > width || h > height)" in presentation
+assert "spatialBudgetAllowed" in presentation
+assert presentation.index("if (noGlError())") < presentation.index("spatialPresentation = null")
+assert presentation.index("spatialPresentation = null") < presentation.index("prepareImage(tex, egl.mode)")
+assert "prepareImage(stage[0], GlContext.RAW)" in region("void copyStage()", "void discardStage()")
+assert "drawPresentationImage(result.outputTexture(), w, h)" in VIDEO
 
 query = region("private void drawProbeQuery(", "int pollProbe()")
 assert query.index("glBeginQuery(GL_ANY_SAMPLES_PASSED, query)") < query.index("try {")
@@ -41,4 +49,4 @@ assert "drawProbeQuery(queries[1], 0, 0.0039f);" in submit
 for forbidden in ("drawGsr2", "drawFsr", "drawRcas", "fsrUpscale", "gsr2Upscale"):
     assert forbidden not in VIDEO, f"Retired spatial pass remains: {forbidden}"
 
-print("Render-pass safety guard passed: generated frames use the motion interpolator; failed warp falls back to the real source image; GL query/color-mask state is exception-safe; no spatial-upscaler passes remain.")
+print("Render-pass safety guard passed: generated frames use the motion interpolator; failed warp falls back to the real source image; GL query/color-mask state is exception-safe; retired spatial passes remain excluded.")

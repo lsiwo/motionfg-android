@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Select frame generation and optional spatial upscaling before starting an Android game capture. The launcher continues through Android's application picker and consent.
+- Add an SDR GLES presentation filter for smaller capture buffers. It briefly samples a bounded directional cubic kernel on edges, falls back to linear output under GPU or thermal pressure, and allocates no extra render target.
+
 - Restore the presentation framebuffer when experimental GLES generation falls back to a real capture.
 - Reject stale source pairs and expired presentation windows before legacy reconstruction, including after experimental fallback and legacy flow refresh. Apply the display deadline to live capture while preserving offline video export timing.
 

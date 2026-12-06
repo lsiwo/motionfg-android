@@ -8,7 +8,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 3e2040858210c1005b6935a50ff626b7abd6184d3199aaff9aa412282047419b  app/java/dev/lsiwo/motionfg/FramePacer.java
-3e677d88cf14f8ab4a6a2b1c2dab08bbed52c200373e2d68bb4c2756e1e02d61  app/java/dev/lsiwo/motionfg/GlVideo.java
+0897662af98a8c7f13d696d7b21d3a04682d41873826ba25bd062a26ecba9675  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
@@ -20,7 +20,7 @@ f2a2c98b34b1e007112c6108d4d661c16085e10463486f7f2afc8b8d5a64cc6a  app/java/dev/l
 e589c180939ac3dc00a4efa85a22ec0700a419e2c4bdec965e25319b1836d2a7  app/kotlin/dev/lsiwo/motionfg/VideoActivity.kt
 fc8a887c1a6490f0244af4ec21597b91f2e6217a01fd13ff80ae29e74cf185e2  app/kotlin/dev/lsiwo/motionfg/DemoActivity.kt
 
-882f21aa8d52e603ed1c73a3b87bdf23b464ef4bfbee824eb6a076824156f57e  app/java/dev/lsiwo/motionfg/CaptureService.java
+d3281f3f56b2237f5b7bdcd17ccdfc43b2e3aaf71d1e2a497a09b3b6d3b6905e  app/java/dev/lsiwo/motionfg/CaptureService.java
 # Motion FG 1.4.7: redesigned Compose screens and in-game quick settings; rendering/capture pipeline remains unchanged.
 # Motion FG 1.4.9: resume the frame scheduler from shared GPU fence completion instead of a duplicate 1–2 ms retry loop.
 # Motion FG 1.5.0: pin the redesigned in-game control panel and its non-modal live-settings UI.
@@ -28,12 +28,12 @@ fc8a887c1a6490f0244af4ec21597b91f2e6217a01fd13ff80ae29e74cf185e2  app/kotlin/dev
 # floating counter, re-assert the comparison hold after service suspension changes, restore the
 # configured VSync interval after EGL context recovery, and keep switch rollback protection.
 36346ef38f45d262f88f033d5e4a38671b73b1b37183df2782f2c424e9463881  app/java/dev/lsiwo/motionfg/MotionOverlay.java
-f7fe2046c991cc8a4a63b29f15fefb621caed6f094ebe0c92f5d35fd98b51dbc  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
+2a1b6c890f8f5f464fd091e44ad955091a9a479163855ef9948e137a4ca339c0  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
 8025e05ea074c741530d96e4bf7889d00479eed3ce94c0d1bf5f765ed4ea0325  app/java/dev/lsiwo/motionfg/CaptureScope.java
-c4bc98463a2d99d75ffc80faa8407e4b9593e52e221407b33092867fe258da18  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
+c330b5089188fc60e78e73fa58ebe2b4c79544bb2a24e37ea97e3e813c36b32c  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 804f1a775052ad9151a4ee8844558e7d45fd31779de66dad5da6265d5014c25a  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
 429699293175791719a6b39dd7c4da0765b07f11575b427f91620a84bfcef6ff  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
-4385b1d1422cd045f4b99f0fafd0d90fc00c6dec9ab6c19c43f3a617bfc0ee10  app/java/dev/lsiwo/motionfg/MotionEngine.java
+9d81e2ca711d0118592f63eaebccb5b7278013fd245696fb239d312e773b553f  app/java/dev/lsiwo/motionfg/MotionEngine.java
 6cd668a19c1543a732048cde8c1e7b40da8ca5061d89ce52e915dfb9bc75abef  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
 
 # Motion FG Engine 1.4.0: isolated work planner and CPU reference motion solver.
@@ -103,3 +103,6 @@ f2646805164d16f8c453bbeb7492dc7deca823a23c92233a28e3c05c49f4f376  app/java/dev/l
 
 
 # MotionFG Engine 1.4.0: EGL context-loss propagation and safe GPU owner teardown.
+
+# Optional spatial presentation for smaller SDR capture frames.
+baa22e914572f9b71b1eaaf3584cd1d1afc4c43e544430a3f5464404c3e0b32e  app/assets/shaders/spatial_reconstruct.frag

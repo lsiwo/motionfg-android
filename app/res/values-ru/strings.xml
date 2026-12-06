@@ -227,4 +227,10 @@
     <string name="game_panel_stop_now">Остановить</string>
     <string name="game_panel_keep_running">Продолжить работу</string>
     <string name="game_panel_low_latency_hint">Приоритет свежих кадров. Часть промежуточных кадров может пропускаться.</string>
+    <string name="launch_technologies">Технологии для игры</string>
+    <string name="launch_game_with_motionfg">Выбрать игру и запустить</string>
+    <string name="spatial_reconstruction">Пространственное масштабирование</string>
+    <string name="spatial_reconstruction_note">Только SDR. Для захвата меньшего размера выберите Performance. Учитывает бюджет GPU и применяется со следующего сеанса.</string>
+    <string name="spatial_unavailable">Пространственное масштабирование недоступно в этом сеансе. Включена линейная выборка.</string>
+    <string name="neural_technologies_unavailable">Нейросетевая реконструкция и подавление шума трассировки в этой сборке недоступны.</string>
 </resources>

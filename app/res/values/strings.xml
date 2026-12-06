@@ -227,4 +227,10 @@
     <string name="game_panel_stop_now">Stop now</string>
     <string name="game_panel_keep_running">Keep running</string>
     <string name="game_panel_low_latency_hint">Prefer fresh source frames. Some generated frames may be skipped.</string>
+    <string name="launch_technologies">Game technologies</string>
+    <string name="launch_game_with_motionfg">Choose game and start</string>
+    <string name="spatial_reconstruction">Spatial upscaling</string>
+    <string name="spatial_reconstruction_note">SDR only. Use Performance for a smaller capture. Runs when the GPU budget allows and applies next session.</string>
+    <string name="spatial_unavailable">Spatial upscaling is unavailable for this session. Using linear output.</string>
+    <string name="neural_technologies_unavailable">Neural reconstruction and ray denoising are unavailable in this build.</string>
 </resources>

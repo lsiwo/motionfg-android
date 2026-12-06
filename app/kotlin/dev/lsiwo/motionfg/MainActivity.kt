@@ -23,6 +23,12 @@ import androidx.compose.runtime.setValue
 
 private const val PROJECT_URL = "https://github.com/lsiwo/motionfg-android/tree/main"
 
+internal const val GENERATION_OFF = 0
+internal const val GENERATION_ADAPTIVE = 1
+internal const val GENERATION_FIXED = 2
+private const val LAST_FIXED_FACTOR = "launcher_last_fixed_factor"
+private const val LAUNCH_PENDING = "launcher_pending"
+
 internal data class MainScreenState(
     val factor: Int = 2,
     val profile: Int = CaptureProfile.NATIVE_ID,
@@ -32,7 +38,8 @@ internal data class MainScreenState(
     val sdrWhite: Int = RenderSettings.DEFAULT_WHITE,
     val canvasWidth: Int = 0,
     val canvasHeight: Int = 0,
-    val adaptive: Boolean = true,
+    val generationMode: Int = GENERATION_ADAPTIVE,
+    val spatialRequested: Boolean = false,
     val lowLatency: Boolean = true,
     val vsync: Boolean = false,
     val experimentalEngine: Boolean = false,
@@ -46,6 +53,7 @@ internal data class MainScreenState(
     val canvasLabel: String = "",
     val overlayMessage: String = "",
     val launchLabel: String = "",
+    val launchPending: Boolean = false,
     val lastStatus: String = "",
     val language: String = "",
     val themeMode: Int = 0,
@@ -57,6 +65,7 @@ internal data class MainScreenState(
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: android.content.SharedPreferences
     private var uiState by mutableStateOf(MainScreenState())
+    private var launchPending = false
     private lateinit var captureLauncher: ActivityResultLauncher<Intent>
     private lateinit var notificationLauncher: ActivityResultLauncher<String>
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -68,10 +77,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        launchPending = savedInstanceState?.getBoolean(LAUNCH_PENDING) ?: false
 
         captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            launchPending = false
             val data = result.data
-            if (result.resultCode != RESULT_OK || data == null) return@registerForActivityResult
+            if (result.resultCode != RESULT_OK || data == null) {
+                refreshUi()
+                return@registerForActivityResult
+            }
             try {
                 val captureScope = CaptureScope.resolve(
                     prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
@@ -80,6 +94,10 @@ class MainActivity : ComponentActivity() {
                 val session = Intent(this, CaptureService::class.java)
                     .putExtra(CaptureService.CONSENT, data)
                     .putExtra(CaptureService.CAPTURE_SCOPE, captureScope)
+                    .putExtra(
+                        CaptureService.SPATIAL_RECONSTRUCTION,
+                        prefs.getBoolean(CaptureService.SPATIAL_RECONSTRUCTION, false)
+                    )
                 startForegroundService(RenderSettings.read(prefs).put(session))
                 moveTaskToBack(true)
             } catch (error: RuntimeException) {
@@ -100,6 +118,7 @@ class MainActivity : ComponentActivity() {
                     state = uiState,
                     onIntSetting = ::saveIntSetting,
                     onBooleanSetting = ::saveBooleanSetting,
+                    onGenerationMode = ::saveGenerationMode,
                     onCaptureAction = ::launchOrStop,
                     onOpenDemo = {
                         stopService(Intent(this, CaptureService::class.java))
@@ -114,6 +133,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(LAUNCH_PENDING, launchPending)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -171,7 +195,12 @@ class MainActivity : ComponentActivity() {
             sdrWhite = settings.sdrWhite,
             canvasWidth = settings.canvasWidth,
             canvasHeight = settings.canvasHeight,
-            adaptive = settings.adaptive,
+            generationMode = when {
+                settings.adaptive -> GENERATION_ADAPTIVE
+                settings.factor > 1 -> GENERATION_FIXED
+                else -> GENERATION_OFF
+            },
+            spatialRequested = prefs.getBoolean(CaptureService.SPATIAL_RECONSTRUCTION, false),
             lowLatency = settings.lowLatency,
             vsync = settings.vsync,
             experimentalEngine = settings.experimentalEngine,
@@ -194,7 +223,8 @@ class MainActivity : ComponentActivity() {
             },
             overlayMessage = overlayMessage,
             launchLabel = if (running) getString(R.string.stop_processing)
-                else if (overlayReady) getString(R.string.select_game) else getString(R.string.enable_overlay),
+                else if (overlayReady) getString(R.string.launch_game_with_motionfg) else getString(R.string.enable_overlay),
+            launchPending = launchPending,
             lastStatus = getSharedPreferences("session", MODE_PRIVATE).getString("status", "").orEmpty(),
             language = language,
             themeMode = prefs.getInt("theme_mode", 0).coerceIn(0, 1),
@@ -217,6 +247,25 @@ class MainActivity : ComponentActivity() {
         refreshUi()
     }
 
+    private fun saveGenerationMode(mode: Int) {
+        val settings = RenderSettings.read(prefs)
+        val edit = prefs.edit()
+        if (settings.factor > 1) edit.putInt(LAST_FIXED_FACTOR, settings.factor)
+        when (mode) {
+            GENERATION_OFF -> edit.putBoolean(RenderSettings.ADAPTIVE, false).putInt(RenderSettings.FACTOR, 1)
+            GENERATION_ADAPTIVE -> edit.putBoolean(RenderSettings.ADAPTIVE, true)
+            GENERATION_FIXED -> {
+                val factor = if (settings.factor > 1) settings.factor
+                    else prefs.getInt(LAST_FIXED_FACTOR, 2).coerceIn(2, RenderSettings.MAX_FACTOR)
+                edit.putBoolean(RenderSettings.ADAPTIVE, false).putInt(RenderSettings.FACTOR, factor)
+            }
+            else -> return
+        }
+        edit.apply()
+        notifyRunningService()
+        refreshUi()
+    }
+
     private fun saveBooleanSetting(key: String, value: Boolean) {
         prefs.edit().putBoolean(key, value).apply()
         if (key == CaptureService.COUNTER && CaptureService.running) {
@@ -227,7 +276,7 @@ class MainActivity : ComponentActivity() {
                         .putExtra(CaptureService.COUNTER, value)
                 )
             } catch (_: RuntimeException) { }
-        } else {
+        } else if (key != CaptureService.SPATIAL_RECONSTRUCTION) {
             notifyRunningService()
         }
         refreshUi()
@@ -252,6 +301,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchOrStop() {
+        if (launchPending) return
         if (CaptureService.running) {
             stopService(Intent(this, CaptureService::class.java))
             mainHandler.postDelayed(::refreshUi, 180L)
@@ -261,12 +311,18 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             return
         }
+        launchPending = true
+        refreshUi()
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             !prefs.getBoolean("asked_notifications", false)
         ) {
             prefs.edit().putBoolean("asked_notifications", true).apply()
-            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            try {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } catch (_: RuntimeException) {
+                askForGame()
+            }
         } else {
             askForGame()
         }
@@ -275,10 +331,6 @@ class MainActivity : ComponentActivity() {
     private fun askForGame() {
         try {
             val manager = getSystemService(MediaProjectionManager::class.java)
-            val captureScope = CaptureScope.resolve(
-                prefs.getInt(CaptureScope.PREFERENCE, CaptureScope.defaultFor(Build.VERSION.SDK_INT)),
-                Build.VERSION.SDK_INT
-            )
             val intent = when {
                 Build.VERSION.SDK_INT >= 37 -> Api37.createCaptureIntent(manager)
                 Build.VERSION.SDK_INT >= 34 -> Api34.createCaptureIntent(manager)
@@ -286,6 +338,8 @@ class MainActivity : ComponentActivity() {
             }
             captureLauncher.launch(intent)
         } catch (error: RuntimeException) {
+            launchPending = false
+            refreshUi()
             Toast.makeText(this, R.string.capture_failed_to_start_select_the_game_again, Toast.LENGTH_LONG).show()
         }
     }

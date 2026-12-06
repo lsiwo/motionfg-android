@@ -51,6 +51,9 @@ final class GlVideo implements AutoCloseable {
     private final int textureLimit;
     private final GlProgram externalProgram, externalYuv, luma, flow, scene, validateMotion;
     private final GlProgram warp, present, probe, signature;
+    private GlProgram spatialPresentation;
+    private boolean spatialBudgetAllowed;
+    private int spatialDraws;
     private final AssetManager assets;
     private final int vertex;
     private final String colorFunctions;
@@ -208,6 +211,29 @@ final class GlVideo implements AutoCloseable {
 
     private GlProgram program(String fragment) throws IOException {
         return new GlProgram(assets, vertex, colorFunctions, fragment, textureState, programState, uniformCounters);
+    }
+
+    boolean enableSpatialPresentation() {
+        if (egl.mode != GlContext.SDR || deviceBudget.softwareRenderer) return false;
+        try {
+            spatialPresentation = program("spatial_reconstruct.frag");
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            rethrowIfContextLost(failure);
+            clearGlErrorsAndInvalidateState();
+            android.util.Log.w("MotionFG", "Spatial reconstruction is unavailable", failure);
+            return false;
+        }
+    }
+
+    void setSpatialBudgetAllowed(boolean allowed) {
+        spatialBudgetAllowed = allowed;
+    }
+
+    int drainSpatialDraws() {
+        int draws = spatialDraws;
+        spatialDraws = 0;
+        return draws;
     }
 
     int width() { return width; }
@@ -1061,6 +1087,7 @@ final class GlVideo implements AutoCloseable {
         invalidateUniformState(validateMotion);
         invalidateUniformState(warp);
         invalidateUniformState(present);
+        invalidateUniformState(spatialPresentation);
         invalidateUniformState(probe);
         invalidateUniformState(signature);
         invalidateUniformState(demoProgram);
@@ -1120,8 +1147,7 @@ final class GlVideo implements AutoCloseable {
         } else {
             bindDefaultFramebuffer(w, h);
         }
-        prepareImage(colors[slot], egl.mode);
-        draw();
+        drawPresentationImage(colors[slot], w, h);
         int error = glGetError();
         throwIfContextLost(error);
         if (error != GL_NO_ERROR) {
@@ -1201,12 +1227,10 @@ final class GlVideo implements AutoCloseable {
             if (!drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)) {
                 // A failed warp never poisons the session: show the latest real
                 // capture with the fixed-function linear sampler instead.
-                prepareImage(colors[slot], egl.mode);
-                draw();
+                drawPresentationImage(colors[slot], w, h);
             }
         } else {
-            prepareImage(colors[slot], egl.mode);
-            draw();
+            drawPresentationImage(colors[slot], w, h);
         }
     }
 
@@ -1252,8 +1276,7 @@ final class GlVideo implements AutoCloseable {
             } else {
                 bindDefaultFramebuffer(w, h);
             }
-            prepareImage(result.outputTexture(), egl.mode);
-            draw();
+            drawPresentationImage(result.outputTexture(), w, h);
             int error = glGetError();
             throwIfContextLost(error);
             if (error != GL_NO_ERROR) {
@@ -1392,6 +1415,24 @@ final class GlVideo implements AutoCloseable {
         if (stage[0] != 0) deleteTextures(stage);
         stage[0] = 0;
         stageSize.invalidate();
+    }
+
+    private void drawPresentationImage(int tex, int w, int h) {
+        if (spatialPresentation != null && spatialBudgetAllowed
+                && w >= width && h >= height && (w > width || h > height)) {
+            spatialPresentation.use();
+            spatialPresentation.texture("image", 0, GL_TEXTURE_2D, tex);
+            draw();
+            if (noGlError()) {
+                spatialDraws++;
+                return;
+            }
+            android.util.Log.w("MotionFG", "Spatial draw failed; using linear presentation");
+            spatialPresentation = null;
+            clearGlErrorsAndInvalidateState();
+        }
+        prepareImage(tex, egl.mode);
+        draw();
     }
 
     private void prepareImage(int tex, int outputMode) {
