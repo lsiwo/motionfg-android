@@ -1,5 +1,10 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v0.8
+
+- Corrected framebuffer-allocation failure handling so GL context loss is surfaced and marked before any cleanup call is attempted on the lost context.
+- Added a source guard for context-loss-safe initialization cleanup ordering.
+
 ## 2026-12-06 — v0.7
 
 - Hardened GLES capture adapter partial-construction cleanup: all generated PBO names are deleted on allocation/storage failure, including names beyond the first failing slot.
