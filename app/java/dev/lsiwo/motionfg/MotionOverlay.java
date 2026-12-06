@@ -480,7 +480,8 @@ public final class MotionOverlay extends AccessibilityService {
                     d == null ? "—" : Integer.toString(Math.round(d.getRefreshRate())));
         }
         if (sessionSummary != null) {
-            String mode = Ui.profileLabels()[profile.profile == CaptureProfile.PERFORMANCE ? 1 : 0];
+            String mode = AppText.get(profile.profile == CaptureProfile.PERFORMANCE ? R.string.performance
+                    : profile.profile == CaptureProfile.BALANCED ? R.string.spatial_balanced : R.string.quality);
             String detail = profile.adaptive
                     ? AppText.get(R.string.adaptive_generation) + " · " + profile.targetFps + " FPS"
                     : factorLabel(profile.factor);

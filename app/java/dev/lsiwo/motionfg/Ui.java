@@ -61,7 +61,7 @@ final class Ui {
     }
     static final int[] FACTOR_VALUES = { 1, 2, 3, 4, 5, 6 };
     static String[] profileLabels() {
-        return new String[] { AppText.get(R.string.native_profile), AppText.get(R.string.performance) };
+        return new String[] { AppText.get(R.string.quality), AppText.get(R.string.spatial_balanced), AppText.get(R.string.performance) };
     }
     static String[] sdrWhiteLabels() {
         return new String[] { AppText.get(R.string.label_120_nits), AppText.get(R.string.label_160_nits), AppText.get(R.string.label_203_nits), AppText.get(R.string.label_250_nits) };
@@ -325,8 +325,8 @@ final class Ui {
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
         String[] names = profileLabels();
-        int[] ids = { CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID };
-        int[] hints = { R.string.profile_native_hint, R.string.profile_performance_hint };
+        int[] ids = { CaptureProfile.NATIVE_ID, CaptureProfile.BALANCED_ID, CaptureProfile.PERFORMANCE_ID };
+        int[] hints = { R.string.profile_native_hint, R.string.profile_balanced_hint, R.string.profile_performance_hint };
         LinearLayout[] tiles = new LinearLayout[names.length];
         for (int index = 0; index < names.length; index++) {
             final int selectedId = ids[index];

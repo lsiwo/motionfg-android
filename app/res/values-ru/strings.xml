@@ -235,4 +235,5 @@
     <string name="neural_technologies_unavailable">Нейросетевая реконструкция и подавление шума трассировки в этой сборке недоступны.</string>
     <string name="spatial_preset">Пресет масштабирования</string>
     <string name="spatial_balanced">Баланс</string>
+    <string name="profile_balanced_hint">Промежуточный размер захвата и бюджет поиска движения.</string>
 </resources>

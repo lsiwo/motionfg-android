@@ -2,7 +2,7 @@ package dev.lsiwo.motionfg;
 
 public final class GenerationModePolicySmokeTest {
     public static void main(String[] args) {
-        check(CaptureProfile.values().length == 2, "Exactly two user-facing modes remain");
+        check(CaptureProfile.values().length == 3, "Exactly three user-facing modes remain");
         check(CaptureProfile.at(0) == CaptureProfile.NATIVE, "Stored Native ID remains Native");
         check(CaptureProfile.at(1) == CaptureProfile.NATIVE, "Legacy Quality migrates to Native");
         check(CaptureProfile.at(2) == CaptureProfile.NATIVE, "Legacy Balanced migrates to Native");

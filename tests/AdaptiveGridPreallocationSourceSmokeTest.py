@@ -53,7 +53,7 @@ if "applyPendingAdaptiveTierAtBoundary()" not in ENGINE or "if (draw) applyPendi
 for token in ("NATIVE(0, 100)", "PERFORMANCE(3, 85)", "storedValue == PERFORMANCE_ID ? PERFORMANCE : NATIVE"):
     if token not in PROFILE:
         raise SystemExit(f"Generation mode persistence/mode policy missing {token!r}")
-if "CaptureProfile.values().length == 2" not in (ROOT / "tests/GenerationModePolicySmokeTest.java").read_text(encoding="utf-8"):
-    raise SystemExit("Exactly two public processing modes must remain")
+if "CaptureProfile.values().length == 3" not in (ROOT / "tests/GenerationModePolicySmokeTest.java").read_text(encoding="utf-8"):
+    raise SystemExit("Exactly three public processing modes must remain")
 
 print("Adaptive grid preallocation guard passed: runtime tier changes only switch prepared textures; no mid-stream GL allocation/deletion.")

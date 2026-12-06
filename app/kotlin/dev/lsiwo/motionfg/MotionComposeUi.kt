@@ -565,16 +565,17 @@ internal fun MainScreen(
                 SectionTitle(stringResource(R.string.quality))
                 ChoiceRow(
                     stringResource(R.string.capture_profile),
-                    listOf(stringResource(R.string.native_profile), stringResource(R.string.performance)),
-                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID),
+                    listOf(stringResource(R.string.quality), stringResource(R.string.spatial_balanced), stringResource(R.string.performance)),
+                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.BALANCED_ID, CaptureProfile.PERFORMANCE_ID),
                     state.profile
                 ) { onIntSetting(RenderSettings.PROFILE, it) }
                 Description(
                     stringResource(
-                        if (state.profile == CaptureProfile.NATIVE_ID)
-                            R.string.profile_native_hint
-                        else
-                            R.string.profile_performance_hint
+                        when (state.profile) {
+                            CaptureProfile.NATIVE_ID -> R.string.profile_native_hint
+                            CaptureProfile.BALANCED_ID -> R.string.profile_balanced_hint
+                            else -> R.string.profile_performance_hint
+                        }
                     )
                 )
             }
@@ -891,8 +892,8 @@ internal fun VideoScreen(
                 HorizontalDivider(color = MotionBorder)
                 ChoiceRow(
                     stringResource(R.string.capture_profile),
-                    listOf(stringResource(R.string.native_profile), stringResource(R.string.performance)),
-                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID),
+                    listOf(stringResource(R.string.quality), stringResource(R.string.spatial_balanced), stringResource(R.string.performance)),
+                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.BALANCED_ID, CaptureProfile.PERFORMANCE_ID),
                     state.profile
                 ) { onIntSetting(RenderSettings.PROFILE, it) }
             }
