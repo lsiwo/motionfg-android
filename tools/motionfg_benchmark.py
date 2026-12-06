@@ -1040,6 +1040,28 @@ def self_test() -> None:
         perfect_report = evaluate_dataset(dataset, perfect, temp / "perfect-report.json")
         if perfect_report["aggregate"]["perfect_matches"] != 42:
             raise BenchmarkError("Perfect candidate sanity check failed")
+        if perfect_report["temporal_aggregate"]["transition_count"] != 28:
+            raise BenchmarkError("Temporal evaluation must cover every adjacent golden phase")
+        if perfect_report["temporal_aggregate"]["temporal_delta_mae_mean"] != 0.0:
+            raise BenchmarkError("Perfect candidate must have zero temporal-delta error")
+        moving_temporal = perfect_report["temporal_per_scene"]["translation_integer"]
+        if moving_temporal["temporal_activity_ratio_mean"] != 1.0:
+            raise BenchmarkError("Perfect moving candidate must preserve reference temporal activity")
+
+        flicker = temp / "flicker"
+        shutil.copytree(perfect, flicker)
+        static_sequence = sequence_by_scene["static"]
+        static_phase = next(item for item in static_sequence["phases"]
+                            if item["phase"] == 0.50)
+        flicker_path = safe_path(flicker, static_phase["candidate_path"])
+        fw, fh, flicker_pixels = read_pgm(flicker_path)
+        flicker_pixels = bytearray(flicker_pixels)
+        flicker_pixels[fw * (fh // 2) + (fw // 2)] ^= 0xFF
+        write_pgm(flicker_path, fw, fh, bytes(flicker_pixels))
+        flicker_report = evaluate_dataset(
+            dataset, flicker, temp / "flicker-report.json")
+        if flicker_report["temporal_aggregate"]["temporal_delta_mae_mean"] <= 0.0:
+            raise BenchmarkError("Temporal metric did not detect a single-frame flicker")
 
         source = safe_path(dataset, manifest["sequences"][0]["source_a"]["path"])
         tampered = bytearray(source.read_bytes())
@@ -1051,7 +1073,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
