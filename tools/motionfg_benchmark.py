@@ -1133,7 +1133,7 @@ def temporal_region_metrics(sequence: dict[str, Any],
             candidate_mean / reference_mean
             if reference_mean is not None and reference_mean > 0.0 else None)
     output["evaluation_scope"] = (
-        "analytic synthetic scene masks, evaluation only; categories use current-frame screen-space regions")
+        "analytic previous-to-current flow validity masks, evaluation only; categories are classified at source-frame pixel coordinates")
     return output
 
 def aggregate_temporal_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
