@@ -299,17 +299,25 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                     releaseSlot(slot);
                 } catch (RuntimeException failure) {
                     // A map/copy/unmap exception must not strand the fence and shrink
-                    // the bounded ring. If mapping is still active, attempt to unmap
-                    // before releasing the slot; preserve the original failure.
-                    if (mapped != null && !context.isContextLost()) {
-                        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-                        glGetError();
-                    }
-                    if (!context.isContextLost()) {
-                        try {
-                            releaseSlot(slot);
-                        } catch (RuntimeException cleanupFailure) {
-                            failure.addSuppressed(cleanupFailure);
+                    // the bounded ring. Cleanup is nested so even a failed recovery
+                    // unmap cannot prevent the slot/fence from being released.
+                    try {
+                        if (mapped != null && !context.isContextLost()) {
+                            try {
+                                glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+                            } catch (RuntimeException unmapFailure) {
+                                failure.addSuppressed(unmapFailure);
+                            } finally {
+                                glGetError();
+                            }
+                        }
+                    } finally {
+                        if (!context.isContextLost()) {
+                            try {
+                                releaseSlot(slot);
+                            } catch (RuntimeException cleanupFailure) {
+                                failure.addSuppressed(cleanupFailure);
+                            }
                         }
                     }
                     throw failure;
