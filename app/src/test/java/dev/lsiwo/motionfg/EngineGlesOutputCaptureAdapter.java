@@ -217,18 +217,23 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 // captured its dependency. The queued GL command retains the resource
                 // it needs; the adapter must not pin the caller's texture until the
                 // next capture or adapter shutdown.
-                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                        GL_TEXTURE_2D, 0, 0);
-                GlContext.checkGlError(glGetError(), "output capture texture detach");
-                glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
-                glPixelStorei(GL_PACK_ALIGNMENT, previousPackAlignment[0]);
-                glPixelStorei(GL_PACK_ROW_LENGTH, previousPackRowLength[0]);
-                glPixelStorei(GL_PACK_SKIP_ROWS, previousPackSkipRows[0]);
-                glPixelStorei(GL_PACK_SKIP_PIXELS, previousPackSkipPixels[0]);
-                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousDrawFramebuffer[0]);
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, previousReadFramebuffer[0]);
-                GlContext.checkGlError(glGetError(), "output capture state restore");
+                try {
+                    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                            GL_TEXTURE_2D, 0, 0);
+                    GlContext.checkGlError(glGetError(), "output capture texture detach");
+                } finally {
+                    // Restore every caller-owned binding/state even when detach reports
+                    // a GL error. Keep this cleanup independent from the detach check.
+                    glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
+                    glPixelStorei(GL_PACK_ALIGNMENT, previousPackAlignment[0]);
+                    glPixelStorei(GL_PACK_ROW_LENGTH, previousPackRowLength[0]);
+                    glPixelStorei(GL_PACK_SKIP_ROWS, previousPackSkipRows[0]);
+                    glPixelStorei(GL_PACK_SKIP_PIXELS, previousPackSkipPixels[0]);
+                    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousDrawFramebuffer[0]);
+                    glBindFramebuffer(GL_READ_FRAMEBUFFER, previousReadFramebuffer[0]);
+                    GlContext.checkGlError(glGetError(), "output capture state restore");
+                }
             }
         }
     }
@@ -267,28 +272,48 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 int byteCount = Math.multiplyExact(
                         Math.multiplyExact(slot.width, slot.height), format.bytesPerPixel);
                 glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
-                ByteBuffer mapped = (ByteBuffer) glMapBufferRange(
-                        GL_PIXEL_PACK_BUFFER, 0, byteCount, GL_MAP_READ_BIT);
-                GlContext.checkGlError(glGetError(), "output capture PBO map");
-                if (mapped == null) {
-                    releaseSlot(slot);
-                    droppedSamples++;
-                    continue;
-                }
+                ByteBuffer mapped = null;
+                try {
+                    mapped = (ByteBuffer) glMapBufferRange(
+                            GL_PIXEL_PACK_BUFFER, 0, byteCount, GL_MAP_READ_BIT);
+                    GlContext.checkGlError(glGetError(), "output capture PBO map");
+                    if (mapped == null) {
+                        releaseSlot(slot);
+                        droppedSamples++;
+                        continue;
+                    }
 
-                byte[] pixels = new byte[byteCount];
-                mapped.get(pixels);
-                boolean unmapped = glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-                GlContext.checkGlError(glGetError(), "output capture PBO unmap");
-                if (!unmapped) {
-                    releaseSlot(slot);
-                    droppedSamples++;
-                    continue;
-                }
+                    byte[] pixels = new byte[byteCount];
+                    mapped.get(pixels);
+                    boolean unmapped = glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+                    mapped = null;
+                    GlContext.checkGlError(glGetError(), "output capture PBO unmap");
+                    if (!unmapped) {
+                        releaseSlot(slot);
+                        droppedSamples++;
+                        continue;
+                    }
 
-                completed.add(new CapturedFrame(slot.width, slot.height,
-                        slot.frameIndex, slot.sourceTimestampNs, format, pixels));
-                releaseSlot(slot);
+                    completed.add(new CapturedFrame(slot.width, slot.height,
+                            slot.frameIndex, slot.sourceTimestampNs, format, pixels));
+                    releaseSlot(slot);
+                } catch (RuntimeException failure) {
+                    // A map/copy/unmap exception must not strand the fence and shrink
+                    // the bounded ring. If mapping is still active, attempt to unmap
+                    // before releasing the slot; preserve the original failure.
+                    if (mapped != null && !context.isContextLost()) {
+                        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+                        glGetError();
+                    }
+                    if (!context.isContextLost()) {
+                        try {
+                            releaseSlot(slot);
+                        } catch (RuntimeException cleanupFailure) {
+                            failure.addSuppressed(cleanupFailure);
+                        }
+                    }
+                    throw failure;
+                }
             }
         } finally {
             if (context.isContextLost()) {
@@ -327,12 +352,13 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
 
 
     private void releaseSlot(Slot slot) {
-        if (slot.fence != 0L) {
-            glDeleteSync(slot.fence);
-            GlContext.checkGlError(glGetError(), "output capture fence cleanup");
-        }
+        long fence = slot.fence;
         slot.fence = 0L;
         slot.inFlight = false;
+        if (fence != 0L) {
+            glDeleteSync(fence);
+            GlContext.checkGlError(glGetError(), "output capture fence cleanup");
+        }
     }
 
     private void ensureOpen() {
