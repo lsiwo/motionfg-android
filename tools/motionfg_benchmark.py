@@ -708,6 +708,7 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
                             item["confidence"] for item in selected) < 0.05)):
                     fallback_count += 1
                     if pixel_category is not None:
+                        fallback_by_category["all_valid_pixels"] += 1
                         fallback_by_category[pixel_category] += 1
                     continue
                 estimate_dx = sum(item["dx"] * weight for item, weight
