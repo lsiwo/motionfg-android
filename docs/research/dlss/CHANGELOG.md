@@ -1,5 +1,11 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v1.0
+
+- Split bilinear-flow error samples into true motion-region boundaries, validity/disocclusion boundaries, and region interiors. Invalid-neighbor edges are no longer conflated with independently moving object boundaries.
+- Added a self-test requiring all three pixel classes in the occlusion scene. This keeps boundary-leakage diagnostics semantically distinct from mask/disocclusion behavior.
+- Offline synthetic host-side diagnostics only; no production renderer or confidence policy changes.
+
 ## 2026-12-06 — v0.9
 
 - Added per-pixel evaluation of bilinearly interpolated tile-flow vectors, split into motion-boundary and region-interior samples.
