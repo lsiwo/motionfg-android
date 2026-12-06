@@ -49,3 +49,8 @@ Independent native-resolution 1x temporal AA reference; no upscale/sharpen pass.
 ## RGB linear-light spatial warp (quality-first)
 
 CONFIRMED from MotionFG source: GlVideo captured-color storage is ordinary GL_RGBA8 (SDR) or GL_RGB10_A2 (HDR), with GL_LINEAR sampling. The existing engine reconstruction decoded RGB only after hardware interpolation, so even though final source fusion was transfer-correct, intra-source fractional sampling was not. Independent change decodes all four contributing texels to linear-light sRGB or PQ/Rec.2020 working values before mixing and re-encodes the result. Integer-coordinate and constant-color paths preserve source code values. This is a color-domain correction in the existing GLES FG path, not proof of DLSS equivalence or an SR/AA RGB runtime integration. See [RGB_WARP_REFERENCE.md](../RGB_WARP_REFERENCE.md).
+
+
+## Full-color registered temporal SR v1
+
+Independent offline linear-light reconstruction of 8-bit sRGB or 10-bit PQ box observations, with shared vector residual influence and quantizer-aware local feasibility. See [RGB_TEMPORAL_SR_REFERENCE.md](../RGB_TEMPORAL_SR_REFERENCE.md). Known registration only, not a reconstruction of NVIDIA's private algorithms, training data or network. No claimed Android capture equivalence.

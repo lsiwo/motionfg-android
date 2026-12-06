@@ -266,6 +266,7 @@ try {
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_estimated_registration.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_temporal_aa.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_rgb_temporal_aa.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_rgb_temporal_sr.py', '--self-test'))
     foreach ($test in $PythonTests) {
         Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @(Join-Path 'tests' $test))
     }

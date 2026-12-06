@@ -207,3 +207,4 @@ python3 "$project/tools/motionfg_temporal_sr.py" --self-test
 python3 "$project/tools/motionfg_estimated_registration.py" --self-test
 python3 "$project/tools/motionfg_temporal_aa.py" --self-test
 python3 "$project/tools/motionfg_rgb_temporal_aa.py" --self-test
+python3 "$project/tools/motionfg_rgb_temporal_sr.py" --self-test
