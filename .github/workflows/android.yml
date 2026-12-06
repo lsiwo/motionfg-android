@@ -168,6 +168,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Train and compare independent neural SR reference (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_neural_sr.py --out out/motionfg-neural-sr-v1
+
+      - name: Upload independent neural SR model and comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-neural-SR-v1
+          path: out/motionfg-neural-sr-v1
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Generate CPU golden-frame comparison reports (research branches)
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         run: |

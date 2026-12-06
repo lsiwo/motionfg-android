@@ -46,3 +46,8 @@ These papers are independent research references. Their reported FPS, PSNR, SSIM
 
 ## Acceptance
 No algorithm promotion based on attractive still images alone. Require deterministic scene suite, p50/p95/p99 latency, cadence variance, missed-deadline rate, memory and thermal runs on target devices. Keep all experimental profiles offline until they pass gates.
+
+
+## Quality-first trainable SR reference (2026-12-07)
+
+Public research [S20] describes learning an LR-to-HR mapping using convolutional networks; [S21] describes learned subpixel upscaling from low-resolution features. These are independent precedents, not a reconstruction of NVIDIA DLSS internals. MotionFG now adds an independently written shared patch MLP with four 2x residual output phases, no imported source/model weights, original procedural training data, separate validation seeds, and the fixed spatial benchmark as a third evaluation set. See [NEURAL_SR_REFERENCE.md](../NEURAL_SR_REFERENCE.md). It is an initial trainable baseline, not a production neural temporal model. Full-quality architecture search, training on licensed natural/game footage, temporal features, color/HDR, backend export and integration remain open. No premature mobile optimization.

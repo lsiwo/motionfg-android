@@ -38,3 +38,9 @@ The release page and pinned tag identify v2.14.16; the exact full commit and the
 - Completed comparison of four programming guides and five public headers between v2.14.1 and v2.14.16; see [STREAMLINE_CONTRACT_DELTA](STREAMLINE_CONTRACT_DELTA.md). Closed models/plugins remain outside the evidence.
 - Verify the separate terms for any binary package before redistribution; DLSS-G is prebuilt-only and is not included in this repository's source tree.
 - Add source records for any additional scientific paper/patent used by the independent algorithm design; initial RAFT/RIFE/Softmax Splatting/DAIN comparison is now recorded.
+
+
+## Additional independent SR research (2026-12-07)
+
+- S20 — Dong et al., *Learning a Deep Convolutional Network for Image Super-Resolution*, ECCV 2014, authors' project page https://mmlab.ie.cuhk.edu.hk/projects/SRCNN.html . CONFIRMED: learned mapping from LR to HR. Source/weights separately licensed, not downloaded or copied.
+- S21 — Shi et al., *Real-Time Single Image and Video Super-Resolution Using an Efficient Sub-Pixel Convolutional Neural Network*, CVPR 2016, proceedings https://www.cv-foundation.org/openaccess/content_cvpr_2016/html/Shi_Real-Time_Single_Image_CVPR_2016_paper.html ; DOI 10.1109/CVPR.2016.207. CONFIRMED: learned subpixel upscaling from LR feature maps. Paper is conceptual reference, not imported implementation. No inference about DLSS private architecture.
