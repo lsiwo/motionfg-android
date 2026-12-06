@@ -767,10 +767,53 @@ def aggregate_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
     return output
 
 
+def temporal_pair_metrics(reference_previous: bytes, reference_current: bytes,
+                         candidate_previous: bytes, candidate_current: bytes) -> dict[str, Any]:
+    if not (len(reference_previous) == len(reference_current)
+            == len(candidate_previous) == len(candidate_current)) or not reference_previous:
+        raise BenchmarkError("Temporal frame dimensions do not match")
+    count = len(reference_previous)
+    derivative_errors = []
+    candidate_activity = 0.0
+    reference_activity = 0.0
+    for rp, rc, cp, cc in zip(
+            reference_previous, reference_current, candidate_previous, candidate_current):
+        reference_delta = float(rc) - float(rp)
+        candidate_delta = float(cc) - float(cp)
+        derivative_errors.append(candidate_delta - reference_delta)
+        candidate_activity += abs(candidate_delta)
+        reference_activity += abs(reference_delta)
+    temporal_mae = sum(abs(value) for value in derivative_errors) / count
+    temporal_mse = sum(value * value for value in derivative_errors) / count
+    candidate_activity /= count
+    reference_activity /= count
+    return {
+        "temporal_delta_mae": temporal_mae,
+        "temporal_delta_rmse": math.sqrt(temporal_mse),
+        "candidate_temporal_activity": candidate_activity,
+        "reference_temporal_activity": reference_activity,
+        "temporal_activity_ratio": (
+            candidate_activity / reference_activity if reference_activity > 0.0 else None),
+    }
+
+
+def aggregate_temporal_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
+    keys = ("temporal_delta_mae", "temporal_delta_rmse",
+            "candidate_temporal_activity", "reference_temporal_activity",
+            "temporal_activity_ratio")
+    output: dict[str, Any] = {"transition_count": len(items)}
+    for key in keys:
+        values = [item[key] for item in items if item.get(key) is not None]
+        output[key + "_mean"] = sum(values) / len(values) if values else None
+    return output
+
+
 def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dict[str, Any]:
     manifest = load_and_verify_dataset(root)
     per_scene: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    temporal_per_scene: dict[str, list[dict[str, Any]]] = defaultdict(list)
     rows = []
+    temporal_rows = []
     skipped_sequences = []
     for sequence in manifest["sequences"]:
         if not sequence["expected"]["synthesize"]:
@@ -779,6 +822,7 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
                 "reason": sequence["expected"]["fallback_reason"],
             })
             continue
+        sequence_samples = []
         for phase in sequence["phases"]:
             candidate_path = safe_path(candidate_root, phase["candidate_path"])
             if not candidate_path.is_file():
@@ -798,6 +842,26 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
             })
             rows.append(metrics)
             per_scene[sequence["scene"]].append(metrics)
+            sequence_samples.append((phase, reference, candidate))
+
+        sequence_samples.sort(key=lambda sample: int(sample[0]["timestamp_ns"]))
+        for previous, current in zip(sequence_samples, sequence_samples[1:]):
+            previous_phase, previous_reference, previous_candidate = previous
+            current_phase, current_reference, current_candidate = current
+            temporal = temporal_pair_metrics(
+                previous_reference, current_reference,
+                previous_candidate, current_candidate)
+            temporal.update({
+                "sequence_id": sequence["sequence_id"], "scene": sequence["scene"],
+                "pair_id": sequence["pair_id"],
+                "phase_from": previous_phase["phase"], "phase_to": current_phase["phase"],
+                "timestamp_from_ns": previous_phase["timestamp_ns"],
+                "timestamp_to_ns": current_phase["timestamp_ns"],
+                "interval_ns": (int(current_phase["timestamp_ns"])
+                                - int(previous_phase["timestamp_ns"])),
+            })
+            temporal_rows.append(temporal)
+            temporal_per_scene[sequence["scene"]].append(temporal)
 
     metadata_path = candidate_root / "candidate-metadata.json"
     candidate_metadata = None
@@ -819,9 +883,20 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
             "psnr_db": "Peak signal-to-noise ratio; higher is better; null for exact match",
             "ssim_global": "Global grayscale SSIM approximation; higher is better",
             "edge_mae": "Mean absolute horizontal/vertical gradient error; lower is better",
+            "temporal_delta_mae": "Mean absolute error between candidate and reference frame-to-frame pixel deltas; lower is better",
+            "temporal_delta_rmse": "Root mean square error between candidate and reference frame-to-frame pixel deltas; lower is better",
+            "candidate_temporal_activity": "Mean absolute candidate frame-to-frame pixel change",
+            "reference_temporal_activity": "Mean absolute golden-reference frame-to-frame pixel change",
+            "temporal_activity_ratio": "Candidate/reference temporal activity ratio; 1.0 matches reference activity",
         },
         "aggregate": aggregate_metrics(rows),
         "per_scene": {scene: aggregate_metrics(values) for scene, values in sorted(per_scene.items())},
+        "temporal_aggregate": aggregate_temporal_metrics(temporal_rows),
+        "temporal_per_scene": {
+            scene: aggregate_temporal_metrics(values)
+            for scene, values in sorted(temporal_per_scene.items())
+        },
+        "temporal_results": temporal_rows,
         "skipped_sequences": skipped_sequences,
         "results": rows,
         "warning": "Synthetic analytic scenes are not device certification or a DLSS-equivalence claim.",
