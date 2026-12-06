@@ -1,5 +1,11 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v0.5
+
+- Moved the GLES output adapter from the app main source set to app/src/test/java so it is compiled for local tests but excluded from the production APK.
+- Extended source guard to fail if the adapter appears in the main source tree.
+- Corrected the synthetic occlusion/particle self-test sample coordinates to derive from scene geometry; latest CI rerun pending.
+
 ## 2026-12-06 — v0.4
 
 - Added isolated GLES 3.0 asynchronous RGBA8 output capture adapter using a bounded PBO ring, zero-timeout fences and delayed map/copy.
