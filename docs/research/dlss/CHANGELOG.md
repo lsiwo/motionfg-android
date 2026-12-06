@@ -1,5 +1,12 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v1.6
+
+- Expanded the deterministic synthetic suite with a narrow, independently moving foreground strip (2 px at the default 96×64 size) over a translating background.
+- Added analytic foreground/background flow and destination-occlusion validity for the thin-object sequence.
+- Added regression checks for foreground/background motion, destination disocclusion, and non-empty regional temporal categories on every transition.
+- This is a synthetic stress case for thin-object motion and boundary instability, not evidence of real-scene reconstruction quality.
+
 ## 2026-12-06 — v1.5
 
 - Strengthened the regional temporal-metric regression test: the foreground-occlusion sequence must populate all valid-pixel, motion-boundary, validity/disocclusion-boundary and region-interior categories for every adjacent-phase transition.
