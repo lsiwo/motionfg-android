@@ -205,6 +205,15 @@ def render_scene(scene: str, width: int, height: int, seed: int,
                         index = y * width + x
                         output[index] = int(round(0.56 * output[index] + 0.44 * 238))
         return bytes(output)
+    if scene == "thin_foreground":
+        output = bytearray(translate(base, width, height, 2.0 * t, 1.0 * t))
+        left = int(round(18 + 10 * t))
+        top = 8
+        object_height = max(8, height - 16)
+        for y in range(top, min(height, top + object_height)):
+            for x in range(max(0, left), min(width, left + 2)):
+                output[y * width + x] = 238 if (y + seed) % 3 else 196
+        return bytes(output)
     if scene == "occlusion_foreground":
         output = bytearray(translate(base, width, height, 3.0 * t, 1.0 * t))
         left = int(round(8 + 14 * t))
@@ -257,6 +266,7 @@ def generate_dataset(root: Path, width: int = 96, height: int = 64) -> dict[str,
         ("hud_over_motion", 13, {"dx": 4.0, "dy": 1.0}, 50_000_000, True, None),
         ("transparent_particles", 14, {"dx": 2.5, "dy": 0.5}, 50_000_000, True, None),
         ("motion_blur", 15, {"dx": 7.0, "dy": 1.5}, 50_000_000, True, None),
+        ("thin_foreground", 17, {"dx": 2.0, "dy": 1.0, "foreground_dx": 10.0, "foreground_dy": 4.0}, 50_000_000, True, None),
         ("occlusion_foreground", 5, {"dx": 3.0, "dy": 1.0}, 50_000_000, True, None),
         ("flash", 6, {"exposure_start": 0.58, "exposure_end": 0.96}, 50_000_000, True, None),
         ("flash_with_motion", 16, {"dx": 6.0, "dy": -2.0, "exposure_start": 0.58, "exposure_end": 0.96}, 50_000_000, True, None),
@@ -425,6 +435,15 @@ def analytic_flow_pixel_target(sequence: dict[str, Any],
         dx = center_x + scale * (x - center_x) - x
         dy = center_y + scale * (y - center_y) - y
         region = 0
+    elif scene == "thin_foreground":
+        top = 8.0
+        object_height = max(8, height - 16)
+        in_foreground_a = (18.0 <= x < 20.0
+                           and top <= y < top + object_height)
+        if in_foreground_a:
+            dx, dy, region = 10.0, 4.0, 1
+        else:
+            dx, dy, region = 2.0, 1.0, 0
     elif scene == "occlusion_foreground":
         top = 14
         object_width = max(5, width // 5)
@@ -453,6 +472,17 @@ def analytic_flow_pixel_target(sequence: dict[str, Any],
     if (mapped_x < 0.0 or mapped_y < 0.0
             or mapped_x >= width - 1.0 or mapped_y >= height - 1.0):
         return None
+
+    if scene == "thin_foreground":
+        left_b = 28.0
+        top = 8.0
+        object_height = max(8, height - 16)
+        mapped_in_foreground_b = (left_b <= mapped_x < left_b + 2.0
+                                  and top <= mapped_y < top + object_height)
+        if region == 0 and mapped_in_foreground_b:
+            return None
+        if region == 1 and not mapped_in_foreground_b:
+            return None
 
     if scene == "occlusion_foreground":
         top = 14
@@ -1262,12 +1292,12 @@ def self_test() -> None:
         cpu_photometric_gain = temp / "cpu-photometric-gain"
         manifest = generate_dataset(dataset, 48, 32)
         checked = load_and_verify_dataset(dataset)
-        if len(checked["sequences"]) != 16:
+        if len(checked["sequences"]) != 17:
             raise BenchmarkError("Expected sixteen deterministic synthetic sequences")
         required = {"static", "translation_integer", "translation_subpixel", "diagonal",
                     "occlusion_foreground", "flash", "scene_cut", "duplicate", "long_gap",
                     "variable_interval", "rotation", "scale", "hud_over_motion",
-                    "transparent_particles", "motion_blur", "flash_with_motion"}
+                    "transparent_particles", "motion_blur", "flash_with_motion", "thin_foreground"}
         if not required.issubset({item["scene"] for item in checked["sequences"]}):
             raise BenchmarkError("Synthetic scene coverage is incomplete")
         sequence_by_scene = {item["scene"]: item for item in checked["sequences"]}
@@ -1275,6 +1305,16 @@ def self_test() -> None:
             sequence_by_scene["translation_integer"], 20.0, 15.0)
         if integer_target != (8.0, -4.0, 0):
             raise BenchmarkError("Integer-translation pixel ground truth is incorrect")
+        thin_sequence = sequence_by_scene["thin_foreground"]
+        thin_foreground_target = analytic_flow_pixel_target(thin_sequence, 18.5, 20.0)
+        if thin_foreground_target != (10.0, 4.0, 1):
+            raise BenchmarkError("Thin foreground motion ground truth is incorrect")
+        thin_background_target = analytic_flow_pixel_target(thin_sequence, 15.0, 20.0)
+        if thin_background_target != (2.0, 1.0, 0):
+            raise BenchmarkError("Thin foreground background motion ground truth is incorrect")
+        thin_occluded_target = analytic_flow_pixel_target(thin_sequence, 27.0, 20.0)
+        if thin_occluded_target is not None:
+            raise BenchmarkError("Thin foreground destination occlusion was not masked")
         foreground_target = analytic_flow_pixel_target(
             sequence_by_scene["occlusion_foreground"], 10.0, 18.0)
         if foreground_target != (14.0, 0.0, 1):
@@ -1334,6 +1374,20 @@ def self_test() -> None:
                     raise BenchmarkError("Regional temporal category is missing: " + category)
                 if regional[category]["pixel_count"] < 1:
                     raise BenchmarkError("Occlusion temporal metrics did not cover: " + category)
+
+        thin_temporal_rows = [
+            item for item in baseline["temporal_results"]
+            if item["scene"] == "thin_foreground"
+        ]
+        if not thin_temporal_rows:
+            raise BenchmarkError("Thin-foreground temporal rows are missing")
+        for item in thin_temporal_rows:
+            regional = item.get("region_temporal_metrics") or {}
+            for category in temporal_categories:
+                if not isinstance(regional.get(category, {}).get("pixel_count"), int):
+                    raise BenchmarkError("Thin-foreground temporal category is missing: " + category)
+                if regional[category]["pixel_count"] < 1:
+                    raise BenchmarkError("Thin-foreground temporal metrics did not cover: " + category)
 
         cpu_count = render_cpu_reference(dataset, cpu_reference, 8, 3, 32)
         if cpu_count != 42:
