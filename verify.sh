@@ -108,6 +108,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.GlUniformStateSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.GlTextureAllocationLifecycleSmokeTest
 python3 "$project/tests/PhotometricMetricSmokeTest.py"
 python3 "$project/tests/FrameQualityBenchmarkTest.py"
+python3 "$project/tests/TemporalReconstructionReferenceTest.py"
 python3 "$project/tests/InterpolationColorSmokeTest.py"
 python3 "$project/tests/FlowRangeSmokeTest.py"
 python3 "$project/tests/ArtifactGuardSmokeTest.py"
