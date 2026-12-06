@@ -249,13 +249,16 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 int wait = glClientWaitSync(slot.fence, 0, 0L);
                 if (wait == GL_TIMEOUT_EXPIRED) continue;
                 if (wait == GL_WAIT_FAILED) {
+                    // A failed wait does not make the slot reusable by itself. Delete
+                    // the sync object and release the slot, otherwise one transient
+                    // driver error permanently shrinks the bounded PBO ring.
                     GlContext.checkGlError(glGetError(), "output capture fence polling");
-                    slot.fence = 0L;
+                    releaseSlot(slot);
                     droppedSamples++;
                     continue;
                 }
                 if (wait != GL_ALREADY_SIGNALED && wait != GL_CONDITION_SATISFIED) {
-                    slot.fence = 0L;
+                    releaseSlot(slot);
                     droppedSamples++;
                     continue;
                 }
