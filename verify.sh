@@ -204,3 +204,4 @@ python3 "$project/tests/BuildParityClassRootSmokeTest.py"
 python3 "$project/tests/EngineGlesOutputCaptureAdapterSourceSmokeTest.py"
 python3 "$project/tools/motionfg_spatial_sr.py" --self-test
 python3 "$project/tools/motionfg_temporal_sr.py" --self-test
+python3 "$project/tools/motionfg_estimated_registration.py" --self-test
