@@ -213,6 +213,14 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                 abandonContext();
             } else {
                 if (fence != 0L) glDeleteSync(fence);
+                // Detach the submitted source texture after the readback command has
+                // captured its dependency. The queued GL command retains the resource
+                // it needs; the adapter must not pin the caller's texture until the
+                // next capture or adapter shutdown.
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                        GL_TEXTURE_2D, 0, 0);
+                GlContext.checkGlError(glGetError(), "output capture texture detach");
                 glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
                 glPixelStorei(GL_PACK_ALIGNMENT, previousPackAlignment[0]);
                 glPixelStorei(GL_PACK_ROW_LENGTH, previousPackRowLength[0]);
