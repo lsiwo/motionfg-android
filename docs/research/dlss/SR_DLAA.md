@@ -27,3 +27,10 @@ CONFIRMED: NVIDIA describes DLAA as using the same SR technology for anti-aliasi
 MediaProjection can perform post-capture spatial/image-space enhancement. It cannot lower original game's render cost because it receives the already-rendered display image. It lacks true game depth, engine MVs, jitter, pre-tonemap HDR color and engine history. A screen-space estimator is an independent approximation, not DLSS input equivalence.
 
 INFERRED: an image-space temporal reconstruction path may improve some cases but must use explicit confidence/reset/fallback and be evaluated against an unmodified GLES reference. Do not call it DLSS SR or DLAA.
+
+
+## Quality-first independent spatial SR experiment (2026-12-07)
+
+CONFIRMED — independent academic precedent: Irani and Peleg, Improving resolution by image registration (1991), describes an iterative reconstruction approach related to back-projection and relying on accurately known image shifts and imaging model: https://cris.huji.ac.il/en/publications/improving-resolution-by-image-registration/ . This is not a description of DLSS internals.
+
+INFERRED: a spatial-only reconstruction can enforce an assumed low-resolution observation model before attempting multi-frame reconstruction. The new MotionFG reference uses a constrained projection of a Lanczos initialization, not the paper's multi-frame algorithm. Its input has no engine depth, temporal jitter, or motion vector buffers. See [SPATIAL_SR_REFERENCE.md](../SPATIAL_SR_REFERENCE.md) for precise objective and test limitations. No claim of actual lost-detail recovery, DLSS equivalence or GPU performance.
