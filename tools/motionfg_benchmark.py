@@ -1230,6 +1230,22 @@ def self_test() -> None:
                 raise BenchmarkError("Edge-aware ablation did not score valid pixels: " + method)
             if not (0.0 <= result["genuine_frame_fallback_rate"] <= 1.0):
                 raise BenchmarkError("Invalid genuine-frame fallback rate: " + method)
+            coverage = result.get("category_coverage") or {}
+            for category in ("all_valid_pixels", "motion_boundary_pixels",
+                             "validity_boundary_pixels", "region_interior_pixels"):
+                item = coverage.get(category) or {}
+                eligible = item.get("eligible_pixels")
+                reconstructed = item.get("reconstructed_pixels")
+                fallback = item.get("genuine_frame_fallback_pixels")
+                if not all(isinstance(value, int) for value in
+                           (eligible, reconstructed, fallback)):
+                    raise BenchmarkError("Missing category coverage counters: " + method)
+                if eligible != reconstructed + fallback:
+                    raise BenchmarkError("Category coverage accounting mismatch: " + method)
+                if eligible and abs(
+                        item["reconstruction_coverage"] +
+                        item["genuine_frame_fallback_rate"] - 1.0) > 1e-9:
+                    raise BenchmarkError("Category coverage rates do not sum to one: " + method)
             for category in ("motion_boundary_pixels", "validity_boundary_pixels",
                              "region_interior_pixels"):
                 if not isinstance(result.get(category, {}).get("pixel_count"), int):
