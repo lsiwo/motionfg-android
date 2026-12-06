@@ -35,6 +35,6 @@ High quality: official NVIDIA Streamline guides/releases, NVIDIA Research, Andro
 The release page and pinned tag identify v2.14.16; the exact full commit and the relevant guide/header blob IDs above were fetched from the v2.14.16 ref. The online rendered GitHub pages may be cached at an older version, so use the pinned tag/blob identity rather than a mutable main URL.
 
 ## Open source tasks
-- Diff the pinned v2.14.16 guides/headers against the prior tag and record only contract changes relevant to MotionFG.
+- Completed comparison of four programming guides and five public headers between v2.14.1 and v2.14.16; see [STREAMLINE_CONTRACT_DELTA](STREAMLINE_CONTRACT_DELTA.md). Closed models/plugins remain outside the evidence.
 - Verify the separate terms for any binary package before redistribution; DLSS-G is prebuilt-only and is not included in this repository's source tree.
 - Add source records for any additional scientific paper/patent used by the independent algorithm design; initial RAFT/RIFE/Softmax Splatting/DAIN comparison is now recorded.
