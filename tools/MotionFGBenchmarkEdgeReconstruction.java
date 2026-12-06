@@ -1,0 +1,172 @@
+package dev.lsiwo.motionfg;
+
+/**
+ * Offline grayscale SDR reconstruction candidate following selected equations of
+ * engine_reconstruct.frag. CPU flow/consistency inputs are not GLES textures;
+ * this is a controlled reconstruction ablation, not device shader parity.
+ * No golden pixels, scene identifiers or analytic masks are accepted.
+ */
+final class MotionFGBenchmarkEdgeReconstruction {
+    private MotionFGBenchmarkEdgeReconstruction() {}
+
+    static byte[] reconstruct(int width, int height, int tile, float phase,
+            byte[] a, byte[] b,
+            float[] fx, float[] fy, float[] fc, float[] fa,
+            float[] bx, float[] by, float[] bc, float[] ba) {
+        long pixels = (long) width * height;
+        if (width <= 0 || height <= 0 || pixels > Integer.MAX_VALUE
+                || tile < 8 || tile > 64 || (tile & (tile - 1)) != 0
+                || !Float.isFinite(phase) || phase <= 0 || phase >= 1
+                || a == null || b == null || a.length != pixels || b.length != pixels)
+            throw new IllegalArgumentException("Invalid reconstruction input");
+        int gw = 1 + (width - 1) / tile, gh = 1 + (height - 1) / tile;
+        int cells = Math.multiplyExact(gw, gh);
+        validate(fx, cells, false); validate(fy, cells, false);
+        validate(bx, cells, false); validate(by, cells, false);
+        validate(fc, cells, true); validate(fa, cells, true);
+        validate(bc, cells, true); validate(ba, cells, true);
+        double t = Math.max(0.001, Math.min(0.999, phase));
+        byte[] out = new byte[a.length];
+        double[] f = new double[4], r = new double[4];
+        int[] indices = new int[4];
+        double[] spatial = new double[4];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int i = y * width + x;
+                int guide = taps(x, y, tile, gw, gh, indices, spatial);
+                sample(fx, fy, fc, fa, indices, spatial, guide, f);
+                sample(bx, by, bc, ba, indices, spatial, guide, r);
+                double ax = x - t * f[0], ay = y - t * f[1];
+                double rx = x - (1 - t) * r[0], ry = y - (1 - t) * r[1];
+                double wa = f[2] * f[3], wb = r[2] * r[3];
+                boolean va = wa > 0 && inside(ax, ay, width, height);
+                boolean vb = wb > 0 && inside(rx, ry, width, height);
+                if (!va && !vb) {
+                    out[i] = t < 0.5 ? a[i] : b[i];
+                    continue;
+                }
+                double ca = va ? sampleFrame(a, width, height, ax, ay) : 0;
+                double cb = vb ? sampleFrame(b, width, height, rx, ry) : 0;
+                double color;
+                if (va && vb) {
+                    double la = linear(ca), lb = linear(cb);
+                    double disagreement = Math.min(1, Math.abs(la - lb)
+                            / Math.max(0.02, Math.max(la, lb)));
+                    double z = clamp01((disagreement - 0.08) / (0.40 - 0.08));
+                    double agreement = 1 - z * z * (3 - 2 * z);
+                    if (wa > wb * 1.15) wb *= agreement;
+                    else if (wb > wa * 1.15) wa *= agreement;
+                    else if (t < 0.5) wb *= agreement;
+                    else wa *= agreement;
+                    double weightB = wb / Math.max(wa + wb, 1.0e-5);
+                    color = encoded(la + (lb - la) * weightB);
+                } else color = va ? ca : cb;
+                out[i] = (byte) Math.round(clamp01(color) * 255);
+            }
+        }
+        return out;
+    }
+
+    private static void validate(float[] values, int n, boolean unit) {
+        if (values == null || values.length != n)
+            throw new IllegalArgumentException("Invalid flow grid size");
+        for (float v : values)
+            if (!Float.isFinite(v) || (unit ? v < 0 || v > 1 : Math.abs(v) > 64))
+                throw new IllegalArgumentException("Invalid flow or confidence value");
+    }
+
+    // Tile-centred coordinates, same nearest-guide tie rule as shader.
+    private static int taps(int x, int y, int tile, int gw, int gh,
+            int[] indices, double[] w) {
+        double gx = Math.max(0, Math.min(gw - 1, (x - 0.5 * tile) / tile));
+        double gy = Math.max(0, Math.min(gh - 1, (y - 0.5 * tile) / tile));
+        int x0 = (int) gx, y0 = (int) gy;
+        int x1 = Math.min(x0 + 1, gw - 1), y1 = Math.min(y0 + 1, gh - 1);
+        double dx = gx - x0, dy = gy - y0;
+        indices[0] = y0 * gw + x0; indices[1] = y0 * gw + x1;
+        indices[2] = y1 * gw + x0; indices[3] = y1 * gw + x1;
+        w[0] = (1 - dx) * (1 - dy); w[1] = dx * (1 - dy);
+        w[2] = (1 - dx) * dy; w[3] = dx * dy;
+        return indices[(dx <= 0.5 ? 0 : 1) + (dy <= 0.5 ? 0 : 2)];
+    }
+
+    private static void sample(float[] x, float[] y, float[] confidence,
+            float[] consistency, int[] indices, double[] spatial, int guide, double[] result) {
+        double scale = 1.5 + 0.08 * Math.hypot(x[guide], y[guide]);
+        double sx = 0, sy = 0, sc = 0, sr = 0, total = 0;
+        for (int j = 0; j < 4; j++) {
+            int k = indices[j];
+            double dx = x[k] - x[guide], dy = y[k] - y[guide];
+            double w = spatial[j] * (0.05 + 0.95 * confidence[k])
+                    / (1 + 2 * (dx * dx + dy * dy) / (scale * scale));
+            sx += w * x[k]; sy += w * y[k]; sc += w * confidence[k];
+            total += w;
+            // Shader samples the separate consistency texture bilinearly.
+            sr += spatial[j] * consistency[k];
+        }
+        if (total <= 1.0e-5) {
+            result[0] = x[guide]; result[1] = y[guide]; result[2] = confidence[guide];
+        } else {
+            result[0] = sx / total; result[1] = sy / total;
+            result[2] = clamp01(sc / total);
+        }
+        result[3] = clamp01(sr);
+    }
+
+    private static boolean inside(double x, double y, int w, int h) {
+        return x >= 0 && y >= 0 && x <= w - 1 && y <= h - 1;
+    }
+
+    private static double sampleFrame(byte[] frame, int w, int h, double x, double y) {
+        int x0 = (int) x, y0 = (int) y;
+        int x1 = Math.min(x0 + 1, w - 1), y1 = Math.min(y0 + 1, h - 1);
+        double dx = x - x0, dy = y - y0;
+        double top = (frame[y0 * w + x0] & 255) * (1 - dx)
+                + (frame[y0 * w + x1] & 255) * dx;
+        double bottom = (frame[y1 * w + x0] & 255) * (1 - dx)
+                + (frame[y1 * w + x1] & 255) * dx;
+        return (top * (1 - dy) + bottom * dy) / 255.0;
+    }
+
+    private static double clamp01(double v) { return Math.max(0, Math.min(1, v)); }
+    private static double linear(double v) {
+        return v < 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    }
+    private static double encoded(double v) {
+        v = clamp01(v);
+        return v < 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    }
+
+    static void selfTest() {
+        int[] indices = new int[4]; double[] spatial = new double[4], sampled = new double[4];
+        int guide = taps(7, 0, 8, 2, 1, indices, spatial);
+        float[] vx = {0, 16}, zero2 = {0, 0}, one2 = {1, 1};
+        sample(vx, zero2, one2, one2, indices, spatial, guide, sampled);
+        check(sampled[0] < 0.2 && sampled[0] >= 0,
+                "Edge-aware interpolation must suppress the incompatible vector (bilinear would be 6 px)");
+        byte[] dark = new byte[9], bright = new byte[9];
+        java.util.Arrays.fill(bright, (byte) 255);
+        float[] zero = {0}, one = {1};
+        check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.25f, dark, bright,
+                zero, zero, one, one, zero, zero, one, one), dark), "Conflicting colors choose nearer A");
+        check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.75f, dark, bright,
+                zero, zero, one, one, zero, zero, one, one), bright), "Conflicting colors choose nearer B");
+        check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.25f, dark, bright,
+                zero, zero, zero, zero, zero, zero, one, one), bright), "One-sided valid warp");
+        check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.75f, dark, bright,
+                zero, zero, zero, zero, zero, zero, zero, zero), bright), "No valid warp falls back to genuine B");
+        byte[] identical = {(byte) 17, (byte) 42, (byte) 100, (byte) 250, 0, 1, 2, 3, 4};
+        check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.5f, identical, identical,
+                zero, zero, one, one, zero, zero, one, one), identical), "Static image must remain unchanged");
+        boolean rejected = false;
+        try {
+            reconstruct(3, 3, 8, 0.5f, dark, bright,
+                    new float[]{Float.NaN}, zero, one, one, zero, zero, one, one);
+        } catch (IllegalArgumentException expected) { rejected = true; }
+        check(rejected, "Nonfinite vector must be rejected");
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new IllegalStateException(message);
+    }
+}

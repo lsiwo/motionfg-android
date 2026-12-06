@@ -28,7 +28,7 @@ public final class MotionFGBenchmarkCpuReference {
     private MotionFGBenchmarkCpuReference() { }
 
     public static void main(String[] args) throws Exception {
-        if (args.length < 7) {
+        if (args.length < 8) {
             throw new IllegalArgumentException("Expected dataset/output roots, flow settings, photometric mode and sequence count");
         }
 
@@ -42,12 +42,17 @@ public final class MotionFGBenchmarkCpuReference {
                 && !"auto-mean-gain".equals(photometricMode)) {
             throw new IllegalArgumentException("photometricMode must be none, auto-mean-std or auto-mean-gain");
         }
-        int sequenceCount = positive(args[6], "sequenceCount");
+        String reconstructionMode = args[6];
+        if (!"reference".equals(reconstructionMode) && !"edge-aware-sdr".equals(reconstructionMode)) {
+            throw new IllegalArgumentException("Unsupported reconstruction mode");
+        }
+        if ("edge-aware-sdr".equals(reconstructionMode)) MotionFGBenchmarkEdgeReconstruction.selfTest();
+        int sequenceCount = positive(args[7], "sequenceCount");
         if (tileSize < 8 || tileSize > 64 || (tileSize & (tileSize - 1)) != 0) {
             throw new IllegalArgumentException("tileSize must be a power of two in [8, 64]");
         }
 
-        int cursor = 7;
+        int cursor = 8;
         int renderedFrames = 0;
         int normalizedPairs = 0;
         int diagnosticCount = 0;
@@ -199,13 +204,20 @@ public final class MotionFGBenchmarkCpuReference {
             for (int phaseIndex = 0; phaseIndex < phaseCount; phaseIndex++) {
                 float phase = Float.parseFloat(args[cursor++]);
                 String outputRelative = args[cursor++];
-                float[] reconstructed = EngineBidirectionalReconstruction.reconstruct(
-                        width, height, tileSize, phase,
-                        rgbA, rgbB,
-                        forwardX, forwardY, consistencyA.reliability,
-                        backwardX, backwardY, consistencyB.reliability);
+                byte[] reconstructed;
+                if ("edge-aware-sdr".equals(reconstructionMode)) {
+                    reconstructed = MotionFGBenchmarkEdgeReconstruction.reconstruct(
+                            width, height, tileSize, phase, frameA.pixels, frameB.pixels,
+                            forwardX, forwardY, forwardConfidence, consistencyA.reliability,
+                            backwardX, backwardY, backwardConfidence, consistencyB.reliability);
+                } else {
+                    reconstructed = rgbToGrayscale(EngineBidirectionalReconstruction.reconstruct(
+                            width, height, tileSize, phase, rgbA, rgbB,
+                            forwardX, forwardY, consistencyA.reliability,
+                            backwardX, backwardY, consistencyB.reliability));
+                }
                 Path outputPath = resolveSafe(outputRoot, outputRelative);
-                writePgm(outputPath, width, height, rgbToGrayscale(reconstructed));
+                writePgm(outputPath, width, height, reconstructed);
                 renderedFrames++;
             }
         }

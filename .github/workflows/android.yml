@@ -83,6 +83,8 @@ jobs:
           python3 tools/motionfg_benchmark.py verify --dataset "$OUT/dataset"
           python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-reference" --photometric-mode none
           python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-reference" --out "$OUT/cpu-reference-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-edge-aware" --reconstruction-mode edge-aware-sdr
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-edge-aware" --out "$OUT/cpu-edge-aware-report.json"
           python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-photometric" --photometric-mode auto-mean-std
           python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-photometric" --out "$OUT/cpu-photometric-report.json"
           python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-photometric-gain" --photometric-mode auto-mean-gain
@@ -107,7 +109,7 @@ jobs:
           import json
           from pathlib import Path
           root = Path("out/motionfg-benchmark-v0.9")
-          for name in ("cpu-reference", "cpu-photometric", "cpu-photometric-gain", "cpu-wide-patch", "cpu-wide-search", "cpu-coarse-grid", "cpu-patch-r4", "cpu-patch-r6", "nearest", "blend"):
+          for name in ("cpu-reference", "cpu-edge-aware", "cpu-photometric", "cpu-photometric-gain", "cpu-wide-patch", "cpu-wide-search", "cpu-coarse-grid", "cpu-patch-r4", "cpu-patch-r6", "nearest", "blend"):
               report = json.loads((root / (name + "-report.json")).read_text(encoding="utf-8"))
               aggregate = report["aggregate"]
               print(
@@ -143,6 +145,8 @@ jobs:
             out/motionfg-benchmark-v0.9/dataset/manifest.json
             out/motionfg-benchmark-v0.9/cpu-reference-report.json
             out/motionfg-benchmark-v0.9/cpu-reference/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-edge-aware-report.json
+            out/motionfg-benchmark-v0.9/cpu-edge-aware/flow-diagnostics.json
             out/motionfg-benchmark-v0.9/cpu-photometric-report.json
             out/motionfg-benchmark-v0.9/cpu-photometric/flow-diagnostics.json
             out/motionfg-benchmark-v0.9/cpu-photometric-gain-report.json
