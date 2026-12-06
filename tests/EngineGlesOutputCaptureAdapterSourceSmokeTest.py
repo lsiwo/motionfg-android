@@ -63,6 +63,26 @@ if "glFinish()" in adapter:
 if "EngineGlesOutputCaptureAdapter" in gl_video or "EngineGlesOutputCaptureAdapter" in motion_engine:
     raise SystemExit("Test-only output capture adapter must not be wired into production rendering")
 
+# Cleanup invariants: caller GL state is restored even if texture detach fails,
+# and a failed PBO map/copy/unmap cannot permanently consume a ring slot.
+submit_cleanup = adapter[adapter.index("boolean submitTexture("):adapter.index("List<CapturedFrame> pollCompleted()")]
+if "try {\\n                    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);" not in submit_cleanup:
+    raise SystemExit("Texture detach must be isolated from the unconditional GL state restore")
+if "finally {\\n                    // Restore every caller-owned binding/state" not in submit_cleanup:
+    raise SystemExit("Submit cleanup must restore caller GL state from a finally block")
+poll_cleanup = adapter[adapter.index("List<CapturedFrame> pollCompleted()"):adapter.index("long droppedSamples()")]
+for token in (
+    "ByteBuffer mapped = null;",
+    "catch (RuntimeException failure)",
+    "if (mapped != null && !context.isContextLost())",
+    "releaseSlot(slot);",
+):
+    if token not in poll_cleanup:
+        raise SystemExit(f"PBO polling failure recovery is missing: {token}")
+release_cleanup = adapter[adapter.index("private void releaseSlot(Slot slot)"):adapter.index("private void ensureOpen()")]
+if release_cleanup.index("slot.inFlight = false;") > release_cleanup.index("GlContext.checkGlError"):
+    raise SystemExit("PBO slot state must be reset before fence cleanup can throw")
+
 if "EngineGlesOutputCaptureAdapterSourceSmokeTest.py" not in verify_sh:
     raise SystemExit("Linux verify.sh does not register the output capture adapter source test")
 if "EngineGlesOutputCaptureAdapterSourceSmokeTest.py" not in verify_ps1:
