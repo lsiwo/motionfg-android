@@ -14,3 +14,10 @@ Run `python3 tools/motionfg_neural_sr.py --self-test --out out/motionfg-neural-s
 ## CI failure and correction
 
 Initial head 23d906a37019034c0acd24d9da3c01bec856a2a3 failed both Linux and Windows source suites (push 47710612894, PR 47710618295) at the single-patch convergence assertion; full training and evaluation were skipped. Local reproduction of the exact initialize/forward/step/loss functions confirmed initial MSE 0.0203848695257675, MSE after 120 updates 0.002987837827007476 (ratio 0.1465713491, above the 0.05 threshold). At 240 updates MSE 0.00014196906069792803 (ratio 0.0069644331). Four central finite-difference checks on both weight matrices differed from actual analytical updates by less than 2.4e-12. This validates selected gradients and the fixture, not the full model quality or all derivatives. The threshold is unchanged; single-patch test now uses 240 steps and records quantitative diagnostics. Added finite-difference regression checks. Original model architecture, training seeds, training epochs, optimizer schedule and benchmark unchanged; full CI retriggered. No claims of full training or Android runtime acceptance until results.
+
+
+## Verified Neural SR v1 and next candidate
+
+Head fce4fc9b672a678a65d3cb995f52f9174e0b1992 push CI 47712571655 succeeded Linux/Windows, training and artifact upload succeeded. Model SHA256 7451b3686c0ae5d3ca2eb6e2e189dea7706c50400a10e963fa81cc37681f30bc; 928 parameters. Train MSE 0.0066100590 -> 0.0038839129, validation MSE 0.0062283411 -> 0.0055428530. Box MAE 17.8984 neural, 15.5939 neural-projected, 14.3721 analytical bounded projection. Blur-box MAE 19.0199 neural, 18.4747 projected, 17.7052 analytical. No promotion. PR 47712577311 dedicated training/upload and Windows succeeded, Linux remaining checks in progress at the start of this work.
+
+[DEEP_SR_REFERENCE.md](DEEP_SR_REFERENCE.md) adds an original deep residual candidate against the analytical baseline, with independent training/validation/test seed ranges. Existing first model and benchmark remain unchanged.
