@@ -614,9 +614,35 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
     for mode in ("bilinear", "confidence_weighted",
                  "consistency_reject", "nearest_valid_region"):
         errors_by_category: dict[str, list[float]] = {key: [] for key in categories}
+        eligible_by_category = {key: 0 for key in categories}
+        fallback_by_category = {key: 0 for key in categories}
         fallback_count = 0
         for py in range(height):
             for px in range(width):
+                target = pixel_targets[py][px]
+                pixel_category = None
+                if target is not None:
+                    eligible_by_category["all_valid_pixels"] += 1
+                    motion_boundary = False
+                    validity_boundary = False
+                    for ny in range(max(0, py-1), min(height, py+2)):
+                        for nx in range(max(0, px-1), min(width, px+2)):
+                            if nx == px and ny == py:
+                                continue
+                            neighbor = pixel_targets[ny][nx]
+                            if neighbor is None:
+                                validity_boundary = True
+                            elif neighbor[2] != target[2]:
+                                motion_boundary = True
+                        if motion_boundary:
+                            break
+                    if motion_boundary:
+                        pixel_category = "motion_boundary_pixels"
+                    elif validity_boundary:
+                        pixel_category = "validity_boundary_pixels"
+                    else:
+                        pixel_category = "region_interior_pixels"
+                    eligible_by_category[pixel_category] += 1
                 gx = max(0.0, min(grid_width - 1.0,
                     (float(px) - 0.5 * tile_size) / tile_size))
                 gy = max(0.0, min(grid_height - 1.0,
@@ -681,41 +707,38 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
                         or (mode != "bilinear" and max(
                             item["confidence"] for item in selected) < 0.05)):
                     fallback_count += 1
+                    if pixel_category is not None:
+                        fallback_by_category[pixel_category] += 1
                     continue
                 estimate_dx = sum(item["dx"] * weight for item, weight
                                   in zip(selected, weights)) / weight_sum
                 estimate_dy = sum(item["dy"] * weight for item, weight
                                   in zip(selected, weights)) / weight_sum
-                target = pixel_targets[py][px]
                 if target is None:
                     continue
                 error = math.hypot(estimate_dx - target[0], estimate_dy - target[1])
                 errors_by_category["all_valid_pixels"].append(error)
-                motion_boundary = False
-                validity_boundary = False
-                for ny in range(max(0, py-1), min(height, py+2)):
-                    for nx in range(max(0, px-1), min(width, px+2)):
-                        if nx == px and ny == py:
-                            continue
-                        neighbor = pixel_targets[ny][nx]
-                        if neighbor is None:
-                            validity_boundary = True
-                        elif neighbor[2] != target[2]:
-                            motion_boundary = True
-                    if motion_boundary:
-                        break
-                if motion_boundary:
-                    errors_by_category["motion_boundary_pixels"].append(error)
-                elif validity_boundary:
-                    errors_by_category["validity_boundary_pixels"].append(error)
-                else:
-                    errors_by_category["region_interior_pixels"].append(error)
+                errors_by_category[pixel_category].append(error)
         ablation[mode] = {
             key: error_summary(values) for key, values in errors_by_category.items()
         }
         ablation[mode]["genuine_frame_fallback_rate"] = (
             fallback_count / float(width * height))
         ablation[mode]["genuine_frame_fallback_pixels"] = fallback_count
+        ablation[mode]["category_coverage"] = {
+            key: {
+                "eligible_pixels": eligible_by_category[key],
+                "reconstructed_pixels": len(errors_by_category[key]),
+                "genuine_frame_fallback_pixels": fallback_by_category[key],
+                "reconstruction_coverage": (
+                    len(errors_by_category[key]) / eligible_by_category[key]
+                    if eligible_by_category[key] else None),
+                "genuine_frame_fallback_rate": (
+                    fallback_by_category[key] / eligible_by_category[key]
+                    if eligible_by_category[key] else None),
+            }
+            for key in categories
+        }
 
     diagnostic["edge_aware_sampling_ablation"] = {
         "methods": ablation,
