@@ -1,5 +1,12 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v1.4
+
+- Added region-aware temporal derivative metrics for all valid pixels, motion boundaries, validity/disocclusion boundaries and region interiors.
+- Reports per-category temporal-delta MAE/RMSE, candidate/reference temporal activity and activity ratio; analytic masks remain evaluation-only.
+- Extended self-tests: perfect-reference output must have zero regional temporal error, and a one-frame flicker injection must be detected by regional temporal metrics.
+- These are synthetic screen-space diagnostics, not perceptual ghosting scores, physical presentation-cadence measurements or device performance results.
+
 ## 2026-12-06 — v1.3
 
 - Added image-space reconstruction error metrics grouped by analytic motion boundaries, validity/disocclusion boundaries and region interiors.
