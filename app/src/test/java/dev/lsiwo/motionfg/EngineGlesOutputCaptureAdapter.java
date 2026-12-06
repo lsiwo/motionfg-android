@@ -108,10 +108,12 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
         if (framebuffer == 0) throw new IllegalStateException("Could not allocate output capture framebuffer");
 
         int[] previousPackBuffer = new int[1];
-        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, previousPackBuffer, 0);
-        GlContext.checkGlError(glGetError(), "output capture initialization state query");
+        boolean previousPackBufferCaptured = false;
         int[] buffers = new int[slotCount];
         try {
+            glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, previousPackBuffer, 0);
+            GlContext.checkGlError(glGetError(), "output capture initialization state query");
+            previousPackBufferCaptured = true;
             glGenBuffers(slotCount, buffers, 0);
             GlContext.checkGlError(glGetError(), "output capture PBO allocation");
             for (int i = 0; i < slotCount; i++) {
@@ -145,7 +147,7 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
             }
             throw failure;
         } finally {
-            if (!context.isContextLost()) {
+            if (previousPackBufferCaptured && !context.isContextLost()) {
                 glBindBuffer(GL_PIXEL_PACK_BUFFER, previousPackBuffer[0]);
                 GlContext.checkGlError(glGetError(), "output capture initialization restore");
             }
