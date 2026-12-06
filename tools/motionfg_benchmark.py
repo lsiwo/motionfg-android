@@ -836,8 +836,11 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
 def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
                           patch_radius: int = 3, max_displacement: int = 32,
                           photometric_mode: str = "none",
-                          reconstruction_mode: str = "reference") -> int:
+                          reconstruction_mode: str = "reference",
+                          flow_mode: str = "reference") -> int:
     manifest = load_and_verify_dataset(root)
+    if flow_mode not in ("reference", "correlation"):
+        raise BenchmarkError("Unsupported flow mode: " + flow_mode)
     if reconstruction_mode not in ("reference", "edge-aware-sdr"):
         raise BenchmarkError("Unsupported reconstruction mode: " + reconstruction_mode)
     if photometric_mode not in ("none", "auto-mean-std", "auto-mean-gain"):
@@ -856,6 +859,7 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
         project_root / "app/java/dev/lsiwo/motionfg/EngineBidirectionalReconstruction.java",
         project_root / "tools/MotionFGBenchmarkCpuReference.java",
         project_root / "tools/MotionFGBenchmarkEdgeReconstruction.java",
+        project_root / "tools/MotionFGBenchmarkCorrelationFlow.java",
     ]
     for source in source_paths:
         if not source.is_file():
@@ -882,7 +886,7 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
             java, "-cp", str(classes), "dev.lsiwo.motionfg.MotionFGBenchmarkCpuReference",
             str(root.resolve()), str(output.resolve()),
             str(tile_size), str(patch_radius), str(max_displacement),
-            photometric_mode, reconstruction_mode, str(len(sequences)),
+            photometric_mode, reconstruction_mode, flow_mode, str(len(sequences)),
         ]
         expected_frames = 0
         for sequence in sequences:
@@ -942,6 +946,8 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
             "flow_diagnostics": diagnostic_sequences,
             "photometric_mode": photometric_mode,
             "reconstruction_mode": reconstruction_mode,
+            "flow_mode": flow_mode,
+            "matching_cost_semantics": "half-one-minus-normalized-correlation" if flow_mode == "correlation" else "normalized-absolute-difference",
             "normalized_pairs": normalized_pairs,
             "eligible_pairs": len(sequences),
             "flow_tile_size": tile_size,
@@ -1634,7 +1640,16 @@ def self_test() -> None:
         if not any(a["candidate_sha256"] != b["candidate_sha256"]
                    for a, b in zip(edge_report["results"], cpu_report["results"])):
             raise BenchmarkError("Edge-aware candidate produced no changed image")
-        for report in (cpu_report, normalized_report, gain_report, edge_report):
+        corr_candidate = temp / "cpu-correlation"
+        corr_count = render_cpu_reference(dataset, corr_candidate, 8, 3, 32, "none", "edge-aware-sdr", "correlation")
+        corr_report = evaluate_dataset(dataset, corr_candidate, temp / "cpu-correlation-report.json")
+        if (corr_count != 45 or corr_report["aggregate"]["image_count"] != 45
+                or corr_report["temporal_aggregate"]["transition_count"] != 30
+                or corr_report["candidate_metadata"]["flow_mode"] != "correlation"):
+            raise BenchmarkError("Correlation flow candidate coverage or metadata mismatch")
+        if corr_report["candidate_metadata"]["flow_diagnostics"] == edge_report["candidate_metadata"]["flow_diagnostics"]:
+            raise BenchmarkError("Correlation ablation did not change motion diagnostics")
+        for report in (cpu_report, normalized_report, gain_report, edge_report, corr_report):
             diag = report["candidate_metadata"]["flow_diagnostics"]
             moving_flash = next((item for item in diag if item["sequence_id"] == "flash_with_motion"), None)
             if moving_flash is None or moving_flash["forward_mean_epe_px"] is None:
@@ -1761,7 +1776,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 17 scenes, 45 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, phase-aware overlay metrics, edge-aware SDR reconstruction ablation, motion-boundary bilinear-flow leakage diagnostics, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 17 scenes, 45 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, phase-aware overlay metrics, edge-aware SDR reconstruction ablation, normalized-correlation flow ablation, motion-boundary bilinear-flow leakage diagnostics, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1789,6 +1804,7 @@ def main(argv: list[str] | None = None) -> int:
     cpu_reference.add_argument("--max-displacement", type=int, default=32)
     cpu_reference.add_argument("--photometric-mode", choices=("none", "auto-mean-std", "auto-mean-gain"), default="none")
     cpu_reference.add_argument("--reconstruction-mode", choices=("reference", "edge-aware-sdr"), default="reference")
+    cpu_reference.add_argument("--flow-mode", choices=("reference", "correlation"), default="reference")
 
     evaluate = commands.add_parser("evaluate", help="Compare candidate frames with golden references")
     evaluate.add_argument("--dataset", required=True, type=Path)
@@ -1811,11 +1827,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "cpu-reference":
             count = render_cpu_reference(args.dataset, args.out,
                     args.tile_size, args.patch_radius, args.max_displacement,
-                    args.photometric_mode, args.reconstruction_mode)
+                    args.photometric_mode, args.reconstruction_mode, args.flow_mode)
             metadata = json.loads((args.out / "candidate-metadata.json").read_text(encoding="utf-8"))
             print("Rendered", count, "CPU reference candidate frames into", args.out,
                   "; photometric mode =", args.photometric_mode,
                   "; reconstruction mode =", args.reconstruction_mode,
+                  "; flow mode =", args.flow_mode,
                   "; normalized pairs =", metadata["normalized_pairs"])
         elif args.command == "evaluate":
             report = evaluate_dataset(args.dataset, args.candidate, args.out)
