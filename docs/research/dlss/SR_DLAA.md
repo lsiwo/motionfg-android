@@ -39,3 +39,8 @@ INFERRED: a spatial-only reconstruction can enforce an assumed low-resolution ob
 ## Registered temporal reference v1
 
 The quality-first temporal experiment uses explicitly supplied subpixel registration (integer shifts on the output grid), overlapping box observations, a spatial initialization and robust iterative residual back-projection. It deliberately separates known-jitter/translation input from estimated screen-space motion. No HR reference or true visibility mask is passed to the solver. Epoch/time reset and photometric rejection limit inappropriate reuse. See [TEMPORAL_SR_REFERENCE.md](../TEMPORAL_SR_REFERENCE.md). Known-registration results do not prove that MediaProjection supplies those shifts, that arbitrary scene motion is supported, or that DLSS uses this algorithm.
+
+
+## Native temporal AA reference v1 (quality-first)
+
+Independent native-resolution 1x temporal AA reference; no upscale/sharpen pass. Known integer background camera reprojection excluding subpixel jitter, bounded history, current-neighborhood history clipping and local discontinuity checks. Synthetic subpixel point samples compared with independently integrated 8x8 pixel-area references. Separate moving-layer case lacks per-object vectors on purpose; no analytic visibility mask supplied to solver. Reports temporal derivative error, edge error and revealed-region MAE, in addition to full-image metrics. See [TEMPORAL_AA_REFERENCE.md](../TEMPORAL_AA_REFERENCE.md). This is a controlled input-contract experiment, not NVIDIA DLAA, not evidence that MediaProjection exposes jitter, and not a production feature.
