@@ -1,5 +1,11 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v1.2
+
+- Added per-category reconstruction coverage and genuine-source fallback accounting to the edge-aware tile-flow ablation, separately for all valid pixels, motion boundaries, validity/disocclusion boundaries and region interiors.
+- Added accounting invariants: eligible pixels must equal reconstructed plus genuine-frame fallback pixels; coverage and fallback rates must sum to 1 for every populated category.
+- This prevents a lower EPE from appearing better merely because a method silently falls back on difficult boundary pixels. The experiment remains synthetic/offline and does not measure perceptual quality or latency.
+
 ## 2026-12-06 — v1.1
 
 - Added a controlled offline tile-flow sampling ablation: bilinear baseline, confidence/matching-cost weighting, local motion-consistency rejection, and nearest-valid-region selection.
