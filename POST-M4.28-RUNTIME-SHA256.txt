@@ -27,7 +27,7 @@ d3281f3f56b2237f5b7bdcd17ccdfc43b2e3aaf71d1e2a497a09b3b6d3b6905e  app/java/dev/l
 # Motion FG 1.5.1: persist the in-game counter choice, keep panel diagnostics independent of the
 # floating counter, re-assert the comparison hold after service suspension changes, restore the
 # configured VSync interval after EGL context recovery, and keep switch rollback protection.
-36346ef38f45d262f88f033d5e4a38671b73b1b37183df2782f2c424e9463881  app/java/dev/lsiwo/motionfg/MotionOverlay.java
+bc720f509e38d5c15aeb7e54daab509575df44e1a4fc13ee094151d3d4dc7a98  app/java/dev/lsiwo/motionfg/MotionOverlay.java
 2a1b6c890f8f5f464fd091e44ad955091a9a479163855ef9948e137a4ca339c0  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
 8025e05ea074c741530d96e4bf7889d00479eed3ce94c0d1bf5f765ed4ea0325  app/java/dev/lsiwo/motionfg/CaptureScope.java
 c330b5089188fc60e78e73fa58ebe2b4c79544bb2a24e37ea97e3e813c36b32c  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt

@@ -90,3 +90,8 @@ require("surface.setAlpha(show ? 1f : 0f);" in visibility,
         "Explicit comparison must hide generated output through compositor alpha without detaching EGL")
 
 print("OverlayLiveSettingsAndSystemUiSmokeTest: PASS")
+
+require("isHomeLauncher(event.getPackageName())" in OVERLAY
+        and "isHomeLauncher(topApplicationPackage())" in OVERLAY
+        and "Intent.CATEGORY_HOME" in OVERLAY,
+        "Home must hide the game overlay immediately and keep it hidden during window inspection")
