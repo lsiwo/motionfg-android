@@ -37,6 +37,8 @@ required = (
     "rowOriginBottomLeft = true",
     "boolean submitTexture(",
     "List<CapturedFrame> pollCompleted()",
+    "releaseSlot(slot);",
+    "output capture fence polling",
 )
 for token in required:
     if token not in adapter:
