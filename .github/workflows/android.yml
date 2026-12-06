@@ -118,14 +118,14 @@ jobs:
 
       - name: Quality-first estimated registration comparison (research branches)
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
-        run: python3 tools/motionfg_estimated_registration.py --out out/motionfg-estimated-registration-v1
+        run: python3 tools/motionfg_estimated_registration.py --out out/motionfg-estimated-registration-v2
 
       - name: Upload estimated registration comparisons
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v7
         with:
-          name: MotionFG-estimated-registration-v1
-          path: out/motionfg-estimated-registration-v1
+          name: MotionFG-estimated-registration-v2
+          path: out/motionfg-estimated-registration-v2
           if-no-files-found: error
           retention-days: 14
 

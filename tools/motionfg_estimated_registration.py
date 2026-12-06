@@ -118,7 +118,7 @@ def estimate(current, previous, w, h, scale):
     return {**result,"accepted":True,"reason":"registered","offset":[dx,dy]}
 
 
-def solve_unregistered(current,history,w,h,scale):
+def solve_unregistered(current,history,w,h,scale, *, local_guard=False):
     if not isinstance(current,RawFrame) or len(history)>MAX_HISTORY:
         raise ValueError("Invalid history contract")
     validate(current.pixels,w,h,scale)
@@ -149,7 +149,7 @@ def solve_unregistered(current,history,w,h,scale):
             dx,dy=result["offset"]
             registered.append(Observation(f.pixels,f.timestamp_ns,f.epoch,dx,dy))
         diagnostics.append({"index":index,**result})
-    output, reconstruction = solve(base,registered,w,h,scale)
+    output, reconstruction = solve(base,registered,w,h,scale,local_guard=local_guard)
     return output, {"registration":diagnostics,"reconstruction":reconstruction}
 
 
@@ -194,6 +194,12 @@ def evaluate(out=None):
                 raw,oracle=make_inputs(high,w,h,scale,condition,current)
                 estimated,diag=solve_unregistered(current,raw,w,h,scale)
                 known,known_diag=solve(anchor,oracle,w,h,scale)
+                guarded,guard_diag=solve_unregistered(current,raw,w,h,scale,local_guard=True)
+                known_guarded,known_guard_diag=solve(anchor,oracle,w,h,scale,local_guard=True)
+                assert guard_diag["registration"]==diag["registration"]
+                if condition=="clean":
+                    assert known_guarded==known
+                    assert known_guard_diag["local_observations"]["rejected"]==0
                 matches=0
                 accepted=0
                 error_sum=0.0
@@ -204,19 +210,20 @@ def evaluate(out=None):
                         error_sum+=math.hypot(dx-actual.dx,dy-actual.dy)
                         matches+= (dx,dy)==(actual.dx,actual.dy)
                 if condition=="reset":
-                    assert estimated==spatial==known
+                    assert estimated==spatial==known==guarded==known_guarded
                     assert accepted==0
-                for mode,output in (("spatial",spatial),("oracle",known),("estimated",estimated)):
+                for mode,output in (("spatial",spatial),("oracle",known),("estimated",estimated),
+                                    ("oracle-guarded",known_guarded),("estimated-guarded",guarded)):
                     row={"scale":scale,"scene":name,"condition":condition,"mode":mode,
                          "output_sha256":digest(output),**image_metrics(high,output)}
                     row["edge_mae"]=edge_mae(high,output,ow,oh)
-                    if mode=="estimated":
+                    if mode in ("estimated","estimated-guarded"):
                         row.update({"attempted":len(raw),"accepted":accepted,
                                     "correct":matches,
                                     "offset_error_sum_hr":error_sum,
-                                    "diagnostics":diag})
-                    elif mode=="oracle":
-                        row["diagnostics"]=known_diag
+                                    "diagnostics":guard_diag if mode=="estimated-guarded" else diag})
+                    elif mode in ("oracle","oracle-guarded"):
+                        row["diagnostics"]=known_guard_diag if mode=="oracle-guarded" else known_diag
                     rows.append(row)
                     if out is not None:
                         write_pgm(out/prefix/condition/(mode+".pgm"),ow,oh,output)
@@ -226,19 +233,24 @@ def evaluate(out=None):
     summaries=[]
     for scale in SCALES:
         for condition in ("clean","local_corruption","reset"):
-            for mode in ("spatial","oracle","estimated"):
+            for mode in ("spatial","oracle","estimated","oracle-guarded","estimated-guarded"):
                 part=[r for r in rows if r["scale"]==scale and r["condition"]==condition and r["mode"]==mode]
                 summary={"scale":scale,"condition":condition,"mode":mode,"count":len(part)}
                 for metric in ("mae","rmse","ssim_global","edge_mae","psnr_db"):
                     vals=[r[metric] for r in part if r[metric] is not None]
                     summary[metric]=mean(vals) if vals else None
-                if mode=="estimated":
+                if mode in ("estimated","estimated-guarded"):
                     n=sum(r["accepted"] for r in part)
                     summary.update({"attempted":sum(r["attempted"] for r in part),
                                     "accepted":n,"correct":sum(r["correct"] for r in part),
                                     "accepted_offset_epe_hr":sum(r["offset_error_sum_hr"] for r in part)/n if n else None})
+                if mode.endswith("-guarded"):
+                    local=[(r["diagnostics"]["reconstruction"] if mode=="estimated-guarded"
+                            else r["diagnostics"])["local_observations"] for r in part]
+                    summary["local_observations"]={key:sum(x[key] for x in local)
+                                                    for key in ("tested","rejected","accepted")}
                 summaries.append(summary)
-    return {"schema":1,"registration":"estimated global translation from LR only",
+    return {"schema":2,"registration":"estimated global translation from LR only",
             "results":rows,"summaries":summaries}
 
 
@@ -281,7 +293,7 @@ def main():
     if args.out:
         args.out.mkdir(parents=True,exist_ok=True)
         report=evaluate(args.out)
-        assert len(report["results"])==162
+        assert len(report["results"])==270
         (args.out/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
         for item in report["summaries"]:
             print("REGISTERED_SR",json.dumps(item,sort_keys=True,allow_nan=False))

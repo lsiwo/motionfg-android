@@ -60,10 +60,46 @@ def sample_registered(high, w, h, scale, dx, dy):
     return bytes(pixels)
 
 
-def observation_rows(current, history, w, h, scale, initial):
+def anchor_interval(pixels, indices, w, scale):
+    """Necessary feasibility interval of a shifted box observation.
+
+    Current LR values are rounded means of disjoint HR blocks. With HR
+    values in [0,255], a subset of k of n pixels has sum in
+    [max(0,n*(v-.5)-255*(n-k)), min(255*k,n*(v+.5))].
+    Sum the bounds for intersected current blocks, and allow historical
+    observation quantization. No reconstructed or HR target image needed.
+    """
+    ow, area = w*scale, scale*scale
+    counts = {}
+    for i in indices:
+        y,x = divmod(i,ow)
+        block = (y//scale)*w+x//scale
+        counts[block] = counts.get(block,0)+1
+    lower, upper = 0.0,0.0
+    for block,k in counts.items():
+        v = pixels[block]
+        lower += max(0.0,area*(v-.5)-255*(area-k))
+        upper += min(255*k,area*(v+.5))
+    return max(0.0,lower/area-.5),min(255.0,upper/area+.5)
+
+
+def locally_valid_rows(current, frame, fp, w, scale):
+    valid, rejected = [],0
+    for k,indices in fp:
+        lo,hi = anchor_interval(current.pixels,indices,w,scale)
+        value = frame.pixels[k]
+        if value < lo-1e-9 or value > hi+1e-9:
+            rejected += 1
+        else:
+            valid.append((indices,float(value),1.0))
+    return valid,rejected
+
+
+def observation_rows(current, history, w, h, scale, initial, local_guard=False):
     rows = [(indices,float(current.pixels[k]),ANCHOR_WEIGHT)
             for k, indices in footprints(w,h,scale,0,0)]
     accepted, reasons = [], {}
+    local = {"tested":0,"rejected":0,"accepted":0}
     seen = {(0,0)}
     last = -1
     def reject(reason):
@@ -94,10 +130,19 @@ def observation_rows(current, history, w, h, scale, initial):
         # provisional code-value units, not a calibrated scene-cut detector.
         if median(errors) > 32 or sum(e > 64 for e in errors)/len(errors) > .4:
             reject("photometric_discontinuity"); continue
+        if local_guard:
+            valid, invalid = locally_valid_rows(current,frame,fp,w,scale)
+            local["tested"] += len(fp)
+            local["rejected"] += invalid
+            if not valid:
+                reject("local_infeasible"); continue
+            local["accepted"] += len(valid)
+        else:
+            valid = [(indices,float(frame.pixels[k]),1.0) for k,indices in fp]
         seen.add((frame.dx,frame.dy))
         accepted.append((frame.dx,frame.dy))
-        rows.extend((indices,float(frame.pixels[k]),1.0) for k,indices in fp)
-    return rows,accepted,reasons
+        rows.extend(valid)
+    return rows,accepted,reasons,local
 
 
 def objective(values, initial, rows, area):
@@ -111,7 +156,7 @@ def objective(values, initial, rows, area):
     return cost+.5*PRIOR_WEIGHT*sum((x-y)**2 for x,y in zip(values,initial))
 
 
-def solve(current, history, w, h, scale, iterations=ITERATIONS):
+def solve(current, history, w, h, scale, iterations=ITERATIONS, *, local_guard=False):
     if not isinstance(current,Observation):
         raise ValueError("Current observation required")
     validate(current.pixels,w,h,scale)
@@ -122,10 +167,12 @@ def solve(current, history, w, h, scale, iterations=ITERATIONS):
         raise ValueError("Invalid temporal SR contract or work bound")
     initial_bytes = reconstruct(current.pixels,w,h,scale,"bounded-projection")
     initial = list(map(float,initial_bytes))
-    rows,accepted,reasons = observation_rows(current,history,w,h,scale,initial)
+    rows,accepted,reasons,local = observation_rows(current,history,w,h,scale,initial,local_guard)
     diagnostics = {"accepted_history":len(accepted),"accepted_offsets":accepted,
                    "rejected":reasons,"history_count":len(history),
                    "iterations":0,"initial_objective":None,"final_objective":None}
+    if local_guard:
+        diagnostics["local_observations"] = local
     if not accepted:
         return initial_bytes,diagnostics
     area = scale*scale
@@ -275,6 +322,36 @@ def self_test():
         sampled = sample_registered(small,w,h,scale,1,1)
         assert sampled[0] == round(mean(small[(1+j)*ow+1+i]
                                        for j in range(scale) for i in range(scale)))
+    # Feasibility is exact for the synthetic rounded box model, even with
+    # large shifts and arbitrary high-frequency structure. Exercise all
+    # geometries and both signs, without passing the HR target to the guard.
+    import random
+    rng = random.Random(631)
+    for scale in SCALES:
+        w,h=8,6
+        ow,oh=w*scale,h*scale
+        high=bytes(rng.randrange(256) for _ in range(ow*oh))
+        low=box_downsample(high,ow,oh,scale)
+        current=Observation(low,300_000_000,2)
+        for dx in range(1-scale,scale):
+            for dy in range(1-scale,scale):
+                fp=footprints(w,h,scale,dx,dy)
+                frame=Observation(sample_registered(high,w,h,scale,dx,dy),
+                                  290_000_000,2,dx,dy)
+                valid,rejected=locally_valid_rows(current,frame,fp,w,scale)
+                assert rejected==0 and len(valid)==len(fp)
+        # One bright corrupted LR sample in a dark static field.
+        current=Observation(bytes(w*h),300_000_000,2)
+        damaged=bytearray(w*h)
+        damaged[w+1]=255
+        frame=Observation(bytes(damaged),290_000_000,2,1,0)
+        output,diag=solve(current,[frame],w,h,scale,local_guard=True)
+        assert output==bytes(ow*oh)
+        assert diag["local_observations"]["rejected"]==1,diag
+        assert diag["local_observations"]["accepted"]>0
+        # The unguarded control really does receive the corrupted measurement.
+        unguarded,_=solve(current,[frame],w,h,scale)
+        assert any(unguarded)
     print("MotionFG temporal SR self-test passed: 2/3/4x registered observations, objective descent, reset, stale/duplicate/cut fallback and bounds.")
 
 
