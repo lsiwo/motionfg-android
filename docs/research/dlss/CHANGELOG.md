@@ -1,3 +1,9 @@
+## 2026-12-06 — v1.7
+
+- Updated benchmark self-test expectations from 42 to 45 eligible intermediate frames after adding the thin-foreground sequence; adjacent eligible-phase transitions now total 30 instead of 28.
+- Kept the expected counts aligned across nearest-control, CPU-reference, photometric-candidate, perfect-match and temporal checks.
+- The preceding CI failure was a stale test-count assertion, not a renderer or Android build regression.
+
 # DLSS Knowledge Pack Changelog
 
 ## 2026-12-06 — v1.6
