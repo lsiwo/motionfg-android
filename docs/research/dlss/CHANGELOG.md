@@ -1,5 +1,10 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v1.5
+
+- Strengthened the regional temporal-metric regression test: the foreground-occlusion sequence must populate all valid-pixel, motion-boundary, validity/disocclusion-boundary and region-interior categories for every adjacent-phase transition.
+- This guards against silently empty categories in temporal reports.
+
 ## 2026-12-06 — v1.4
 
 - Added region-aware temporal derivative metrics for all valid pixels, motion boundaries, validity/disocclusion boundaries and region interiors.
