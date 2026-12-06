@@ -252,8 +252,9 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
                     // A failed wait does not make the slot reusable by itself. Delete
                     // the sync object and release the slot, otherwise one transient
                     // driver error permanently shrinks the bounded PBO ring.
-                    GlContext.checkGlError(glGetError(), "output capture fence polling");
+                    int pollError = glGetError();
                     releaseSlot(slot);
+                    GlContext.checkGlError(pollError, "output capture fence polling");
                     droppedSamples++;
                     continue;
                 }
