@@ -1066,9 +1066,12 @@ def self_test() -> None:
             raise BenchmarkError("Occlusion/mixed-motion tiles were not excluded from flow scoring")
         interpolation = occlusion.get("pixel_flow_interpolation") or {}
         boundary_metrics = interpolation.get("motion_boundary_pixels") or {}
+        validity_metrics = interpolation.get("validity_boundary_pixels") or {}
         interior_metrics = interpolation.get("region_interior_pixels") or {}
-        if boundary_metrics.get("pixel_count", 0) < 1 or interior_metrics.get("pixel_count", 0) < 1:
-            raise BenchmarkError("Occlusion scene did not produce both boundary and interior flow-interpolation samples")
+        if (boundary_metrics.get("pixel_count", 0) < 1
+                or validity_metrics.get("pixel_count", 0) < 1
+                or interior_metrics.get("pixel_count", 0) < 1):
+            raise BenchmarkError("Occlusion scene did not separate motion, validity and interior flow-interpolation samples")
 
         # A controlled two-region tile field must expose bilinear boundary leakage.
         probe = {"forward_tiles": []}
