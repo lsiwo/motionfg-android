@@ -1,6 +1,16 @@
 # Статус Motion FG
 
-## Версия 1.5.1 — опубликована 5 декабря 2026 года
+## Версия 1.5.2 — опубликована 5 декабря 2026 года
+
+- [Выпуск и APK](https://github.com/lsiwo/motionfg-android/releases/tag/v1.5.2).
+- SHA-256 APK по метаданным GitHub: `5844dff90b3f73d15fbed7a1857f1722f908e60e53af64f6841a7d29aeea7631`. Размер: 23 344 967 байт.
+- Исходный код тега: `55c41be7daaffa5baf07e0e71d52a9f7f7a38fe4`.
+- [Успешный запуск Android CI для тега](https://github.com/lsiwo/motionfg-android/actions/runs/47519994594).
+- Режим Native получил расширенный поиск движения. Подробности и условия проверки на устройствах описаны в [заметках о выпуске](release-notes/v1.5.2.ru.md).
+
+---
+
+## Архивный релиз 1.5.1 — опубликована 5 декабря 2026 года
 
 Стабильный релиз **Motion FG 1.5.1** опубликован: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.5.1>
 
