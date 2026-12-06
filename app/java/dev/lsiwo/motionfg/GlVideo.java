@@ -51,6 +51,9 @@ final class GlVideo implements AutoCloseable {
     private final int textureLimit;
     private final GlProgram externalProgram, externalYuv, luma, flow, scene, validateMotion;
     private final GlProgram warp, present, probe, signature;
+    private GlProgram spatialPresentation;
+    private boolean spatialBudgetAllowed;
+    private int spatialDraws;
     private final AssetManager assets;
     private final int vertex;
     private final String colorFunctions;
@@ -208,6 +211,31 @@ final class GlVideo implements AutoCloseable {
 
     private GlProgram program(String fragment) throws IOException {
         return new GlProgram(assets, vertex, colorFunctions, fragment, textureState, programState, uniformCounters);
+    }
+
+    boolean enableSpatialPresentation(int preset) {
+        if (egl.mode != GlContext.SDR || deviceBudget.softwareRenderer) return false;
+        try {
+            spatialPresentation = program("spatial_reconstruct.frag");
+            spatialPresentation.use();
+            spatialPresentation.integer("preset", preset);
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            if (failure instanceof RuntimeException) rethrowIfContextLost((RuntimeException) failure);
+            clearGlErrorsAndInvalidateState();
+            android.util.Log.w("MotionFG", "Spatial reconstruction is unavailable", failure);
+            return false;
+        }
+    }
+
+    void setSpatialBudgetAllowed(boolean allowed) {
+        spatialBudgetAllowed = allowed;
+    }
+
+    int drainSpatialDraws() {
+        int draws = spatialDraws;
+        spatialDraws = 0;
+        return draws;
     }
 
     int width() { return width; }
@@ -1061,6 +1089,7 @@ final class GlVideo implements AutoCloseable {
         invalidateUniformState(validateMotion);
         invalidateUniformState(warp);
         invalidateUniformState(present);
+        invalidateUniformState(spatialPresentation);
         invalidateUniformState(probe);
         invalidateUniformState(signature);
         invalidateUniformState(demoProgram);
@@ -1120,8 +1149,7 @@ final class GlVideo implements AutoCloseable {
         } else {
             bindDefaultFramebuffer(w, h);
         }
-        prepareImage(colors[slot], egl.mode);
-        draw();
+        drawPresentationImage(colors[slot], w, h);
         int error = glGetError();
         throwIfContextLost(error);
         if (error != GL_NO_ERROR) {
@@ -1132,9 +1160,8 @@ final class GlVideo implements AutoCloseable {
 
     void output(int prior, int slot, float phase, int w, int h, boolean staged,
             boolean immediate) {
-        long now = System.nanoTime();
-        output(prior, slot, phase, w, h, staged, immediate,
-                now + 16_666_667L, 250_000_000L);
+        // Video export processes source timestamps without a display deadline.
+        output(prior, slot, phase, w, h, staged, immediate, Long.MAX_VALUE, Long.MAX_VALUE);
     }
 
     void output(int prior, int slot, float phase, int w, int h, boolean staged,
@@ -1161,16 +1188,21 @@ final class GlVideo implements AutoCloseable {
         }
 
         boolean generated = phase < 1f && prior >= 0 && prior < colors.length;
+        if (generated && !generationWindowOpen(prior, slot, presentationDeadlineNs, maxSourceAgeNs)) {
+            outputSourceOnly(slot, w, h, staged);
+            return;
+        }
         boolean legacyEstimateSubmitted = false;
         if (generated && experimentalEngineRequested && experimentalPipeline != null) {
             int engineResult = drawExperimentalSafely(prior, slot, phase, w, h, staged,
                     presentationDeadlineNs, maxSourceAgeNs);
-            if (engineResult == 1) return;
-            if (engineResult == 0) {
-                prepareImage(colors[slot], egl.mode);
-                draw();
+            if (engineResult == 0
+                    || !generationWindowOpen(prior, slot, presentationDeadlineNs, maxSourceAgeNs)) {
+                // A failed or late experimental pass can leave its private FBO bound.
+                outputSourceOnly(slot, w, h, staged);
                 return;
             }
+            if (engineResult == 1) return;
             // On a backend fault or unsupported HDR target, disable the 1.4 engine
             // and rebuild the stable 1.3.0 motion field for this pair.
             estimateLegacy(prior, slot);
@@ -1184,6 +1216,10 @@ final class GlVideo implements AutoCloseable {
             legacyEstimateSubmitted = true;
         }
         if (legacyEstimateSubmitted) {
+            if (!generationWindowOpen(prior, slot, presentationDeadlineNs, maxSourceAgeNs)) {
+                outputSourceOnly(slot, w, h, staged);
+                return;
+            }
             // estimateLegacy renders into its own analysis FBOs. Restore the actual
             // presentation target before the legacy warp writes the reconstructed frame.
             if (staged) target(stage[0], w, h);
@@ -1193,13 +1229,18 @@ final class GlVideo implements AutoCloseable {
             if (!drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)) {
                 // A failed warp never poisons the session: show the latest real
                 // capture with the fixed-function linear sampler instead.
-                prepareImage(colors[slot], egl.mode);
-                draw();
+                drawPresentationImage(colors[slot], w, h);
             }
         } else {
-            prepareImage(colors[slot], egl.mode);
-            draw();
+            drawPresentationImage(colors[slot], w, h);
         }
+    }
+
+    private boolean generationWindowOpen(int prior, int slot,
+            long presentationDeadlineNs, long maxSourceAgeNs) {
+        return EngineDeadlineScheduler.timingReason(System.nanoTime(), presentationDeadlineNs,
+                Math.min(frameArrivalNs[prior], frameArrivalNs[slot]), maxSourceAgeNs)
+                == EngineDeadlineScheduler.Reason.READY;
     }
 
     /**
@@ -1237,8 +1278,7 @@ final class GlVideo implements AutoCloseable {
             } else {
                 bindDefaultFramebuffer(w, h);
             }
-            prepareImage(result.outputTexture(), egl.mode);
-            draw();
+            drawPresentationImage(result.outputTexture(), w, h);
             int error = glGetError();
             throwIfContextLost(error);
             if (error != GL_NO_ERROR) {
@@ -1377,6 +1417,24 @@ final class GlVideo implements AutoCloseable {
         if (stage[0] != 0) deleteTextures(stage);
         stage[0] = 0;
         stageSize.invalidate();
+    }
+
+    private void drawPresentationImage(int tex, int w, int h) {
+        if (spatialPresentation != null && spatialBudgetAllowed
+                && w >= width && h >= height && (w > width || h > height)) {
+            spatialPresentation.use();
+            spatialPresentation.texture("image", 0, GL_TEXTURE_2D, tex);
+            draw();
+            if (noGlError()) {
+                spatialDraws++;
+                return;
+            }
+            android.util.Log.w("MotionFG", "Spatial draw failed; using linear presentation");
+            spatialPresentation = null;
+            clearGlErrorsAndInvalidateState();
+        }
+        prepareImage(tex, egl.mode);
+        draw();
     }
 
     private void prepareImage(int tex, int outputMode) {

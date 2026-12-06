@@ -11,6 +11,8 @@ public final class AdaptiveFramePacerJitterTest {
         int[] sources = { 8, 10, 12, 15, 20, 24, 30, 45, 60, 90, 120, 144, 165, 180, 240 };
         sourceTimestampPastOutputDeadlineSkipsMotion();
         staleQueuedSourceSkipsMotion();
+        irregularPairsUseSourceTimestamps();
+        discontinuityPresentsRealFrame();
         int cases = 0;
         for (int target : targets) {
             for (int source : sources) {
@@ -70,6 +72,50 @@ public final class AdaptiveFramePacerJitterTest {
         }
         if (!pacer.holdFrame || pacer.startPair || pacer.target != slotB) {
             throw new AssertionError("An over-age queued source must bypass motion estimation");
+        }
+        pacer.presented();
+    }
+
+    private static void irregularPairsUseSourceTimestamps() {
+        FramePacer pacer = new FramePacer(0);
+        pacer.setAdaptive(true, 60);
+        pacer.setLowLatency(false);
+        long start = 24 * SECOND;
+        long tick = SECOND / 60;
+        long secondSource = start + 24_000_000L;
+        long thirdSource = secondSource + 40_000_000L;
+        submit(pacer, start, start);
+        presentAt(pacer, start, "initial irregular source");
+        int slotB = submit(pacer, secondSource, secondSource);
+        presentAt(pacer, start + 2 * tick, "first pair anchor");
+        assertPhase(pacer, start + 3 * tick, slotB, tick / 24_000_000.0);
+        int slotC = submit(pacer, thirdSource, thirdSource);
+        // The source clock is now at start + 2 * tick, between B and C.
+        assertPhase(pacer, start + 4 * tick, slotC,
+                (2 * tick - 24_000_000L) / 40_000_000.0);
+    }
+
+    private static void discontinuityPresentsRealFrame() {
+        FramePacer pacer = new FramePacer(0);
+        pacer.setAdaptive(true, 60);
+        pacer.setLowLatency(false);
+        long start = 30 * SECOND;
+        submit(pacer, start, start);
+        presentAt(pacer, start, "initial discontinuity source");
+        long next = start + 400_000_000L;
+        int slot = submit(pacer, next, next);
+        if (!pacer.advanceFree(next, 4)
+                || !pacer.holdFrame || pacer.startPair || pacer.target != slot) {
+            throw new AssertionError("Discontinuous source pair must show the real frame");
+        }
+        pacer.presented();
+    }
+
+    private static void assertPhase(FramePacer pacer, long deadline, int target,
+                                    double expected) {
+        if (!pacer.advanceFree(deadline, 4) || pacer.holdFrame || pacer.target != target
+                || Math.abs(pacer.time - expected) > 1e-6) {
+            throw new AssertionError("Expected phase " + expected + ", got " + pacer.time);
         }
         pacer.presented();
     }

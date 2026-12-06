@@ -32,6 +32,17 @@ for key in (
 ):
     require(f'item(key = "{key}")' in COMPOSE, f"Stable lazy item key missing: {key}")
 
+# Game technology selection precedes the Android consent action. The service
+# receives the spatial preference with the initial session request.
+technology = COMPOSE.index('item(key = "launch-technologies")')
+launch = COMPOSE.index('item(key = "session-hero")')
+require(technology < launch, "Game technologies must be selectable before launching")
+require("onGenerationMode = ::saveGenerationMode" in MAIN, "Generation selection is not wired")
+require("GENERATION_OFF -> edit.putBoolean(RenderSettings.ADAPTIVE, false).putInt(RenderSettings.FACTOR, 1)" in MAIN,
+        "Turning frame generation off must disable adaptive and fixed interpolation")
+for phase in ("CaptureService.SPATIAL_RECONSTRUCTION", "if (launchPending) return"):
+    require(phase in MAIN, f"Missing launcher contract: {phase}")
+
 # Critical session controls remain visible; diagnostic and infrequent options
 # are kept in the expandable section.
 main_screen = COMPOSE.split("internal fun MainScreen(", 1)[1].split(

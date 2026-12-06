@@ -73,7 +73,7 @@ final class DeviceRenderBudget {
             case TIER_LOW: return performance ? 72 : 88;
             case TIER_CONSTRAINED: return performance ? 56 : 72;
             case TIER_EXTREME: return performance ? 36 : 52;
-            default: return performance ? 85 : 100;
+            default: return profile.percent;
         }
     }
 

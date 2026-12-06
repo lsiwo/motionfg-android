@@ -28,7 +28,7 @@ final class GenerationModePolicy {
             }
         }
         switch (normalized) {
-            case 0: return 6;
+            case 0: return profile == CaptureProfile.BALANCED ? 12 : 6;
             case 1: return 16;
             case 2: return 24;
             default: return 32;
@@ -47,7 +47,7 @@ final class GenerationModePolicy {
             }
         }
         switch (normalized) {
-            case 0: return 32;
+            case 0: return profile == CaptureProfile.BALANCED ? 38 : 32;
             case 1: return 48;
             case 2: return 64;
             default: return 88;

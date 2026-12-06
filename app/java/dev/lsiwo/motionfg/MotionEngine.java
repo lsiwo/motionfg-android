@@ -100,6 +100,7 @@ final class MotionEngine {
     private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
     private boolean reportFps, panelMetrics;
     private boolean sourceOnlyFallback;
+    private final int spatialPreset;
     private boolean lowLatency, vsyncEnabled, stageFree, swapIntervalFree, displayQueued, stageDirty, inputResizing;
     private int captureRevision;
     private ColorSignal lastColor;
@@ -119,9 +120,17 @@ final class MotionEngine {
     MotionEngine(AssetManager assets, RenderSettings settings, boolean demo, boolean hdrSupported,
             Listener listener, PerformanceHintManager performanceHintManager,
             int memoryClassMb, boolean lowRamDevice) {
+        this(assets, settings, demo, hdrSupported, listener, performanceHintManager,
+                memoryClassMb, lowRamDevice, -1);
+    }
+
+    MotionEngine(AssetManager assets, RenderSettings settings, boolean demo, boolean hdrSupported,
+            Listener listener, PerformanceHintManager performanceHintManager,
+            int memoryClassMb, boolean lowRamDevice, int spatialPreset) {
         this.assets = assets;
         this.memoryClassMb = Math.max(0, memoryClassMb);
         this.lowRamDevice = lowRamDevice;
+        this.spatialPreset = spatialPreset;
         this.deviceBudget = DeviceRenderBudget.detect(this.memoryClassMb, this.lowRamDevice,
                 Runtime.getRuntime().availableProcessors(), 0, null);
         this.slotCount = this.deviceBudget.frameSlots(settings.profile);
@@ -567,6 +576,7 @@ final class MotionEngine {
                 deviceBudget = DeviceRenderBudget.detect(memoryClassMb, lowRamDevice,
                         Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                 gpu.setDeviceBudget(deviceBudget);
+                configureSpatialPresentation();
                 gpu.setProcessingMode(motionQuality, profile);
                 if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
                     experimentalEngineEnabled = false;
@@ -968,6 +978,7 @@ final class MotionEngine {
                 .append(",preparedTiers=").append(gpu != null
                         ? gpu.minPreparedAdaptiveTier() + ".." + gpu.maxPreparedAdaptiveTier() : "none")
                 .append(",engine14=").append(gpu != null && gpu.experimentalEngineActive() ? 1 : 0)
+                .append(",spatialDraws=").append(gpu != null ? gpu.drainSpatialDraws() : 0)
                 .append(",gpuBudget=").append(gpuBudget.tier())
                 .append(",thermalBudget=").append(thermalBudget.tier())
                 .append(",staged=").append(stageFree ? 1 : 0)
@@ -1022,8 +1033,15 @@ final class MotionEngine {
         if (delayMs > 0L && !closed) handler.postDelayed(thermalRecovery, delayMs);
     }
 
+    private void configureSpatialPresentation() {
+        if (spatialPreset >= 0 && !gpu.enableSpatialPresentation(spatialPreset) && listener != null) {
+            listener.degraded(AppText.get(R.string.spatial_unavailable));
+        }
+    }
+
     private void applyCombinedAdaptiveTier(boolean force, String reason) {
         int combined = Math.max(gpuBudget.tier(), thermalBudget.tier());
+        if (gpu != null) gpu.setSpatialBudgetAllowed(combined == 0);
         if (gpu != null) combined = Math.max(gpu.minPreparedAdaptiveTier(),
                 Math.min(combined, gpu.maxPreparedAdaptiveTier()));
         if (!force && combined == appliedAdaptiveTier && pendingAdaptiveTier < 0) return;
@@ -1315,6 +1333,7 @@ final class MotionEngine {
                     deviceBudget = DeviceRenderBudget.detect(memoryClassMb, lowRamDevice,
                             Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                     gpu.setDeviceBudget(deviceBudget);
+                    configureSpatialPresentation();
                     gpu.setProcessingMode(motionQuality, profile);
                     if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
                         experimentalEngineEnabled = false;

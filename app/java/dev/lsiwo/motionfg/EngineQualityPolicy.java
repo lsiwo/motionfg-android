@@ -79,10 +79,14 @@ final class EngineQualityPolicy {
             "performance-bounded", 3, 32, 32, 4, 2, 1,
             1.5f, 0.04f, 0.22f);
 
+    private static final Settings BALANCED = new Settings(
+            "balanced", 4, 32, 48, 6, 3, 1, 1.5f, 0.04f, 0.22f);
+
     private EngineQualityPolicy() { }
 
     /** Null and unknown profiles select the quality-oriented Native profile. */
     static Settings forProfile(CaptureProfile profile) {
+        if (profile == CaptureProfile.BALANCED) return BALANCED;
         return profile == CaptureProfile.PERFORMANCE ? PERFORMANCE : NATIVE;
     }
 

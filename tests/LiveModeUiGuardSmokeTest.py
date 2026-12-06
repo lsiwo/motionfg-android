@@ -9,7 +9,7 @@ overlay = (root / "app/java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(en
 demo = (root / "app/kotlin/dev/lsiwo/motionfg/DemoActivity.kt").read_text(encoding="utf-8")
 checks = [
     ("live processing mode", "void setProcessingMode(int nextQuality, CaptureProfile nextProfile)", gpu, True),
-    ("native profile grid", "case 0: return 6", policy, True),
+    ("native profile grid", "? 12 : 6", policy, True),
     ("performance profile grid", "case 0: return 16", policy, True),
     ("engine forwards live profile with deferred grid rebuild", "gpu.setProcessingMode(motionQuality, profile, sourceWidth <= 0)", engine, True),
     ("profile and canvas changes reconfigure capture geometry", "(profileChanged || canvasChanged)", engine, True),

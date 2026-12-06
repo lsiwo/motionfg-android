@@ -15,7 +15,7 @@ checks = {
     "theme is persisted": 'prefs.edit().putInt(key, value).apply()' in MAIN and '"theme_mode"' in MAIN,
     "appearance does not restart capture": (
         'if (key == "theme_mode") MotionOverlay.getActive()?.refreshTheme()' in MAIN
-        and 'else notifyRunningService()' in MAIN
+        and 'else if (key != CaptureService.SPATIAL_PRESET) notifyRunningService()' in MAIN
     ),
     "two theme choices are exposed": 'R.string.theme_amoled' in UI and 'R.string.theme_light' in UI,
     "Android Monet dynamic colors are used": 'dynamicLightColorScheme(context)' in UI and 'dynamicDarkColorScheme(context)' in UI,

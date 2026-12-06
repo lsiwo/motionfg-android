@@ -12,6 +12,14 @@
 
 Motion FG is an Android frame-interpolation project for game-screen capture and offline video export. It captures the composited image through Android `MediaProjection`, estimates motion with an OpenGL ES optical-flow pipeline, and renders intermediate phases. It is not a game-engine integration and does not receive engine depth buffers or motion vectors.
 
+## Launch a game from Motion FG
+
+On launcher builds, open **Game**, choose the frame-generation mode and optionally enable **Spatial upscaling**. Tap **Choose game and start** and select the game in Android's capture picker. First-time setup requires enabling the accessibility service that displays the processed frames over the game.
+
+Select single-app capture on Android 14–16. On Android 17 the launcher limits the picker to that source. This rootless path supports games that permit app capture, and Android requests consent for every session. Protected surfaces can appear black.
+
+Spatial upscaling runs on SDR when the capture buffer is smaller than the output, for example with a reduced capture in Performance mode. It processes finished game pixels and falls back to linear sampling when budget is limited. Neural FG/SR, DLAA, and Ray Reconstruction are unavailable in this build.
+
 ## Screenshots
 
 The project UI is organized into four views. The screenshots below are the reference captures supplied for the 1.2 interface.
@@ -33,7 +41,7 @@ Adaptive output targets are selectable from 15 to 240 FPS, but actual unique gen
 
 - Minimum Android version: **Android 14 (API 34)**. The 1.4.0 engine uses runtime capability checks rather than manufacturer/model allow-lists.
 - Frame-generation renderer: **OpenGL ES 3.0**. Devices without GLES 3.0 cannot run the interpolation pipeline.
-- Every screen-capture session requires the system `MediaProjection` consent flow. Android 14+ uses the system source chooser by default (one app or the full display), with an optional force-full-display setting.
+- Every screen-capture session requires the system `MediaProjection` consent flow. Select a single app on Android 14–16. On Android 17 the launcher enables only the app source.
 - MediaProjection supplies the finished composited image. Fast camera movement, motion blur, particles, transparency, disocclusion and scene cuts can still produce interpolation artifacts.
 - Motion FG is a classical optical-flow implementation, not NVIDIA DLSS or Lossless Scaling's trained frame-generation model. Equivalent image quality or latency is not claimed.
 

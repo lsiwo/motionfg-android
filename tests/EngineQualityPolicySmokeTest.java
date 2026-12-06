@@ -74,6 +74,13 @@ final class EngineQualityPolicySmokeTest {
     }
 
     private static void profilesRemainDistinctAndValidated() {
+        EngineQualityPolicy.Settings balanced = EngineQualityPolicy.forProfile(CaptureProfile.BALANCED);
+        check(balanced.pyramidLevels == 4 && balanced.coarseSearchRadius == 6
+                        && balanced.refineSearchRadius == 3 && balanced.maxBaseDisplacement == 48,
+                "Balanced must use its intermediate motion search envelope");
+        check(CaptureProfile.at(4) == CaptureProfile.BALANCED
+                        && CaptureProfile.at(2) == CaptureProfile.NATIVE,
+                "Balanced must preserve the older preference migration");
         check(EngineQualityPolicy.forProfile(CaptureProfile.NATIVE)
                         != EngineQualityPolicy.forProfile(CaptureProfile.PERFORMANCE),
                 "The two public profiles must not alias one mutable settings object");

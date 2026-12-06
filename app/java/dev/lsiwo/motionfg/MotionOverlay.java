@@ -480,7 +480,8 @@ public final class MotionOverlay extends AccessibilityService {
                     d == null ? "—" : Integer.toString(Math.round(d.getRefreshRate())));
         }
         if (sessionSummary != null) {
-            String mode = Ui.profileLabels()[profile.profile == CaptureProfile.PERFORMANCE ? 1 : 0];
+            String mode = AppText.get(profile.profile == CaptureProfile.PERFORMANCE ? R.string.performance
+                    : profile.profile == CaptureProfile.BALANCED ? R.string.spatial_balanced : R.string.quality);
             String detail = profile.adaptive
                     ? AppText.get(R.string.adaptive_generation) + " · " + profile.targetFps + " FPS"
                     : factorLabel(profile.factor);
@@ -1006,6 +1007,7 @@ public final class MotionOverlay extends AccessibilityService {
             // Window-state events bracket the system panel lifetime. The debounced
             // window snapshot below verifies this hint and catches OEM volume dialogs
             // whose accessibility class names are not stable across firmware builds.
+            transientSystemUi |= isHomeLauncher(event.getPackageName());
             systemUiEventHint = transientSystemUi;
             if (transientSystemUi && !systemUiVisible) {
                 systemUiVisible = true;
@@ -1014,6 +1016,15 @@ public final class MotionOverlay extends AccessibilityService {
         }
         main.removeCallbacks(inspectSystemUi);
         main.postDelayed(inspectSystemUi, 90L);
+    }
+
+    private boolean isHomeLauncher(CharSequence packageName) {
+        if (packageName == null) return false;
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        android.content.pm.ResolveInfo resolved = getPackageManager().resolveActivity(
+                home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        return resolved != null && resolved.activityInfo != null
+                && resolved.activityInfo.packageName.contentEquals(packageName);
     }
 
     private static boolean isSystemUiPackage(CharSequence packageName) {
@@ -1035,7 +1046,7 @@ public final class MotionOverlay extends AccessibilityService {
         if (screen == null) return;
         // The event hint is an immediate handoff only; the debounced window snapshot
         // is authoritative and also clears the hint when a panel is dismissed.
-        boolean visible = hasBlockingSystemUiWindow();
+        boolean visible = hasBlockingSystemUiWindow() || isHomeLauncher(topApplicationPackage());
         systemUiEventHint = false;
         if (visible == systemUiVisible) return;
         systemUiVisible = visible;

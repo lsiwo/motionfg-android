@@ -164,6 +164,8 @@ try {
 
     $PythonTests = @(
         'PhotometricMetricSmokeTest.py',
+        'FrameQualityBenchmarkTest.py',
+        'TemporalReconstructionReferenceTest.py',
         'InterpolationColorSmokeTest.py',
         'FlowRangeSmokeTest.py',
         'ArtifactGuardSmokeTest.py',

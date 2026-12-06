@@ -364,6 +364,7 @@ internal fun MainScreen(
     state: MainScreenState,
     onIntSetting: (String, Int) -> Unit,
     onBooleanSetting: (String, Boolean) -> Unit,
+    onGenerationMode: (Int) -> Unit,
     onCaptureAction: () -> Unit,
     onOpenDemo: () -> Unit,
     onOpenVideo: () -> Unit,
@@ -427,6 +428,39 @@ internal fun MainScreen(
             }
         }
 
+        item(key = "launch-technologies") {
+            SectionCard {
+                SectionTitle(stringResource(R.string.launch_technologies))
+                ChoiceRow(
+                    stringResource(R.string.frame_generation),
+                    listOf(
+                        stringResource(R.string.off),
+                        stringResource(R.string.adaptive_generation),
+                        stringResource(R.string.fixed_multiplier)
+                    ),
+                    listOf(GENERATION_OFF, GENERATION_ADAPTIVE, GENERATION_FIXED),
+                    state.generationMode,
+                    onGenerationMode
+                )
+                SwitchRow(
+                    stringResource(R.string.spatial_reconstruction),
+                    stringResource(R.string.spatial_reconstruction_note),
+                    state.spatialRequested
+                ) { onBooleanSetting(CaptureService.SPATIAL_RECONSTRUCTION, it) }
+                if (state.spatialRequested) {
+                    ChoiceRow(
+                        stringResource(R.string.spatial_preset),
+                        listOf(stringResource(R.string.quality), stringResource(R.string.spatial_balanced),
+                            stringResource(R.string.performance)),
+                        listOf(CaptureService.SPATIAL_QUALITY, CaptureService.SPATIAL_BALANCED,
+                            CaptureService.SPATIAL_PERFORMANCE),
+                        state.spatialPreset
+                    ) { onIntSetting(CaptureService.SPATIAL_PRESET, it) }
+                }
+                Description(stringResource(R.string.neural_technologies_unavailable))
+            }
+        }
+
         item(key = "session-hero") {
             SectionCard(highlight = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -478,6 +512,7 @@ internal fun MainScreen(
                 )
                 Button(
                     onClick = onCaptureAction,
+                    enabled = !state.launchPending,
                     modifier = Modifier.fillMaxWidth().height(54.dp)
                 ) {
                     Text(state.launchLabel, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
@@ -499,24 +534,18 @@ internal fun MainScreen(
         item(key = "generation-controls") {
             SectionCard {
                 SectionTitle(stringResource(R.string.frame_generation))
-                SwitchRow(
-                    stringResource(R.string.adaptive_generation),
-                    stringResource(R.string.adaptive_generation_hint),
-                    state.adaptive
-                ) { onBooleanSetting(RenderSettings.ADAPTIVE, it) }
-
-                if (state.adaptive) {
+                if (state.generationMode == GENERATION_ADAPTIVE) {
                     ChoiceRow(
                         stringResource(R.string.output_fps_target),
                         outputLabels(),
                         Ui.OUTPUT_RATES.toList(),
                         state.targetFps
                     ) { onIntSetting(RenderSettings.TARGET_FPS, it) }
-                } else {
+                } else if (state.generationMode == GENERATION_FIXED) {
                     ChoiceRow(
-                        stringResource(R.string.frame_generation),
-                        factorLabels(),
-                        Ui.FACTOR_VALUES.toList(),
+                        stringResource(R.string.fixed_multiplier),
+                        factorLabels().drop(1),
+                        Ui.FACTOR_VALUES.drop(1),
                         state.factor
                     ) { onIntSetting(RenderSettings.FACTOR, it) }
                     Description(stringResource(R.string.high_multiplier_load_warning))
@@ -536,16 +565,17 @@ internal fun MainScreen(
                 SectionTitle(stringResource(R.string.quality))
                 ChoiceRow(
                     stringResource(R.string.capture_profile),
-                    listOf(stringResource(R.string.native_profile), stringResource(R.string.performance)),
-                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID),
+                    listOf(stringResource(R.string.quality), stringResource(R.string.spatial_balanced), stringResource(R.string.performance)),
+                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.BALANCED_ID, CaptureProfile.PERFORMANCE_ID),
                     state.profile
                 ) { onIntSetting(RenderSettings.PROFILE, it) }
                 Description(
                     stringResource(
-                        if (state.profile == CaptureProfile.NATIVE_ID)
-                            R.string.profile_native_hint
-                        else
-                            R.string.profile_performance_hint
+                        when (state.profile) {
+                            CaptureProfile.NATIVE_ID -> R.string.profile_native_hint
+                            CaptureProfile.BALANCED_ID -> R.string.profile_balanced_hint
+                            else -> R.string.profile_performance_hint
+                        }
                     )
                 )
             }
@@ -862,8 +892,8 @@ internal fun VideoScreen(
                 HorizontalDivider(color = MotionBorder)
                 ChoiceRow(
                     stringResource(R.string.capture_profile),
-                    listOf(stringResource(R.string.native_profile), stringResource(R.string.performance)),
-                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.PERFORMANCE_ID),
+                    listOf(stringResource(R.string.quality), stringResource(R.string.spatial_balanced), stringResource(R.string.performance)),
+                    listOf(CaptureProfile.NATIVE_ID, CaptureProfile.BALANCED_ID, CaptureProfile.PERFORMANCE_ID),
                     state.profile
                 ) { onIntSetting(RenderSettings.PROFILE, it) }
             }

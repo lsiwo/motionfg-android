@@ -31,6 +31,9 @@ public final class CaptureService extends Service {
     }
 
 
+    static final String SPATIAL_PRESET = "spatial_preset";
+    static final int SPATIAL_PERFORMANCE = 0, SPATIAL_BALANCED = 1, SPATIAL_QUALITY = 2;
+    static final String SPATIAL_RECONSTRUCTION = "spatial_reconstruction";
     static final String CONSENT = "projection_consent";
     static final String CAPTURE_SCOPE = CaptureScope.PREFERENCE;
     static final String FPS = "base_fps";
@@ -217,7 +220,11 @@ public final class CaptureService extends Service {
                     getSystemService(android.app.ActivityManager.class) != null
                             ? getSystemService(android.app.ActivityManager.class).getMemoryClass() : 128,
                     getSystemService(android.app.ActivityManager.class) != null
-                            && getSystemService(android.app.ActivityManager.class).isLowRamDevice());
+                            && getSystemService(android.app.ActivityManager.class).isLowRamDevice(),
+                    request.getBooleanExtra(SPATIAL_RECONSTRUCTION, false)
+                            ? Math.max(SPATIAL_PERFORMANCE, Math.min(SPATIAL_QUALITY,
+                                    request.getIntExtra(SPATIAL_PRESET, SPATIAL_BALANCED)))
+                            : -1);
             registerThermalStatusListener();
             android.graphics.Rect bounds = getSystemService(android.view.WindowManager.class)
                     .getMaximumWindowMetrics().getBounds();

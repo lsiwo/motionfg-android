@@ -12,6 +12,7 @@ final class EngineDeadlineSchedulerTest {
         mandatoryWorkMustFitExactly();
         missedDeadlinesUseTheRealFrame();
         staleAndInvalidSourceTimestampsAreRejected();
+        sharedTimingGateHandlesExactBoundaries();
         overflowMustFailClosed();
         invalidCostsAreRejectedAndDecisionIsReused();
         measuredPlanRequiresWarmGpuCostsAndSeparateReserves();
@@ -94,6 +95,21 @@ final class EngineDeadlineSchedulerTest {
         check(!d.syntheticAllowed()
                 && d.reason() == EngineDeadlineScheduler.Reason.INVALID_SOURCE_TIMESTAMP,
                 "missing source timestamp must fail closed");
+    }
+
+    private static void sharedTimingGateHandlesExactBoundaries() {
+        long deadline = NOW + 20_000_000L;
+        long source = deadline - MAX_AGE;
+        check(EngineDeadlineScheduler.timingReason(deadline - 1, deadline, source, MAX_AGE)
+                == EngineDeadlineScheduler.Reason.READY, "last nanosecond before deadline");
+        check(EngineDeadlineScheduler.timingReason(deadline, deadline, source, MAX_AGE)
+                == EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED, "exact deadline is expired");
+        check(EngineDeadlineScheduler.timingReason(deadline, deadline + 1, source, MAX_AGE)
+                == EngineDeadlineScheduler.Reason.READY, "exact age limit is valid");
+        check(EngineDeadlineScheduler.timingReason(deadline + 1, deadline + 2, source, MAX_AGE)
+                == EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD, "age past limit rejects output");
+        check(EngineDeadlineScheduler.timingReason(NOW, deadline, 0, MAX_AGE)
+                == EngineDeadlineScheduler.Reason.INVALID_SOURCE_TIMESTAMP, "missing timestamp");
     }
 
     private static void overflowMustFailClosed() {
