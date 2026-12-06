@@ -605,6 +605,128 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
                 int(math.ceil(len(ordered) * 0.95)) - 1)] if ordered else None),
         }
 
+    # Controlled offline ablation. Candidate selection sees only runtime-like
+    # tile vectors, confidence and matching costs; analytic pixel targets are
+    # consulted exclusively below for scoring.
+    ablation: dict[str, dict[str, Any]] = {}
+    categories = ("all_valid_pixels", "motion_boundary_pixels",
+                  "validity_boundary_pixels", "region_interior_pixels")
+    for mode in ("bilinear", "confidence_weighted",
+                 "consistency_reject", "nearest_valid_region"):
+        errors_by_category: dict[str, list[float]] = {key: [] for key in categories}
+        fallback_count = 0
+        for py in range(height):
+            for px in range(width):
+                gx = max(0.0, min(grid_width - 1.0,
+                    (float(px) - 0.5 * tile_size) / tile_size))
+                gy = max(0.0, min(grid_height - 1.0,
+                    (float(py) - 0.5 * tile_size) / tile_size))
+                x0, y0 = int(math.floor(gx)), int(math.floor(gy))
+                x1, y1 = min(x0 + 1, grid_width - 1), min(y0 + 1, grid_height - 1)
+                tx, ty = gx - x0, gy - y0
+                corners = ((x0, y0, (1.0-tx)*(1.0-ty)),
+                           (x1, y0, tx*(1.0-ty)),
+                           (x0, y1, (1.0-tx)*ty),
+                           (x1, y1, tx*ty))
+                # Deduplicate clamped corner indices on image edges.
+                unique: dict[tuple[int, int], float] = {}
+                for cx, cy, spatial in corners:
+                    unique[(cx, cy)] = unique.get((cx, cy), 0.0) + spatial
+                candidates = []
+                for (cx, cy), spatial in unique.items():
+                    item = tiles[cy * grid_width + cx]
+                    dx, dy = float(item[2]), float(item[3])
+                    confidence = max(0.0, min(1.0, float(item[4])))
+                    best_cost = max(0.0, min(1.0, float(item[5])))
+                    second_cost = max(0.0, min(1.0, float(item[6])))
+                    margin = max(0.01, second_cost - best_cost)
+                    reliability = max(0.001, confidence) * max(0.01, 1.0-best_cost) * margin
+                    candidates.append({
+                        "dx": dx, "dy": dy, "spatial": spatial,
+                        "weight": spatial * reliability,
+                        "confidence": confidence, "best_cost": best_cost,
+                        "distance": math.hypot((cx * tile_size + 0.5 * tile_size) - px,
+                                               (cy * tile_size + 0.5 * tile_size) - py),
+                    })
+                if mode == "bilinear":
+                    selected = candidates
+                    weights = [item["spatial"] for item in selected]
+                elif mode == "confidence_weighted":
+                    selected = candidates
+                    weights = [item["weight"] for item in selected]
+                else:
+                    # Select a weighted medoid from observed vectors, then
+                    # reject neighbors inconsistent with that local motion.
+                    medoid = min(candidates, key=lambda candidate: sum(
+                        other["weight"] * math.hypot(
+                            candidate["dx"] - other["dx"],
+                            candidate["dy"] - other["dy"])
+                        for other in candidates))
+                    selected = [item for item in candidates
+                                if math.hypot(item["dx"] - medoid["dx"],
+                                              item["dy"] - medoid["dy"]) <= 2.5]
+                    if not selected:
+                        selected = [medoid]
+                    if mode == "consistency_reject":
+                        weights = [item["weight"] for item in selected]
+                    else:
+                        # Nearest reliable vector avoids blending across a
+                        # detected local motion discontinuity.
+                        selected = [max(selected, key=lambda item: (
+                            item["confidence"] * max(0.01, 1.0-item["best_cost"]),
+                            -item["distance"]))]
+                        weights = [1.0]
+                weight_sum = sum(weights)
+                if (not selected or weight_sum <= 1e-12
+                        or (mode != "bilinear" and max(
+                            item["confidence"] for item in selected) < 0.05)):
+                    fallback_count += 1
+                    continue
+                estimate_dx = sum(item["dx"] * weight for item, weight
+                                  in zip(selected, weights)) / weight_sum
+                estimate_dy = sum(item["dy"] * weight for item, weight
+                                  in zip(selected, weights)) / weight_sum
+                target = pixel_targets[py][px]
+                if target is None:
+                    continue
+                error = math.hypot(estimate_dx - target[0], estimate_dy - target[1])
+                errors_by_category["all_valid_pixels"].append(error)
+                motion_boundary = False
+                validity_boundary = False
+                for ny in range(max(0, py-1), min(height, py+2)):
+                    for nx in range(max(0, px-1), min(width, px+2)):
+                        if nx == px and ny == py:
+                            continue
+                        neighbor = pixel_targets[ny][nx]
+                        if neighbor is None:
+                            validity_boundary = True
+                        elif neighbor[2] != target[2]:
+                            motion_boundary = True
+                    if motion_boundary:
+                        break
+                if motion_boundary:
+                    errors_by_category["motion_boundary_pixels"].append(error)
+                elif validity_boundary:
+                    errors_by_category["validity_boundary_pixels"].append(error)
+                else:
+                    errors_by_category["region_interior_pixels"].append(error)
+        ablation[mode] = {
+            key: error_summary(values) for key, values in errors_by_category.items()
+        }
+        ablation[mode]["genuine_frame_fallback_rate"] = (
+            fallback_count / float(width * height))
+        ablation[mode]["genuine_frame_fallback_pixels"] = fallback_count
+
+    diagnostic["edge_aware_sampling_ablation"] = {
+        "methods": ablation,
+        "selection_inputs": ["tile_dx_dy", "tile_confidence",
+                             "best_matching_cost", "second_best_matching_cost"],
+        "ground_truth_usage": "analytic per-pixel masks are used only for evaluation, never candidate selection",
+        "fallback_semantics": "fallback pixels use the genuine source frame; this offline diagnostic does not render a replacement image",
+        "thresholds": {"motion_vector_consistency_px": 2.5, "minimum_confidence": 0.05},
+        "interpretation": "synthetic offline flow EPE and fallback-rate ablation; not device latency or perceptual ghosting measurement",
+    }
+
     diagnostic["pixel_flow_interpolation"] = {
         "sampling": "bilinear interpolation of the reported tile-centred forward vectors",
         "all_valid_pixels": error_summary(interpolation_errors["all"]),
@@ -1073,6 +1195,22 @@ def self_test() -> None:
                 or interior_metrics.get("pixel_count", 0) < 1):
             raise BenchmarkError("Occlusion scene did not separate motion, validity and interior flow-interpolation samples")
 
+        ablation = occlusion.get("edge_aware_sampling_ablation") or {}
+        methods = ablation.get("methods") or {}
+        expected_methods = {"bilinear", "confidence_weighted",
+                            "consistency_reject", "nearest_valid_region"}
+        if not expected_methods.issubset(methods):
+            raise BenchmarkError("Edge-aware sampling ablation methods are incomplete")
+        for method in expected_methods:
+            result = methods[method]
+            if result["all_valid_pixels"]["pixel_count"] < 1:
+                raise BenchmarkError("Edge-aware ablation did not score valid pixels: " + method)
+            if not (0.0 <= result["genuine_frame_fallback_rate"] <= 1.0):
+                raise BenchmarkError("Invalid genuine-frame fallback rate: " + method)
+            for category in ("motion_boundary_pixels", "validity_boundary_pixels",
+                             "region_interior_pixels"):
+                if result[category]["pixel_count"] < 1:
+                    raise BenchmarkError("Edge-aware ablation missed category " + category)
         # A controlled two-region tile field must expose bilinear boundary leakage.
         probe = {"forward_tiles": []}
         for tile_y in range((occlusion_sequence["height"] + 7) // 8):
