@@ -114,7 +114,14 @@ final class MotionEngine {
 
     MotionEngine(AssetManager assets, RenderSettings settings, boolean demo, boolean hdrSupported,
             Listener listener, PerformanceHintManager performanceHintManager) {
-        this(assets, settings, demo, hdrSupported, listener, performanceHintManager, 256, false, false);
+        this(assets, settings, demo, hdrSupported, listener, performanceHintManager, 256, false);
+    }
+
+    MotionEngine(AssetManager assets, RenderSettings settings, boolean demo, boolean hdrSupported,
+            Listener listener, PerformanceHintManager performanceHintManager,
+            int memoryClassMb, boolean lowRamDevice) {
+        this(assets, settings, demo, hdrSupported, listener, performanceHintManager,
+                memoryClassMb, lowRamDevice, false);
     }
 
     MotionEngine(AssetManager assets, RenderSettings settings, boolean demo, boolean hdrSupported,
