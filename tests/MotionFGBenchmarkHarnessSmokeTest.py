@@ -21,6 +21,7 @@ if ("16 scenes, 42 phases" not in result.stdout
         or "per-pixel translation/rotation/scale and layered flow masks" not in result.stdout
         or "occlusion-aware tile EPE" not in result.stdout
         or "five-bin empirical confidence calibration" not in result.stdout
-        or "photometric normalization candidates" not in result.stdout):
+        or "photometric normalization candidates" not in result.stdout
+        or "temporal-delta/flicker metrics" not in result.stdout):
     raise SystemExit("Benchmark harness did not report expected deterministic coverage, flow diagnostics and photometric experiments")
 print(result.stdout.strip())
