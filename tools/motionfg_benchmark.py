@@ -1155,7 +1155,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, motion-boundary bilinear-flow leakage diagnostics, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
