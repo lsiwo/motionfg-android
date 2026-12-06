@@ -1,5 +1,12 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v1.3
+
+- Added image-space reconstruction error metrics grouped by analytic motion boundaries, validity/disocclusion boundaries and region interiors.
+- Metrics include per-category pixel counts, MAE and maximum absolute error; masks are evaluation-only and never supplied to candidate implementations.
+- Added regression checks for category coverage on the occlusion scene and zero per-region MAE for a perfect-reference candidate.
+- These synthetic image metrics support ghosting/edge-artifact analysis but do not measure perceived quality, display cadence or device latency.
+
 ## 2026-12-06 — v1.2
 
 - Added per-category reconstruction coverage and genuine-source fallback accounting to the edge-aware tile-flow ablation, separately for all valid pixels, motion boundaries, validity/disocclusion boundaries and region interiors.
