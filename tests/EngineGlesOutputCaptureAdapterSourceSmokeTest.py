@@ -30,6 +30,8 @@ required = (
     "glMapBufferRange(",
     "GL_PIXEL_PACK_BUFFER, 0, byteCount, GL_MAP_READ_BIT",
     "glUnmapBuffer(GL_PIXEL_PACK_BUFFER)",
+    "output capture texture detach",
+    "GL_TEXTURE_2D, 0, 0",
     "GlContext.ensureCurrent(context",
     "void abandonContext()",
     "rowOriginBottomLeft = true",
