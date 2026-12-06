@@ -565,7 +565,8 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
         return top + (bottom - top) * ty
 
     interpolation_errors: dict[str, list[float]] = {
-        "all": [], "motion_boundary": [], "region_interior": []}
+        "all": [], "motion_boundary": [], "validity_boundary": [],
+        "region_interior": []}
     for py in range(height):
         for px in range(width):
             target = pixel_targets[py][px]
@@ -575,18 +576,25 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
             actual_dy = sample_tile_component(3, float(px), float(py))
             error = math.hypot(actual_dx - target[0], actual_dy - target[1])
             interpolation_errors["all"].append(error)
-            boundary = False
+            motion_boundary = False
+            validity_boundary = False
             for ny in range(max(0, py - 1), min(height, py + 2)):
                 for nx in range(max(0, px - 1), min(width, px + 2)):
                     if nx == px and ny == py:
                         continue
                     neighbor = pixel_targets[ny][nx]
-                    if neighbor is None or neighbor[2] != target[2]:
-                        boundary = True
-                        break
-                if boundary:
+                    if neighbor is None:
+                        validity_boundary = True
+                    elif neighbor[2] != target[2]:
+                        motion_boundary = True
+                if motion_boundary:
                     break
-            interpolation_errors["motion_boundary" if boundary else "region_interior"].append(error)
+            if motion_boundary:
+                interpolation_errors["motion_boundary"].append(error)
+            elif validity_boundary:
+                interpolation_errors["validity_boundary"].append(error)
+            else:
+                interpolation_errors["region_interior"].append(error)
 
     def error_summary(values: list[float]) -> dict[str, Any]:
         ordered = sorted(values)
@@ -601,6 +609,7 @@ def attach_analytic_flow_metrics(sequence: dict[str, Any],
         "sampling": "bilinear interpolation of the reported tile-centred forward vectors",
         "all_valid_pixels": error_summary(interpolation_errors["all"]),
         "motion_boundary_pixels": error_summary(interpolation_errors["motion_boundary"]),
+        "validity_boundary_pixels": error_summary(interpolation_errors["validity_boundary"]),
         "region_interior_pixels": error_summary(interpolation_errors["region_interior"]),
         "interpretation": "offline synthetic flow-field diagnostic; boundary leakage is not a device or perceptual measurement",
     }
