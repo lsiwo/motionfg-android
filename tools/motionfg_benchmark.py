@@ -1293,7 +1293,7 @@ def self_test() -> None:
         manifest = generate_dataset(dataset, 48, 32)
         checked = load_and_verify_dataset(dataset)
         if len(checked["sequences"]) != 17:
-            raise BenchmarkError("Expected sixteen deterministic synthetic sequences")
+            raise BenchmarkError("Expected seventeen deterministic synthetic sequences")
         required = {"static", "translation_integer", "translation_subpixel", "diagonal",
                     "occlusion_foreground", "flash", "scene_cut", "duplicate", "long_gap",
                     "variable_interval", "rotation", "scale", "hud_over_motion",
@@ -1306,7 +1306,7 @@ def self_test() -> None:
         if integer_target != (8.0, -4.0, 0):
             raise BenchmarkError("Integer-translation pixel ground truth is incorrect")
         thin_sequence = sequence_by_scene["thin_foreground"]
-        thin_foreground_target = analytic_flow_pixel_target(thin_sequence, 18.5, 20.0)
+        thin_foreground_target = analytic_flow_pixel_target(thin_sequence, 18.5, 18.0)
         if thin_foreground_target != (10.0, 4.0, 1):
             raise BenchmarkError("Thin foreground motion ground truth is incorrect")
         thin_background_target = analytic_flow_pixel_target(thin_sequence, 15.0, 20.0)
