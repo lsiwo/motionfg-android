@@ -98,6 +98,10 @@ final class EngineGlesOutputCaptureAdapter implements AutoCloseable {
         glGenFramebuffers(1, handles, 0);
         int framebufferError = glGetError();
         if (framebufferError != GL_NO_ERROR) {
+            // Surface context loss before attempting any GL cleanup on the dead context.
+            if (framebufferError == GlContext.GL_CONTEXT_LOST) {
+                GlContext.checkGlError(framebufferError, "output capture framebuffer allocation");
+            }
             if (handles[0] != 0 && !context.isContextLost()) {
                 glDeleteFramebuffers(1, handles, 0);
                 glGetError();
