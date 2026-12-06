@@ -87,19 +87,9 @@ final class EngineDeadlineScheduler {
                 consistencyEstimateNanos, reconstructionEstimateNanos,
                 fineEstimateNanos, holeFillEstimateNanos, presentationReserveNanos);
 
-        if (sourceTimestampNanos <= 0L || sourceTimestampNanos > nowNanos) {
-            decision.reason = Reason.INVALID_SOURCE_TIMESTAMP;
-            return decision;
-        }
-        if (presentationDeadlineNanos <= nowNanos) {
-            decision.reason = Reason.DEADLINE_EXPIRED;
-            return decision;
-        }
-        long sourceAge = nowNanos - sourceTimestampNanos;
-        if (sourceAge > maxSourceAgeNanos) {
-            decision.reason = Reason.SOURCE_TOO_OLD;
-            return decision;
-        }
+        decision.reason = timingReason(nowNanos, presentationDeadlineNanos,
+                sourceTimestampNanos, maxSourceAgeNanos);
+        if (decision.reason != Reason.READY) return decision;
 
         long available = presentationDeadlineNanos - nowNanos;
         long mandatory = saturatingAdd(bidirectionalFlowEstimateNanos,
@@ -142,6 +132,16 @@ final class EngineDeadlineScheduler {
         decision.workDeadlineNanos = 0L;
         decision.estimatedWorkNanos = 0L;
         decision.slackNanos = 0L;
+    }
+
+    static Reason timingReason(long nowNanos, long presentationDeadlineNanos,
+            long sourceTimestampNanos, long maxSourceAgeNanos) {
+        if (sourceTimestampNanos <= 0L || sourceTimestampNanos > nowNanos) {
+            return Reason.INVALID_SOURCE_TIMESTAMP;
+        }
+        if (presentationDeadlineNanos <= nowNanos) return Reason.DEADLINE_EXPIRED;
+        if (nowNanos - sourceTimestampNanos > maxSourceAgeNanos) return Reason.SOURCE_TOO_OLD;
+        return Reason.READY;
     }
 
     private static void validate(long nowNanos, long maxSourceAgeNanos,

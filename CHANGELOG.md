@@ -1,5 +1,10 @@
 # Motion FG changes
 
+## Unreleased
+
+- Restore the presentation framebuffer when experimental GLES generation falls back to a real capture.
+- Reject stale source pairs and expired presentation windows before legacy reconstruction, including after experimental fallback and legacy flow refresh. Apply the display deadline to live capture while preserving offline video export timing.
+
 ## 1.5.2 — Native engine quality envelope
 
 - Raise the Native processing profile to the maximum useful GLES 3.0 search envelope: five pyramid levels (was three), 64-pixel base displacement (was 48), 8/4 coarse/refinement search radii (was 4/2) and a 5x5 photometric patch (was 3x3).

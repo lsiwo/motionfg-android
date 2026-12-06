@@ -17,6 +17,17 @@ assert "prepareImage(colors[slot], egl.mode);" in output
 assert "A failed warp never poisons the session" in output
 assert "drawWarpSafely" in VIDEO and "handleWarpFailure(failure)" in VIDEO
 
+fallback = region("void outputSourceOnly(", "void output(")
+for bind in ("target(stage[0], w, h);", "bindDefaultFramebuffer(w, h);"):
+    assert fallback.index(bind) < fallback.index("prepareImage(colors[slot], egl.mode);")
+assert output.index("!generationWindowOpen(") < output.index("drawExperimentalSafely(")
+backend_fallback = output[output.index("if (engineResult == 0"):output.index("if (engineResult == 1)")]
+assert "outputSourceOnly(slot, w, h, staged);" in backend_fallback
+assert backend_fallback.index("!generationWindowOpen(") < backend_fallback.index("outputSourceOnly(")
+legacy_fallback = output[output.index("if (legacyEstimateSubmitted)"):]
+assert legacy_fallback.index("!generationWindowOpen(") < legacy_fallback.index("drawWarpSafely(")
+assert "outputSourceOnly(slot, w, h, staged);" in legacy_fallback
+
 query = region("private void drawProbeQuery(", "int pollProbe()")
 assert query.index("glBeginQuery(GL_ANY_SAMPLES_PASSED, query)") < query.index("try {")
 assert "try {\n            draw();\n        } finally {\n            glEndQuery(GL_ANY_SAMPLES_PASSED);\n        }" in query

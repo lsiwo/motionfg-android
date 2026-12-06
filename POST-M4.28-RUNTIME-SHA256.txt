@@ -8,7 +8,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 3e2040858210c1005b6935a50ff626b7abd6184d3199aaff9aa412282047419b  app/java/dev/lsiwo/motionfg/FramePacer.java
-747a7c038eec9258aa3c722c4b2c1c71d8fa78dbca751761b6ec1ab4b23785e9  app/java/dev/lsiwo/motionfg/GlVideo.java
+3e677d88cf14f8ab4a6a2b1c2dab08bbed52c200373e2d68bb4c2756e1e02d61  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
@@ -74,7 +74,7 @@ d87526aeb2852475f44380653bc7d81f04901f830fdfdfa813233354f114c7b2  app/java/dev/l
 df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
 
 # MotionFG Engine 1.4.0: deadline-based scheduling and optional-pass shedding.
-f0f50824a541c25a422a18d5d56dc266166e7fbbdfea8646e1741f4936362c23  app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
+78374b71880c552298250bf0455bbcd2728dc4a1e2e3f8b8eff2cfa2ac5db246  app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
 
 # MotionFG Engine 1.4.0: rolling non-disjoint per-pass GPU timing model.
 9dd90d8369ab58ce0d73097b9ab9f3c1b14266993c324bb51cf7f64691ad993b  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
