@@ -213,10 +213,12 @@ final class GlVideo implements AutoCloseable {
         return new GlProgram(assets, vertex, colorFunctions, fragment, textureState, programState, uniformCounters);
     }
 
-    boolean enableSpatialPresentation() {
+    boolean enableSpatialPresentation(int preset) {
         if (egl.mode != GlContext.SDR || deviceBudget.softwareRenderer) return false;
         try {
             spatialPresentation = program("spatial_reconstruct.frag");
+            spatialPresentation.use();
+            spatialPresentation.integer("preset", preset);
             return true;
         } catch (IOException | RuntimeException failure) {
             if (failure instanceof RuntimeException) rethrowIfContextLost((RuntimeException) failure);

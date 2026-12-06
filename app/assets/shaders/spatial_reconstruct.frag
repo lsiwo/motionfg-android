@@ -4,6 +4,7 @@ precision highp int;
 
 in vec2 uv;
 uniform highp sampler2D image;
+uniform int preset;
 out vec4 color;
 
 vec3 tap(ivec2 pixel, ivec2 last) {
@@ -37,21 +38,34 @@ void main() {
     const vec3 weights = vec3(0.299, 0.587, 0.114);
     float dx = dot(abs(a - b) + abs(c - d), weights);
     float dy = dot(abs(a - c) + abs(b - d), weights);
-    vec3 result;
+    if (preset == 0) {
+        vec2 eased = smoothstep(vec2(0.0), vec2(1.0), phase);
+        color = vec4(mix(mix(a, b, eased.x), mix(c, d, eased.x), eased.y), 1.0);
+        return;
+    }
     if (max(dx, dy) <= 1.0 / 255.0) {
-        result = mix(mix(a, b, phase.x), mix(c, d, phase.x), phase.y);
-    } else if (dx >= dy) {
+        color = vec4(mix(mix(a, b, phase.x), mix(c, d, phase.x), phase.y), 1.0);
+        return;
+    }
+
+    bool horizontal = dx >= dy;
+    vec3 alongX = vec3(0.0);
+    vec3 alongY = vec3(0.0);
+    if (horizontal || preset == 2) {
         vec3 upper = cubic(tap(base + ivec2(-1, 0), last), a, b,
                 tap(base + ivec2(2, 0), last), phase.x);
         vec3 lower = cubic(tap(base + ivec2(-1, 1), last), c, d,
                 tap(base + ivec2(2, 1), last), phase.x);
-        result = mix(upper, lower, phase.y);
-    } else {
+        alongX = mix(upper, lower, phase.y);
+    }
+    if (!horizontal || preset == 2) {
         vec3 left = cubic(tap(base + ivec2(0, -1), last), a, c,
                 tap(base + ivec2(0, 2), last), phase.y);
         vec3 right = cubic(tap(base + ivec2(1, -1), last), b, d,
                 tap(base + ivec2(1, 2), last), phase.y);
-        result = mix(left, right, phase.x);
+        alongY = mix(left, right, phase.x);
     }
+    vec3 result = preset == 2 ? mix(alongX, alongY, dy / (dx + dy))
+                             : (horizontal ? alongX : alongY);
     color = vec4(result, 1.0);
 }

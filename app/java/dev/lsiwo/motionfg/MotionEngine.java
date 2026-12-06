@@ -100,7 +100,7 @@ final class MotionEngine {
     private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
     private boolean reportFps, panelMetrics;
     private boolean sourceOnlyFallback;
-    private final boolean spatialRequested;
+    private final int spatialPreset;
     private boolean lowLatency, vsyncEnabled, stageFree, swapIntervalFree, displayQueued, stageDirty, inputResizing;
     private int captureRevision;
     private ColorSignal lastColor;
@@ -121,16 +121,16 @@ final class MotionEngine {
             Listener listener, PerformanceHintManager performanceHintManager,
             int memoryClassMb, boolean lowRamDevice) {
         this(assets, settings, demo, hdrSupported, listener, performanceHintManager,
-                memoryClassMb, lowRamDevice, false);
+                memoryClassMb, lowRamDevice, -1);
     }
 
     MotionEngine(AssetManager assets, RenderSettings settings, boolean demo, boolean hdrSupported,
             Listener listener, PerformanceHintManager performanceHintManager,
-            int memoryClassMb, boolean lowRamDevice, boolean spatialRequested) {
+            int memoryClassMb, boolean lowRamDevice, int spatialPreset) {
         this.assets = assets;
         this.memoryClassMb = Math.max(0, memoryClassMb);
         this.lowRamDevice = lowRamDevice;
-        this.spatialRequested = spatialRequested;
+        this.spatialPreset = spatialPreset;
         this.deviceBudget = DeviceRenderBudget.detect(this.memoryClassMb, this.lowRamDevice,
                 Runtime.getRuntime().availableProcessors(), 0, null);
         this.slotCount = this.deviceBudget.frameSlots(settings.profile);
@@ -1034,7 +1034,7 @@ final class MotionEngine {
     }
 
     private void configureSpatialPresentation() {
-        if (spatialRequested && !gpu.enableSpatialPresentation() && listener != null) {
+        if (spatialPreset >= 0 && !gpu.enableSpatialPresentation(spatialPreset) && listener != null) {
             listener.degraded(AppText.get(R.string.spatial_unavailable));
         }
     }

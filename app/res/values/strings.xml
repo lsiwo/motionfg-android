@@ -233,4 +233,6 @@
     <string name="spatial_reconstruction_note">SDR only. Use Performance for a smaller capture. Runs when the GPU budget allows and applies next session.</string>
     <string name="spatial_unavailable">Spatial upscaling is unavailable for this session. Using linear output.</string>
     <string name="neural_technologies_unavailable">Neural reconstruction and ray denoising are unavailable in this build.</string>
+    <string name="spatial_preset">Upscaling preset</string>
+    <string name="spatial_balanced">Balanced</string>
 </resources>

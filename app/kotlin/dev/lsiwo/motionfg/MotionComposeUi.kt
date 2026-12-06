@@ -447,6 +447,16 @@ internal fun MainScreen(
                     stringResource(R.string.spatial_reconstruction_note),
                     state.spatialRequested
                 ) { onBooleanSetting(CaptureService.SPATIAL_RECONSTRUCTION, it) }
+                if (state.spatialRequested) {
+                    ChoiceRow(
+                        stringResource(R.string.spatial_preset),
+                        listOf(stringResource(R.string.quality), stringResource(R.string.spatial_balanced),
+                            stringResource(R.string.performance)),
+                        listOf(CaptureService.SPATIAL_QUALITY, CaptureService.SPATIAL_BALANCED,
+                            CaptureService.SPATIAL_PERFORMANCE),
+                        state.spatialPreset
+                    ) { onIntSetting(CaptureService.SPATIAL_PRESET, it) }
+                }
                 Description(stringResource(R.string.neural_technologies_unavailable))
             }
         }

@@ -40,6 +40,7 @@ internal data class MainScreenState(
     val canvasHeight: Int = 0,
     val generationMode: Int = GENERATION_ADAPTIVE,
     val spatialRequested: Boolean = false,
+    val spatialPreset: Int = CaptureService.SPATIAL_BALANCED,
     val lowLatency: Boolean = true,
     val vsync: Boolean = false,
     val experimentalEngine: Boolean = false,
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
                         CaptureService.SPATIAL_RECONSTRUCTION,
                         prefs.getBoolean(CaptureService.SPATIAL_RECONSTRUCTION, false)
                     )
+                session.putExtra(CaptureService.SPATIAL_PRESET, readSpatialPreset())
                 startForegroundService(RenderSettings.read(prefs).put(session))
                 moveTaskToBack(true)
             } catch (error: RuntimeException) {
@@ -201,6 +203,7 @@ class MainActivity : ComponentActivity() {
                 else -> GENERATION_OFF
             },
             spatialRequested = prefs.getBoolean(CaptureService.SPATIAL_RECONSTRUCTION, false),
+            spatialPreset = readSpatialPreset(),
             lowLatency = settings.lowLatency,
             vsync = settings.vsync,
             experimentalEngine = settings.experimentalEngine,
@@ -238,12 +241,16 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun readSpatialPreset(): Int =
+        prefs.getInt(CaptureService.SPATIAL_PRESET, CaptureService.SPATIAL_BALANCED)
+            .coerceIn(CaptureService.SPATIAL_PERFORMANCE, CaptureService.SPATIAL_QUALITY)
+
     private fun saveIntSetting(key: String, value: Int) {
         prefs.edit().putInt(key, value).apply()
         // Appearance is UI-only: changing a theme must never restart or reconfigure
         // the live capture/renderer pipeline.
         if (key == "theme_mode") MotionOverlay.getActive()?.refreshTheme()
-        else notifyRunningService()
+        else if (key != CaptureService.SPATIAL_PRESET) notifyRunningService()
         refreshUi()
     }
 

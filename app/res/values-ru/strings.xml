@@ -233,4 +233,6 @@
     <string name="spatial_reconstruction_note">Только SDR. Для захвата меньшего размера выберите Performance. Учитывает бюджет GPU и применяется со следующего сеанса.</string>
     <string name="spatial_unavailable">Пространственное масштабирование недоступно в этом сеансе. Включена линейная выборка.</string>
     <string name="neural_technologies_unavailable">Нейросетевая реконструкция и подавление шума трассировки в этой сборке недоступны.</string>
+    <string name="spatial_preset">Пресет масштабирования</string>
+    <string name="spatial_balanced">Баланс</string>
 </resources>
