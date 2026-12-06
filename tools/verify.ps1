@@ -272,6 +272,7 @@ try {
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_temporal_sr.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_fg.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_fg_repair.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_joint_mfg.py', '--self-test'))
     foreach ($test in $PythonTests) {
         Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @(Join-Path 'tests' $test))
     }

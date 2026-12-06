@@ -234,6 +234,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Compare joint MFG trajectories (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_joint_mfg.py --model out/motionfg-fg-repair-v1/model.json --out out/motionfg-joint-mfg-v1
+
+      - name: Upload joint MFG sequence comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-joint-MFG-v1
+          path: out/motionfg-joint-mfg-v1
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Generate CPU golden-frame comparison reports (research branches)
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         run: |
