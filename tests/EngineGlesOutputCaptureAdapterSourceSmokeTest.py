@@ -4,7 +4,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app/java/dev/lsiwo/motionfg"
-adapter = (APP / "EngineGlesOutputCaptureAdapter.java").read_text(encoding="utf-8")
+TEST_APP = ROOT / "app/src/test/java/dev/lsiwo/motionfg"
+adapter_path = TEST_APP / "EngineGlesOutputCaptureAdapter.java"
+if not adapter_path.is_file():
+    raise SystemExit("GLES output capture adapter must stay in the local test source set")
+if (APP / "EngineGlesOutputCaptureAdapter.java").exists():
+    raise SystemExit("GLES output capture adapter must not be packaged in the production APK")
+adapter = adapter_path.read_text(encoding="utf-8")
 gl_video = (APP / "GlVideo.java").read_text(encoding="utf-8")
 motion_engine = (APP / "MotionEngine.java").read_text(encoding="utf-8")
 verify_sh = (ROOT / "verify.sh").read_text(encoding="utf-8")
