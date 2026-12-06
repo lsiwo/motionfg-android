@@ -27,7 +27,7 @@ required = (
     "glReadPixels(0, 0, width, height, GL_RGBA, format.type, 0)",
     "glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)",
     "glClientWaitSync(slot.fence, 0, 0L)",
-    "glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, byteCount, GL_MAP_READ_BIT)",
+    "glMapBufferRange(",\n    "GL_PIXEL_PACK_BUFFER, 0, byteCount, GL_MAP_READ_BIT",
     "glUnmapBuffer(GL_PIXEL_PACK_BUFFER)",
     "GlContext.ensureCurrent(context",
     "void abandonContext()",
