@@ -1,5 +1,12 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v1.1
+
+- Added a controlled offline tile-flow sampling ablation: bilinear baseline, confidence/matching-cost weighting, local motion-consistency rejection, and nearest-valid-region selection.
+- Candidate selection uses only tile vectors, confidence and matching costs; analytic pixel motion/validity masks are reserved for scoring to avoid ground-truth leakage.
+- Reports EPE separately for all valid pixels, motion boundaries, validity/disocclusion boundaries and region interiors, plus genuine-source fallback rate. Thresholds are explicitly experimental.
+- Added self-test coverage for all four methods and all three pixel categories. This remains a synthetic host-side experiment, not evidence of perceptual ghosting, latency or device performance.
+
 ## 2026-12-06 — v1.0
 
 - Split bilinear-flow error samples into true motion-region boundaries, validity/disocclusion boundaries, and region interiors. Invalid-neighbor edges are no longer conflated with independently moving object boundaries.
