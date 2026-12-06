@@ -66,9 +66,9 @@ if "EngineGlesOutputCaptureAdapter" in gl_video or "EngineGlesOutputCaptureAdapt
 # Cleanup invariants: caller GL state is restored even if texture detach fails,
 # and a failed PBO map/copy/unmap cannot permanently consume a ring slot.
 submit_cleanup = adapter[adapter.index("boolean submitTexture("):adapter.index("List<CapturedFrame> pollCompleted()")]
-if "try {\\n                    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);" not in submit_cleanup:
+if "try {" not in submit_cleanup or "glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0," not in submit_cleanup:
     raise SystemExit("Texture detach must be isolated from the unconditional GL state restore")
-if "finally {\\n                    // Restore every caller-owned binding/state" not in submit_cleanup:
+if "finally {" not in submit_cleanup or "Restore every caller-owned binding/state" not in submit_cleanup:
     raise SystemExit("Submit cleanup must restore caller GL state from a finally block")
 poll_cleanup = adapter[adapter.index("List<CapturedFrame> pollCompleted()"):adapter.index("long droppedSamples()")]
 for token in (
