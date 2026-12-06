@@ -666,6 +666,41 @@ if profile_capture.is_file():
     if "settings put" in capture_source or "setprop" in capture_source:
         fail("ADB profile capture utility must not change device settings or properties")
 
+
+# Research-branch golden-frame benchmark must remain runnable and discoverable.
+
+benchmark_tool = ROOT / "tools/motionfg_benchmark.py"
+benchmark_smoke = ROOT / "tests/MotionFGBenchmarkHarnessSmokeTest.py"
+benchmark_spec = ROOT / "docs/research/BENCHMARK_HARNESS_SPEC.ru.md"
+
+# The golden-frame benchmark must exercise the repository's existing CPU reference,
+# not only nearest-frame and pixel-blend controls.
+benchmark_cpu_adapter = ROOT / "tools/MotionFGBenchmarkCpuReference.java"
+if not benchmark_cpu_adapter.is_file():
+    fail("Missing MotionFGBenchmarkCpuReference.java CPU candidate adapter")
+if benchmark_tool.is_file():
+    benchmark_source = benchmark_tool.read_text(encoding="utf-8")
+    if "def render_cpu_reference(" not in benchmark_source or 'commands.add_parser("cpu-reference"' not in benchmark_source:
+        fail("Golden-frame benchmark does not expose the MotionFG CPU reference candidate path")
+if benchmark_cpu_adapter.is_file():
+    adapter_source = benchmark_cpu_adapter.read_text(encoding="utf-8")
+    for required_token in ("ReferenceMotionSolver.solve(", "EngineFlowConsistency.evaluate(",
+                           "EngineBidirectionalReconstruction.reconstruct(", "resolveSafe(",
+                           "hasGlobalPhotometricShift(", "normalizeMeanStd(", "auto-mean-std", "auto-mean-gain", "private static byte[][] normalizePairMean(", "flow-diagnostics.json", "forward_mean_epe_px", "consistency_rejection_ratio", "parseOptionalFloat"):
+        if required_token not in adapter_source:
+            fail(f"CPU benchmark adapter is missing required MotionFG reference stage or offline experiment hook: {required_token}")
+
+for required_path in (benchmark_tool, benchmark_smoke, benchmark_spec):
+    if not required_path.is_file():
+        fail(f"Missing research benchmark asset: {required_path.relative_to(ROOT)}")
+if benchmark_tool.is_file():
+    benchmark_source = benchmark_tool.read_text(encoding="utf-8")
+    for required_token in ("def generate_dataset(", "def load_and_verify_dataset(",
+                           "def image_metrics(", "def edge_mae(", "def evaluate_dataset(",
+                           "def self_test(", "sha256_file", "scene_cut", "occlusion_foreground", "flash_with_motion"):
+        if required_token not in benchmark_source:
+            fail(f"Golden-frame benchmark is missing required capability: {required_token}")
+
 if errors:
     for error in errors:
         print("FAIL:", error)

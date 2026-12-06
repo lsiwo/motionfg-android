@@ -163,6 +163,7 @@ try {
     }
 
     $PythonTests = @(
+        'MotionFGBenchmarkHarnessSmokeTest.py',
         'PhotometricMetricSmokeTest.py',
         'InterpolationColorSmokeTest.py',
         'FlowRangeSmokeTest.py',
@@ -257,7 +258,8 @@ try {
         'BuildParityCompilerTargetSmokeTest.py',
         'AndroidJdkImageSmokeTest.py',
         'AndroidPlatformResolutionSmokeTest.py',
-        'BuildParityClassRootSmokeTest.py'
+        'BuildParityClassRootSmokeTest.py',
+        'EngineGlesOutputCaptureAdapterSourceSmokeTest.py'
     )
     foreach ($test in $PythonTests) {
         Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @(Join-Path 'tests' $test))

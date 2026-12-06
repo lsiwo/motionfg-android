@@ -73,6 +73,95 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+      - name: Generate CPU golden-frame comparison reports (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          OUT="out/motionfg-benchmark-v0.9"
+          python3 tools/motionfg_benchmark.py generate --out "$OUT/dataset" --width 96 --height 64
+          python3 tools/motionfg_benchmark.py verify --dataset "$OUT/dataset"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-reference" --photometric-mode none
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-reference" --out "$OUT/cpu-reference-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-photometric" --photometric-mode auto-mean-std
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-photometric" --out "$OUT/cpu-photometric-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-photometric-gain" --photometric-mode auto-mean-gain
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-photometric-gain" --out "$OUT/cpu-photometric-gain-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-wide-patch" --photometric-mode none --tile-size 8 --patch-radius 5 --max-displacement 32
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-wide-patch" --out "$OUT/cpu-wide-patch-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-wide-search" --photometric-mode none --tile-size 8 --patch-radius 3 --max-displacement 48
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-wide-search" --out "$OUT/cpu-wide-search-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-coarse-grid" --photometric-mode none --tile-size 16 --patch-radius 4 --max-displacement 48
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-coarse-grid" --out "$OUT/cpu-coarse-grid-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-patch-r4" --photometric-mode none --tile-size 8 --patch-radius 4 --max-displacement 32
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-patch-r4" --out "$OUT/cpu-patch-r4-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-patch-r6" --photometric-mode none --tile-size 8 --patch-radius 6 --max-displacement 32
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-patch-r6" --out "$OUT/cpu-patch-r6-report.json"
+          python3 tools/motionfg_benchmark.py baseline --dataset "$OUT/dataset" --out "$OUT/nearest" --mode nearest
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/nearest" --out "$OUT/nearest-report.json"
+          python3 tools/motionfg_benchmark.py baseline --dataset "$OUT/dataset" --out "$OUT/blend" --mode blend
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/blend" --out "$OUT/blend-report.json"
+          python3 tools/motionfg_benchmark.py generate --out "$OUT/repeat-dataset" --width 96 --height 64
+          cmp "$OUT/dataset/manifest.json" "$OUT/repeat-dataset/manifest.json"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("out/motionfg-benchmark-v0.9")
+          for name in ("cpu-reference", "cpu-photometric", "cpu-photometric-gain", "cpu-wide-patch", "cpu-wide-search", "cpu-coarse-grid", "cpu-patch-r4", "cpu-patch-r6", "nearest", "blend"):
+              report = json.loads((root / (name + "-report.json")).read_text(encoding="utf-8"))
+              aggregate = report["aggregate"]
+              print(
+                  "BENCHMARK", name,
+                  "count=" + str(aggregate["image_count"]),
+                  "MAE=" + str(aggregate["mae_mean"]),
+                  "RMSE=" + str(aggregate["rmse_mean"]),
+                  "PSNR_dB=" + str(aggregate["psnr_db_mean"]),
+                  "SSIM_global=" + str(aggregate["ssim_global_mean"]),
+                  "edge_MAE=" + str(aggregate["edge_mae_mean"]),
+              )
+              metadata = report.get("candidate_metadata") or {}
+              diagnostics = metadata.get("flow_diagnostics") or []
+              moving_flash = next((item for item in diagnostics if item["sequence_id"] == "flash_with_motion"), None)
+              if moving_flash:
+                  print(
+                      "FLOW_DIAG", name,
+                      "mean_dx=" + str(moving_flash["forward_mean_dx"]),
+                      "mean_dy=" + str(moving_flash["forward_mean_dy"]),
+                      "mean_EPE_px=" + str(moving_flash["forward_mean_epe_px"]),
+                      "confidence=" + str(moving_flash["forward_mean_confidence"]),
+                      "consistency_reject_ratio=" + str(moving_flash["consistency_rejection_ratio"]),
+                  )
+          print("BENCHMARK deterministic_manifest=verified")
+          PY
+
+      - name: Upload CPU golden-frame comparison reports
+        if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-golden-benchmark-v0.9
+          path: |
+            out/motionfg-benchmark-v0.9/dataset/manifest.json
+            out/motionfg-benchmark-v0.9/cpu-reference-report.json
+            out/motionfg-benchmark-v0.9/cpu-reference/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-photometric-report.json
+            out/motionfg-benchmark-v0.9/cpu-photometric/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-photometric-gain-report.json
+            out/motionfg-benchmark-v0.9/cpu-photometric-gain/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-wide-patch-report.json
+            out/motionfg-benchmark-v0.9/cpu-wide-patch/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-wide-search-report.json
+            out/motionfg-benchmark-v0.9/cpu-wide-search/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-coarse-grid-report.json
+            out/motionfg-benchmark-v0.9/cpu-coarse-grid/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-patch-r4-report.json
+            out/motionfg-benchmark-v0.9/cpu-patch-r4/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-patch-r6-report.json
+            out/motionfg-benchmark-v0.9/cpu-patch-r6/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/nearest-report.json
+            out/motionfg-benchmark-v0.9/blend-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
   verify-windows:
     runs-on: windows-latest
     timeout-minutes: 40

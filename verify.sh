@@ -107,6 +107,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.GlProgramStateSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.GlUniformStateSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.GlTextureAllocationLifecycleSmokeTest
 python3 "$project/tests/PhotometricMetricSmokeTest.py"
+python3 "$project/tests/MotionFGBenchmarkHarnessSmokeTest.py"
 python3 "$project/tests/InterpolationColorSmokeTest.py"
 python3 "$project/tests/FlowRangeSmokeTest.py"
 python3 "$project/tests/ArtifactGuardSmokeTest.py"
@@ -200,3 +201,4 @@ python3 "$project/tests/BuildParityCompilerTargetSmokeTest.py"
 python3 "$project/tests/AndroidJdkImageSmokeTest.py"
 python3 "$project/tests/AndroidPlatformResolutionSmokeTest.py"
 python3 "$project/tests/BuildParityClassRootSmokeTest.py"
+python3 "$project/tests/EngineGlesOutputCaptureAdapterSourceSmokeTest.py"

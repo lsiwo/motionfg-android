@@ -1,0 +1,127 @@
+# MotionFG Implementation Roadmap после baseline audit
+
+Версия: 0.9  
+Дата: 6 декабря 2026 года  
+Working branch: research/dlss-reverse-engineering-2026-12-06
+
+## Gate 0 — Baseline and repository intake
+
+**Статус: выполнено по доступным GitHub/CI данным.**
+
+- HEAD main: 55c41be7daaffa5baf07e0e71d52a9f7f7a38fe4.
+- Версия проекта: 1.5.2, versionCode 52.
+- Release v1.5.2 опубликован 5 декабря 2026 года.
+- Runtime: Android 14/API 34+, GLES 3.0, MediaProjection / VirtualDisplay / SurfaceTexture.
+- Архитектура, portability, build docs, baseline, release status, key source modules, relevant shaders and test inventory inspected.
+- Successful workflow 47519994594 on the same head: Linux and Windows verification jobs passed, debug APK uploaded, release job passed.
+- Later workflow 47561826374 is cancelled; not counted as failed test.
+- No device or RTX black-box measurement was available in this work session.
+
+**Обнаруженное расхождение:** RELEASE_STATUS.ru.md описывал 1.5.1 как current, хотя HEAD/README/BUILDING и GitHub Release показывают 1.5.2. Оно исправляется документальным изменением в этой research branch.
+
+## Gate 0A — DLSS reverse engineering
+
+**Статус: частично выполнен; gate не закрыт.**
+
+Завершено:
+- публичные контракты SR/DLAA/FG/MFG/Reflex и публичное описание DLSS 5 просмотрены;
+- dossier v0.2, I/O matrix v0.2, behavior atlas и independent design подготовлены;
+- обязательный knowledge pack docs/research/dlss/ создан: 15 файлов по К1.6; learning-check questions and expected answers добавлены по К1.7;
+- разделены MediaProjection и будущий renderer SDK/plugin path;
+- установлено отсутствие эквивалентных game buffers в текущем capture path.
+
+Остаётся:
+- controlled black-box A/B на законно доступной RTX-системе;
+- diff contract changes between pinned Streamline v2.14.16 and previous SDK tag; exact commit, all four guide versions, key header blob IDs and source/binary license boundary are now recorded;
+- automated scoring learning checks и независимая проверка ответов;
+- Android/GLES candidate capture adapter и воспроизводимый экспорт intermediate frames;
+- утверждение thresholds после baseline measurements;
+- уточнение version-specific vector conventions and resource lifecycle.
+
+**Запрет:** пока gate не закрыт, не делать mass algorithm rewrite и не объявлять DLSS-equivalent качество.
+
+## Этап 1 — Golden-frame harness
+
+**Статус: v0.8 CPU-slice and parameter sweep passed Linux/Windows CI run 47582511782; полный Gate 1 ещё открыт.**
+
+Реализовано:
+- `tools/motionfg_benchmark.py` с командами generate / verify / baseline / cpu-reference / evaluate / self-test;
+- CI report artifact с aggregate/per-scene JSON и manifest hash; итог CPU reference внесён в `BENCHMARK_RESULTS_2026-12-06.ru.md`;
+- отдельный experimental candidate `auto-mean-std`, нормализующий global luminance shift только на flow inputs; mean/std и gain-only experiment modes остаются offline-only; default production candidate остаётся без normalization;
+- 16 grayscale synthetic scenes, 42 phased reference images, timestamps and ground-truth parameters; per-sequence flow diagnostics expose forward vectors, confidence, matching cost, consistency rejection and known-translation EPE for controlled scenes;
+- SHA-256/path/dimension validation, MAE/RMSE/PSNR/global SSIM approximation/edge MAE plus CPU flow diagnostics (mean dx/dy, confidence, match cost, consistency rejection, EPE);
+- nearest/blend controls, JSON report и подключённый CPU reference candidate на базе существующих `ReferenceMotionSolver` / `EngineFlowConsistency` / `EngineBidirectionalReconstruction`;
+- self-test включён в Linux/Windows verification; run 47580459014 прошёл обе платформы для v0.6; v0.7 flow-diagnostic/EPE sidecar passed Linux and Windows CI run 47581232593; it emits known-translation EPE, confidence and consistency rejection diagnostics.
+
+Остаётся:
+- [source adapter added; CI pending] подключить test-only GLES RGBA8 PBO adapter к отдельному renderer test hook/export harness без изменения production output path;
+- [implemented in research source; latest CI pending] per-pixel analytic flow targets/validity masks for affine and layered scenes; homogeneous-tile EPE and explicit ambiguous/occluded counts;
+- parameter sweep v0.8 result: larger patch improves aggregate/selected HUD+variable-interval scenes but regresses integer translation; wide search and coarse grid regress aggregate/EPE. Keep all profiles experimental and do not enable a global change;
+- v0.9 isolates patch radius 4 and 6 with tile size 8 and displacement bound 32 against existing radii 3/5;
+- добавить color/HDR, temporal warping and cadence metrics;
+- добавить timing sidecar (GPU/CPU stages, queue wait, capture-to-present p50/p95/p99) и физический capture adapter.
+
+Gate: идентичный dataset и hashes при повторном запуске; минимум один MotionFG CPU/GLES candidate реально оценивается на тех же inputs; метрики временной стабильности и производительности отдельно от image metrics. CPU reference оценивается; standalone GLES output capture adapter source exists but test-hook/export wiring, physical Adreno/Mali capture and temporal/performance metrics remain open. Pixel-mask and adapter changes await CI.
+
+## Этап 2 — Укрепление GLES pipeline
+
+- Инструментировать stage timings и source age.
+- Подтвердить bounded queue and latest-frame behaviour.
+- Проверить reset на context generation, resize, timestamp discontinuity и scene cut.
+- Расширить edge/occlusion/HUD synthetic regressions.
+- Менять shaders только небольшими измеряемыми изменениями.
+
+Gate: regression suite пройдена; прирост не основан на субъективном screenshot.
+
+## Этап 3 — ML adapter experiment
+
+- Добавить MotionEstimator interface, не заменяя GLES.
+- Выбрать одну кандидатную модель только после сравнения input contract и license.
+- Замерить preprocess + inference + postprocess + synchronization + memory.
+- Проверить CPU/XNNPACK и ровно один аппаратный delegate на реальном устройстве.
+- Автоматический fallback на GLES при ошибке, нехватке памяти или deadline miss.
+
+Gate: доказана end-to-end польза, а не только скорость inference kernel.
+
+## Этап 4 — 2× / 3× / 4×
+
+- Стабилизировать одну phase для 2×.
+- Проверить deadline и freshness для каждой phase.
+- Затем тестировать 3× и 4×, с automatic reduction.
+- Отдельно учитывать output/display cadence и latency growth.
+
+Gate: каждый множитель измерен на физических устройствах, fallback не теряет реальный кадр.
+
+## Этап 5 — Spatial / temporal reconstruction
+
+- Сначала quality-tested spatial pass.
+- Затем temporal history с reprojection validity, reset и disocclusion.
+- Не называть sharpening Super Resolution.
+- Не заявлять reduction of original game render cost при post-capture path.
+
+Gate: golden-scene quality and sustained-device test.
+
+## Этап 6 — Vulkan POC
+
+- AHardwareBuffer/ImageReader acquisition and import;
+- EGL/GLES vs Vulkan resource lifetime, fence sync and compositor path;
+- validation layers and native lifecycle;
+- matched end-to-end benchmark on Adreno and Mali.
+
+Gate: measurable end-to-end benefit; GLES fallback retained.
+
+## Этап 7 — Release candidate
+
+- all automated suites, lint, signed build and signer continuity;
+- at least two GPU families and Android 14+;
+- 30-minute sustained test;
+- latency/quality/thermal/memory reports;
+- rollback plan and release notes;
+- owner approval before tag/release.
+
+## Правила branch/release
+
+- Все исследования и изменения идут отдельными commits в research branch.
+- Не push в main, не меняется tag, не публикуется release.
+- PR должен быть draft до завершения review/tests.
+- Каждая следующая работа начинается с конкретного gate и списка проверок.
