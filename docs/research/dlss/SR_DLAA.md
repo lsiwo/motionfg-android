@@ -44,3 +44,8 @@ The quality-first temporal experiment uses explicitly supplied subpixel registra
 ## Native temporal AA reference v1 (quality-first)
 
 Independent native-resolution 1x temporal AA reference; no upscale/sharpen pass. Known integer background camera reprojection excluding subpixel jitter, bounded history, current-neighborhood history clipping and local discontinuity checks. Synthetic subpixel point samples compared with independently integrated 8x8 pixel-area references. Separate moving-layer case lacks per-object vectors on purpose; no analytic visibility mask supplied to solver. Reports temporal derivative error, edge error and revealed-region MAE, in addition to full-image metrics. See [TEMPORAL_AA_REFERENCE.md](../TEMPORAL_AA_REFERENCE.md). This is a controlled input-contract experiment, not NVIDIA DLAA, not evidence that MediaProjection exposes jitter, and not a production feature.
+
+
+## RGB linear-light spatial warp (quality-first)
+
+CONFIRMED from MotionFG source: GlVideo captured-color storage is ordinary GL_RGBA8 (SDR) or GL_RGB10_A2 (HDR), with GL_LINEAR sampling. The existing engine reconstruction decoded RGB only after hardware interpolation, so even though final source fusion was transfer-correct, intra-source fractional sampling was not. Independent change decodes all four contributing texels to linear-light sRGB or PQ/Rec.2020 working values before mixing and re-encodes the result. Integer-coordinate and constant-color paths preserve source code values. This is a color-domain correction in the existing GLES FG path, not proof of DLSS equivalence or an SR/AA RGB runtime integration. See [RGB_WARP_REFERENCE.md](../RGB_WARP_REFERENCE.md).

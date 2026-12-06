@@ -28,7 +28,12 @@ for token in (
     "sampleFrame(frameA, pixel)",
     "sampleFrame(frameB, pixel)",
     "(pixel - vec2(0.5 * safeTile)) / safeTile",
-    "texture(source, uv).rgb",
+    "vec2 bounded = clamp(pixel, vec2(0.0), vec2(bounds - ivec2(1)));",
+    "if (f.x == 0.0 && f.y == 0.0) return encoded00;",
+    "mix(workingColor(encoded00), workingColor(encoded10), f.x)",
+    "mix(workingColor(encoded01), workingColor(encoded11), f.x)",
+    "vec3 linear = mix(top, bottom, f.y);",
+    "return hdr == 0 ? fromLinearSrgb(linear) : pqEncode(linear);",
 ):
     if token not in SHADER:
         raise SystemExit(f"FAIL: reconstruction shader missing: {token}")
@@ -174,3 +179,69 @@ assert confidence_gate(0.8,0.8,0.25,agreement)==(0.8,0.0)
 assert confidence_gate(0.8,0.8,0.75,agreement)==(0.0,0.8)
 assert confidence_gate(0.8,0.8,0.5,1.0)==(0.8,0.8)
 print("Engine reconstruction quality tests passed: edge-aware flow and linear-light color conflict gating.")
+
+
+# MotionFG 2.0: spatial warp taps must be decoded before interpolation.
+# Host numerical contract, not execution of GLSL or a device quality claim.
+import itertools
+import json
+import math
+
+sample_shader = SHADER.split("vec3 sampleFrame(", 1)[1].split("bool insideImage(", 1)[0]
+assert "texture(source," not in sample_shader
+assert sample_shader.count("texelFetch(source,") == 4
+assert "all(equal(encoded00, encoded10))" in sample_shader
+
+def sample_rgb(image, w, h, x, y, hdr, linear):
+    x,y=local_clamp(x,0,w-1),local_clamp(y,0,h-1)
+    ix,iy=math.floor(x),math.floor(y)
+    jx,jy=min(ix+1,w-1),min(iy+1,h-1)
+    fx,fy=x-ix,y-iy
+    taps=(image[iy*w+ix],image[iy*w+jx],image[jy*w+ix],image[jy*w+jx])
+    if (fx==0 and fy==0) or all(t==taps[0] for t in taps):
+        return taps[0]
+    weights=((1-fx)*(1-fy),fx*(1-fy),(1-fx)*fy,fx*fy)
+    decode,encode=(pq_linear,pq_encode) if hdr else (srgb_to_linear,linear_to_srgb)
+    if linear:
+        return tuple(encode(sum(a*decode(t[c]) for a,t in zip(weights,taps))) for c in range(3))
+    return tuple(sum(a*t[c] for a,t in zip(weights,taps)) for c in range(3))
+
+for hdr in (False,True):
+    decode,encode=(pq_linear,pq_encode) if hdr else (srgb_to_linear,linear_to_srgb)
+    for code in (0.0,0.01,0.25,0.5,0.75,1.0):
+        assert abs(decode(encode(code))-code)<1e-7
+    black=(0.,0.,0.)
+    white=(1.,1.,1.)
+    diagonal=(black,white,white,black)
+    center=sample_rgb(diagonal,2,2,.5,.5,hdr,True)
+    assert all(abs(decode(v)-.5)<1e-7 for v in center)
+    assert sample_rgb(diagonal,2,2,0,0,hdr,True)==black
+    assert sample_rgb(diagonal,2,2,10,-10,hdr,True)==white
+    constant=(.25,.51,.73)
+    assert sample_rgb((constant,)*4,2,2,.27,.68,hdr,True)==constant
+    assert sample_rgb((constant,),1,1,-1,2,hdr,True)==constant
+    # Ground truth is a defined convex combination in physical linear light.
+    # No claim about unknown true scene radiance between actual game pixels.
+    levels=(0.002,0.018,0.08,.25,1.0) if not hdr else (0.00001,.001,.0203,.1,.4)
+    fixtures=(
+        (black,white,white,black),
+        ((1.,0.,0.),(0.,1.,0.),(0.,0.,1.),(1.,1.,1.)),
+        tuple(tuple(encode(levels[(i+c)%len(levels)]) for c in range(3)) for i in range(4)),
+        ((.03,.21,.6),(.6,.11,.08),(.1,.8,.41),(.45,.32,.71)),
+    )
+    old_errors,new_errors=[],[]
+    for image in fixtures:
+        for fx,fy in itertools.product((.125,.25,.5,.75,.875),repeat=2):
+            weights=((1-fx)*(1-fy),fx*(1-fy),(1-fx)*fy,fx*fy)
+            target=tuple(sum(a*decode(t[c]) for a,t in zip(weights,image)) for c in range(3))
+            old=sample_rgb(image,2,2,fx,fy,hdr,False)
+            new=sample_rgb(image,2,2,fx,fy,hdr,True)
+            old_errors.extend(abs(decode(v)-t) for v,t in zip(old,target))
+            new_errors.extend(abs(decode(v)-t) for v,t in zip(new,target))
+    old_mae=sum(old_errors)/len(old_errors)
+    new_mae=sum(new_errors)/len(new_errors)
+    assert old_mae>0.001 and new_mae<1e-7,(hdr,old_mae,new_mae)
+    print("RGB_WARP_CONTRACT",json.dumps({"transfer":"PQ" if hdr else "sRGB",
+        "positions":100,"channel_count":len(old_errors),"old_linear_mae":old_mae,
+        "new_linear_mae":new_mae,"black_white_midpoint_encoded":center[0]},sort_keys=True))
+print("MotionFG 2.0 RGB warp numerical contract passed: linear-light SDR/PQ, boundaries, exact samples and constant colors.")
