@@ -1,5 +1,11 @@
 # DLSS Knowledge Pack Changelog
 
+## 2026-12-06 — v0.6
+
+- Extended the deterministic golden-frame evaluator with adjacent-phase temporal-delta MAE/RMSE and candidate/reference temporal-activity ratio.
+- Added per-sequence and per-scene temporal reports; a synthetic single-frame flicker injection verifies that the temporal metric detects cadence-localized image instability.
+- Temporal metrics are offline synthetic-image diagnostics only. They do not measure device presentation cadence, input latency, GPU time or physical-display behavior; those remain end-of-project device tests.
+
 ## 2026-12-06 — v0.5
 
 - Moved the GLES output adapter from the app main source set to app/src/test/java so it is compiled for local tests but excluded from the production APK.
