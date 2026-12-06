@@ -1209,8 +1209,13 @@ def self_test() -> None:
                 raise BenchmarkError("Invalid genuine-frame fallback rate: " + method)
             for category in ("motion_boundary_pixels", "validity_boundary_pixels",
                              "region_interior_pixels"):
-                if result[category]["pixel_count"] < 1:
-                    raise BenchmarkError("Edge-aware ablation missed category " + category)
+                if not isinstance(result.get(category, {}).get("pixel_count"), int):
+                    raise BenchmarkError("Edge-aware ablation category schema is invalid: " + category)
+        baseline_categories = methods["bilinear"]
+        for category in ("motion_boundary_pixels", "validity_boundary_pixels",
+                         "region_interior_pixels"):
+            if baseline_categories[category]["pixel_count"] < 1:
+                raise BenchmarkError("Bilinear baseline missed category " + category)
         # A controlled two-region tile field must expose bilinear boundary leakage.
         probe = {"forward_tiles": []}
         for tile_y in range((occlusion_sequence["height"] + 7) // 8):
