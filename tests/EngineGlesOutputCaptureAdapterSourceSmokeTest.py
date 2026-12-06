@@ -40,6 +40,15 @@ required = (
     "releaseSlot(slot);",
     "output capture fence polling",
 )
+failure_cleanup = (
+    "int pollError = glGetError();",
+    "releaseSlot(slot);",
+    "GlContext.checkGlError(pollError, \"output capture fence polling\");",
+)
+positions = [adapter.find(token) for token in failure_cleanup]
+if any(position < 0 for position in positions) or positions != sorted(positions):
+    raise SystemExit("Failed fence polling must release its PBO slot before surfacing the GL error")
+
 for token in required:
     if token not in adapter:
         raise SystemExit(f"GLES output capture adapter is missing required async/lifecycle contract: {token}")
