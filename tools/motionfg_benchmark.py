@@ -1339,10 +1339,10 @@ def self_test() -> None:
         if analytic_flow_pixel_target(
                 particle_sequence, particle_x, particle_y) is not None:
             raise BenchmarkError("Transparent-particle pixels were not excluded from scene-flow ground truth")
-        if render_baseline(dataset, nearest, "nearest") != 42:
-            raise BenchmarkError("Expected 42 nearest-control candidate phase images")
+        if render_baseline(dataset, nearest, "nearest") != 45:
+            raise BenchmarkError("Expected 45 nearest-control candidate phase images")
         baseline = evaluate_dataset(dataset, nearest, temp / "nearest-report.json")
-        if baseline["aggregate"]["image_count"] != 42:
+        if baseline["aggregate"]["image_count"] != 45:
             raise BenchmarkError("Candidate evaluation count mismatch")
         boundary_rows = [item for item in baseline["results"]
                          if item["scene"] == "occlusion_foreground"]
@@ -1390,10 +1390,10 @@ def self_test() -> None:
                     raise BenchmarkError("Thin-foreground temporal metrics did not cover: " + category)
 
         cpu_count = render_cpu_reference(dataset, cpu_reference, 8, 3, 32)
-        if cpu_count != 42:
-            raise BenchmarkError("CPU reference must render all 42 eligible phases")
+        if cpu_count != 45:
+            raise BenchmarkError("CPU reference must render all 45 eligible phases")
         cpu_report = evaluate_dataset(dataset, cpu_reference, temp / "cpu-reference-report.json")
-        if cpu_report["aggregate"]["image_count"] != 42:
+        if cpu_report["aggregate"]["image_count"] != 45:
             raise BenchmarkError("CPU reference candidate evaluation count mismatch")
         diagnostics = cpu_report["candidate_metadata"]["flow_diagnostics"]
         moving_flash = next((item for item in diagnostics if item["sequence_id"] == "flash_with_motion"), None)
@@ -1498,22 +1498,22 @@ def self_test() -> None:
 
         normalized_count = render_cpu_reference(
             dataset, cpu_photometric, 8, 3, 32, "auto-mean-std")
-        if normalized_count != 42:
-            raise BenchmarkError("Photometric normalization candidate must render all 42 eligible phases")
+        if normalized_count != 45:
+            raise BenchmarkError("Photometric normalization candidate must render all 45 eligible phases")
         normalized_report = evaluate_dataset(
             dataset, cpu_photometric, temp / "cpu-photometric-report.json")
-        if normalized_report["aggregate"]["image_count"] != 42:
+        if normalized_report["aggregate"]["image_count"] != 45:
             raise BenchmarkError("Photometric normalization candidate evaluation count mismatch")
         if not normalized_report["candidate_metadata"] or normalized_report["candidate_metadata"]["normalized_pairs"] < 2:
             raise BenchmarkError("Photometric normalization metadata was not preserved in the report")
 
         gain_count = render_cpu_reference(
             dataset, cpu_photometric_gain, 8, 3, 32, "auto-mean-gain")
-        if gain_count != 42:
-            raise BenchmarkError("Gain-only photometric candidate must render all 42 eligible phases")
+        if gain_count != 45:
+            raise BenchmarkError("Gain-only photometric candidate must render all 45 eligible phases")
         gain_report = evaluate_dataset(
             dataset, cpu_photometric_gain, temp / "cpu-photometric-gain-report.json")
-        if gain_report["aggregate"]["image_count"] != 42:
+        if gain_report["aggregate"]["image_count"] != 45:
             raise BenchmarkError("Gain-only photometric candidate evaluation count mismatch")
         if not gain_report["candidate_metadata"] or gain_report["candidate_metadata"]["normalized_pairs"] < 2:
             raise BenchmarkError("Gain-only photometric candidate metadata was not preserved in the report")
@@ -1534,9 +1534,9 @@ def self_test() -> None:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, destination)
         perfect_report = evaluate_dataset(dataset, perfect, temp / "perfect-report.json")
-        if perfect_report["aggregate"]["perfect_matches"] != 42:
+        if perfect_report["aggregate"]["perfect_matches"] != 45:
             raise BenchmarkError("Perfect candidate sanity check failed")
-        if perfect_report["temporal_aggregate"]["transition_count"] != 28:
+        if perfect_report["temporal_aggregate"]["transition_count"] != 30:
             raise BenchmarkError("Temporal evaluation must cover every adjacent golden phase")
         if perfect_report["temporal_aggregate"]["temporal_delta_mae_mean"] != 0.0:
             raise BenchmarkError("Perfect candidate must have zero temporal-delta error")
@@ -1590,7 +1590,7 @@ def self_test() -> None:
             pass
         else:
             raise BenchmarkError("Dataset checksum tampering was not detected")
-    print("MotionFG benchmark self-test passed: 16 scenes, 42 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, motion-boundary bilinear-flow leakage diagnostics, hash validation and perfect-match metrics.")
+    print("MotionFG benchmark self-test passed: 17 scenes, 45 phases, per-pixel translation/rotation/scale and layered flow masks, occlusion-aware tile EPE, five-bin empirical confidence calibration, per-tile matching costs, flash-with-motion diagnostics, photometric normalization candidates, temporal-delta/flicker metrics, motion-boundary bilinear-flow leakage diagnostics, hash validation and perfect-match metrics.")
 
 
 def main(argv: list[str] | None = None) -> int:
