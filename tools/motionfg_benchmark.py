@@ -1064,6 +1064,78 @@ def temporal_pair_metrics(reference_previous: bytes, reference_current: bytes,
     }
 
 
+
+def temporal_region_metrics(sequence: dict[str, Any],
+                            reference_previous: bytes, reference_current: bytes,
+                            candidate_previous: bytes, candidate_current: bytes) -> dict[str, Any]:
+    """Measure temporal derivative error inside analytic image-region classes."""
+    width, height = int(sequence["width"]), int(sequence["height"])
+    expected = width * height
+    if any(len(frame) != expected for frame in (
+            reference_previous, reference_current,
+            candidate_previous, candidate_current)):
+        raise BenchmarkError("Regional temporal frame dimensions do not match")
+    categories = ("all_valid_pixels", "motion_boundary_pixels",
+                  "validity_boundary_pixels", "region_interior_pixels")
+    errors: dict[str, list[float]] = {key: [] for key in categories}
+    candidate_activity = {key: 0.0 for key in categories}
+    reference_activity = {key: 0.0 for key in categories}
+    for y in range(height):
+        for x in range(width):
+            target = analytic_flow_pixel_target(sequence, float(x), float(y))
+            if target is None:
+                continue
+            category = "region_interior_pixels"
+            motion_boundary = False
+            validity_boundary = False
+            for ny in range(max(0, y - 1), min(height, y + 2)):
+                for nx in range(max(0, x - 1), min(width, x + 2)):
+                    if nx == x and ny == y:
+                        continue
+                    neighbor = analytic_flow_pixel_target(sequence, float(nx), float(ny))
+                    if neighbor is None:
+                        validity_boundary = True
+                    elif neighbor[2] != target[2]:
+                        motion_boundary = True
+                if motion_boundary:
+                    break
+            if motion_boundary:
+                category = "motion_boundary_pixels"
+            elif validity_boundary:
+                category = "validity_boundary_pixels"
+            index = y * width + x
+            reference_delta = float(reference_current[index]) - float(reference_previous[index])
+            candidate_delta = float(candidate_current[index]) - float(candidate_previous[index])
+            error = candidate_delta - reference_delta
+            for key in ("all_valid_pixels", category):
+                errors[key].append(error)
+                candidate_activity[key] += abs(candidate_delta)
+                reference_activity[key] += abs(reference_delta)
+    output = {}
+    for key in categories:
+        values = errors[key]
+        count = len(values)
+        output[key] = {
+            "pixel_count": count,
+            "temporal_delta_mae": (
+                sum(abs(value) for value in values) / count if count else None),
+            "temporal_delta_rmse": (
+                math.sqrt(sum(value * value for value in values) / count)
+                if count else None),
+            "candidate_temporal_activity": (
+                candidate_activity[key] / count if count else None),
+            "reference_temporal_activity": (
+                reference_activity[key] / count if count else None),
+        }
+        reference_mean = output[key]["reference_temporal_activity"]
+        candidate_mean = output[key]["candidate_temporal_activity"]
+        output[key]["temporal_activity_ratio"] = (
+            candidate_mean / reference_mean
+            if reference_mean is not None and reference_mean > 0.0 else None)
+    output["evaluation_scope"] = (
+        "analytic synthetic scene masks, evaluation only; categories use current-frame screen-space regions")
+    return output
+
 def aggregate_temporal_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
     keys = ("temporal_delta_mae", "temporal_delta_rmse",
             "candidate_temporal_activity", "reference_temporal_activity",
@@ -1120,6 +1192,9 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
             temporal = temporal_pair_metrics(
                 previous_reference, current_reference,
                 previous_candidate, current_candidate)
+            temporal["region_temporal_metrics"] = temporal_region_metrics(
+                sequence, previous_reference, current_reference,
+                previous_candidate, current_candidate)
             temporal.update({
                 "sequence_id": sequence["sequence_id"], "scene": sequence["scene"],
                 "pair_id": sequence["pair_id"],
@@ -1158,6 +1233,7 @@ def evaluate_dataset(root: Path, candidate_root: Path, report_path: Path) -> dic
             "reference_temporal_activity": "Mean absolute golden-reference frame-to-frame pixel change",
             "temporal_activity_ratio": "Candidate/reference temporal activity ratio; 1.0 matches reference activity",
             "region_image_metrics": "MAE and maximum absolute error within analytically valid motion-boundary, validity/disocclusion-boundary and region-interior pixels; synthetic evaluation masks are never candidate inputs",
+            "region_temporal_metrics": "Frame-to-frame derivative MAE/RMSE and candidate/reference activity by analytic motion-boundary, validity/disocclusion-boundary and region-interior pixels; masks are evaluation-only",
         },
         "aggregate": aggregate_metrics(rows),
         "per_scene": {scene: aggregate_metrics(values) for scene, values in sorted(per_scene.items())},
@@ -1400,6 +1476,13 @@ def self_test() -> None:
                     continue
                 if metric["pixel_count"] and metric["mae"] != 0.0:
                     raise BenchmarkError("Perfect candidate must have zero region MAE")
+        for item in perfect_report["temporal_results"]:
+            regional = item.get("region_temporal_metrics") or {}
+            for category, metric in regional.items():
+                if category == "evaluation_scope":
+                    continue
+                if metric["pixel_count"] and metric["temporal_delta_mae"] != 0.0:
+                    raise BenchmarkError("Perfect candidate must have zero regional temporal error")
         moving_temporal = perfect_report["temporal_per_scene"]["translation_integer"]
         if moving_temporal["temporal_activity_ratio_mean"] != 1.0:
             raise BenchmarkError("Perfect moving candidate must preserve reference temporal activity")
@@ -1418,6 +1501,14 @@ def self_test() -> None:
             dataset, flicker, temp / "flicker-report.json")
         if flicker_report["temporal_aggregate"]["temporal_delta_mae_mean"] <= 0.0:
             raise BenchmarkError("Temporal metric did not detect a single-frame flicker")
+        flicker_regions = [
+            metric for row in flicker_report["temporal_results"]
+            for category, metric in (row.get("region_temporal_metrics") or {}).items()
+            if category != "evaluation_scope" and metric["pixel_count"] > 0
+        ]
+        if not flicker_regions or not any(
+                metric["temporal_delta_mae"] > 0.0 for metric in flicker_regions):
+            raise BenchmarkError("Regional temporal metric did not detect a single-frame flicker")
 
         source = safe_path(dataset, manifest["sequences"][0]["source_a"]["path"])
         tampered = bytearray(source.read_bytes())
