@@ -2,6 +2,8 @@
 import json
 import math
 from statistics import mean
+import motionfg_rgb_confidence_audit as confidence
+import motionfg_rgb_alias_audit as alias
 
 PATTERNS = ('smooth', 'chroma', 'periodic')
 SHIFTS = ((.5, -.25), (1.375, .625), (-2.25, 1.75))
@@ -66,12 +68,13 @@ def self_test():
     print('RGB_KNOWN_MOTION: metric and scene fixtures passed',flush=True)
 
 
-def run(binary,out,prepare_fractional,guarded_pair):
+def run(binary,out,prepare_fractional,guarded_pair,cost):
     import motionfg_rgb_motion as integer
     import motionfg_rgb_coherent as coherent
     from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,rgb_encode
     self_test()
-    rows=[];global_rows=[]
+    alias.self_test()
+    rows=[];global_rows=[];audit={}
     for tr in TRANSFERS:
         for pattern in PATTERNS:
             for dx,dy in SHIFTS:
@@ -79,6 +82,24 @@ def run(binary,out,prepare_fractional,guarded_pair):
                 base=integer.prepare(a,b,W,H,tr,binary)
                 refined=prepare_fractional(a,b,W,H,tr,binary)
                 guarded,diag=guarded_pair(base,refined)
+                for mode,pair in (('integer',base),('fractional',refined)):
+                    f,r=pair[5:7]
+                    p=confidence.raw_scores(a,b,W,H,MAX_CODE[tr],f,cost)
+                    q=confidence.raw_scores(b,a,W,H,MAX_CODE[tr],r,cost)
+                    pa=alias.raw_scores(a,b,W,H,MAX_CODE[tr],f,cost,p)
+                    qa=alias.raw_scores(b,a,W,H,MAX_CODE[tr],r,cost,q)
+                    for direction,field,other,raw,other_raw,araw,aother,rel,sign in (
+                        ('forward',f,r,p,q,pa,qa,pair[7],1),
+                        ('reverse',r,f,q,p,qa,pa,pair[8],-1)):
+                        local=confidence.reciprocal(field,other,raw,other_raw,W,H)
+                        distant=confidence.reciprocal(field,other,araw,aother,W,H)
+                        assert all(0<=v<=u+1e-12 for u,v in zip(local,distant))
+                        truth=[(sign*dx,sign*dy,'interior' if 0<=x+sign*dx<W-1+1e-12
+                                 and 0<=y+sign*dy<H-1+1e-12 else 'outside')
+                                for y in range(H) for x in range(W)]
+                        key=(tr,pattern,dx,dy,mode,direction)
+                        audit[key]=(confidence.observations(field,rel,local,truth),
+                                    confidence.observations(field,rel,distant,truth))
                 shift=coherent.estimate(a,b,W,H,MAX_CODE[tr])
                 global_rows.append(dict(transfer=tr,pattern=pattern,truth=[dx,dy],estimate=shift,
                     epe=None if shift is None else math.hypot(shift[0]/8-dx,shift[1]/8-dy)))
@@ -105,6 +126,30 @@ def run(binary,out,prepare_fractional,guarded_pair):
         print('RGB_KNOWN_MOTION_GLOBAL',json.dumps(dict(transfer=tr,pairs=len(selected),accepted=len(accepted),
             accepted_epe=mean(accepted) if accepted else None),sort_keys=True),flush=True)
     (out/'known-motion-report.json').write_text(json.dumps(dict(schema=1,results=rows,groups=groups,global_estimates=global_rows),indent=2,allow_nan=False)+'\n',encoding='utf-8')
+    assert len(audit)==72
+    audit_rows=[];audit_groups=[]
+    for key,(local,distant) in sorted(audit.items()):
+        tr,pattern,dx,dy,mode,direction=key
+        for source,values,label in (('legacy',local,'legacy'),('experimental',local,'local'),
+                                    ('experimental',distant,'alias_aware')):
+            audit_rows.append(dict(transfer=tr,pattern=pattern,truth=[dx,dy],mode=mode,direction=direction,
+                source=label,thresholds=confidence.summarize(values,source)))
+    for tr in TRANSFERS:
+        for pattern in PATTERNS:
+            for mode in ('integer','fractional'):
+                pairs=[p for key,p in audit.items() if key[:2]==(tr,pattern) and key[4]==mode]
+                assert len(pairs)==6
+                local=[v for p in pairs for v in p[0]]
+                distant=[v for p in pairs for v in p[1]]
+                for source,values,label in (('legacy',local,'legacy'),('experimental',local,'local'),
+                                            ('experimental',distant,'alias_aware')):
+                    group=dict(transfer=tr,pattern=pattern,mode=mode,source=label,
+                        thresholds=confidence.summarize(values,source))
+                    audit_groups.append(group)
+                    print('RGB_ALIAS_AUDIT_GROUP',json.dumps(group,sort_keys=True,allow_nan=False),flush=True)
+    (out/'translation-confidence-audit-report.json').write_text(json.dumps(
+        dict(schema=1,results=audit_rows,groups=audit_groups),indent=2,allow_nan=False)+'\n',encoding='utf-8')
+    print('RGB_ALIAS_AUDIT fields=72 score_comparisons=216',flush=True)
     print('RGB_KNOWN_MOTION pairs=18 directional_fields=108',flush=True)
 
 
