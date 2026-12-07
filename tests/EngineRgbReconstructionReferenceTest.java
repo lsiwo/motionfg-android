@@ -151,7 +151,38 @@ final class EngineRgbReconstructionReferenceTest {
         }
         check(in.read()==-1);out.flush();
     }
+    /** Separate static detail protocol; only source images and field enter Java. */
+    private static void detailBenchmark() throws Exception {
+        DataInputStream in=new DataInputStream(System.in);
+        DataOutputStream out=new DataOutputStream(System.out);
+        int count=in.readInt();
+        check(count==60);out.writeInt(count);
+        EngineRgbReconstructionReference.DetailLimits limits=
+                new EngineRgbReconstructionReference.DetailLimits(.8,.2);
+        for(int k=0;k<count;k++) {
+            int w=in.readInt(),h=in.readInt(),maximum=in.readInt();
+            long area=(long)w*h;
+            check(w>0&&h>0&&area<=4096&&(maximum==255||maximum==1023));
+            int n=(int)area;
+            EngineRgbReconstructionReference.Transfer tr=maximum==255?
+                    EngineRgbReconstructionReference.Transfer.SRGB_REC709:EngineRgbReconstructionReference.Transfer.PQ_REC2020;
+            double t=in.readDouble();check(t>0&&t<1);
+            short[] a=new short[3*n],b=new short[3*n];
+            for(short[] p:new short[][]{a,b})for(int i=0;i<p.length;i++)p[i]=in.readShort();
+            byte[] field=new byte[48*n];in.readFully(field);
+            short[] base=EngineRgbReconstructionReference.render(a,b,w,h,tr,t,16_000_000L,false,field);
+            EngineRgbReconstructionReference.DetailResult r=
+                    EngineRgbReconstructionReference.renderStaticDetailGuarded(a,b,w,h,tr,t,16_000_000L,false,field,limits);
+            check(r.changedPixels<=r.eligiblePixels&&r.eligiblePixels<=n);
+            out.writeInt(r.eligiblePixels);out.writeInt(r.changedPixels);
+            for(short[] frame:new short[][]{base,r.pixels})for(short v:frame)out.writeShort(v);
+        }
+        check(in.read()==-1);out.flush();
+    }
     public static void main(String[] args) throws Exception {
+        if(args.length==1&&"--detail-benchmark".equals(args[0])) {
+            detailBenchmark();return;
+        }
         if(args.length==1&&"--collision-benchmark".equals(args[0])) {
             collisionBenchmark();return;
         }

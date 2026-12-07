@@ -12,6 +12,7 @@ import motionfg_rgb_coverage as cov
 import motionfg_rgb_trajectory as trajectory
 import motionfg_rgb_hybrid as hybrid
 import motionfg_rgb_effects_scene as effects
+import motionfg_rgb_detail_benchmark as detail
 from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode, metrics
 
 def pixels(frame):
@@ -150,6 +151,7 @@ def run(binary,classes):
     subprocess.run(["java","-cp",str(classes),"dev.lsiwo.motionfg.EngineRgbReconstructionReferenceTest","--parity"],
                    input=struct.pack(">I",len(frames))+b"".join(frames),check=True,timeout=60)
     collision_benchmark(classes,collision_frames,cases)
+    detail.run(binary,classes)
 
 
 if __name__=="__main__":
