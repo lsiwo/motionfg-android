@@ -854,6 +854,7 @@ jobs:
         run: |
           python3 tools/motionfg_cadence_trace.py --self-test
           python3 tools/motionfg_cadence_compare.py --self-test
+          python3 tools/motionfg_capture_frametimeline.py --self-test
       - name: Measure host reference stage costs
         run: python3 tools/motionfg_host_cost.py --binary native/motion-reference/target/release/motionfg-motion-reference --out out/motionfg-host-cost-v1
       - name: Upload host cost baseline
@@ -864,9 +865,28 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  research-neural-huber:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Train robust-loss deep SR reference
+        run: python3 tools/motionfg_deep_sr_huber.py --out out/motionfg-deep-sr-huber-v1
+      - name: Upload robust-loss model and report
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-deep-SR-Huber-v1
+          path: out/motionfg-deep-sr-huber-v1
+          if-no-files-found: error
+          retention-days: 14
+
   research-quality-complete:
     if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
-    needs: [verify-and-build, verify-windows, rust-jni-host-reference, rust-jni-android-reference, rust-motion-reference, rust-fractional-reference, fg-transfer-reference, research-reconstruction, research-neural-sr, research-neural-fg, research-golden, research-host-cost]
+    needs: [verify-and-build, verify-windows, rust-jni-host-reference, rust-jni-android-reference, rust-motion-reference, rust-fractional-reference, fg-transfer-reference, research-reconstruction, research-neural-sr, research-neural-fg, research-golden, research-host-cost, research-neural-huber]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
