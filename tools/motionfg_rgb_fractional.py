@@ -387,7 +387,7 @@ def run(binary,out):
             for k in ("boundary_selected","proposed","selected","unresolved")}},sort_keys=True),flush=True)
     print("RGB_EVIDENCE_GUARD_GATE",evidence_gate["decision"],
         "regressions="+str(len(evidence_gate["regressions"])),flush=True)
-    known_motion.run(binary,out,prepare,guarded_pair,cost)
+    known_motion.run(binary,out,prepare,guarded_pair,cost,cycle)
     affine_epe.run(binary,out,integer.prepare,prepare,guarded_pair,verify_pair,verify_guarded,cost,cycle)
     coherent_sequence.run(binary,out)
 

@@ -3,6 +3,8 @@ import json
 import math
 import motionfg_rgb_confidence_audit as confidence
 import motionfg_rgb_boundary_guard as boundary
+import motionfg_rgb_evidence_guard as evidence
+import motionfg_rgb_paired_epe as paired
 from statistics import mean
 
 # name, dx, dy, angle in radians, scale
@@ -115,7 +117,7 @@ def run(binary,out,integer_prepare,fractional_prepare,guarded_pair,verify_pair,v
     from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,rgb_encode
     self_test()
     confidence.self_test()
-    rows=[];audit={};border_rows=[]
+    rows=[];audit={};border_rows=[];evidence_rows=[]
     for tr in TRANSFERS:
         for case in CASES:
             a,b=(tuple(rgb_encode(p,tr) for p in frame(case,t,tr)) for t in (False,True))
@@ -125,6 +127,13 @@ def run(binary,out,integer_prepare,fractional_prepare,guarded_pair,verify_pair,v
             guarded,d=guarded_pair(base,refined)
             verify_guarded(base,refined,guarded,d)
             border,bd=boundary.select(base,refined,cost,cycle)
+            selected,ed=evidence.select(base,refined,MAX_CODE[tr],cost,cycle)
+            pair_rows=[]
+            for rev,j in ((False,5),(True,6)):
+                result=paired.compare(base[j],selected[j],reference(case,rev))
+                pair_rows.append(dict(transfer=tr,scene=case[0],direction='reverse' if rev else 'forward',**result))
+            assert ed['selected']==sum(r['outside_changed']+sum(s['changed'] for s in r['regions'].values()) for r in pair_rows)
+            evidence_rows.extend(pair_rows)
             for rev,k in ((False,5),(True,6)):
                 border_rows.append(dict(transfer=tr,scene=case[0],direction='reverse' if rev else 'forward',
                     **evaluate(border[k],border[k+2],reference(case,rev))))
@@ -177,6 +186,9 @@ def run(binary,out,integer_prepare,fractional_prepare,guarded_pair,verify_pair,v
         print("RGB_BOUNDARY_AFFINE_GROUP",json.dumps(group,sort_keys=True,allow_nan=False),flush=True)
     (out/"boundary-affine-report.json").write_text(json.dumps(dict(schema=1,results=border_rows,groups=border_groups),
         indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    assert len(evidence_rows)==16
+    paired.report(evidence_rows,out,"affine")
+    print("RGB_EVIDENCE_EPE_AFFINE fields=16",flush=True)
     print("RGB_AFFINE_EPE pairs=8 directional_fields=48",flush=True)
 
 

@@ -4,6 +4,8 @@ import math
 from statistics import mean
 import motionfg_rgb_confidence_audit as confidence
 import motionfg_rgb_alias_audit as alias
+import motionfg_rgb_evidence_guard as evidence
+import motionfg_rgb_paired_epe as paired
 
 PATTERNS = ('smooth', 'chroma', 'periodic')
 SHIFTS = ((.5, -.25), (1.375, .625), (-2.25, 1.75))
@@ -68,13 +70,14 @@ def self_test():
     print('RGB_KNOWN_MOTION: metric and scene fixtures passed',flush=True)
 
 
-def run(binary,out,prepare_fractional,guarded_pair,cost):
+def run(binary,out,prepare_fractional,guarded_pair,cost,cycle):
     import motionfg_rgb_motion as integer
     import motionfg_rgb_coherent as coherent
     from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,rgb_encode
     self_test()
     alias.self_test()
-    rows=[];global_rows=[];audit={}
+    paired.self_test()
+    rows=[];global_rows=[];audit={};evidence_rows=[]
     for tr in TRANSFERS:
         for pattern in PATTERNS:
             for dx,dy in SHIFTS:
@@ -82,6 +85,17 @@ def run(binary,out,prepare_fractional,guarded_pair,cost):
                 base=integer.prepare(a,b,W,H,tr,binary)
                 refined=prepare_fractional(a,b,W,H,tr,binary)
                 guarded,diag=guarded_pair(base,refined)
+                selected,ed=evidence.select(base,refined,MAX_CODE[tr],cost,cycle)
+                pair_rows=[]
+                for direction,j,sign in (('forward',5,1),('reverse',6,-1)):
+                    tx,ty=sign*dx,sign*dy
+                    truth=[(tx,ty,('interior' if 5<=x<W-5 and 5<=y<H-5 else 'border')
+                            if 0<=x+tx<=W-1 and 0<=y+ty<=H-1 else 'outside')
+                           for y in range(H) for x in range(W)]
+                    result=paired.compare(base[j],selected[j],truth)
+                    pair_rows.append(dict(transfer=tr,pattern=pattern,truth=[dx,dy],direction=direction,**result))
+                assert ed['selected']==sum(r['outside_changed']+sum(s['changed'] for s in r['regions'].values()) for r in pair_rows)
+                evidence_rows.extend(pair_rows)
                 for mode,pair in (('integer',base),('fractional',refined)):
                     f,r=pair[5:7]
                     p=confidence.raw_scores(a,b,W,H,MAX_CODE[tr],f,cost)
@@ -150,6 +164,9 @@ def run(binary,out,prepare_fractional,guarded_pair,cost):
     (out/'translation-confidence-audit-report.json').write_text(json.dumps(
         dict(schema=1,results=audit_rows,groups=audit_groups),indent=2,allow_nan=False)+'\n',encoding='utf-8')
     print('RGB_ALIAS_AUDIT fields=72 score_comparisons=216',flush=True)
+    assert len(evidence_rows)==36
+    paired.report(evidence_rows,out,'translation')
+    print('RGB_EVIDENCE_EPE_TRANSLATION fields=36',flush=True)
     print('RGB_KNOWN_MOTION pairs=18 directional_fields=108',flush=True)
 
 
