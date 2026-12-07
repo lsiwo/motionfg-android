@@ -1,0 +1,6 @@
+{
+    global:
+        Java_dev_lsiwo_motionfg_EngineNativeMotionReference_abiVersion;
+        Java_dev_lsiwo_motionfg_EngineNativeMotionReference_solveTrajectory;
+    local: *;
+};
