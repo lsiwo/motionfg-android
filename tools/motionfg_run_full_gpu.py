@@ -8,9 +8,12 @@ import subprocess
 
 from motionfg_run_gpu_probe import APKS, PACKAGES, RUNNER, verify
 from motionfg_full_gpu_report import BUDGETS, PREFIX, SIZES, evaluate
+from motionfg_prepared_gpu_report import evaluate as evaluate_prepared, fixture as prepared_fixture
 
 
-def run(bundle, out, adb, serial, profile, runner=subprocess.run):
+def run(bundle, out, adb, serial, profile, runner=subprocess.run, probe="full"):
+    if probe not in ("full", "prepared"):
+        raise ValueError("Unknown probe mode")
     if profile not in ('performance', 'native'):
         raise ValueError('Unknown profile')
     hashes = verify(bundle)
@@ -49,13 +52,13 @@ def run(bundle, out, adb, serial, profile, runner=subprocess.run):
                 raise RuntimeError('Installed APK does not match bundle: ' + package)
 
     out.mkdir(parents=True, exist_ok=False)
-    report = dict(schema=1, api=api, profile=profile, apk_sha256=hashes,
+    report = dict(schema=2, api=api, profile=profile, probe=probe, apk_sha256=hashes,
                   installed_before_verified=False, installed_after_verified=False,
                   scope='offscreen-only', status='INCOMPLETE', release_qualified=False)
     try:
         verify_installed()
         report['installed_before_verified'] = True
-        result = call('shell', 'am', 'instrument', '-w', '-e', 'fullGpu', 'true',
+        result = call('shell', 'am', 'instrument', '-w', '-e', 'preparedGpu' if probe == 'prepared' else 'fullGpu', 'true',
                       '-e', 'nativeQuality', 'true' if profile == 'native' else 'false', RUNNER, timeout=240)
         output = result.stdout + '\n' + result.stderr
         (out / 'instrumentation.txt').write_text(output, encoding='utf-8')
@@ -64,8 +67,8 @@ def run(bundle, out, adb, serial, profile, runner=subprocess.run):
         report['installed_after_verified'] = True
         if result.returncode:
             raise RuntimeError('Instrumentation command returned failure')
-        report['evidence'] = evaluate(output, profile)
-        report['status'] = 'OUTPUT_COVERAGE_ONLY'
+        report['evidence'] = (evaluate_prepared if probe == 'prepared' else evaluate)(output, profile)
+        report['status'] = report['evidence']['status']
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as failure:
         report['status'] = 'FAIL'
         report['error_type'] = type(failure).__name__
@@ -83,11 +86,13 @@ def run(bundle, out, adb, serial, profile, runner=subprocess.run):
     return report
 
 
-def self_test():
+def self_test(probe="full"):
     import tempfile
     from types import SimpleNamespace
 
     def fixture(profile):
+        if probe == "prepared":
+            return prepared_fixture(profile)
         samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
         rows = [f'{PREFIX} size={s} profile={profile} estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
         return '\n'.join(rows+[PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1'])
@@ -125,6 +130,7 @@ def self_test():
                     stdout = digest+'  '+args[-1]
                 elif 'instrument' in args:
                     assert args[-1] == RUNNER and args[-2] == ('true' if profile == 'native' else 'false')
+                    assert ('preparedGpu' if probe == 'prepared' else 'fullGpu') in args
                     if mode == 'timeout':
                         raise subprocess.TimeoutExpired(args, 240, output=b'partial')
                     stdout = fixture('native' if mode == 'wrong_profile' else profile)
@@ -134,13 +140,16 @@ def self_test():
                 return SimpleNamespace(returncode=rc, stdout=stdout, stderr='')
 
             out = folder / mode
-            report = run(folder, out, 'adb', None, profile, mock)
+            report = run(folder, out, 'adb', None, profile, mock, probe)
             assert all(c[:3] == ['adb', '-s', 'fixture'] for c in calls[1:])
             assert not any('install' in c or 'uninstall' in c or 'force-stop' in c for c in calls)
             assert not report['release_qualified'] and json.loads((out/'report.json').read_text()) == report
             if mode in ('performance', 'native'):
-                assert report['status'] == 'OUTPUT_COVERAGE_ONLY' and report['installed_after_verified']
-                assert report['evidence']['quality_improves_nearest_all']
+                assert report['status'] == ('RETAINED_COMPARISON_ONLY' if probe == 'prepared' else 'OUTPUT_COVERAGE_ONLY') and report['installed_after_verified']
+                if probe == 'prepared':
+                    assert report['evidence']['hash_matched_rgba8_phases'] == 8
+                else:
+                    assert report['evidence']['quality_improves_nearest_all']
             else:
                 assert report['status'] == 'FAIL' and 'evidence' not in report
             if mode in ('before_mismatch', 'split', 'unreadable'):
@@ -148,12 +157,12 @@ def self_test():
             if mode == 'timeout':
                 assert (out/'instrumentation.partial.txt').read_text() == 'partial'
         try:
-            run(folder, folder/'performance', 'adb', None, 'performance', mock)
+            run(folder, folder/'performance', 'adb', None, 'performance', mock, probe)
         except FileExistsError:
             pass
         else:
             raise AssertionError('Existing output was not protected')
-    print('FULL_GPU_RUNNER: 10 mock scenarios passed; no device execution')
+    print(('PREPARED' if probe == 'prepared' else 'FULL') + '_GPU_RUNNER: 10 mock scenarios passed; no device execution')
 
 
 if __name__ == '__main__':
@@ -163,14 +172,15 @@ if __name__ == '__main__':
     p.add_argument('--adb', default='adb')
     p.add_argument('--serial')
     p.add_argument('--profile', choices=('performance', 'native'), default='performance')
+    p.add_argument('--mode', choices=('full','prepared'), default='full')
     p.add_argument('--run-installed-probe', action='store_true')
     p.add_argument('--self-test', action='store_true')
     a = p.parse_args()
     if a.self_test:
-        self_test()
+        self_test();self_test("prepared")
     if a.run_installed_probe and a.out:
-        result = run(a.bundle, a.out, a.adb, a.serial, a.profile)
+        result = run(a.bundle, a.out, a.adb, a.serial, a.profile, probe=a.mode)
         print(json.dumps(result, indent=2))
-        raise SystemExit(0 if result['status'] == 'OUTPUT_COVERAGE_ONLY' else 1)
+        raise SystemExit(0 if result['status'] in ('OUTPUT_COVERAGE_ONLY', 'RETAINED_COMPARISON_ONLY') else 1)
     elif not a.self_test:
         p.error('Explicit --run-installed-probe and --out required')
