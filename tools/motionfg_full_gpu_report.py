@@ -1,0 +1,100 @@
+"""Validate complete full-resolution offscreen GPU probe evidence, not release readiness."""
+import argparse
+import json
+import math
+from pathlib import Path
+import re
+
+SIZES = ('640x360', '1280x720', '1920x1080')
+BUDGETS = (8333333, 16666667, 33333333)
+LIMIT = 64 * 1024 * 1024
+PREFIX = 'MOTIONFG_FULL_GPU:'
+SAMPLE = re.compile(r' budget_ns=(\d+),admitted=(true|false),reason=([A-Z_]+),estimate_ns=(\d+),submit_to_observed_fence_ns=(\d+),within_budget=(true|false)')
+ROW = re.compile(r'MOTIONFG_FULL_GPU: size=(\d+x\d+) profile=(native|performance) estimated_texture_bytes=(\d+) tile=(\d+) levels=(\d+) warmups=(\d+) status=OUTPUT_VERIFIED midpoint_mae=([0-9.eE+-]+) nearest_mae=([0-9.eE+-]+) (.*)')
+REASONS = {'READY', 'COST_MODEL_WARMING_UP', 'DEADLINE_EXPIRED', 'INVALID_SOURCE_TIMESTAMP', 'SOURCE_TOO_OLD', 'MANDATORY_WORK_EXCEEDS_BUDGET'}
+
+
+def evaluate(output, profile):
+    if profile not in ('native', 'performance'):
+        raise ValueError('Unknown profile')
+    lines = [line.strip() for line in output.splitlines()]
+    if [line for line in lines if line.startswith('INSTRUMENTATION_CODE:')] != ['INSTRUMENTATION_CODE: -1']:
+        raise ValueError('Instrumentation success not confirmed')
+    if any(token in output for token in ('INSTRUMENTATION_FAILED', 'INSTRUMENTATION_ABORTED', 'shortMsg=', PREFIX+' FAIL')):
+        raise ValueError('Instrumentation failure marker')
+    summary = PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only'
+    if lines.count(summary) != 1:
+        raise ValueError('Incomplete output coverage')
+    rows = {}
+    for line in lines:
+        if not line.startswith(PREFIX) or line == summary:
+            continue
+        m = ROW.fullmatch(line)
+        if not m:
+            raise ValueError('Malformed or incomplete GPU row')
+        size, actual_profile, memory, tile, levels, warm, error, nearest, timing = m.groups()
+        memory, tile, levels, warm = map(int, (memory, tile, levels, warm))
+        error, nearest = float(error), float(nearest)
+        if size not in SIZES or size in rows or actual_profile != profile:
+            raise ValueError('Unexpected or duplicate resolution/profile')
+        w, h = map(int, size.split('x'))
+        if not (22*w*h <= memory <= LIMIT and tile in (8,16,32,64) and 1 <= levels <= 6 and 1 <= warm <= 16):
+            raise ValueError('Invalid memory or warmup evidence')
+        if not (math.isfinite(error) and math.isfinite(nearest) and 0 <= error <= 255 and 0 < nearest <= 255):
+            raise ValueError('Invalid MAE')
+        samples = []
+        # Java inserts one space before the first sample; row separator consumes one.
+        timing = ' ' + timing.strip()
+        pos = 0
+        for budget in BUDGETS:
+            m = SAMPLE.match(timing, pos)
+            if not m:
+                raise ValueError('Missing timing sample')
+            b, admitted, reason, estimate, elapsed, within = m.groups()
+            b, estimate, elapsed = map(int, (b, estimate, elapsed))
+            admitted, within = admitted == 'true', within == 'true'
+            if b != budget or elapsed <= 0 or reason not in REASONS or admitted != (reason == 'READY') or (admitted and estimate <= 0):
+                raise ValueError('Invalid timing evidence')
+            if within != (admitted and elapsed <= budget):
+                raise ValueError('Contradictory deadline verdict')
+            samples.append(dict(budget_ns=b, admitted=admitted, reason=reason, estimated_work_ns=estimate,
+                                observed_fence_ns=elapsed, within_budget=within))
+            pos = m.end()
+        if pos != len(timing):
+            raise ValueError('Unexpected trailing timing evidence')
+        rows[size] = dict(size=size, estimated_texture_bytes=memory, tile=tile, levels=levels, warmups=warm,
+                          midpoint_mae=error, nearest_mae=nearest, improves_nearest=error<nearest, samples=samples)
+    if set(rows) != set(SIZES):
+        raise ValueError('Missing resolution')
+    ordered = [rows[size] for size in SIZES]
+    return dict(schema=1, scope='offscreen-only-single-sample-per-budget', profile=profile,
+                status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
+                observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
+                rows=ordered, release_qualified=False)
+
+
+def self_test():
+    samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
+    rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
+    good = '\n'.join(rows+[PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1'])
+    result=evaluate(good,'performance')
+    assert result['quality_improves_nearest_all'] and result['observed_budget_fit_counts']=={str(b):3 for b in BUDGETS} and not result['release_qualified']
+    assert not evaluate(good.replace('midpoint_mae=2.0','midpoint_mae=12.0',1),'performance')['quality_improves_nearest_all']
+    rejected=good.replace('admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true','admitted=false,reason=MANDATORY_WORK_EXCEEDS_BUDGET,estimate_ns=10000000,submit_to_observed_fence_ns=2000000,within_budget=false',1)
+    assert evaluate(rejected,'performance')['observed_budget_fit_counts'][str(BUDGETS[0])]==2
+    for bad in (good.replace('within_budget=true','within_budget=false',1),good.replace('reason=READY','reason=DEADLINE_EXPIRED',1),good.replace('midpoint_mae=2.0','midpoint_mae=nan',1),good.replace('groups=3','groups=2'),good.replace('INSTRUMENTATION_CODE: -1','INSTRUMENTATION_CODE: 0'),good.replace(rows[0],rows[1],1),good.replace('estimated_texture_bytes=','estimated_texture_bytes=999',1),good+'\nINSTRUMENTATION_FAILED',good.replace('budget_ns=8333333','budget_ns=1',1),good.replace('profile=performance','profile=native',1),good.replace(rows[2],''),good+'\n'+rows[0]):
+        try: evaluate(bad,'performance')
+        except ValueError: pass
+        else: raise AssertionError('Invalid evidence accepted')
+    print('FULL_GPU_REPORT: 15 evidence fixtures passed')
+
+
+if __name__ == '__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--self-test',action='store_true');p.add_argument('--log',type=Path);p.add_argument('--profile',choices=('native','performance'),default='performance');p.add_argument('--out',type=Path)
+    a=p.parse_args()
+    if a.self_test:self_test()
+    if a.log and a.out:
+        result=evaluate(a.log.read_text(encoding='utf-8'),a.profile)
+        with a.out.open('x',encoding='utf-8') as f:json.dump(result,f,indent=2,allow_nan=False);f.write('\n')
+    elif not a.self_test:p.error('Provide --log and --out or --self-test')
