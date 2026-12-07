@@ -104,11 +104,28 @@ final class EnginePreparedGpuProbe {
             expected[i]=digest(outputs[i].outputTexture(),w,h,copy,fbo[0],bytes,ts,fs,ps);
             for(int j=0;j<i;j++)require(!Arrays.equals(expected[i],expected[j]),"Indistinguishable reference phases");
         }
-        graph.batch(true);EngineFullGpuProbe.completed(context);
+        // Exercise the new single-owner lease around real producer/consumer
+        // fences. Logical timestamps below are synthetic, not device deadlines.
+        EngineRetainedGpuBatch leases=new EngineRetainedGpuBatch(count);leases.advance(1,1);
+        long[] targets=new long[count],deadlines=new long[count];
+        for(int i=0;i<count;i++){targets[i]=100+100*(i+1)/(count+1);deadlines[i]=300+20*i;}
+        EngineRetainedGpuBatch.Ticket ticket=leases.begin(1,1,100,200,210,300,10,targets,deadlines);
+        require(ticket!=null&&leases.claim(ticket,210)==-1,"Lease before generation");
+        graph.batch(true);leases.submitted(ticket);
+        require(leases.claim(ticket,215)==-1,"Lease before GPU completion");
+        EngineFullGpuProbe.completed(context);
+        require(leases.producerComplete(ticket,220),"Prepared producer fence");
         for(int i=0;i<count;i++) {
+            int phase=leases.claim(ticket,221+i*2);
+            require(phase==i&&leases.valid(ticket,phase,222+i*2),"Retained phase lease");
             require(Arrays.equals(expected[i],digest(outputs[i].outputTexture(),w,h,copy,fbo[0],bytes,ts,fs,ps)),
                     "Retained GPU output mismatch "+w+"x"+h+" phase="+phases[i]);
         }
+        require(leases.claim(ticket,230)==-1,"Duplicate phase");
+        leases.retire(ticket);leases.advance(1,2);
+        require(leases.begin(1,2,100,200,230,300,10,targets,deadlines)==null,"Reuse before consumer fence");
+        EngineFullGpuProbe.completed(context);leases.consumerComplete(ticket);
+        require(leases.state(ticket)==null&&!leases.valid(ticket,0,231),"Retired lease survived");
         require(graph.preparations==count+1&&graph.reconstructions==2*count,"Unexpected parity stage count");
         // Warm both paths without synchronous readback. Timed runs include only
         // submission and observed completion fence, not parity hashing/readback.
