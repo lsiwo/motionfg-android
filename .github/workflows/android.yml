@@ -35,6 +35,16 @@ jobs:
         run: python3 tools/motionfg_fg_fractional.py --out out/motionfg-fg-fractional-v1
       - name: Compare inverse source warp on sRGB references
         run: python3 tools/motionfg_fg_inverse.py --out out/motionfg-fg-inverse-v1
+      - name: Compare directional cycle gating on sRGB references
+        run: python3 tools/motionfg_fg_cycle.py --out out/motionfg-fg-cycle-v1
+      - name: Upload directional cycle comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-cycle-v1
+          path: out/motionfg-fg-cycle-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload inverse source warp comparisons
         if: always()
         uses: actions/upload-artifact@v7

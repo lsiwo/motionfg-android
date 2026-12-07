@@ -7,3 +7,7 @@ Start with baseline source coordinate. Reject if outside the image or initial re
 Tests in existing Java source self-test: varying field residual, exact uniform translation, unsupported evidence fallback, outside image fallback, exact static identity. Compare 45 frames per candidate on same sRGB dataset with identical sampled fractional flow and hashes, historical baseline 15.55672743 required, 90 outputs; decoded linear, code, edge and temporal metrics. Dedicated research CI job, no automatic promotion. Main/release unchanged.
 
 Run `python3 tools/motionfg_fg_inverse.py --out out/motionfg-fg-inverse-v1`. Full results pending.
+
+## Verified result
+
+OBSERVED: [47723683480](https://github.com/lsiwo/motionfg-android/actions/runs/47723683480) dedicated transfer/fractional/inverse job passed, 90 inverse comparisons and baseline reproduced. Baseline vs inverse: MAE 15.55672743 -> 15.55999349, linear MAE .083562470 -> .083564377, edge MAE 18.92744979 -> 18.93225594, temporal MAE 18.72947591 -> 18.58770074, SSIM .67706984 -> .67686765. Six perfect matches each. Temporal benefit .76% with small spatial regression; no promotion. Full Android CI still active at preparation. Next [FG_CYCLE_REFERENCE.md](FG_CYCLE_REFERENCE.md) isolates directional evidence without inverse correction.

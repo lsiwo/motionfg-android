@@ -13,12 +13,14 @@ final class MotionFGBenchmarkEdgeReconstruction {
     // bit 0: confidence-floor policy (including exact-source preservation).
     static boolean supports(String mode) {
         return "edge-aware-sdr".equals(mode) || "edge-inverse-sdr".equals(mode)
+                || "edge-cycle-sdr".equals(mode)
                 || (mode != null && mode.matches("edge-ablation-[01]{3}"));
     }
 
     private static int flags(String mode) {
         if (!supports(mode)) throw new IllegalArgumentException("Invalid reconstruction experiment");
-        return ("edge-aware-sdr".equals(mode) || "edge-inverse-sdr".equals(mode)) ? 7
+        return ("edge-aware-sdr".equals(mode) || "edge-inverse-sdr".equals(mode)
+                || "edge-cycle-sdr".equals(mode)) ? 7
                 : Integer.parseInt(mode.substring("edge-ablation-".length()), 2);
     }
 
@@ -36,6 +38,7 @@ final class MotionFGBenchmarkEdgeReconstruction {
             float[] bx, float[] by, float[] bc, float[] ba, String mode) {
         int policy = flags(mode);
         boolean inverse = "edge-inverse-sdr".equals(mode);
+        boolean cycle = "edge-cycle-sdr".equals(mode);
         boolean linearWarp = (policy & 4) != 0;
         boolean phaseWeights = (policy & 2) != 0;
         boolean guardedConfidence = (policy & 1) != 0;
@@ -91,7 +94,17 @@ final class MotionFGBenchmarkEdgeReconstruction {
                             / Math.max(0.02, Math.max(la, lb)));
                     double z = clamp01((disagreement - 0.08) / (0.40 - 0.08));
                     double agreement = 1 - z * z * (3 - 2 * z);
-                    if (wa > wb * 1.15) wb *= agreement;
+                    int preferred=0;
+                    if (cycle && disagreement > .08) {
+                        double ea=cycleEvidence(ax,ay,x,y,t,width,height,tile,gw,gh,
+                                fx,fy,fc,fa,bx,by,bc,ba,indices,spatial,inverseScratch,next);
+                        double eb=cycleEvidence(rx,ry,x,y,1-t,width,height,tile,gw,gh,
+                                bx,by,bc,ba,fx,fy,fc,fa,indices,spatial,inverseScratch,next);
+                        preferred=cyclePreference(wa,wb,ea,eb);
+                    }
+                    if (preferred>0) wb *= agreement;
+                    else if (preferred<0) wa *= agreement;
+                    else if (wa > wb * 1.15) wb *= agreement;
                     else if (wb > wa * 1.15) wa *= agreement;
                     else if (t < 0.5) wb *= agreement;
                     else wa *= agreement;
@@ -200,6 +213,41 @@ final class MotionFGBenchmarkEdgeReconstruction {
             output[0]=bestX; output[1]=bestY;
             seed[0]=bestFx; seed[1]=bestFy; seed[2]=bestC; seed[3]=bestR;
         }
+    }
+
+    /** Directional evidence at the actual source and its projected opposite
+     * endpoint. Not a calibrated occlusion probability. Out-of-image or
+     * unsupported trajectories have no positive evidence.
+     */
+    private static double cycleEvidence(double sx,double sy,double qx,double qy,double phase,
+            int w,int h,int tile,int gw,int gh,
+            float[] dx,float[] dy,float[] confidence,float[] consistency,
+            float[] rdx,float[] rdy,float[] rconfidence,float[] rconsistency,
+            int[] indices,double[] spatial,double[] local,double[] reverse) {
+        if (!inside(sx,sy,w,h)) return 0.;
+        int guide=taps(sx,sy,tile,gw,gh,indices,spatial);
+        sample(dx,dy,confidence,consistency,indices,spatial,guide,local);
+        double tx=sx+local[0],ty=sy+local[1];
+        if (!inside(tx,ty,w,h)) return 0.;
+        guide=taps(tx,ty,tile,gw,gh,indices,spatial);
+        sample(rdx,rdy,rconfidence,rconsistency,indices,spatial,guide,reverse);
+        double confidencePair=Math.min(local[2],reverse[2]);
+        if (confidencePair<.15) return 0.;
+        double cycleError=Math.hypot(local[0]+reverse[0],local[1]+reverse[1]);
+        double threshold=.5+.01*(Math.hypot(local[0],local[1])+Math.hypot(reverse[0],reverse[1]));
+        double projection=Math.hypot(sx+phase*local[0]-qx,sy+phase*local[1]-qy);
+        double norm=projection/(.5+.05*Math.hypot(local[0],local[1]));
+        return confidencePair*clamp01(1-cycleError/threshold)/(1+norm*norm);
+    }
+
+    /** Override the original conflict winner only for materially stronger
+     * directional evidence. Never create an invalid source or increase its
+     * weight. On ambiguity use exactly the previous conflict rule.
+     */
+    private static int cyclePreference(double wa,double wb,double ea,double eb) {
+        if (ea>=.10 && ea>1.5*eb && wa*ea>1.25*wb*eb) return 1;
+        if (eb>=.10 && eb>1.5*ea && wb*eb>1.25*wa*ea) return -1;
+        return 0;
     }
 
     private static boolean compatible(double[] field,double dx,double dy,double evidence,double limit) {
@@ -325,6 +373,31 @@ final class MotionFGBenchmarkEdgeReconstruction {
         check(java.util.Arrays.equals(reconstruct(3,3,8,.5f,identical,identical,
                 zero,zero,one,one,zero,zero,one,one,"edge-inverse-sdr"),identical),
                 "Inverse static identity");
+        // A reciprocal constant field is closed at the actual endpoint.
+        float[] plus={2,2,2}, minus={-2,-2,-2}, wrong={1,1,1};
+        double e=cycleEvidence(10,4,11,4,.5,24,8,8,3,1,
+                plus,zeros,ones,ones,minus,zeros,ones,ones,indices,spatial,scratch,next);
+        check(Math.abs(e-1)<1e-12,"Closed trajectory evidence");
+        check(cycleEvidence(10,4,11,4,.5,24,8,8,3,1,
+                plus,zeros,ones,ones,wrong,zeros,ones,ones,indices,spatial,scratch,next)==0,
+                "Nonreciprocal trajectory rejected");
+        check(cycleEvidence(23,4,23,4,.5,24,8,8,3,1,
+                plus,zeros,ones,ones,minus,zeros,ones,ones,indices,spatial,scratch,next)==0,
+                "No extrapolated trajectory");
+        check(cycleEvidence(10,4,11,4,.5,24,8,8,3,1,
+                plus,zeros,ones,ones,minus,zeros,zeros,ones,indices,spatial,scratch,next)==0,
+                "No evidence without reciprocal confidence");
+        check(cyclePreference(.4,.5,.9,.1)==1 && cyclePreference(.5,.4,.1,.9)==-1,
+                "Symmetric directional preference");
+        check(cyclePreference(.4,.5,.2,.2)==0 && cyclePreference(.4,.5,0,0)==0,
+                "Ambiguous evidence keeps baseline");
+        check(java.util.Arrays.equals(reconstruct(3,3,8,.25f,mildA,mildB,
+                zero,zero,one,one,zero,zero,one,one,"edge-cycle-sdr"),
+                reconstruct(3,3,8,.25f,mildA,mildB,zero,zero,one,one,zero,zero,one,one)),
+                "Agreeing colors unchanged");
+        check(java.util.Arrays.equals(reconstruct(3,3,8,.5f,identical,identical,
+                zero,zero,one,one,zero,zero,one,one,"edge-cycle-sdr"),identical),
+                "Cycle static identity");
         boolean rejected = false;
         try {
             reconstruct(3, 3, 8, 0.5f, dark, bright,
