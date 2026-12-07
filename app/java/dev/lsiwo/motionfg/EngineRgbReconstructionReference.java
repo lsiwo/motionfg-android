@@ -97,4 +97,54 @@ final class EngineRgbReconstructionReference {
         }
         return out;
     }
+
+    /** Independent paired-visibility candidate, same inputs as the analytic baseline.
+     * control is the global-hybrid field for the same endpoints, not a second frame pair.
+     * On rejected support keep the exact analytic baseline. No depth is inferred. */
+    static short[] renderPaired(short[] a,short[] b,int w,int h,Transfer tr,double t,long gapNs,
+            boolean reset,byte[] field,byte[] control) {
+        short[] out=render(a,b,w,h,tr,t,gapNs,reset,field);
+        if(t==0 || t==1 || reset || gapNs<=0 || gapNs>100_000_000L || Arrays.equals(a,b)) return out;
+        int n=w*h;
+        if(!EngineNativeMotionReference.valid(control,w,h)) throw new IllegalArgumentException("Invalid control field");
+        ByteBuffer old=ByteBuffer.wrap(control),current=ByteBuffer.wrap(field);
+        Field cf=new Field(old,n),cr=new Field(old,n),f=new Field(current,n),r=new Field(current,n);
+        cf.validateReciprocal(cr,w);cr.validateReciprocal(cf,w);
+        if(Arrays.equals(field,control)) return out;
+        double[] rgb=new double[3*n],coverage=new double[n];
+        int[] minX=new int[n],maxX=new int[n],minY=new int[n],maxY=new int[n];
+        for(int i=0;i<n;i++) {
+            int dx=f.dx[i],dy=f.dy[i];
+            if((dx==cf.dx[i] && dy==cf.dy[i]) || Math.max(Math.abs(dx),Math.abs(dy))<6) continue;
+            int j=(i/w+dy)*w+i%w+dx;
+            if(r.dx[j]!=-dx || r.dy[j]!=-dy || (r.dx[j]==cr.dx[j] && r.dy[j]==cr.dy[j])
+                    || Math.min(f.reliability[i],r.reliability[j])<.05) continue;
+            int diff=0;
+            for(int c=0;c<3;c++) diff=Math.max(diff,Math.abs(a[3*i+c]-b[3*j+c]));
+            if(diff*255>8*tr.maximum) continue;
+            double x=i%w+t*dx,y=i/w+t*dy;
+            int ix=(int)Math.floor(x),iy=(int)Math.floor(y);
+            double fx=x-ix,fy=y-iy;
+            for(int yy=0;yy<2;yy++) for(int xx=0;xx<2;xx++) {
+                int px=ix+xx,py=iy+yy;
+                double g=(xx==0?1-fx:fx)*(yy==0?1-fy:fy);
+                if(g<=0 || px<0 || px>=w || py<0 || py>=h) continue;
+                int k=py*w+px;
+                if(coverage[k]==0) { minX[k]=maxX[k]=dx;minY[k]=maxY[k]=dy; }
+                else { minX[k]=Math.min(minX[k],dx);maxX[k]=Math.max(maxX[k],dx);
+                       minY[k]=Math.min(minY[k],dy);maxY[k]=Math.max(maxY[k],dy); }
+                coverage[k]+=g;
+                for(int c=0;c<3;c++) {
+                    double v=decode(a[3*i+c],tr),u=decode(b[3*j+c],tr);
+                    rgb[3*k+c]+=g*clamp(v+(u-v)*t);
+                }
+            }
+        }
+        for(int k=0;k<n;k++) {
+            double cover=coverage[k];
+            if(cover<.75 || cover>1.25 || maxX[k]-minX[k]>1 || maxY[k]-minY[k]>1) continue;
+            for(int c=0;c<3;c++) out[3*k+c]=encode(rgb[3*k+c]/cover,tr);
+        }
+        return out;
+    }
 }
