@@ -36,6 +36,11 @@ final class MotionFGBenchmarkCorrelationFlow {
 
     static ReferenceMotionSolver.FlowField solve(byte[] a, byte[] b,
             int w, int h, int tile, int radius, int bound, boolean shortlist, Work work) {
+        return solve(a, b, w, h, tile, radius, bound, shortlist, false, work);
+    }
+
+    static ReferenceMotionSolver.FlowField solve(byte[] a, byte[] b,
+            int w, int h, int tile, int radius, int bound, boolean shortlist, boolean fractional, Work work) {
         if (work == null) throw new IllegalArgumentException("Work counter required");
         if (w < 8 || h < 8 || w > 8192 || h > 8192 || a == null || b == null
                 || (long) w * h != a.length || a.length != b.length
@@ -45,7 +50,10 @@ final class MotionFGBenchmarkCorrelationFlow {
         int cols = 1 + (w - 1) / tile, rows = 1 + (h - 1) / tile;
         int n = Math.multiplyExact(cols, rows);
         long side = 2L * bound + 1, patch = 2L * radius + 1;
-        if ((long) n * side * side * patch * patch > MAX_SAMPLE_WORK)
+        // Conservative bound: up to 81 quarter-grid, 9 eighth-grid
+        // and one initial fractional candidate, plus four parabolic flanks.
+        long candidates = side * side + (fractional ? 95L : 0L);
+        if ((long) n * candidates * patch * patch > MAX_SAMPLE_WORK)
             throw new IllegalArgumentException("Offline correlation work cap exceeded");
         float[] dx = new float[n], dy = new float[n], conf = new float[n];
         float[] best = new float[n], second = new float[n];
@@ -74,7 +82,15 @@ final class MotionFGBenchmarkCorrelationFlow {
                     subX = offset(source.cost(b, w, bx - 1, by, work), lo, source.cost(b, w, bx + 1, by, work));
                 if (by > -bound && by < bound && y0 + by > 0 && y1 + by < h - 1)
                     subY = offset(source.cost(b, w, bx, by - 1, work), lo, source.cost(b, w, bx, by + 1, work));
-                dx[i] = bx + subX; dy[i] = by + subY;
+                if (fractional) {
+                    double[] refined = refine(source, b, w, bx, by, bx + subX, by + subY,
+                            minX, maxX, minY, maxY, work);
+                    dx[i] = (float) refined[0]; dy[i] = (float) refined[1];
+                } else {
+                    dx[i] = bx + subX; dy[i] = by + subY;
+                }
+                // Deliberately keep integer-peak ambiguity/confidence semantics
+                // identical: nearby fractional samples are not independent modes.
                 best[i] = lo;
                 second[i] = Float.isFinite(next) ? next : 1f;
                 // Confidence is an ambiguity/texture heuristic, not a probability.
@@ -187,6 +203,58 @@ final class MotionFGBenchmarkCorrelationFlow {
         }
     }
 
+    /** Fractional candidate uses fixed source patch support and exact
+     * bilinear target sampling in the observed code domain for matching.
+     * This is distinct from linear-light RGB reconstruction. */
+    private static double fractionalCost(Patch p, byte[] b, int w,
+            double dx, double dy, Work work) {
+        if (p.sparse) throw new IllegalArgumentException("Full patch required");
+        work.fullSamples += p.count;
+        double sb = 0, sbb = 0, sab = 0;
+        int h = b.length / w;
+        for (int y = p.y0; y <= p.y1; y++) {
+            double ty = y + dy;
+            int y0 = (int)Math.floor(ty), y1 = Math.min(y0 + 1, h - 1);
+            double fy = ty - y0;
+            for (int x = p.x0; x <= p.x1; x++) {
+                double tx = x + dx;
+                int x0 = (int)Math.floor(tx), x1 = Math.min(x0 + 1, w - 1);
+                double fx = tx - x0;
+                double a = b[y0*w+x0] & 255, c = b[y0*w+x1] & 255;
+                double d = b[y1*w+x0] & 255, e = b[y1*w+x1] & 255;
+                double top = a+(c-a)*fx, bottom = d+(e-d)*fx;
+                double v = top+(bottom-top)*fy;
+                sb += v; sbb += v*v; sab += (p.a[y*w+x]&255)*v;
+            }
+        }
+        double va = (double)p.count*p.sumAA-(double)p.sumA*p.sumA;
+        double vb = p.count*sbb-sb*sb;
+        if (va < 4.0*p.count*p.count || vb < 4.0*p.count*p.count) return INF;
+        return .5*(1-clamp((p.count*sab-p.sumA*sb)/Math.sqrt(va*vb),-1,1));
+    }
+
+    private static void offerFractional(Patch p, byte[] b, int w, double x, double y,
+            int minX, int maxX, int minY, int maxY, Work work, double[] best) {
+        if (x<minX || x>maxX || y<minY || y>maxY) return;
+        double cost=fractionalCost(p,b,w,x,y,work);
+        // Keep incumbent on numerical ties. Never substitute a higher-cost
+        // candidate simply because it has finer nominal precision.
+        if (cost < best[2]-1e-12) {
+            best[0]=x; best[1]=y; best[2]=cost;
+        }
+    }
+
+    private static double[] refine(Patch p, byte[] b, int w, int bx, int by,
+            double initialX, double initialY, int minX, int maxX, int minY, int maxY, Work work) {
+        double[] best={initialX,initialY,fractionalCost(p,b,w,initialX,initialY,work)};
+        for(int j=-4;j<=4;j++) for(int i=-4;i<=4;i++)
+            offerFractional(p,b,w,bx+i*.25,by+j*.25,minX,maxX,minY,maxY,work,best);
+        double x=best[0], y=best[1];
+        for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++)
+            offerFractional(p,b,w,x+i*.125,y+j*.125,minX,maxX,minY,maxY,work,best);
+        return best;
+    }
+
     private static float offset(float l, float c, float r) {
         if (!Float.isFinite(l) || !Float.isFinite(r) || l < c || r < c) return 0;
         double curvature = l + r - 2.0 * c;
@@ -219,6 +287,25 @@ final class MotionFGBenchmarkCorrelationFlow {
                 && fast.confidenceAt(2, 1) > 0.2, "Shortlist gain/offset translation");
         check(fastWork.sparseSamples > 0 && fullWork.sparseSamples == 0
                 && fastWork.total() > 0, "Work accounting must distinguish sparse and exact samples");
+        // Construct a source patch directly from a fractional target sample:
+        // the intended shift is known independently of the optimizer.
+        byte[] target = new byte[w*h], shifted = new byte[w*h];
+        random = new java.util.Random(90);
+        for (int i=0;i<target.length;i++) target[i]=(byte)(20+random.nextInt(216));
+        for (int y=0;y<h-1;y++) for(int x=0;x<w-1;x++) {
+            double top=.625*(target[y*w+x]&255)+.375*(target[y*w+x+1]&255);
+            double bottom=.625*(target[(y+1)*w+x]&255)+.375*(target[(y+1)*w+x+1]&255);
+            shifted[y*w+x]=(byte)Math.round(.75*top+.25*bottom);
+        }
+        Patch fixture=new Patch(shifted,w,8,14,8,14,false);
+        Work fractionalWork=new Work();
+        double startCost=fractionalCost(fixture,target,w,0,0,fractionalWork);
+        double[] refined=refine(fixture,target,w,0,0,0,0,-8,8,-8,8,fractionalWork);
+        check(Math.hypot(refined[0]-.375,refined[1]-.25)<.13
+                && refined[2]<startCost*.05,"Fractional matching fixture");
+        check(fractionalWork.fullSamples<=92L*fixture.count,"Bounded fractional work");
+        double[] border=refine(fixture,target,w,0,0,0,0,0,0,0,0,new Work());
+        check(border[0]==0 && border[1]==0,"Zero-width legal search interval");
         byte[] flat = new byte[w * h];
         ReferenceMotionSolver.FlowField blank = solve(flat, flat, w, h, 8, 3, 8);
         check(blank.validTiles == 0 && blank.meanConfidence == 0, "Flat patches must not claim motion");

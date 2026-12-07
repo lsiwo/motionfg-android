@@ -49,10 +49,11 @@ public final class MotionFGBenchmarkCpuReference {
         if (MotionFGBenchmarkEdgeReconstruction.supports(reconstructionMode)) MotionFGBenchmarkEdgeReconstruction.selfTest();
         String flowMode = args[7];
         if (!"reference".equals(flowMode) && !"correlation".equals(flowMode)
-                && !"correlation-shortlist".equals(flowMode))
+                && !"correlation-shortlist".equals(flowMode) && !"correlation-fractional".equals(flowMode))
             throw new IllegalArgumentException("Unsupported flow mode");
         boolean correlation = !"reference".equals(flowMode);
         boolean shortlist = "correlation-shortlist".equals(flowMode);
+        boolean fractional = "correlation-fractional".equals(flowMode);
         if (correlation) MotionFGBenchmarkCorrelationFlow.selfTest();
         MotionFGBenchmarkCorrelationFlow.Work work = new MotionFGBenchmarkCorrelationFlow.Work();
         long flowNanos = 0;
@@ -108,12 +109,12 @@ public final class MotionFGBenchmarkCpuReference {
             long flowStarted = System.nanoTime();
             ReferenceMotionSolver.FlowField forward = correlation
                     ? MotionFGBenchmarkCorrelationFlow.solve(flowFrameA, flowFrameB, width, height,
-                            tileSize, patchRadius, maxDisplacement, shortlist, work)
+                            tileSize, patchRadius, maxDisplacement, shortlist, fractional, work)
                     : ReferenceMotionSolver.solve(flowFrameA, flowFrameB, width, height, width,
                             tileSize, patchRadius, maxDisplacement);
             ReferenceMotionSolver.FlowField backward = correlation
                     ? MotionFGBenchmarkCorrelationFlow.solve(flowFrameB, flowFrameA, width, height,
-                            tileSize, patchRadius, maxDisplacement, shortlist, work)
+                            tileSize, patchRadius, maxDisplacement, shortlist, fractional, work)
                     : ReferenceMotionSolver.solve(flowFrameB, flowFrameA, width, height, width,
                             tileSize, patchRadius, maxDisplacement);
             flowNanos += System.nanoTime() - flowStarted;

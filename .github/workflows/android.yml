@@ -31,6 +31,16 @@ jobs:
           python-version: "3.12"
       - name: Validate and compare transfer-consistent FG
         run: python3 tools/motionfg_fg_transfer.py --self-test --out out/motionfg-fg-transfer-v1
+      - name: Compare sampled fractional flow on sRGB references
+        run: python3 tools/motionfg_fg_fractional.py --out out/motionfg-fg-fractional-v1
+      - name: Upload sampled fractional flow comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-fractional-v1
+          path: out/motionfg-fg-fractional-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload transfer-consistent FG comparisons
         if: always()
         uses: actions/upload-artifact@v7

@@ -839,7 +839,7 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
                           reconstruction_mode: str = "reference",
                           flow_mode: str = "reference") -> int:
     manifest = load_and_verify_dataset(root)
-    if flow_mode not in ("reference", "correlation", "correlation-shortlist"):
+    if flow_mode not in ("reference", "correlation", "correlation-shortlist", "correlation-fractional"):
         raise BenchmarkError("Unsupported flow mode: " + flow_mode)
     if reconstruction_mode not in ("reference", "edge-aware-sdr") and not re.fullmatch(r"edge-ablation-[01]{3}", reconstruction_mode):
         raise BenchmarkError("Unsupported reconstruction mode: " + reconstruction_mode)
@@ -931,7 +931,7 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
             raise BenchmarkError("Correlation flow did not account for exact patch samples")
         if flow_mode == "correlation-shortlist" and sparse_samples < 1:
             raise BenchmarkError("Shortlist flow did not account for sparse patch samples")
-        if flow_mode == "correlation" and sparse_samples != 0:
+        if flow_mode in ("correlation", "correlation-fractional") and sparse_samples != 0:
             raise BenchmarkError("Exhaustive control must not use sparse screening")
         if photometric_mode == "auto-mean-std" and normalized_pairs < 1:
             raise BenchmarkError("Photometric normalization experiment did not activate on any synthetic pair")
@@ -1832,7 +1832,7 @@ def main(argv: list[str] | None = None) -> int:
     cpu_reference.add_argument("--max-displacement", type=int, default=32)
     cpu_reference.add_argument("--photometric-mode", choices=("none", "auto-mean-std", "auto-mean-gain"), default="none")
     cpu_reference.add_argument("--reconstruction-mode", choices=("reference", "edge-aware-sdr", *("edge-ablation-"+format(i,"03b") for i in range(8))), default="reference")
-    cpu_reference.add_argument("--flow-mode", choices=("reference", "correlation", "correlation-shortlist"), default="reference")
+    cpu_reference.add_argument("--flow-mode", choices=("reference", "correlation", "correlation-shortlist", "correlation-fractional"), default="reference")
 
     evaluate = commands.add_parser("evaluate", help="Compare candidate frames with golden references")
     evaluate.add_argument("--dataset", required=True, type=Path)
