@@ -429,7 +429,35 @@ private fun LauncherFrame(
     )
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     androidx.activity.compose.BackHandler(enabled = page != 0) { onPage(0) }
-    Box(Modifier.fillMaxSize().background(MotionBackground)) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(MotionBackground)) {
+        // Wide, short windows use a single action/navigation row instead of
+        // consuming two stacked rows of the scarce vertical space.
+        val compactDock = maxHeight < 420.dp && maxWidth >= 560.dp
+        val launch: @Composable (Modifier) -> Unit = { modifier ->
+            Button(onClick = onCaptureAction, modifier = modifier.heightIn(min = 54.dp),
+                shape = RoundedCornerShape(26.dp)) {
+                Text(state.launchLabel, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 5.dp))
+            }
+        }
+        val navigation: @Composable (Modifier) -> Unit = { modifier ->
+            Surface(
+                modifier = modifier,
+                shape = RoundedCornerShape(30.dp),
+                color = palette.navigation,
+                border = androidx.compose.foundation.BorderStroke(1.dp, palette.border)
+            ) {
+                NavigationBar(containerColor = Color.Transparent, windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    labels.forEachIndexed { index, label ->
+                        NavigationBarItem(
+                            selected = page == index,
+                            onClick = { if (index == 2) onVideo() else onPage(index) },
+                            icon = { LauncherGlyph(index) },
+                            label = { Text(label, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
+                }
+            }
+        }
         // Atmospheric gradient drawn only in this activity, no per-frame animation.
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.radialGradient(
@@ -447,31 +475,27 @@ private fun LauncherFrame(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.systemBars,
             bottomBar = {
-                Column(
+                Box(
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentAlignment = Alignment.Center
                 ) {
-                    Button(
-                        onClick = onCaptureAction,
-                        modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth().heightIn(min = 54.dp),
-                        shape = RoundedCornerShape(26.dp)
-                    ) { Text(state.launchLabel, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 5.dp)) }
-                    Surface(
-                        modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth(),
-                        shape = RoundedCornerShape(30.dp),
-                        color = palette.navigation,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, palette.border)
-                    ) {
-                        NavigationBar(containerColor = Color.Transparent, windowInsets = WindowInsets(0, 0, 0, 0)) {
-                            labels.forEachIndexed { index, label ->
-                                NavigationBarItem(
-                                    selected = page == index,
-                                    onClick = { if (index == 2) onVideo() else onPage(index) },
-                                    icon = { LauncherGlyph(index) },
-                                    label = { Text(label, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                                )
-                            }
+                    if (compactDock) {
+                        Row(
+                            Modifier.widthIn(max = 920.dp).fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            launch(Modifier.weight(1f))
+                            navigation(Modifier.weight(2f))
+                        }
+                    } else {
+                        Column(
+                            Modifier.widthIn(max = 620.dp).fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            launch(Modifier.fillMaxWidth())
+                            navigation(Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -479,14 +503,17 @@ private fun LauncherFrame(
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 620.dp).fillMaxSize()) {
-                    HeaderBar()
                     holder.SaveableStateProvider(page) {
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().weight(1f),
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            content = content
-                        )
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            // Scroll the header with content so large text and
+                            // landscape do not consume the entire viewport.
+                            item(key = "launcher-header") { HeaderBar() }
+                            content()
+                        }
                     }
                 }
             }

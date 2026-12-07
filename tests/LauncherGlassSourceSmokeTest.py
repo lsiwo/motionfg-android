@@ -18,6 +18,12 @@ assert "if (page == 0)" in main and "if (page == 1)" in main and "if (page == 3)
 assert "onClick = onCaptureAction" in frame and "if (index == 2) onVideo() else onPage(index)" in frame
 assert "BackHandler(enabled = page != 0)" in frame
 assert "SaveableStateProvider(page)" in frame
+assert "maxHeight < 420.dp && maxWidth >= 560.dp" in frame
+assert "launch(Modifier.weight(1f))" in frame and "navigation(Modifier.weight(2f))" in frame
+assert "launch(Modifier.fillMaxWidth())" in frame and "navigation(Modifier.fillMaxWidth())" in frame
+scroll = frame.split("LazyColumn(", 1)[1]
+assert 'item(key = "launcher-header") { HeaderBar() }' in scroll and "content()" in scroll
+assert frame.count("HeaderBar()") == 1
 assert "WindowInsets.navigationBars" in frame and "WindowInsets.systemBars" in frame
 for key in ("onCanvas", "onLanguage", "onOpenProject", "onOpenDemo", "onAccessMode"):
     assert main.count(key) >= 2, key
