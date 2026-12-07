@@ -163,7 +163,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes tests/research/EngineNativeBatchMailbox.java tests/research/EngineNativeBatchMailboxTest.java tests/research/EngineNativeCapturePair.java tests/research/EngineNativeCapturePairTest.java tests/research/EngineNativeCapturePlanner.java tests/research/EngineNativeCapturePlannerTest.java
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes tests/research/EngineNativeBatchMailbox.java tests/research/EngineNativeBatchMailboxTest.java tests/research/EngineNativeCapturePair.java tests/research/EngineNativeCapturePairTest.java tests/research/EngineNativeCapturePlanner.java tests/research/EngineNativeCapturePlannerTest.java app/src/test/java/dev/lsiwo/motionfg/EngineNativeSdrUploadPacket.java tests/research/EngineNativeSdrUploadPacketTest.java
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeSdrUploadPacketTest
           java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeCapturePairTest
           java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeCapturePlannerTest
           java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeBatchMailboxTest --native

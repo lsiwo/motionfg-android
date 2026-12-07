@@ -36,9 +36,13 @@ final class EngineNativeBatchMailboxTest {
         check(worker.runNext(()->110)==EngineNativeBatchMailbox.Run.COMPLETE&&calls.get()==1);
         EngineNativeBatchMailbox.Phase phase=worker.takeNext(120);
         check(phase!=null&&phase.target==25&&worker.pixelsIfCurrent(phase,120)!=null);
+        EngineNativeSdrUploadPacket packet=worker.claimSdrUpload(phase,120);
+        check(packet!=null&&packet.target==25&&packet.width==1&&packet.height==1);
+        check(worker.claimSdrUpload(phase,120)==null);
         check(worker.pixelsIfCurrent(phase,146)==null);
         EngineNativeBatchMailbox.Phase second=worker.takeNext(156);
         check(second!=null&&second.target==75&&worker.takeNext(156)==null);
+        check(worker.pixelsIfCurrent(phase,120)==null&&worker.claimSdrUpload(phase,120)==null);
         worker.advance(id(1));
         check(worker.pixelsIfCurrent(second,156)==null);
         check(!worker.submit(request(id(0),false),110));
@@ -94,6 +98,15 @@ final class EngineNativeBatchMailboxTest {
                 for(int i=0;i<3;i++) {
                     EngineNativeBatchMailbox.Phase p=actual.takeNext(120);
                     check(p!=null&&java.util.Arrays.equals(actual.pixelsIfCurrent(p,120),direct.frameIfCurrent(i,key,120)));
+                    EngineNativeSdrUploadPacket output=actual.claimSdrUpload(p,120);
+                    check((output!=null)==(tr==SDR));
+                    if(output!=null) {
+                        ByteBuffer bytes=ByteBuffer.allocateDirect(w*h*4);output.copyInto(bytes);
+                        byte[] rgba=new byte[bytes.remaining()];bytes.get(rgba);
+                        check(java.util.Arrays.equals(new EngineNativeCapturePair.Frame(1,i,120,w,h,rgba).pixels(),
+                                direct.frameIfCurrent(i,key,120)));
+                        check(actual.claimSdrUpload(p,120)==null);
+                    }
                 }
                 check(actual.takeNext(120)==null);actual.close();
             }
@@ -143,6 +156,7 @@ final class EngineNativeBatchMailboxTest {
             check(gap.status==EngineNativeCapturePair.Status.GAP);
             captureMailbox.advance(new EngineNativeFrameBatch.Identity(gap.newer.generation,gap.newer.index));
             check(captureMailbox.pixelsIfCurrent(capturePhase,121)==null&&captureMailbox.takeNext(121)==null);
+            check(captureMailbox.claimSdrUpload(capturePhase,121)==null);
             captureMailbox.close();
             System.out.println("NATIVE_CAPTURE_BRIDGE: simulated RGBA8 to actual JNI, then gap invalidation");
             System.out.println("NATIVE_MAILBOX: 6 actual JNI phases matched guarded synchronous result");
