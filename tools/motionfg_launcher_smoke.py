@@ -53,6 +53,12 @@ def png_size(data):
     return w, h
 
 
+def orientation_matches(root, dimensions, orientation):
+    w, h = dimensions
+    return ((root.get('rotation') in ('1', '3') and w > h) if orientation == 'landscape'
+            else (root.get('rotation') in ('0', '2') and h > w))
+
+
 class Probe:
     def __init__(self, out):
         self.out = out
@@ -73,7 +79,7 @@ class Probe:
         (self.out/'last-ui.xml').write_bytes(raw)
         return ET.fromstring(raw), raw
 
-    def wait(self, labels, clickable=(), orientation=None, selected=None):
+    def wait(self, labels, clickable=(), orientation=None, selected=None, min_launch_height=0):
         until = time.monotonic()+45
         while time.monotonic() < until:
             try:
@@ -81,33 +87,50 @@ class Probe:
                 if (all(target(root, s) for s in labels)
                         and all(target(root, s, True) for s in clickable)
                         and (selected is None or target(root, selected, selected=True))):
+                    launch_label = target(root, LAUNCH)
+                    if min_launch_height and (not launch_label or launch_label[3]-launch_label[1] < min_launch_height):
+                        time.sleep(.5)
+                        continue
                     if orientation:
-                        w, h = png_size(self.adb('exec-out', 'screencap', '-p'))
-                        if (w > h) != (orientation == 'landscape'):
+                        dimensions = png_size(self.adb('exec-out', 'screencap', '-p'))
+                        if not orientation_matches(root, dimensions, orientation):
                             time.sleep(.5)
                             continue
                     return root, raw
             except (subprocess.SubprocessError, ET.ParseError):
                 pass
             time.sleep(.5)
-        raise RuntimeError('Missing expected launcher nodes: '+repr((labels, clickable, orientation, selected)))
+        # Keep concrete diagnostics even when a configuration never takes effect.
+        for name, args in (('window-displays.txt', ('dumpsys', 'window', 'displays')),
+                           ('activity-config.txt', ('am', 'get-config')),
+                           ('user-rotation.txt', ('wm', 'user-rotation'))):
+            try:
+                (self.out/name).write_text(self.shell(*args), encoding='utf-8')
+            except (OSError, subprocess.SubprocessError):
+                pass
+        try:
+            (self.out/'failure-screen.png').write_bytes(self.adb('exec-out', 'screencap', '-p'))
+        except (OSError, subprocess.SubprocessError):
+            pass
+        raise RuntimeError('Missing expected launcher nodes: '+repr((labels, clickable, orientation, selected, min_launch_height)))
 
     def tap(self, label):
         root, _ = self.wait((), (label,))
         x, y, r, b = target(root, label, True)
         self.shell('input', 'tap', str((x+r)//2), str((y+b)//2))
 
-    def capture(self, name, labels=(), orientation='portrait', page='Home'):
+    def capture(self, name, labels=(), orientation='portrait', page='Home', min_launch_height=0):
         if page not in ('Home', 'Engine', 'Settings'):
             raise ValueError('Unknown launcher page')
-        _, raw = self.wait(labels, tuple(n for n in NAV if n != page)+(LAUNCH,), orientation, selected=page)
+        root, raw = self.wait(labels, tuple(n for n in NAV if n != page)+(LAUNCH,), orientation, selected=page, min_launch_height=min_launch_height)
         png = self.adb('exec-out', 'screencap', '-p')
         w, h = png_size(png)
-        if (w > h) != (orientation == 'landscape'):
+        if not orientation_matches(root, (w, h), orientation):
             raise RuntimeError('Screenshot orientation changed')
         (self.out/(name+'.png')).write_bytes(png)
         (self.out/(name+'.xml')).write_bytes(raw)
-        self.checks.append(dict(name=name, width=w, height=h, sha256=hashlib.sha256(png).hexdigest()))
+        self.checks.append(dict(name=name, width=w, height=h, rotation=int(root.get('rotation')), sha256=hashlib.sha256(png).hexdigest()))
+        return root
 
     def run(self, apk):
         if self.adb('emu', 'avd', 'name').decode().splitlines() != [AVD, 'OK']:
@@ -119,8 +142,8 @@ class Probe:
         self.adb('install', '-t', str(apk), timeout=120)
         self.shell('wm', 'size', '720x1280')
         self.shell('wm', 'density', '320')
-        self.shell('settings', 'put', 'system', 'accelerometer_rotation', '0')
-        self.shell('settings', 'put', 'system', 'user_rotation', '0')
+        self.shell('wm', 'fixed-to-user-rotation', 'enabled')
+        self.shell('wm', 'user-rotation', 'lock', '0')
         self.shell('settings', 'put', 'system', 'font_scale', '1.0')
         self.shell('am', 'start', '-W', '-n', PACKAGE+'/.MainActivity')
         self.capture('01-home-dark', ('OUTPUT TARGET',))
@@ -141,10 +164,13 @@ class Probe:
             time.sleep(.5)
         self.capture('04-settings-light', ('Access mode',), page='Settings')
         self.shell('input', 'keyevent', 'KEYCODE_BACK')
-        self.capture('05-home-light', ('OUTPUT TARGET',))
+        normal = self.capture('05-home-light', ('OUTPUT TARGET',))
+        normal_label = target(normal, LAUNCH)
         self.shell('settings', 'put', 'system', 'font_scale', '1.3')
-        self.capture('06-home-large-text')
-        self.shell('settings', 'put', 'system', 'user_rotation', '1')
+        if normal_label is None:
+            raise RuntimeError('Missing normal launch label bounds')
+        self.capture('06-home-large-text', min_launch_height=normal_label[3]-normal_label[1]+1)
+        self.shell('wm', 'user-rotation', 'lock', '1')
         self.capture('07-landscape-large-text', orientation='landscape')
         self.tap('Engine')
         self.capture('08-landscape-engine', orientation='landscape', page='Engine')
@@ -176,7 +202,13 @@ def self_test():
     assert target(selected_root, 'Engine', selected=True) is None
     assert target(selected_root, 'Engine', True) == (100,100,200,150)
     assert target(ET.fromstring(selected_xml.replace('enabled="true"', 'enabled="false"')), 'Home', selected=True) is None
-    print('LAUNCHER_SMOKE: 13 offline helper checks passed')
+    for rotation, dimensions, orientation, expected in (
+            ('0', (720,1280), 'portrait', True), ('1', (1280,720), 'landscape', True),
+            ('3', (1280,720), 'landscape', True), ('0', (1280,720), 'landscape', False),
+            ('1', (720,1280), 'landscape', False), ('2', (720,1280), 'portrait', True),
+            ('0', (720,720), 'portrait', False), ('', (1280,720), 'landscape', False)):
+        assert orientation_matches(ET.Element('hierarchy', rotation=rotation), dimensions, orientation) == expected
+    print('LAUNCHER_SMOKE: 21 offline helper checks passed')
 
 
 if __name__ == '__main__':
