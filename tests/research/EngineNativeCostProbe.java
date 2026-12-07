@@ -18,7 +18,34 @@ final class EngineNativeCostProbe {
         }
         return frames;
     }
+    private static void reject(Runnable call) {
+        try {call.run();}catch(IllegalArgumentException expected){return;}
+        throw new AssertionError("Invalid prepared batch accepted");
+    }
+    private static void fixtures() {
+        for(Transfer tr:Transfer.values()) {
+            short[] a={0,0,0},b={(short)tr.maximum,(short)tr.maximum,(short)tr.maximum};
+            byte[] zero=new byte[48];
+            for(double[] phases:new double[][]{{.5},{1./3,2./3},{.25,.5,.75}}) {
+                short[][] prepared=EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,1,false,zero);
+                for(int i=0;i<phases.length;i++)
+                    require(Arrays.equals(prepared[i],EngineRgbReconstructionReference.render(a,b,1,1,tr,phases[i],1,false,zero)),"Prepared fixture mismatch");
+            }
+            short[][] reset=EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,new double[]{.25,.5,.75},1,true,null);
+            require(Arrays.equals(reset[0],b)&&reset[0]!=b&&reset[0]!=reset[1],"Reset ownership");
+            short[][] duplicate=EngineRgbLutCandidate.renderBatch(a,a,1,1,tr,new double[]{.25,.5},1,false,null);
+            require(Arrays.equals(duplicate[0],a)&&duplicate[0]!=duplicate[1],"Duplicate ownership");
+            reject(()->EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,new double[]{.5,.5},1,false,zero));
+            reject(()->EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,new double[]{Double.NaN},1,false,zero));
+            reject(()->EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,new double[]{0},1,false,zero));
+            reject(()->EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,new double[]{1},1,false,zero));
+            reject(()->EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,new double[]{.5},1,false,null));
+            byte[] bad=zero.clone();java.nio.ByteBuffer.wrap(bad).putDouble(16,.5);
+            reject(()->EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,new double[]{.5},1,false,bad));
+        }
+    }
     static String run(String platform) {
+        fixtures();
         require("host".equals(platform)||"android".equals(platform),"Unknown platform");
         EngineNativeFrameBatch.Solver solver=EngineNativeFrameBatch.openNative();
         require(solver!=null,"Missing JNI");
@@ -40,22 +67,26 @@ final class EngineNativeCostProbe {
                 require(EngineNativeMotionReference.valid(field,w,h),"Invalid reference field");
                 short[][] expected=render(a,b,w,h,tr,field,false);
                 require(Arrays.deepEquals(expected,render(a,b,w,h,tr,field,true)),"LUT warmup mismatch");
-                comparisons+=3;
-                long[] solve=new long[REPEATS],baseline=new long[REPEATS],lut=new long[REPEATS];
+                double[] phases={.25,.5,.75};
+                require(Arrays.deepEquals(expected,EngineRgbLutCandidate.renderBatch(a,b,w,h,tr,phases,33_333_333L,false,field)),"Prepared warmup mismatch");
+                comparisons+=6;
+                long[] solve=new long[REPEATS],baseline=new long[REPEATS],lut=new long[REPEATS],prepared=new long[REPEATS];
                 for(int r=0;r<REPEATS;r++) {
                     long start=System.nanoTime();
                     byte[] actual=solver.estimate(a,b,w,h,tr.maximum);
                     solve[r]=System.nanoTime()-start;
                     require(Arrays.equals(field,actual),"Nondeterministic JNI field");
-                    // Alternate order; validation and comparison excluded from timing.
-                    for(int k=0;k<2;k++) {
-                        boolean candidate=((k+r)&1)==1;
+                    // Rotate the order of three variants. Equality checking is untimed;
+                    // each variant's own validation and allocation remain in the measured interval.
+                    for(int k=0;k<3;k++) {
+                        int variant=(k+r)%3;
                         start=System.nanoTime();
-                        short[][] result=render(a,b,w,h,tr,field,candidate);
+                        short[][] result=variant==2?EngineRgbLutCandidate.renderBatch(a,b,w,h,tr,phases,33_333_333L,false,field):
+                                render(a,b,w,h,tr,field,variant==1);
                         long elapsed=System.nanoTime()-start;
-                        (candidate?lut:baseline)[r]=elapsed;
-                        require(Arrays.deepEquals(expected,result),"Reconstruction mismatch "+w+"x"+h+" "+tr+" scene="+scene);
-                        if(candidate)comparisons+=3;
+                        (variant==2?prepared:variant==1?lut:baseline)[r]=elapsed;
+                        require(Arrays.deepEquals(expected,result),"Reconstruction mismatch "+w+"x"+h+" "+tr+" scene="+scene+" variant="+variant);
+                        if(variant!=0)comparisons+=3;
                     }
                 }
                 groups++;
@@ -64,10 +95,11 @@ final class EngineNativeCostProbe {
                         .append(" scene=").append(scene==0?"translation":"occlusion")
                         .append(" solve=").append(Arrays.toString(solve))
                         .append(" baseline=").append(Arrays.toString(baseline))
-                        .append(" lut=").append(Arrays.toString(lut)).append('\n');
+                        .append(" lut=").append(Arrays.toString(lut))
+                        .append(" prepared=").append(Arrays.toString(prepared)).append('\n');
             }
-        require(groups==12&&comparisons==144,"Incomplete cost manifest");
-        return report.append("MOTIONFG_NATIVE_COST: groups=12 repeats=3 exact_candidate_phases=144\n").toString();
+        require(groups==12&&comparisons==288,"Incomplete cost manifest");
+        return report.append("MOTIONFG_NATIVE_COST: groups=12 repeats=3 exact_candidate_phases=288\n").toString();
     }
     public static void main(String[] args) {System.out.print(run("host"));}
 }

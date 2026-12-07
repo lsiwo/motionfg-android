@@ -216,7 +216,7 @@ jobs:
           set -euo pipefail
           javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes tests/research/EngineRgbLutCandidate.java tests/research/EngineNativeCostProbe.java
           java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeCostProbe | tee out/jni-host/native-cost.txt
-          grep -Fx 'MOTIONFG_NATIVE_COST: groups=12 repeats=3 exact_candidate_phases=144' out/jni-host/native-cost.txt
+          grep -Fx 'MOTIONFG_NATIVE_COST: groups=12 repeats=3 exact_candidate_phases=288' out/jni-host/native-cost.txt
       - name: Upload native reference cost comparison
         uses: actions/upload-artifact@v7
         with:

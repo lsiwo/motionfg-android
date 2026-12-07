@@ -50,7 +50,11 @@ final class EngineRgbLutCandidate {
         Splat(int n) {rgb=new double[3*n];weight=new double[n];coverage=new double[n];quality=new double[n];}
     }
     private static Splat splat(short[] pixels,Field f,int w,int h,double t,Transfer tr) {
-        int n=w*h; Splat s=new Splat(n);
+        return splatInto(pixels,f,w,h,t,tr,new Splat(w*h));
+    }
+    private static Splat splatInto(short[] pixels,Field f,int w,int h,double t,Transfer tr,Splat s) {
+        int n=w*h;
+        Arrays.fill(s.rgb,0.);Arrays.fill(s.weight,0.);Arrays.fill(s.coverage,0.);Arrays.fill(s.quality,0.);
         for(int i=0;i<n;i++) {
             double x=i%w+t*f.dx[i],y=i/w+t*f.dy[i];
             int ix=(int)Math.floor(x),iy=(int)Math.floor(y);
@@ -88,6 +92,10 @@ final class EngineRgbLutCandidate {
         Field f=new Field(in,(int)n),r=new Field(in,(int)n);
         f.validateReciprocal(r,w);r.validateReciprocal(f,w);
         Splat sa=splat(a,f,w,h,t,tr),sb=splat(b,r,w,h,1-t,tr);
+        return composite(a,b,w,h,tr,t,sa,sb);
+    }
+    private static short[] composite(short[] a,short[] b,int w,int h,Transfer tr,double t,Splat sa,Splat sb) {
+        int n=w*h;
         short[] out=(t<.5?a:b).clone();
         for(int i=0;i<n;i++) {
             boolean hasA=sa.coverage[i]>0,hasB=sb.coverage[i]>0;
@@ -103,4 +111,38 @@ final class EngineRgbLutCandidate {
         return out;
     }
 
+    /** One immutable input pair, one field decode and two reusable scratch splats.
+     * Synchronous research path: caller owns stable input arrays during the call.
+     * Supports only ordered interior phases, 1..3. No change to admission/deadlines. */
+    static short[][] renderBatch(short[] a,short[] b,int w,int h,Transfer tr,double[] phases,
+            long gapNs,boolean reset,byte[] field) {
+        long n=(long)w*h;
+        if(w<=0||h<=0||n>EngineNativeMotionReference.MAX_PIXELS||tr==null||a==null||b==null
+                ||a.length!=3*n||b.length!=3*n||phases==null||phases.length<1||phases.length>3)
+            throw new IllegalArgumentException("Invalid prepared batch");
+        double last=0;
+        for(double t:phases) {
+            if(!Double.isFinite(t)||t<=last||t>=1)throw new IllegalArgumentException("Invalid phase order");
+            last=t;
+        }
+        for(short[] pixels:new short[][]{a,b})for(short v:pixels)
+            if(v<0||v>tr.maximum)throw new IllegalArgumentException("Invalid RGB code");
+        short[][] frames=new short[phases.length][];
+        if(reset||gapNs<=0||gapNs>100_000_000L||Arrays.equals(a,b)) {
+            for(int i=0;i<frames.length;i++)frames[i]=b.clone();
+            return frames;
+        }
+        if(!EngineNativeMotionReference.valid(field,w,h))throw new IllegalArgumentException("Invalid motion field");
+        ByteBuffer in=ByteBuffer.wrap(field);
+        Field f=new Field(in,(int)n),r=new Field(in,(int)n);
+        f.validateReciprocal(r,w);r.validateReciprocal(f,w);
+        Splat sa=new Splat((int)n),sb=new Splat((int)n);
+        for(int i=0;i<phases.length;i++) {
+            double t=phases[i];
+            splatInto(a,f,w,h,t,tr,sa);
+            splatInto(b,r,w,h,1-t,tr,sb);
+            frames[i]=composite(a,b,w,h,tr,t,sa,sb);
+        }
+        return frames;
+    }
 }
