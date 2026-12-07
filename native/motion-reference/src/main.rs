@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 use std::io::{self, Read, Write};
 use motionfg_motion_reference::{dimensions,prepare,prepare_rgb};
+use motionfg_motion_reference::fractional::prepare_rgb_fractional;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args:Vec<String>=std::env::args().skip(1).collect();
-    let rgb=match args.as_slice() {
-        []=>false,
-        [mode] if mode=="--rgb"=>true,
+    let mode=match args.as_slice() {
+        []=>0,
+        [mode] if mode=="--rgb"=>1,
+        [mode] if mode=="--rgb-fractional"=>2,
         _=>return Err("unknown motion protocol".into()),
     };
     let mut input=io::stdin().lock();
@@ -15,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let w=u32::from_be_bytes(header[..4].try_into()?) as usize;
     let h=u32::from_be_bytes(header[4..].try_into()?) as usize;
     let n=dimensions(w,h)?;
-    let (f,r)=if rgb {
+    let (f,r)=if mode!=0 {
         let mut code=[0u8;2];
         input.read_exact(&mut code)?;
         let maximum=u16::from_be_bytes(code);
@@ -34,6 +36,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let b=read_frame()?;
         let mut extra=[0u8;1];
         if input.read(&mut extra)?!=0 {return Err("trailing frame data".into());}
+        if mode==2 {
+            let (f,r)=prepare_rgb_fractional(&a,&b,w,h,maximum)?;
+            let mut output=io::BufWriter::new(io::stdout().lock());
+            for field in [f,r] {
+                for m in field {
+                    // Same record size, explicit mode changes vector units.
+                    output.write_all(&m.dx8.to_be_bytes())?;
+                    output.write_all(&m.dy8.to_be_bytes())?;
+                    output.write_all(&m.confidence.to_be_bytes())?;
+                    output.write_all(&m.reliability.to_be_bytes())?;
+                }
+            }
+            output.flush()?;
+            return Ok(());
+        }
         prepare_rgb(&a,&b,w,h,maximum)?
     } else {
         let mut a=vec![0;n];

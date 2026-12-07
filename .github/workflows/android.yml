@@ -50,6 +50,20 @@ jobs:
           EXE=native/motion-reference/target/release/motionfg-motion-reference
           if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
           python tools/motionfg_rgb_motion.py --binary "$EXE" --out out/motionfg-rgb-motion-v1
+      - name: Verify fractional RGB motion and compare reconstruction
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_fractional.py --binary "$EXE" --out out/motionfg-rgb-fractional-v1
+      - name: Upload fractional RGB comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-fractional-${{ matrix.os }}
+          path: out/motionfg-rgb-fractional-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload RGB motion comparisons
         if: always()
         uses: actions/upload-artifact@v7

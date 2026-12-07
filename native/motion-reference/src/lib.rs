@@ -3,6 +3,8 @@
 //! Bounded CPU dense motion reference. Same integer SAD and tie semantics
 //! as tools/motionfg_neural_fg.py; no renderer, JNI or GPU assumptions.
 
+pub mod fractional;
+
 pub const MAX_PIXELS: usize = 4096;
 const RADIUS: i32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq)]
