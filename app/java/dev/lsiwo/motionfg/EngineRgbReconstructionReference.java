@@ -230,4 +230,72 @@ final class EngineRgbReconstructionReference {
         }
         return new CollisionResult(out,collisions,admitted,changed);
     }
+
+    static final class DetailLimits {
+        final double minReliability,minContrast;
+        DetailLimits(double minReliability,double minContrast) {
+            if(!Double.isFinite(minReliability)||minReliability<=0||minReliability>1
+                    ||!Double.isFinite(minContrast)||minContrast<=0||minContrast>1)
+                throw new IllegalArgumentException("Invalid detail limits");
+            this.minReliability=minReliability;this.minContrast=minContrast;
+        }
+    }
+    static final class DetailResult {
+        final short[] pixels;
+        final int eligiblePixels,changedPixels;
+        private DetailResult(short[] pixels,int eligible,int changed) {
+            this.pixels=pixels;this.eligiblePixels=eligible;this.changedPixels=changed;
+        }
+    }
+    private static void movingSupport(Field f,int w,int h,double t,double floor,boolean[] veto) {
+        for(int i=0;i<f.dx.length;i++) {
+            if((f.dx[i]==0&&f.dy[i]==0)||f.reliability[i]<floor)continue;
+            double x=i%w+t*f.dx[i],y=i/w+t*f.dy[i];
+            int ix=(int)Math.floor(x),iy=(int)Math.floor(y);
+            double fx=x-ix,fy=y-iy;
+            for(int j=0;j<2;j++)for(int k=0;k<2;k++) {
+                int xx=ix+k,yy=iy+j;
+                double g=(k==0?1-fx:fx)*(j==0?1-fy:fy);
+                if(g>0&&xx>=0&&xx<w&&yy>=0&&yy<h)veto[yy*w+xx]=true;
+            }
+        }
+    }
+    /** Separate conservative static detail experiment, not semantic HUD detection.
+     * Full 3x3 exact endpoint agreement, trusted zero vectors and local contrast
+     * are required; reliable projected moving support vetoes replacement. */
+    static DetailResult renderStaticDetailGuarded(short[] a,short[] b,int w,int h,Transfer tr,
+            double t,long gapNs,boolean reset,byte[] field,DetailLimits limits) {
+        if(limits==null)throw new IllegalArgumentException("Missing detail limits");
+        short[] out=render(a,b,w,h,tr,t,gapNs,reset,field);
+        if(t==0||t==1||reset||gapNs<=0||gapNs>100_000_000L||Arrays.equals(a,b)||w<3||h<3)
+            return new DetailResult(out,0,0);
+        int n=w*h;
+        ByteBuffer in=ByteBuffer.wrap(field);
+        Field f=new Field(in,n),r=new Field(in,n);
+        boolean[] veto=new boolean[n],stable=new boolean[n];
+        movingSupport(f,w,h,t,limits.minReliability,veto);
+        movingSupport(r,w,h,1-t,limits.minReliability,veto);
+        for(int i=0;i<n;i++) {
+            stable[i]=f.dx[i]==0&&f.dy[i]==0&&r.dx[i]==0&&r.dy[i]==0
+                    &&Math.min(f.reliability[i],r.reliability[i])>=limits.minReliability;
+            for(int c=0;c<3;c++)stable[i]&=a[3*i+c]==b[3*i+c];
+        }
+        int eligible=0,changed=0;
+        for(int y=1;y<h-1;y++)for(int x=1;x<w-1;x++) {
+            int i=y*w+x;
+            boolean ok=true;int contrast=0;
+            for(int yy=y-1;yy<=y+1;yy++)for(int xx=x-1;xx<=x+1;xx++) {
+                int j=yy*w+xx;
+                ok&=stable[j]&&!veto[j];
+                for(int c=0;c<3;c++)contrast=Math.max(contrast,Math.abs(a[3*i+c]-a[3*j+c]));
+            }
+            if(!ok||(double)contrast/tr.maximum<limits.minContrast)continue;
+            eligible++;boolean different=false;
+            for(int c=0;c<3;c++) {
+                int q=3*i+c;different|=out[q]!=a[q];out[q]=a[q];
+            }
+            if(different)changed++;
+        }
+        return new DetailResult(out,eligible,changed);
+    }
 }

@@ -76,6 +76,51 @@ final class EngineRgbReconstructionReferenceTest {
         reject(()->new EngineRgbReconstructionReference.CollisionLimits(.8,.01,.1,0,0));
         System.out.println("RGB_COLLISION: SDR/PQ fixture checks passed");
     }
+
+    private static byte[] detailField(boolean trustedMoving,boolean weakNeighbor) {
+        ByteBuffer f=ByteBuffer.allocate(48*15);
+        for(int d=0;d<2;d++)for(int i=0;i<15;i++) {
+            boolean moving=i==(d==0?5:9);
+            boolean outside=i==5||i==9;
+            double conf=outside?(moving&&trustedMoving?1:0):weakNeighbor&&i==6?0:1;
+            f.putInt(moving?(d==0?4:-4):0).putInt(0).putDouble(conf).putDouble(conf*conf);
+        }
+        return f.array();
+    }
+    private static void detailFixtures() {
+        for(EngineRgbReconstructionReference.Transfer tr:EngineRgbReconstructionReference.Transfer.values()) {
+            short m=(short)tr.maximum;
+            short[] a=new short[45],b=new short[45];
+            a[21]=b[21]=m; // Static high contrast center.
+            a[17]=b[29]=m; // Blue moving link crosses the center.
+            b[0]=1; // Distinct real endpoints; outside the 3x3 patch.
+            byte[] weak=detailField(false,false);
+            EngineRgbReconstructionReference.DetailLimits l=new EngineRgbReconstructionReference.DetailLimits(.8,.2);
+            short[] baseline=EngineRgbReconstructionReference.render(a,b,5,3,tr,.5,1,false,weak);
+            EngineRgbReconstructionReference.DetailResult r=EngineRgbReconstructionReference.renderStaticDetailGuarded(a,b,5,3,tr,.5,1,false,weak,l);
+            check(r.eligiblePixels==1&&r.changedPixels==1&&baseline[23]>0);
+            check(r.pixels[21]==m&&r.pixels[22]==0&&r.pixels[23]==0);
+            for(int i=0;i<45;i++)if(i<21||i>23)check(r.pixels[i]==baseline[i]);
+            byte[] strong=detailField(true,false);
+            r=EngineRgbReconstructionReference.renderStaticDetailGuarded(a,b,5,3,tr,.5,1,false,strong,l);
+            check(r.eligiblePixels==0&&Arrays.equals(r.pixels,EngineRgbReconstructionReference.render(a,b,5,3,tr,.5,1,false,strong)));
+            byte[] neighbor=detailField(false,true);
+            r=EngineRgbReconstructionReference.renderStaticDetailGuarded(a,b,5,3,tr,.5,1,false,neighbor,l);
+            check(r.eligiblePixels==0&&r.changedPixels==0);
+            short[] different=b.clone();different[18]=1;
+            r=EngineRgbReconstructionReference.renderStaticDetailGuarded(a,different,5,3,tr,.5,1,false,weak,l);
+            check(r.eligiblePixels==0&&r.changedPixels==0);
+            short[] flatA=a.clone(),flatB=b.clone();flatA[21]=flatB[21]=0;
+            r=EngineRgbReconstructionReference.renderStaticDetailGuarded(flatA,flatB,5,3,tr,.5,1,false,weak,l);
+            check(r.eligiblePixels==0&&r.changedPixels==0);
+            r=EngineRgbReconstructionReference.renderStaticDetailGuarded(a,b,5,3,tr,.5,1,true,null,l);
+            check(r.eligiblePixels==0&&Arrays.equals(r.pixels,b)&&r.pixels!=b);
+            reject(()->EngineRgbReconstructionReference.renderStaticDetailGuarded(a,b,5,3,tr,.5,1,false,null,l));
+        }
+        reject(()->new EngineRgbReconstructionReference.DetailLimits(0,.2));
+        reject(()->new EngineRgbReconstructionReference.DetailLimits(.8,Double.NaN));
+        System.out.println("RGB_STATIC_DETAIL: SDR/PQ fixture checks passed");
+    }
     /** Separate binary experiment protocol. Truth images never enter this process. */
     private static void collisionBenchmark() throws Exception {
         DataInputStream in=new DataInputStream(System.in);
@@ -112,6 +157,7 @@ final class EngineRgbReconstructionReferenceTest {
         }
         fixtures();
         collisionFixtures();
+        detailFixtures();
         if(args.length==0)return;
         DataInputStream in=new DataInputStream(System.in);
         int count=in.readInt(),samples=0,maxError=0,changed=0;

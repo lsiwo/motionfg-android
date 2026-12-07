@@ -125,7 +125,7 @@ c9b726d604dabd14732a0f23613a8db430adc027eefeb7f4e59a5a85e9d54b9d  app/java/dev/l
 ac325d748c5597d442ebc47d2af110e62aaa1546e61891f73bce8a325875e82a  app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java
 
 # MotionFG 2.0: bounded RGB analytic reconstruction, not renderer-connected.
-d46a2d0ed93813a5b0a9854e0519fb5fde5d335e1b6c2fe8dcb3ab3eb4a0269e  app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java
+e48d2fcd4a2c8132918a70a944f76face28674413b86bfe62a945ae6f1f739d4  app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java
 
 # MotionFG 2.0: optional native multi-phase reference, not renderer-connected.
 4163106895f411c812a5da355daabfe0c06794da1afedb742dcb480576e8a21c  app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java
