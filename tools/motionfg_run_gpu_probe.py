@@ -28,7 +28,8 @@ def verify(folder):
 
 def passed(output):
     lines = output.splitlines()
-    return (sum(x.strip() == 'MOTIONFG_GPU_PROBE: PASS (offscreen fixture, three native SDR phases)' for x in lines) == 1
+    return (sum(x.strip() == 'MOTIONFG_GPU_PROBE: PASS (offscreen sequence, nine native SDR phases)' for x in lines) == 1
+            and sum(x.strip() == 'MOTIONFG_GPU_SEQUENCE: captures=7 batches=3 phases=9 duplicates=1 gaps=1 resets=1' for x in lines) == 1
             and [x.strip() for x in lines if x.startswith('INSTRUMENTATION_CODE:')] == ['INSTRUMENTATION_CODE: -1']
             and not any(x in output for x in ('MOTIONFG_GPU_PROBE: FAIL', 'INSTRUMENTATION_FAILED', 'INSTRUMENTATION_ABORTED', 'shortMsg=')))
 
@@ -80,11 +81,12 @@ def run(folder, out, adb, serial, runner=subprocess.run):
 def self_test():
     import tempfile
     from types import SimpleNamespace
-    good = 'INSTRUMENTATION_RESULT: stream=\nMOTIONFG_GPU_PROBE: PASS (offscreen fixture, three native SDR phases)\n\nINSTRUMENTATION_CODE: -1\n'
+    good = 'INSTRUMENTATION_RESULT: stream=\nMOTIONFG_GPU_SEQUENCE: captures=7 batches=3 phases=9 duplicates=1 gaps=1 resets=1\nMOTIONFG_GPU_PROBE: PASS (offscreen sequence, nine native SDR phases)\n\nINSTRUMENTATION_CODE: -1\n'
     assert passed(good)
     assert not passed(good.replace('-1', '0'))
     assert not passed(good + 'INSTRUMENTATION_FAILED')
     assert not passed(good + good)
+    assert not passed(good.replace('phases=9', 'phases=8'))
     assert not passed('INSTRUMENTATION_CODE: -1')
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)

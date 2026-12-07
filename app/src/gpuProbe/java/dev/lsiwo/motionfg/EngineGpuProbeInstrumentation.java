@@ -5,11 +5,15 @@ import android.app.Instrumentation;
 import android.os.Bundle;
 import static android.opengl.GLES30.*;
 import java.util.Arrays;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Explicit device-only diagnostic. No production capture, window, overlay or swap. */
 public final class EngineGpuProbeInstrumentation extends Instrumentation {
     private static final int W=16,H=12;
+    private static final String SEQUENCE="MOTIONFG_GPU_SEQUENCE: captures=7 batches=3 phases=9 duplicates=1 gaps=1 resets=1";
     private static final EngineRgbReconstructionReference.Transfer SDR=EngineRgbReconstructionReference.Transfer.SRGB_REC709;
     private static final EngineNativeMotionConfidence.Limits MOTION=new EngineNativeMotionConfidence.Limits(.000001,1.,.000001);
     private static final EngineNativeSceneGuard.Limits SCENE=new EngineNativeSceneGuard.Limits(.5,.9,.9,.5,.9);
@@ -26,10 +30,11 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
             String renderer=glGetString(GL_RENDERER);
             require(renderer!=null&&!renderer.isEmpty(),"Missing GL renderer");
             EngineGlesPboRoundTrip.run(context);
-            pipeline(context);
+            String timing=pipeline(context);
+            result.putString("sequence_timing",timing);
             result.putString("renderer",renderer);
             result.putLong("diagnostic_elapsed_ns",System.nanoTime()-start);
-            result.putString("stream","\nMOTIONFG_GPU_PROBE: PASS (offscreen fixture, three native SDR phases)\n");
+            result.putString("stream","\n"+SEQUENCE+"\n"+timing+"\nMOTIONFG_GPU_PROBE: PASS (offscreen sequence, nine native SDR phases)\n");
         } catch(Exception|AssertionError|LinkageError failure) {
             result.putString("stream","\nMOTIONFG_GPU_PROBE: FAIL: "+failure+"\n");
             finish(Activity.RESULT_CANCELED,result);return;
@@ -54,7 +59,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
         }
         throw new AssertionError("Capture fence timeout");
     }
-    private static void pipeline(GlContext context) throws InterruptedException {
+    private static String pipeline(GlContext context) throws Exception {
         // Use the previously verified nonlinear translated texture. Synthetic timestamps
         // exercise admission logic, not the physical timing or latency of the device.
         short[] a=new short[W*H*3],b=new short[a.length];
@@ -76,57 +81,93 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
             EngineGlesNativeUploadAdapter source=new EngineGlesNativeUploadAdapter(context,W,H);
             source.upload(textures[0],new EngineNativeSdrUploadPacket(W,H,4,0,1,a));
             source.upload(textures[1],new EngineNativeSdrUploadPacket(W,H,4,1,101,b));
+            // Same GPU allocations and one worker across all cases. Synthetic source
+            // timestamps exercise logic; monotonic durations are separate diagnostics.
             EngineNativeCapturePair pairs=new EngineNativeCapturePair();pairs.reset(4);
-            EngineNativeCapturePair.Offer pair;
+            EngineNativeFrameBatch.Solver nativeSolver=EngineNativeFrameBatch.openNative();
+            require(nativeSolver!=null,"Native preview library missing");
+            AtomicInteger calls=new AtomicInteger();
+            EngineNativeFrameBatch.Solver counted=(x,y,w,h,maximum)->{
+                calls.incrementAndGet();return nativeSolver.estimate(x,y,w,h,maximum);
+            };
+            EngineNativeBatchMailbox mailbox=new EngineNativeBatchMailbox(counted,MOTION,SCENE);
+            ExecutorService worker=Executors.newSingleThreadExecutor(task->{
+                Thread t=new Thread(task,"MotionFG-probe-worker");t.setDaemon(true);return t;
+            });
+            long[] generations={4,4,4,4,4,5,5};
+            long[] indices={0,1,2,4,5,0,1};
+            int[] sources={0,1,1,0,1,0,1};
+            long[] captureNs=new long[7],batchNs=new long[3],uploadNs=new long[9];
+            int batches=0,phases=0,duplicates=0,gaps=0,resets=0;
+            EngineNativeBatchMailbox.Phase last=null;
             try(EngineGlesOutputCaptureAdapter capture=new EngineGlesOutputCaptureAdapter(context,W,H,2,
-                    EngineGlesOutputCaptureAdapter.PixelFormat.RGBA8)) {
-                EngineGlesOutputCaptureAdapter.CapturedFrame ca=read(capture,textures[0],0,1);
-                EngineNativeCapturePair.Frame fa=new EngineNativeCapturePair.Frame(4,ca.frameIndex,ca.sourceTimestampNs,W,H,ca.pixels);
-                require(Arrays.equals(a,fa.pixels()),"First GPU input mismatch");
-                require(pairs.accept(fa).status==EngineNativeCapturePair.Status.PRIMED,"Capture prime");
-                EngineGlesOutputCaptureAdapter.CapturedFrame cb=read(capture,textures[1],1,101);
-                EngineNativeCapturePair.Frame fb=new EngineNativeCapturePair.Frame(4,cb.frameIndex,cb.sourceTimestampNs,W,H,cb.pixels);
-                require(Arrays.equals(b,fb.pixels()),"Second GPU input mismatch");
-                pair=pairs.accept(fb);
-            }
-            EngineNativeCapturePlanner.Decision planned=EngineNativeCapturePlanner.choose(pair,4,3,4,
-                    111,151,20,250,2,10,8,5,1.,new double[]{.1,.2,.3});
-            require(planned.status==EngineNativeCapturePlanner.Status.READY&&planned.plan.multiplier==4,"MFG plan");
-            EngineNativeFrameBatch.Request request=planned.request;
-            EngineNativeFrameBatch.Solver solver=EngineNativeFrameBatch.openNative();
-            require(solver!=null,"Native preview library missing");
-            EngineNativeBatchMailbox mailbox=new EngineNativeBatchMailbox(solver,MOTION,SCENE);
-            try {
-                mailbox.advance(request.id);require(mailbox.submit(request,111),"Mailbox submit");
-                AtomicReference<EngineNativeFrameBatch.Result> direct=new AtomicReference<>();
-                AtomicReference<EngineNativeBatchMailbox.Run> state=new AtomicReference<>();
-                Thread worker=new Thread(()->{
-                    direct.set(EngineNativeFrameBatch.runSceneGuarded(request,solver,()->111,()->request.id,MOTION,SCENE));
-                    state.set(mailbox.runNext(()->111));
-                },"MotionFG-probe-worker");
-                worker.setDaemon(true);worker.start();worker.join(5000);
-                require(!worker.isAlive()&&state.get()==EngineNativeBatchMailbox.Run.COMPLETE
-                        &&direct.get()!=null&&direct.get().status==EngineNativeFrameBatch.Status.COMPLETE,"JNI batch failed");
-                try(EngineGlesPboUploadAdapter upload=new EngineGlesPboUploadAdapter(context,W,H,2)) {
-                    for(int i=0;i<3;i++) {
-                        EngineNativeBatchMailbox.Phase phase=mailbox.takeNext(121);
-                        require(phase!=null,"Missing phase");
-                        short[] expected=direct.get().frameIfCurrent(i,request.id,121);
-                        require(expected!=null&&Arrays.equals(expected,mailbox.pixelsIfCurrent(phase,121)),"JNI phase mismatch");
-                        EngineNativeSdrUploadPacket packet=mailbox.claimSdrUpload(phase,121);
-                        require(packet!=null&&mailbox.claimSdrUpload(phase,121)==null,"Upload claim");
-                        long start=System.nanoTime();
+                    EngineGlesOutputCaptureAdapter.PixelFormat.RGBA8);
+                    EngineGlesPboUploadAdapter upload=new EngineGlesPboUploadAdapter(context,W,H,2)) {
+                for(int i=0;i<indices.length;i++) {
+                    long generation=generations[i],index=indices[i],timestamp=1+100L*i,now=timestamp+10;
+                    if(i>0&&generation!=generations[i-1]) {pairs.reset(generation);resets++;}
+                    long began=System.nanoTime();
+                    EngineGlesOutputCaptureAdapter.CapturedFrame c=read(capture,textures[sources[i]],index,timestamp);
+                    EngineNativeCapturePair.Frame frame=new EngineNativeCapturePair.Frame(generation,index,timestamp,W,H,c.pixels);
+                    require(Arrays.equals(sources[i]==0?a:b,frame.pixels()),"GPU source mismatch "+i);
+                    captureNs[i]=System.nanoTime()-began;
+                    EngineNativeCapturePair.Offer pair=pairs.accept(frame);
+                    EngineNativeFrameBatch.Identity identity=new EngineNativeFrameBatch.Identity(generation,index);
+                    mailbox.advance(identity);
+                    require(last==null||mailbox.pixelsIfCurrent(last,now)==null,"Stale phase survived advance");
+                    require(mailbox.takeNext(now)==null,"Prior batch survived advance");
+                    if(i==0||i==5||i==3) {
+                        EngineNativeCapturePair.Status expected=i==3?EngineNativeCapturePair.Status.GAP:
+                                EngineNativeCapturePair.Status.PRIMED;
+                        require(pair.status==expected,"Pair discontinuity "+i);
+                        if(i==3)gaps++;
+                        require(mailbox.runNext(()->now)==EngineNativeBatchMailbox.Run.IDLE,"Unexpected pending work");
+                        continue;
+                    }
+                    EngineNativeCapturePlanner.Decision planned=EngineNativeCapturePlanner.choose(pair,4,3,4,
+                            now,timestamp+50,20,250,2,10,8,5,1.,new double[]{.1,.2,.3});
+                    require(planned.status==EngineNativeCapturePlanner.Status.READY&&planned.plan.multiplier==4,"MFG plan "+i);
+                    EngineNativeFrameBatch.Request request=planned.request;
+                    int priorCalls=calls.get();
+                    require(mailbox.submit(request,now),"Mailbox submit "+i);
+                    began=System.nanoTime();
+                    EngineNativeBatchMailbox.Run state=worker.submit(()->mailbox.runNext(()->now)).get(5,TimeUnit.SECONDS);
+                    long elapsed=System.nanoTime()-began;
+                    if(i==2) {
+                        require(state==EngineNativeBatchMailbox.Run.REAL_ONLY&&calls.get()==priorCalls,
+                                "Duplicate must bypass native solver");
+                        require(mailbox.takeNext(now)==null,"Duplicate generated a phase");
+                        duplicates++;continue;
+                    }
+                    require(state==EngineNativeBatchMailbox.Run.COMPLETE&&calls.get()==priorCalls+1,"JNI batch "+i);
+                    batchNs[batches++]=elapsed;
+                    EngineNativeFrameBatch.Result direct=worker.submit(()->EngineNativeFrameBatch.runSceneGuarded(
+                            request,nativeSolver,()->now,()->request.id,MOTION,SCENE)).get(5,TimeUnit.SECONDS);
+                    require(direct.status==EngineNativeFrameBatch.Status.COMPLETE,"Reference batch "+i);
+                    for(int phaseIndex=0;phaseIndex<3;phaseIndex++) {
+                        long logicalNow=now+10;
+                        EngineNativeBatchMailbox.Phase phase=mailbox.takeNext(logicalNow);
+                        require(phase!=null,"Missing phase "+phaseIndex);
+                        short[] expected=direct.frameIfCurrent(phaseIndex,request.id,logicalNow);
+                        require(expected!=null&&Arrays.equals(expected,mailbox.pixelsIfCurrent(phase,logicalNow)),"JNI phase mismatch");
+                        EngineNativeSdrUploadPacket packet=mailbox.claimSdrUpload(phase,logicalNow);
+                        require(packet!=null&&mailbox.claimSdrUpload(phase,logicalNow)==null,"Upload claim");
+                        began=System.nanoTime();
                         EngineGlesPboUploadAdapter.Lease lease;
                         while((lease=upload.submit(packet))==null) {
-                            require(System.nanoTime()-start<2_000_000_000L,"Upload backpressure timeout");Thread.sleep(1);
+                            require(System.nanoTime()-began<2_000_000_000L,"Upload backpressure timeout");Thread.sleep(1);
                         }
-                        // Compare against a separately constructed packet from the synchronous result.
-                        EngineGlesPboRoundTrip.verify(upload,lease,new EngineNativeSdrUploadPacket(W,H,4,1,phase.target,expected));
+                        EngineGlesPboRoundTrip.verify(upload,lease,new EngineNativeSdrUploadPacket(W,H,generation,index,phase.target,expected));
                         upload.release(lease);
+                        uploadNs[phases++]=System.nanoTime()-began;
+                        last=phase;
                     }
-                    require(mailbox.takeNext(121)==null,"Unexpected phase");
+                    require(mailbox.takeNext(now+10)==null,"Unexpected phase");
                 }
-            } finally {mailbox.close();}
+            } finally {mailbox.close();worker.shutdownNow();}
+            require(batches==3&&phases==9&&duplicates==1&&gaps==1&&resets==1&&calls.get()==3,"Incomplete sequence");
+            return "MOTIONFG_GPU_TIMING_NS: capture="+Arrays.toString(captureNs)
+                    +" batch="+Arrays.toString(batchNs)+" upload_readback="+Arrays.toString(uploadNs);
         } finally {
             if(!context.isContextLost()) {
                 glBindTexture(GL_TEXTURE_2D,0);glDeleteTextures(2,textures,0);
