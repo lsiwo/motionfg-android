@@ -70,4 +70,30 @@ for path in ("website/index.html", "website/assets/site.css", "website/assets/si
 require("actions/deploy-pages@" in PAGES_WORKFLOW and 'path: website' in PAGES_WORKFLOW, "GitHub Pages workflow must deploy the static website directory")
 require("Settings → Pages" in (ROOT / "GITHUB-PUBLISH-RU.md").read_text(encoding="utf-8"), "Publishing guide must describe enabling Pages")
 
+# Stable documentation entry points and current-release mirrors.
+version = re.search(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*
+, GRADLE).group(1)
+for language, mirror in (("en", "RELEASE_NOTES.md"), ("ru", "RELEASE_NOTES.ru.md")):
+    source = ROOT / f"release-notes/v{version}.{language}.md"
+    require(source.is_file(), f"Missing release notes: {source}")
+    require((ROOT / mirror).read_text(encoding="utf-8") == source.read_text(encoding="utf-8"),
+            f"Current release-note mirror differs: {mirror}")
+require((ROOT / "docs/branding/motionfg-logo.svg").read_bytes() ==
+        (ROOT / "website/assets/icon.svg").read_bytes(), "Website and repository logo differ")
+for path in ("README.md", "README.ru.md", "RELEASE_STATUS.ru.md"):
+    require(version in (ROOT / path).read_text(encoding="utf-8"), f"Current version missing: {path}")
+for relative in ("docs/README.md", "docs/REPOSITORY_GUIDE.md", "docs/features/README.md",
+                 "docs/history/README.md", "release-notes/README.md", "tools/README.md",
+                 "tests/README.md"):
+    page = ROOT / relative
+    require(page.is_file(), f"Missing navigation page: {relative}")
+    for target in re.findall(r'\]\(([^)]+)\)', page.read_text(encoding="utf-8")):
+        if target.startswith(("https://", "http://", "#", "mailto:")):
+            continue
+        target = target.split("#", 1)[0]
+        if target:
+            resolved = (page.parent / target).resolve()
+            require(resolved.is_relative_to(ROOT) and resolved.exists(),
+                    f"Broken navigation link: {relative} -> {target}")
+
 print("PublicRepositoryHygieneSmokeTest: PASS")

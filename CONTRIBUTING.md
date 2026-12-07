@@ -9,6 +9,10 @@ Thanks for helping improve Motion FG. The project is an offline Android graphics
 - For graphics changes, include before/after captures from a deterministic scene and identify the device GPU/driver.
 - For lifecycle changes, include the relevant `adb logcat` excerpt and the exact reproduction sequence.
 
+## Repository workflow
+
+Start with the [repository guide](docs/REPOSITORY_GUIDE.md), [test index](tests/README.md) and [tool index](tools/README.md). Target stable fixes and documentation at `main` through a reviewable PR. Keep experimental 2.0 changes in their research branch until their own acceptance gates pass. Do not rewrite historical reports or published tags; keep current release pointers synchronized with the version in Gradle.
+
 ## Development environment
 
 - JDK 17 or newer.
