@@ -101,7 +101,91 @@ def verify_pair(a,b,w,h,tr,base,refined,full=False):
         assert max(abs(a-b) for a,b in zip(expected,refined[rel]))<=2e-12
     return changed
 
+# Fixed experimental policy, not fitted to the evaluation scenes.
+MIN_RELIABILITY=.15
+MIN_COST_GAIN=.10
+MAX_CYCLE_PASSES=3
+CYCLE_TOLERANCE=2e-12
+
+
+def accept_refinement(seed,m,before,after,base_rel,new_rel):
+    return (seed[:2]!=m[:2] and before is not None and after is not None
+            and before>0 and after<before and after<=before*(1-MIN_COST_GAIN)
+            and new_rel>=MIN_RELIABILITY and new_rel+CYCLE_TOLERANCE>=base_rel)
+
+
+def guarded_pair(base,refined):
+    """Select only evidence-supported subpixel vectors, then revalidate mixed cycle.
+
+    No truth or region labels are used. Simultaneous pruning only removes
+    proposed changes; an unresolved mixture falls back to the exact integer pair.
+    """
+    if base[:5]!=refined[:5]:raise ValueError("Mismatched fractional endpoints")
+    a,b,w,h,tr,*_=base
+    selected=[]
+    for k,left,right in ((5,a,b),(6,b,a)):
+        ids=set()
+        for i,(seed,m) in enumerate(zip(base[k],refined[k])):
+            if seed[:2]==m[:2]:continue
+            before=cost(left,right,w,h,i,seed[0]*8,seed[1]*8)
+            after=cost(left,right,w,h,i,round(m[0]*8),round(m[1]*8))
+            if accept_refinement(seed,m,before,after,base[k+2][i],refined[k+2][i]):
+                ids.add(i)
+        selected.append(ids)
+    proposed=sum(map(len,selected))
+    for _ in range(MAX_CYCLE_PASSES):
+        if not any(selected):return base,{"proposed":proposed,"selected":0,"pair_fallback":False}
+        f,r=([refined[k][i] if i in ids else m for i,m in enumerate(base[k])]
+             for k,ids in zip((5,6),selected))
+        fc,rc=cycle(f,r,w,h),cycle(r,f,w,h)
+        keep=[{i for i in ids if rel[i]>=MIN_RELIABILITY
+               and rel[i]+CYCLE_TOLERANCE>=base[k][i]}
+              for ids,rel,k in zip(selected,(fc,rc),(7,8))]
+        if keep==selected:
+            result=(*base[:5],f,r,fc,rc)
+            return result,{"proposed":proposed,"selected":sum(map(len,selected)),"pair_fallback":False}
+        selected=keep
+    return base,{"proposed":proposed,"selected":0,"pair_fallback":True}
+
+
+def verify_guarded(base,refined,result,diagnostics):
+    a,b,w,h,tr,*_=base
+    changes=0
+    for k,left,right in ((5,a,b),(6,b,a)):
+        for i,(seed,m) in enumerate(zip(base[k],result[k])):
+            assert m==seed or m==refined[k][i]
+            if m[:2]==seed[:2]:continue
+            before=cost(left,right,w,h,i,seed[0]*8,seed[1]*8)
+            after=cost(left,right,w,h,i,round(m[0]*8),round(m[1]*8))
+            assert accept_refinement(seed,m,before,after,base[k+2][i],result[k+2][i])
+            changes+=1
+    assert changes==diagnostics["selected"]<=diagnostics["proposed"]
+    if not changes:assert result==base
+    else:
+        for k,other,rel in ((5,6,7),(6,5,8)):
+            assert max(abs(a-b) for a,b in zip(cycle(result[k],result[other],w,h),result[rel]))<=2e-12
+
+
+def guard_self_test():
+    seed=(0,0,1.);m=(.5,0,1.)
+    assert accept_refinement(seed,m,100,80,.2,.3)
+    assert not accept_refinement(seed,m,100,95,.2,.3)
+    assert not accept_refinement(seed,m,100,80,.4,.3)
+    assert not accept_refinement(seed,m,100,80,.1,.14)
+    assert not accept_refinement(seed,seed,100,80,.2,.3)
+    assert not accept_refinement(seed,m,0,0,.2,.3)
+    assert not accept_refinement(seed,m,100,None,.2,.3)
+    # Exact flat ambiguity must preserve original field and reliability.
+    p=((0,0,0),)*9
+    field=[(0,0,0.)]*9;rel=[0.]*9
+    flat=(p,p,3,3,"sRGB",field,field,rel,rel)
+    result,d=guarded_pair(flat,flat)
+    assert result==flat and d["proposed"]==d["selected"]==0
+    print("RGB_FRACTIONAL_GUARD: policy and flat fallback fixtures passed",flush=True)
+
+
 def run(binary,out):
+    guard_self_test()
     out.mkdir(parents=True,exist_ok=True)
     rows=[]
     changed=0
@@ -116,6 +200,8 @@ def run(binary,out):
         base=integer.prepare(a,b,w,h,tr,binary)
         refined=prepare(a,b,w,h,tr,binary)
         changed+=verify_pair(a,b,w,h,tr,base,refined,True)
+        guarded,d=guarded_pair(base,refined)
+        verify_guarded(base,refined,guarded,d)
     if not changed: raise AssertionError("No fractional correction exercised")
     print("RGB_FRACTIONAL_PARITY",json.dumps({"oracle_vectors":192,"changed_vectors":changed}),flush=True)
     for raw in (b"",struct.pack(">IIH",1,1,255)+bytes(11),struct.pack(">IIH",1,1,255)+bytes(13),
@@ -131,30 +217,42 @@ def run(binary,out):
             base=integer.prepare(a,b,w,h,tr,binary)
             refined=prepare(a,b,w,h,tr,binary)
             corrected=verify_pair(a,b,w,h,tr,base,refined)
+            guarded,d=guarded_pair(base,refined)
+            verify_guarded(base,refined,guarded,d)
+            # Direction reversal must preserve the same selected field.
+            swap=lambda p:(p[1],p[0],*p[2:5],p[6],p[5],p[8],p[7])
+            reversed_guard,reversed_d=guarded_pair(swap(base),swap(refined))
+            assert reversed_guard==swap(guarded) and reversed_d==d
             previous={}
             prev_truth=None
             for t in cov.PHASES:
                 truth=cov.scene(name,w,h,seed,t,tr)
                 prefix=out/tr/name/str(seed)/str(t)
-                for mode,pair in (("integer",base),("fractional",refined)):
+                for mode,pair in (("integer",base),("fractional",refined),("guarded",guarded)):
                     output=cov.render(pair,None,t,"baseline")
                     rows.append({"transfer":tr,"scene":name,"seed":seed,"phase":t,"mode":mode,
-                                 "refined_vectors":corrected,**metrics(truth,output,tr,prev_truth,previous.get(mode))})
+                                 "refined_vectors":0 if mode=="integer" else corrected if mode=="fractional" else d["selected"],
+                                 "proposed_vectors":d["proposed"] if mode=="guarded" else 0,
+                                 "pair_fallback":d["pair_fallback"] if mode=="guarded" else False,
+                                 **metrics(truth,output,tr,prev_truth,previous.get(mode))})
                     previous[mode]=output
                     save(prefix/(mode+".ppm"),output,w,h,tr)
                 save(prefix/"reference.ppm",tuple(rgb_encode(p,tr) for p in truth),w,h,tr)
                 prev_truth=truth
     summaries=[]
     for tr in TRANSFERS:
-        for mode in ("integer","fractional"):
+        for mode in ("integer","fractional","guarded"):
             part=[r for r in rows if r["transfer"]==tr and r["mode"]==mode]
-            summary={"transfer":tr,"mode":mode,"count":len(part)}
+            summary={"transfer":tr,"mode":mode,"count":len(part),
+                     "refined_vectors":sum(r["refined_vectors"] for r in part)//len(cov.PHASES),
+                     "proposed_vectors":sum(r["proposed_vectors"] for r in part)//len(cov.PHASES),
+                     "fallback_pairs":sum(r["pair_fallback"] for r in part)//len(cov.PHASES)}
             for k in ("linear_rgb_mae","linear_rgb_rmse","signal_rgb_mae","temporal_linear_delta_mae","luma_mae_nits"):
                 values=[r[k] for r in part if k in r]
                 if values: summary[k]=mean(values)
             summaries.append(summary)
             print("RGB_FRACTIONAL",json.dumps(summary,sort_keys=True),flush=True)
-    assert len(rows)==72
+    assert len(rows)==108
     (out/"report.json").write_text(json.dumps({"schema":1,"results":rows,"summaries":summaries},
                                              indent=2,allow_nan=False)+"\n",encoding="utf-8")
 
