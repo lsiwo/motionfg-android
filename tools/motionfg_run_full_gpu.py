@@ -1,0 +1,176 @@
+"""Run full-resolution offscreen tests on an already installed isolated probe pair."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+
+from motionfg_run_gpu_probe import APKS, PACKAGES, RUNNER, verify
+from motionfg_full_gpu_report import BUDGETS, PREFIX, SIZES, evaluate
+
+
+def run(bundle, out, adb, serial, profile, runner=subprocess.run):
+    if profile not in ('performance', 'native'):
+        raise ValueError('Unknown profile')
+    hashes = verify(bundle)
+    prefix = [adb] + (['-s', serial] if serial else [])
+
+    def call(*args, timeout=30):
+        return runner(prefix + list(args), capture_output=True, text=True,
+                      encoding='utf-8', errors='replace', timeout=timeout)
+
+    def checked(*args):
+        result = call(*args)
+        if result.returncode:
+            raise RuntimeError('ADB verification failed: ' + args[0])
+        return result.stdout.strip()
+
+    if not serial:
+        selected = checked('get-serialno')
+        if not selected or selected == 'unknown' or any(c.isspace() for c in selected):
+            raise RuntimeError('Select a single authorized ADB device')
+        prefix.extend(['-s', selected])
+    if checked('get-state') != 'device':
+        raise RuntimeError('Device not authorized or ready')
+    api = int(checked('shell', 'getprop', 'ro.build.version.sdk'))
+    if api < 34:
+        raise ValueError('Android 14+ required')
+
+    def verify_installed():
+        for name, package in zip(APKS, PACKAGES):
+            # Accept exactly one monolithic installed base APK, not a split set.
+            path = checked('shell', 'pm', 'path', package)
+            if not re.fullmatch(r'package:/data/app/[A-Za-z0-9._~+\-=/]+/base\.apk', path):
+                raise RuntimeError('Missing or unsupported installed APK: ' + package)
+            remote = path.removeprefix('package:')
+            digest = checked('shell', 'sha256sum', remote).split()
+            if digest != [hashes[name], remote]:
+                raise RuntimeError('Installed APK does not match bundle: ' + package)
+
+    out.mkdir(parents=True, exist_ok=False)
+    report = dict(schema=1, api=api, profile=profile, apk_sha256=hashes,
+                  installed_before_verified=False, installed_after_verified=False,
+                  scope='offscreen-only', status='INCOMPLETE', release_qualified=False)
+    try:
+        verify_installed()
+        report['installed_before_verified'] = True
+        result = call('shell', 'am', 'instrument', '-w', '-e', 'fullGpu', 'true',
+                      '-e', 'nativeQuality', 'true' if profile == 'native' else 'false', RUNNER, timeout=240)
+        output = result.stdout + '\n' + result.stderr
+        (out / 'instrumentation.txt').write_text(output, encoding='utf-8')
+        report['adb_returncode'] = result.returncode
+        verify_installed()
+        report['installed_after_verified'] = True
+        if result.returncode:
+            raise RuntimeError('Instrumentation command returned failure')
+        report['evidence'] = evaluate(output, profile)
+        report['status'] = 'OUTPUT_COVERAGE_ONLY'
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as failure:
+        report['status'] = 'FAIL'
+        report['error_type'] = type(failure).__name__
+        if isinstance(failure, subprocess.TimeoutExpired):
+            # Do not stop or uninstall the package automatically after a timeout.
+            report['error'] = 'ADB timed out; device instrumentation may still be running'
+            raw = (failure.stdout or b'')
+            if isinstance(raw, bytes):
+                raw = raw.decode('utf-8', errors='replace')
+            (out / 'instrumentation.partial.txt').write_text(raw, encoding='utf-8')
+        elif isinstance(failure, (RuntimeError, ValueError)):
+            report['error'] = str(failure)
+    finally:
+        (out / 'report.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n', encoding='utf-8')
+    return report
+
+
+def self_test():
+    import tempfile
+    from types import SimpleNamespace
+
+    def fixture(profile):
+        samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
+        rows = [f'{PREFIX} size={s} profile={profile} estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
+        return '\n'.join(rows+[PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1'])
+
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for name in APKS:
+            (folder / name).write_bytes(name.encode())
+        (folder / 'APK-SHA256.txt').write_text(''.join(hashlib.sha256(n.encode()).hexdigest()+'  '+n+'\n' for n in APKS), encoding='ascii')
+        for mode in ('performance', 'native', 'before_mismatch', 'after_mismatch', 'split', 'nonzero', 'wrong_profile', 'timeout', 'unreadable'):
+            calls = []
+            profile = 'native' if mode == 'native' else 'performance'
+
+            def mock(args, **kw):
+                calls.append(args)
+                rc = 0
+                if args[-1] == 'get-serialno':
+                    stdout = 'fixture'
+                elif args[-1] == 'get-state':
+                    stdout = 'device'
+                elif args[-1] == 'ro.build.version.sdk':
+                    stdout = '34'
+                elif 'path' in args:
+                    assert args[-1] in PACKAGES
+                    stdout = 'package:/data/app/~~abc/'+args[-1]+'-abc/base.apk'
+                    if mode == 'split':
+                        stdout += '\npackage:/data/app/~~abc/extra/split.apk'
+                elif 'sha256sum' in args:
+                    index = next(i for i,p in enumerate(PACKAGES) if '/'+p+'-abc/' in args[-1])
+                    digest = hashlib.sha256(APKS[index].encode()).hexdigest()
+                    if mode == 'before_mismatch' or (mode == 'after_mismatch' and any('instrument' in c for c in calls)):
+                        digest = '0'*64
+                    if mode == 'unreadable':
+                        rc = 1
+                    stdout = digest+'  '+args[-1]
+                elif 'instrument' in args:
+                    assert args[-1] == RUNNER and args[-2] == ('true' if profile == 'native' else 'false')
+                    if mode == 'timeout':
+                        raise subprocess.TimeoutExpired(args, 240, output=b'partial')
+                    stdout = fixture('native' if mode == 'wrong_profile' else profile)
+                    rc = 1 if mode == 'nonzero' else 0
+                else:
+                    raise AssertionError('Unexpected command')
+                return SimpleNamespace(returncode=rc, stdout=stdout, stderr='')
+
+            out = folder / mode
+            report = run(folder, out, 'adb', None, profile, mock)
+            assert all(c[:3] == ['adb', '-s', 'fixture'] for c in calls[1:])
+            assert not any('install' in c or 'uninstall' in c or 'force-stop' in c for c in calls)
+            assert not report['release_qualified'] and json.loads((out/'report.json').read_text()) == report
+            if mode in ('performance', 'native'):
+                assert report['status'] == 'OUTPUT_COVERAGE_ONLY' and report['installed_after_verified']
+                assert report['evidence']['quality_improves_nearest_all']
+            else:
+                assert report['status'] == 'FAIL' and 'evidence' not in report
+            if mode in ('before_mismatch', 'split', 'unreadable'):
+                assert not any('instrument' in c for c in calls)
+            if mode == 'timeout':
+                assert (out/'instrumentation.partial.txt').read_text() == 'partial'
+        try:
+            run(folder, folder/'performance', 'adb', None, 'performance', mock)
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError('Existing output was not protected')
+    print('FULL_GPU_RUNNER: 10 mock scenarios passed; no device execution')
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--bundle', type=Path, default=Path(__file__).resolve().parent)
+    p.add_argument('--out', type=Path)
+    p.add_argument('--adb', default='adb')
+    p.add_argument('--serial')
+    p.add_argument('--profile', choices=('performance', 'native'), default='performance')
+    p.add_argument('--run-installed-probe', action='store_true')
+    p.add_argument('--self-test', action='store_true')
+    a = p.parse_args()
+    if a.self_test:
+        self_test()
+    if a.run_installed_probe and a.out:
+        result = run(a.bundle, a.out, a.adb, a.serial, a.profile)
+        print(json.dumps(result, indent=2))
+        raise SystemExit(0 if result['status'] == 'OUTPUT_COVERAGE_ONLY' else 1)
+    elif not a.self_test:
+        p.error('Explicit --run-installed-probe and --out required')

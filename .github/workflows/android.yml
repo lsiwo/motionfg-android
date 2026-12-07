@@ -137,7 +137,9 @@ jobs:
           cp out/gpu-probe-{target,test}-signing.txt out/gpu-probe/
           (cd out/gpu-probe && sha256sum *.apk > APK-SHA256.txt)
           python3 tools/motionfg_run_gpu_probe.py --self-test
-          cp tools/motionfg_run_gpu_probe.py out/gpu-probe/
+          python3 tools/motionfg_full_gpu_report.py --self-test
+          python3 tools/motionfg_run_full_gpu.py --self-test
+          cp tools/motionfg_run_gpu_probe.py tools/motionfg_full_gpu_report.py tools/motionfg_run_full_gpu.py out/gpu-probe/
       - name: Upload optional GPU diagnostic APK pair
         uses: actions/upload-artifact@v7
         with:
