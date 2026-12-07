@@ -6,6 +6,7 @@ from statistics import mean
 import motionfg_rgb_coherent as coherent
 import motionfg_rgb_causal_taper as taper
 import motionfg_rgb_cut_evidence as cut
+import motionfg_rgb_regional as regional
 import motionfg_rgb_coverage as coverage
 import motionfg_rgb_motion as integer
 from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode, metrics
@@ -14,7 +15,7 @@ MAX_GAP_NS=100_000_000
 MAX_SPEED_DELTA=.25
 REFERENCE_NS=16_000_000
 SCENES=("steady","accelerating","reversing","irregular","reset","duplicate","parallax","visual_cut","hard_cut","flash")
-MODES=("integer","coherent","causal","causal_taper","scene_safe")
+MODES=("integer","coherent","causal","causal_taper","scene_safe","regional_safe")
 PHASES=(.25,.5,.75)
 
 
@@ -102,6 +103,7 @@ def run(binary,out):
     self_test()
     taper.self_test()
     cut.self_test()
+    regional.self_test()
     # Analytic reference continuity at the shared real capture, including cuts.
     for tr in TRANSFERS:
         for name in SCENES:
@@ -127,6 +129,7 @@ def run(binary,out):
                 kind=evidence["kind"]
                 held=kind!="CONTINUE"
                 history_reset=previous_kind in ("CUT_CANDIDATE","EXPOSURE_STEP")
+                proposals=regional.estimate(a,b,w,h,MAX_CODE[tr]) if not held and not history_reset else ()
                 anchor_a,anchor_b=scene(name,i,0.,w,h,tr),scene(name,i,1.,w,h,tr)
                 for t in PHASES:
                     truth=scene(name,i,t,w,h,tr)
@@ -137,12 +140,20 @@ def run(binary,out):
                     tapered=taper.blend(base,candidate,t,reason,
                            lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr))
                     scene_safe=cut.select(a,base if history_reset else tapered,evidence)
+                    regional_output,rd=regional.reconstruct(a,b,w,h,MAX_CODE[tr],t,base,
+                           lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr),proposals)
+                    assert sum(rd[k] for k in ("unsupported","conflict","residual","admitted"))==w*h
+                    assert rd["changed"]==sum(x!=y for x,y in zip(base,regional_output))<=rd["admitted"]
+                    regional_safe=cut.select(a,regional_output,evidence)
+                    if held:assert regional_safe==a
+                    elif history_reset:assert regional_safe==base
                     if held:assert scene_safe==a
                     elif history_reset:assert scene_safe==base
                     if reason!="READY":assert guarded==tapered==base
                     assert all(p==q or p!=r for p,r,q in zip(base,candidate,tapered))
                     for mode,output in (("integer",base),("coherent",candidate),
-                                        ("causal",guarded),("causal_taper",tapered),("scene_safe",scene_safe)):
+                                        ("causal",guarded),("causal_taper",tapered),("scene_safe",scene_safe),
+                                        ("regional_safe",regional_safe)):
                         previous_output=prev_outputs.get(mode)
                         original=metrics(truth,output,tr,prev_truth,previous_output)
                         # Actual display order has a real capture between each batch.
@@ -155,9 +166,11 @@ def run(binary,out):
                         boundary=([edge] if start else [])+([final] if end else [])
                         rows.append(dict(transfer=tr,scene=name,pair=i,phase=t,mode=mode,
                             reason=reason,shift=shift,cut_kind=kind,cut_evidence=evidence,
-                            real_hold=mode=="scene_safe" and held,
-                            history_reset=mode=="scene_safe" and history_reset,
-                            admitted=n if mode=="coherent" or
+                            real_hold=mode in ("scene_safe","regional_safe") and held,
+                            history_reset=mode in ("scene_safe","regional_safe") and history_reset,
+                            regional_proposals=len(proposals) if mode=="regional_safe" else 0,
+                            regional_counts=rd if mode=="regional_safe" else {},
+                            admitted=rd["admitted"] if mode=="regional_safe" else n if mode=="coherent" or
                             (mode in ("causal","causal_taper") and reason=="READY") or
                             (mode=="scene_safe" and reason=="READY" and not held and not history_reset) else 0,
                             changed=sum(x!=y for x,y in zip(base,output)),
@@ -166,7 +179,7 @@ def run(binary,out):
                     prev_truth=truth
                 previous,prior_shift,pm=pair,shift,cm
                 previous_kind=kind
-    assert len(rows)==1200
+    assert len(rows)==1440
     groups=[]
     for tr in TRANSFERS:
         for name in SCENES:
@@ -189,8 +202,12 @@ def run(binary,out):
                                for r in part if "temporal_linear_delta_mae" in r),
                            reasons={reason:sum(r["reason"]==reason for r in part)
                                     for reason in sorted({r["reason"] for r in part})})
+                if mode=="regional_safe":
+                    group["proposal_pairs_sum"]=sum(r["regional_proposals"] for r in part)//len(PHASES)
+                    group["regional_counts"]={k:sum(r["regional_counts"][k] for r in part)
+                                              for k in ("unsupported","conflict","residual","admitted","changed")}
                 groups.append(group)
                 print("RGB_COHERENT_SEQUENCE_GROUP",json.dumps(group,sort_keys=True),flush=True)
     (out/"coherent-sequence-report.json").write_text(json.dumps(
         {"schema":1,"results":rows,"groups":groups},indent=2,allow_nan=False)+"\n",encoding="utf-8")
-    print("RGB_COHERENT_SEQUENCE frames=240 outputs=1200",flush=True)
+    print("RGB_COHERENT_SEQUENCE frames=240 outputs=1440",flush=True)
