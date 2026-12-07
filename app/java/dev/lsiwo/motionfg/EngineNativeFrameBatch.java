@@ -81,6 +81,10 @@ final class EngineNativeFrameBatch {
             this.evidence=evidence;this.sceneEvidence=sceneEvidence;this.sequenceEvidence=sequenceEvidence;
         }
         int size() { return frames == null ? 0 : frames.length; }
+        boolean recoveredAfterDiscontinuity() {
+            return status==Status.COMPLETE&&sequenceEvidence!=null
+                    &&sequenceEvidence.kind==EngineNativeSceneGuard.SequenceKind.DISCONTINUITY;
+        }
         long target(int index) {
             if (frames == null) throw new IllegalStateException("No synthetic batch");
             return request.targets[index];
@@ -120,7 +124,7 @@ final class EngineNativeFrameBatch {
     }
     private static Result runInternal(Request q, Solver solver, LongSupplier clock, Supplier<Identity> current,
             EngineNativeMotionConfidence.Limits limits, EngineNativeSceneGuard.Limits sceneLimits) {
-        return runInternal(q,solver,clock,current,limits,sceneLimits,null,null);
+        return runInternal(q,solver,clock,current,limits,sceneLimits,null,null,null);
     }
     /** Optional sequence admission. The preceding immutable request supplies only history,
      * not its timing budget or its synthetic output. No future-frame wait. */
@@ -129,7 +133,27 @@ final class EngineNativeFrameBatch {
             EngineNativeSceneGuard.Limits sceneLimits, EngineNativeSceneGuard.SequenceLimits sequenceLimits) {
         if(history==null||limits==null||sceneLimits==null||sequenceLimits==null)
             return rejected(EngineInferenceGate.Reason.INVALID);
-        return runInternal(q,solver,clock,current,limits,sceneLimits,history,sequenceLimits);
+        return runInternal(q,solver,clock,current,limits,sceneLimits,history,sequenceLimits,null);
+    }
+    /** Opt-in recovery for the first ordinary pair after a discontinuity.
+     * Recovery confidence must be strictly stronger, with spatial coverage. */
+    static Result runRecoveryGuarded(Request q, Request history, Solver solver, LongSupplier clock,
+            Supplier<Identity> current, EngineNativeMotionConfidence.Limits limits,
+            EngineNativeSceneGuard.Limits sceneLimits, EngineNativeSceneGuard.SequenceLimits sequenceLimits,
+            EngineNativeMotionConfidence.Limits recoveryLimits) {
+        if(history==null||sceneLimits==null||sequenceLimits==null||!stronger(limits,recoveryLimits))
+            return rejected(EngineInferenceGate.Reason.INVALID);
+        return runInternal(q,solver,clock,current,limits,sceneLimits,history,sequenceLimits,recoveryLimits);
+    }
+    private static boolean stronger(EngineNativeMotionConfidence.Limits base,EngineNativeMotionConfidence.Limits recovery) {
+        if(base==null||recovery==null||recovery.tileEdge==0
+                ||recovery.minReliability<base.minReliability||recovery.maxCodeResidual>base.maxCodeResidual
+                ||recovery.minTrustedFraction<base.minTrustedFraction
+                ||(base.tileEdge!=0&&(recovery.tileEdge!=base.tileEdge
+                ||recovery.minTileTrustedFraction<base.minTileTrustedFraction)))return false;
+        return base.tileEdge==0||recovery.minReliability>base.minReliability
+                ||recovery.maxCodeResidual<base.maxCodeResidual||recovery.minTrustedFraction>base.minTrustedFraction
+                ||recovery.minTileTrustedFraction>base.minTileTrustedFraction;
     }
     private static boolean continuous(Request q,Request h) {
         return !h.reset&&q.id.generation==h.id.generation&&q.id.sequence>0
@@ -138,7 +162,8 @@ final class EngineNativeFrameBatch {
     }
     private static Result runInternal(Request q, Solver solver, LongSupplier clock, Supplier<Identity> current,
             EngineNativeMotionConfidence.Limits limits, EngineNativeSceneGuard.Limits sceneLimits,
-            Request history, EngineNativeSceneGuard.SequenceLimits sequenceLimits) {
+            Request history, EngineNativeSceneGuard.SequenceLimits sequenceLimits,
+            EngineNativeMotionConfidence.Limits recoveryLimits) {
         if (q == null || clock == null || current == null) return rejected(EngineInferenceGate.Reason.INVALID);
         if (q.reset || q.newer-q.older > 100_000_000L || (history==null&&Arrays.equals(q.a,q.b)))
             return new Result(Status.REAL_ONLY,null,null,0,null);
@@ -150,6 +175,7 @@ final class EngineNativeFrameBatch {
             if (reason != EngineInferenceGate.Reason.READY) return rejected(reason);
             EngineNativeSceneGuard.Evidence scene=null;
             EngineNativeSceneGuard.SequenceEvidence sequence=null;
+            boolean recovering=false;
             if(sceneLimits!=null) {
                 if(history!=null) {
                     if(!continuous(q,history))return rejected(EngineInferenceGate.Reason.INVALID);
@@ -162,8 +188,13 @@ final class EngineNativeFrameBatch {
                 long checked=clock.getAsLong();
                 reason=check(q,current.get(),previous,checked,deadline,true);
                 if(reason!=EngineInferenceGate.Reason.READY)return rejected(reason);
+                recovering=recoveryLimits!=null&&sequence!=null
+                        &&sequence.kind==EngineNativeSceneGuard.SequenceKind.DISCONTINUITY
+                        &&scene.kind==EngineNativeSceneGuard.Kind.CONTINUE
+                        &&(sequence.first.kind==EngineNativeSceneGuard.Kind.CUT_CANDIDATE
+                        ||sequence.first.kind==EngineNativeSceneGuard.Kind.EXPOSURE_STEP);
                 if(scene.kind!=EngineNativeSceneGuard.Kind.CONTINUE
-                        ||(sequence!=null&&sequence.kind!=EngineNativeSceneGuard.SequenceKind.CONTINUE))
+                        ||(sequence!=null&&sequence.kind!=EngineNativeSceneGuard.SequenceKind.CONTINUE&&!recovering))
                     return new Result(Status.REAL_ONLY,null,null,0,null,null,scene,sequence);
                 // Recheck remaining cost and identity after scene analysis.
                 id=current.get();
@@ -181,7 +212,7 @@ final class EngineNativeFrameBatch {
             previous=now;
             EngineNativeMotionConfidence.Evidence evidence=null;
             if (limits != null) {
-                evidence=EngineNativeMotionConfidence.evaluate(q.a,q.b,q.w,q.h,q.transfer.maximum,field,limits);
+                evidence=EngineNativeMotionConfidence.evaluate(q.a,q.b,q.w,q.h,q.transfer.maximum,field,recovering?recoveryLimits:limits);
                 now=clock.getAsLong();
                 reason=check(q,current.get(),previous,now,deadline,true);
                 if (reason != EngineInferenceGate.Reason.READY) return rejected(reason);

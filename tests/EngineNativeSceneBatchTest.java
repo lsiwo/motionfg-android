@@ -67,9 +67,63 @@ final class EngineNativeSceneBatchTest {
                 new EngineNativeSceneGuard.SequenceLimits(49,100,100,.01,1));
         check(r.status==EngineNativeFrameBatch.Status.REAL_ONLY&&r.sequenceEvidence.kind==EngineNativeSceneGuard.SequenceKind.GAP&&calls.get()==1);
     }
+
+    private static void recoveryTests(EngineRgbReconstructionReference.Transfer tr) {
+        short max=(short)tr.maximum;
+        short[] dark=new short[3],bright={max,max,max},near={(short)(max-1),max,max};
+        short[] red={max,0,0},blue={0,0,max},nearBlue={0,0,(short)(max-1)};
+        short[] drift={(short)(max-max/20),max,max};
+        EngineNativeFrameBatch.Identity priorId=new EngineNativeFrameBatch.Identity(1,0);
+        EngineNativeSceneGuard.SequenceLimits seq=new EngineNativeSceneGuard.SequenceLimits(60,100,100,.01,1);
+        EngineNativeMotionConfidence.Limits strict=new EngineNativeMotionConfidence.Limits(.8,.01,1,1,1);
+        AtomicInteger calls=new AtomicInteger();
+        EngineNativeFrameBatch.Solver solver=(a,b,w,h,m)->{
+            calls.incrementAndGet();ByteBuffer f=ByteBuffer.allocate(48);
+            for(int i=0;i<2;i++)f.putInt(0).putInt(0).putDouble(1).putDouble(1);
+            return f.array();
+        };
+        EngineNativeFrameBatch.Request first=pair(priorId,dark,bright,0,50,false,tr);
+        EngineNativeFrameBatch.Request q=pair(ID,bright,near,50,100,false,tr);
+        EngineNativeFrameBatch.Result r=EngineNativeFrameBatch.runSequenceGuarded(q,first,solver,()->110,()->ID,MOTION,SCENE,seq);
+        check(r.status==EngineNativeFrameBatch.Status.REAL_ONLY&&calls.get()==0&&!r.recoveredAfterDiscontinuity());
+        r=EngineNativeFrameBatch.runRecoveryGuarded(q,first,solver,()->110,()->ID,MOTION,SCENE,seq,strict);
+        check(r.status==EngineNativeFrameBatch.Status.COMPLETE&&r.recoveredAfterDiscontinuity()&&r.evidence.spatialAdmitted&&calls.get()==1);
+        check(r.frameIfCurrent(0,ID,110)!=null&&r.frameIfCurrent(0,ID,146)==null);
+        r=EngineNativeFrameBatch.runRecoveryGuarded(pair(ID,bright,drift,50,100,false,tr),first,solver,()->110,()->ID,MOTION,SCENE,seq,strict);
+        check(r.reason==EngineInferenceGate.Reason.LOW_CONFIDENCE&&r.size()==0&&!r.recoveredAfterDiscontinuity()&&calls.get()==2);
+        r=EngineNativeFrameBatch.runRecoveryGuarded(pair(ID,blue,nearBlue,50,100,false,tr),
+                pair(priorId,red,blue,0,50,false,tr),solver,()->110,()->ID,MOTION,SCENE,seq,strict);
+        check(r.recoveredAfterDiscontinuity()&&calls.get()==3);
+        r=EngineNativeFrameBatch.runRecoveryGuarded(pair(ID,bright,dark,50,100,false,tr),first,solver,()->110,()->ID,MOTION,SCENE,seq,strict);
+        check(r.status==EngineNativeFrameBatch.Status.REAL_ONLY&&r.sequenceEvidence.kind==EngineNativeSceneGuard.SequenceKind.FLASH_CANDIDATE&&calls.get()==3);
+        r=EngineNativeFrameBatch.runRecoveryGuarded(pair(ID,bright,bright,50,100,false,tr),first,solver,()->110,()->ID,MOTION,SCENE,seq,strict);
+        check(r.status==EngineNativeFrameBatch.Status.REAL_ONLY&&calls.get()==3);
+        r=EngineNativeFrameBatch.runRecoveryGuarded(q,first,solver,()->110,()->ID,MOTION,SCENE,
+                new EngineNativeSceneGuard.SequenceLimits(49,100,100,.01,1),strict);
+        check(r.status==EngineNativeFrameBatch.Status.REAL_ONLY&&calls.get()==3);
+        EngineNativeMotionConfidence.Limits[] invalid={MOTION,null,
+            new EngineNativeMotionConfidence.Limits(.4,.01,1,1,1),
+            new EngineNativeMotionConfidence.Limits(.8,.2,1,1,1)};
+        for(EngineNativeMotionConfidence.Limits limit:invalid) {
+            r=EngineNativeFrameBatch.runRecoveryGuarded(q,first,solver,()->110,()->ID,MOTION,SCENE,seq,limit);
+            check(r.reason==EngineInferenceGate.Reason.INVALID&&calls.get()==3);
+        }
+        AtomicInteger ticks=new AtomicInteger();
+        r=EngineNativeFrameBatch.runRecoveryGuarded(q,first,solver,()->ticks.incrementAndGet()==1?110:130,()->ID,MOTION,SCENE,seq,strict);
+        check(r.reason==EngineInferenceGate.Reason.BUDGET&&calls.get()==3);
+        r=EngineNativeFrameBatch.runRecoveryGuarded(q,first,solver,()->110,()->ID,strict,SCENE,seq,strict);
+        check(r.reason==EngineInferenceGate.Reason.INVALID&&calls.get()==3);
+        r=EngineNativeFrameBatch.runRecoveryGuarded(q,first,solver,()->110,()->ID,strict,SCENE,seq,
+                new EngineNativeMotionConfidence.Limits(.9,.01,1,2,1));
+        check(r.reason==EngineInferenceGate.Reason.INVALID&&calls.get()==3);
+        r=EngineNativeFrameBatch.runRecoveryGuarded(pair(ID,dark,new short[]{1,1,1},50,100,false,tr),
+                pair(priorId,dark,dark,0,50,false,tr),solver,()->110,()->ID,MOTION,SCENE,seq,strict);
+        check(r.status==EngineNativeFrameBatch.Status.COMPLETE&&!r.recoveredAfterDiscontinuity()&&calls.get()==4);
+    }
     public static void main(String[] args){
         for(EngineRgbReconstructionReference.Transfer tr:EngineRgbReconstructionReference.Transfer.values()){
             sequenceTests(tr);
+            recoveryTests(tr);
             short max=(short)tr.maximum;AtomicInteger calls=new AtomicInteger();
             EngineNativeFrameBatch.Solver solver=(a,b,w,h,m)->{
                 calls.incrementAndGet();ByteBuffer f=ByteBuffer.allocate(48);

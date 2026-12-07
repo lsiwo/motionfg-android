@@ -128,7 +128,7 @@ ac325d748c5597d442ebc47d2af110e62aaa1546e61891f73bce8a325875e82a  app/java/dev/l
 26b53224d1395946f00e0d16755554d2707db2a536b8774a0e766afe535c07a4  app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java
 
 # MotionFG 2.0: optional native multi-phase reference, not renderer-connected.
-3088172d37b497330273501392c6c6494a951a7da04762cb9a4233e7521ef140  app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java
+4163106895f411c812a5da355daabfe0c06794da1afedb742dcb480576e8a21c  app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java
 
 # MotionFG 2.0: optional native MFG planning reference.
 959c00976375e2fe5f808611cc1534ea1f46b999cbbdac1eec2fb308630c6381  app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java
