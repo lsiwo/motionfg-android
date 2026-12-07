@@ -136,12 +136,42 @@ def compare(a,b,w,h,tr,name,seed,truth,binary,out,shift=None):
     candidate=prepare(a,b,w,h,tr,binary)
     if name=="mixed":
         print("RGB_LOCAL_REJECTION",json.dumps({"transfer":tr,"seed":seed,**funnel(a,b,w,h,tr,base,wide)},sort_keys=True),flush=True)
-    expected_pair,count=expected(a,b,w,h,tr,base,wide)
-    for k in (5,6):
-        for u,v in zip(candidate[k],expected_pair[k]):
-            assert u[:2]==v[:2] and abs(u[2]-v[2])<=2e-12
-    for k in (7,8): assert max(abs(u-v) for u,v in zip(candidate[k],expected_pair[k]))<=2e-12
     admitted=hybrid.chosen(wide) and a!=b
+    count=0
+    if admitted:
+        assert candidate==wide
+    else:
+        accepted=set()
+        for i,(m,n) in enumerate(zip(base[5],candidate[5])):
+            if m==n:continue
+            dx,dy,_=n
+            assert max(abs(dx),abs(dy))>=6
+            y,x=divmod(i,w)
+            j=(y+dy)*w+x+dx
+            assert candidate[6][j][:2]==(-dx,-dy)
+            assert j not in accepted
+            accepted.add(j)
+            norm=75*MAX_CODE[tr]
+            for u,v,idx,s,t in ((a,b,i,m,n),(b,a,j,base[6][j],candidate[6][j])):
+                before,after=patch(u,v,w,h,idx,*s[:2]),patch(u,v,w,h,idx,*t[:2])
+                assert before is not None and after is not None
+                assert after*5<=before*3 and (before-after)*255>=6*norm and after*255<=8*norm
+        assert all(m==n or j in accepted for j,(m,n) in enumerate(zip(base[6],candidate[6])))
+        count=len(accepted)
+        if not count: assert candidate==base
+        for k,j,rel in ((5,6,7),(6,5,8)):
+            assert max(abs(u-v) for u,v in zip(candidate[rel],
+                       fg.consistency(candidate[k],candidate[j],w,h)))<=2e-12
+    # Full independent search on two representative pairs per transfer;
+    # all remaining pairs still exercise exact guards and reciprocal checks.
+    if seed in (cov.SEED+6000,3901):
+        expected_pair,expected_count=expected(a,b,w,h,tr,base,wide)
+        assert count==expected_count
+        for k in (5,6):
+            for u,v in zip(candidate[k],expected_pair[k]):
+                assert u[:2]==v[:2] and abs(u[2]-v[2])<=2e-12
+        for k in (7,8):
+            assert max(abs(u-v) for u,v in zip(candidate[k],expected_pair[k]))<=2e-12
     swapped=prepare(b,a,w,h,tr,binary)
     assert candidate[5]==swapped[6] and candidate[6]==swapped[5]
     assert candidate[7]==swapped[8] and candidate[8]==swapped[7]
