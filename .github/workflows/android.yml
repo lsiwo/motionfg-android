@@ -25,11 +25,27 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Verify native ELF and APK validators
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/verify_android_native.py --self-test
+          python3 tools/verify_android_native_apk.py --self-test
+          bash -n tools/build_android_native.sh
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK for native reference
+        uses: android-actions/setup-android@v4
       - name: Install pinned Android NDK and Rust targets
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "ndk;28.0.12433566"
+          : "${ANDROID_HOME:?Android SDK setup did not set ANDROID_HOME}"
+          command -v sdkmanager
+          sdkmanager --sdk_root="$ANDROID_HOME" "ndk;28.0.12433566"
+          test -f "$ANDROID_HOME/ndk/28.0.12433566/source.properties"
           rustup toolchain install 1.85.1 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
       - name: Cross-build and verify all four Android ABI libraries
         shell: bash
