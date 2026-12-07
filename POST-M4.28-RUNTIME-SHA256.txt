@@ -123,3 +123,6 @@ c67f90fe47c4a8f32dd91d5f42772b1b32e0e9d44baf2f991f8fbb2ca8d914be  app/java/dev/l
 
 # MotionFG 2.0: optional JNI reference adapter, not renderer-connected.
 ac325d748c5597d442ebc47d2af110e62aaa1546e61891f73bce8a325875e82a  app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java
+
+# MotionFG 2.0: bounded RGB analytic reconstruction, not renderer-connected.
+d5347538ca055d5bc6eae3f6a658cd981555a62afda175ae4eed1804ea925765  app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java

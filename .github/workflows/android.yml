@@ -129,6 +129,12 @@ jobs:
           javac --release 11 -d out/jni-host/classes app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java tests/EngineNativeMotionReferenceTest.java
           java -Xcheck:jni -Djava.library.path=out/jni-host/empty -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeMotionReferenceTest
           java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeMotionReferenceTest native/motion-reference/target/release/motionfg-motion-reference
+      - name: Compare Java RGB reconstruction with Python on Rust trajectory fields
+        shell: bash
+        run: |
+          set -euo pipefail
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java tests/EngineRgbReconstructionReferenceTest.java
+          python3 tools/motionfg_rgb_reconstruction_java.py --binary native/motion-reference/target/release/motionfg-motion-reference --classes out/jni-host/classes
   rust-motion-reference:
     if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
     strategy:
