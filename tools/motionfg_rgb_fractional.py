@@ -14,6 +14,7 @@ import motionfg_rgb_motion as integer
 import motionfg_rgb_effects_scene as effects
 import motionfg_fractional_quality_gate as quality_gate
 import motionfg_rgb_coherent as coherent
+import motionfg_rgb_coherent_hybrid as coherent_hybrid
 from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,metrics,rgb_encode,rgb_decode,save
 
 def sample64(p,w,h,x8,y8):
@@ -191,8 +192,9 @@ def run(binary,out):
     guard_self_test()
     quality_gate.self_test()
     coherent.self_test()
+    coherent_hybrid.self_test()
     out.mkdir(parents=True,exist_ok=True)
-    rows=[];coherent_rows=[]
+    rows=[];coherent_rows=[];hybrid_rows=[]
     changed=0
     # A small independent oracle checks every selected candidate.
     for tr in TRANSFERS:
@@ -239,6 +241,7 @@ def run(binary,out):
             previous={}
             prev_truth=None
             previous_coherent=None
+            previous_hybrid=None
             for t in cov.PHASES:
                 truth=reference(t)
                 prefix=(out if split=="development" else out/"heldout")/tr/name/str(seed)/str(t)
@@ -262,6 +265,20 @@ def run(binary,out):
                     **metrics(truth,candidate,tr,prev_truth,previous_coherent)})
                 previous_coherent=candidate
                 save(prefix/"coherent.ppm",candidate,w,h,tr)
+                combined,counts=coherent_hybrid.reconstruct(base,t,baseline,candidate,shift,
+                    lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr))
+                assert 0<=counts["changed"]<=counts["admitted"]<=counts["proposed"]==changed_pixels
+                assert sum(x!=y for x,y in zip(combined,baseline))==counts["changed"]
+                assert all(x==z or x!=y for x,y,z in zip(baseline,candidate,combined))
+                reverse,reverse_counts=coherent_hybrid.reconstruct(swap(base),1-t,baseline,candidate,
+                    None if shift is None else tuple(-v for v in shift),
+                    lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr))
+                assert reverse==combined and reverse_counts==counts
+                hybrid_rows.append({"split":split,"transfer":tr,"scene":name,"seed":seed,"phase":t,
+                    "mode":"coherent_hybrid","shift_eighths":shift,**counts,
+                    **metrics(truth,combined,tr,prev_truth,previous_hybrid)})
+                previous_hybrid=combined
+                save(prefix/"coherent-hybrid.ppm",combined,w,h,tr)
                 save(prefix/"reference.ppm",tuple(rgb_encode(p,tr) for p in truth),w,h,tr)
                 prev_truth=truth
     summaries=[]
@@ -304,6 +321,19 @@ def run(binary,out):
             "shift_pairs":sum(r["shift_eighths"] is not None for r in selected)//len(cov.PHASES)},sort_keys=True),flush=True)
     print("RGB_COHERENT_GATE",coherent_gate["decision"],
           "regressions="+str(len(coherent_gate["regressions"])),flush=True)
+    assert len(hybrid_rows)==96
+    hybrid_gate=quality_gate.assess([r for r in rows if r["mode"]=="integer"]
+                                   +[dict(r,mode="guarded") for r in hybrid_rows])
+    (out/"coherent-hybrid-report.json").write_text(json.dumps({"schema":1,"results":hybrid_rows,
+        "baseline":[r for r in rows if r["mode"]=="integer"],**hybrid_gate},
+        indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    for group in hybrid_gate["groups"]:
+        selected=[r for r in hybrid_rows if r["split"]==group["split"] and r["transfer"]==group["transfer"]]
+        print("RGB_COHERENT_HYBRID_GROUP",json.dumps({**group,**{
+            k:sum(r[k] for r in selected) for k in ("proposed","admitted","changed")}},
+            sort_keys=True),flush=True)
+    print("RGB_COHERENT_HYBRID_GATE",hybrid_gate["decision"],
+          "regressions="+str(len(hybrid_gate["regressions"])),flush=True)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
