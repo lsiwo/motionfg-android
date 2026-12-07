@@ -7,25 +7,36 @@ final class EngineNativeMotionConfidence {
     private EngineNativeMotionConfidence() {}
     static final class Limits {
         final double minReliability, maxCodeResidual, minTrustedFraction;
+        final int tileEdge;
+        final double minTileTrustedFraction;
         Limits(double minReliability,double maxCodeResidual,double minTrustedFraction) {
+            this(minReliability,maxCodeResidual,minTrustedFraction,0,0);
+        }
+        /** Optional spatial guard; 0/0 disables it for baseline comparison. */
+        Limits(double minReliability,double maxCodeResidual,double minTrustedFraction,int tileEdge,double minTileTrustedFraction) {
             if(!unit(minReliability)||minReliability==0||!unit(maxCodeResidual)
-                    ||!unit(minTrustedFraction)||minTrustedFraction==0)
+                    ||!unit(minTrustedFraction)||minTrustedFraction==0||!unit(minTileTrustedFraction)
+                    ||tileEdge<0||tileEdge>64||(tileEdge==0)!=(minTileTrustedFraction==0))
                 throw new IllegalArgumentException("Invalid confidence limits");
             this.minReliability=minReliability;this.maxCodeResidual=maxCodeResidual;
-            this.minTrustedFraction=minTrustedFraction;
+            this.minTrustedFraction=minTrustedFraction;this.tileEdge=tileEdge;this.minTileTrustedFraction=minTileTrustedFraction;
         }
     }
     static final class Evidence {
         final int pixels, reciprocalPairs, trustedPairs, trustedMovingPairs;
         final double forwardMeanReliability, reverseMeanReliability, trustedFraction;
-        final boolean admitted;
+        final boolean admitted, spatialChecked, spatialAdmitted;
+        final double minForwardTileTrustedFraction,minReverseTileTrustedFraction;
         private Evidence(int pixels,int reciprocalPairs,int trustedPairs,int trustedMovingPairs,
-                double forwardMeanReliability,double reverseMeanReliability,Limits limits) {
+                double forwardMeanReliability,double reverseMeanReliability,Limits limits,double minForward,double minReverse) {
             this.pixels=pixels;this.reciprocalPairs=reciprocalPairs;this.trustedPairs=trustedPairs;
             this.trustedMovingPairs=trustedMovingPairs;
             this.forwardMeanReliability=forwardMeanReliability;this.reverseMeanReliability=reverseMeanReliability;
             this.trustedFraction=(double)trustedPairs/pixels;
-            this.admitted=trustedFraction>=limits.minTrustedFraction;
+            this.spatialChecked=limits.tileEdge!=0;
+            this.minForwardTileTrustedFraction=minForward;this.minReverseTileTrustedFraction=minReverse;
+            this.spatialAdmitted=!spatialChecked||(minForward>=limits.minTileTrustedFraction&&minReverse>=limits.minTileTrustedFraction);
+            this.admitted=trustedFraction>=limits.minTrustedFraction&&spatialAdmitted;
         }
     }
     private static boolean unit(double v) { return Double.isFinite(v)&&v>=0&&v<=1; }
@@ -62,6 +73,8 @@ final class EngineNativeMotionConfidence {
         Direction f=new Direction(in,n),r=new Direction(in,n);
         double mf=f.validate(r,w),mr=r.validate(f,w);
         int reciprocal=0,trusted=0,moving=0;
+        int edge=limits.tileEdge,cols=edge==0?0:(w+edge-1)/edge,rows=edge==0?0:(h+edge-1)/edge;
+        int[] forward=new int[cols*rows],reverse=new int[cols*rows];
         for(int i=0;i<n;i++) {
             int j=f.endpoint(i,w);
             if(r.endpoint(j,w)!=i) continue;
@@ -71,8 +84,21 @@ final class EngineNativeMotionConfidence {
             for(int c=0;c<3;c++) diff=Math.max(diff,Math.abs(a[3*i+c]-b[3*j+c]));
             if((double)diff/maximum>limits.maxCodeResidual) continue;
             trusted++;
+            if(edge!=0) {
+                forward[(i/w/edge)*cols+i%w/edge]++;
+                reverse[(j/w/edge)*cols+j%w/edge]++;
+            }
             if(i!=j) moving++;
         }
-        return new Evidence(n,reciprocal,trusted,moving,mf,mr,limits);
+        double minF=Double.NaN,minR=Double.NaN;
+        if(edge!=0) {
+            minF=1;minR=1;
+            for(int y=0;y<rows;y++) for(int x=0;x<cols;x++) {
+                int count=Math.min(edge,w-x*edge)*Math.min(edge,h-y*edge),k=y*cols+x;
+                minF=Math.min(minF,(double)forward[k]/count);
+                minR=Math.min(minR,(double)reverse[k]/count);
+            }
+        }
+        return new Evidence(n,reciprocal,trusted,moving,mf,mr,limits,minF,minR);
     }
 }

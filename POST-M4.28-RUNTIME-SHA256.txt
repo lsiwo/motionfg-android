@@ -134,4 +134,4 @@ d026aacb40f409bd506fa81da43367b822c9f060a06fcf6e61d11743a5cb6903  app/java/dev/l
 959c00976375e2fe5f808611cc1534ea1f46b999cbbdac1eec2fb308630c6381  app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java
 
 # MotionFG 2.0: optional current-pair confidence reference.
-b9d3720c65e40f10ec3a506eac52fe9f61d19fee2e95057a385578e08c441024  app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java
+b63ae52bede9aa63e768b7a7ce72d864c104066b07c674e630ddf11282ef3c5b  app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java
