@@ -7,3 +7,5 @@ This folder contains milestone notes, release-candidate notes, and historical va
 - `reports/` — previous audit/checklist snapshots and compatibility experiments.
 
 For the current code and build workflow, start with the root `README.md` / `README.ru.md` and `BUILDING.ru.md`.
+
+[Release status archive through 1.5.1](reports/RELEASE_STATUS-through-1.5.1.ru.md). Historical checksums describe their original revisions, not current runtime hashes.

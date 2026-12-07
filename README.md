@@ -4,7 +4,7 @@
 
 [![Android 14+](https://img.shields.io/badge/Android-14%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/14) [![OpenGL ES 3.0](https://img.shields.io/badge/Graphics-OpenGL%20ES%203.0-6C8EBF)](https://www.khronos.org/opengles/) [![License](https://img.shields.io/github/license/lsiwo/motionfg-android)](LICENSE)
 
-[Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Architecture](docs/ARCHITECTURE.md) · [Build guide](BUILDING.ru.md)
+[Русский](README.ru.md) · [Website](https://lsiwo.github.io/motionfg-android/) · [Release notes](RELEASE_NOTES.md) · [Documentation](docs/README.md) · [Download](https://github.com/lsiwo/motionfg-android/releases/tag/v1.5.2) · [Release history](release-notes/README.md) · [Build guide](BUILDING.ru.md)
 
 **Current version: 1.5.2** — an engine-quality release: Native now uses the full validated search envelope (five pyramid levels, 64-pixel base displacement, 8/4 search radii and a 5x5 photometric patch), while Performance keeps its bounded cost. Both profiles come from one validated policy, so warm-up, memory preflight and realtime generation cannot drift apart. The GLES 3.0 engine, stable source-frame fallback and the two public modes are unchanged. See the [1.5.2 release notes](release-notes/v1.5.2.en.md).
 
@@ -12,13 +12,9 @@
 
 Motion FG is an Android frame-interpolation project for game-screen capture and offline video export. It captures the composited image through Android `MediaProjection`, estimates motion with an OpenGL ES optical-flow pipeline, and renders intermediate phases. It is not a game-engine integration and does not receive engine depth buffers or motion vectors.
 
-## Screenshots
+## Project scope
 
-The project UI is organized into four views. The screenshots below are the reference captures supplied for the 1.2 interface.
-
-Screenshot assets are not yet present in the repository; the gallery will be enabled once the original image files are committed.
-
-
+`main` contains the stable Android implementation. Experimental MotionFG 2.0 development is tracked separately in [draft PR #33](https://github.com/lsiwo/motionfg-android/pull/33); its research results are not features of 1.5.2.
 
 ## Current processing modes
 
@@ -101,9 +97,9 @@ For SDK setup and the full Windows workflow, see [BUILDING.ru.md](BUILDING.ru.md
 
 The source archive intentionally excludes generated APKs, Gradle/Kotlin caches, intermediate build files, local SDK paths, raw device captures and signing keys. A local legacy-build signing key is generated under the ignored `out/signing/` directory. Supply your own release signing identity through the documented `MOTION_FG_*` environment variables; never commit it.
 
-The repository cleanup and packaging decisions are documented in [the source cleanup report](docs/CLEANUP-REPORT.ru.md).
+See the [repository guide](docs/REPOSITORY_GUIDE.md), [tool index](tools/README.md) and [test index](tests/README.md). Earlier cleanup decisions are recorded in the [historical cleanup report](docs/CLEANUP-REPORT.ru.md).
 
 ## Validation status
 
-The latest source-side validation summary and known gaps are recorded in [the M5.18 validation report](docs/history/reports/M5.18-VALIDATION-REPORT-RU.md) and [release status](RELEASE_STATUS.ru.md). Source tests do not replace Android builds, physical-device tests, matched Adreno/Mali image comparisons, or real FPS/latency/thermal measurements.
+The current source-side baseline and known gaps are recorded in [baseline](docs/BASELINE.md) and [release status](RELEASE_STATUS.ru.md). The M5.18 report belongs to the [historical archive](docs/history/README.md). Source tests do not replace Android builds, physical-device tests, matched Adreno/Mali image comparisons, or real FPS/latency/thermal measurements.
 > **Appearance:** AMOLED and Light modes are shared by the main interface and in-game quick panel. Switching themes does not restart the active capture session.
