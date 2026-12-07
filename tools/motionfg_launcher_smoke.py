@@ -24,15 +24,16 @@ def bounds(node):
     return (x, y, r, b) if x < r and y < b else None
 
 
-def target(root, label, clickable=False):
+def target(root, label, clickable=False, selected=False):
     parents = {child: parent for parent in root.iter() for child in parent}
     matches = []
     for node in root.iter('node'):
         if node.get('package') != PACKAGE or label not in (node.get('text'), node.get('content-desc')):
             continue
         candidate = node
-        if clickable:
-            while candidate is not None and candidate.get('package') == PACKAGE and candidate.get('clickable') != 'true':
+        if clickable or selected:
+            attribute = 'selected' if selected else 'clickable'
+            while candidate is not None and candidate.get('package') == PACKAGE and candidate.get(attribute) != 'true':
                 candidate = parents.get(candidate)
         if candidate is None or candidate.get('package') != PACKAGE or candidate.get('enabled') != 'true':
             continue
@@ -72,12 +73,14 @@ class Probe:
         (self.out/'last-ui.xml').write_bytes(raw)
         return ET.fromstring(raw), raw
 
-    def wait(self, labels, clickable=(), orientation=None):
+    def wait(self, labels, clickable=(), orientation=None, selected=None):
         until = time.monotonic()+45
         while time.monotonic() < until:
             try:
                 root, raw = self.dump()
-                if all(target(root, s) for s in labels) and all(target(root, s, True) for s in clickable):
+                if (all(target(root, s) for s in labels)
+                        and all(target(root, s, True) for s in clickable)
+                        and (selected is None or target(root, selected, selected=True))):
                     if orientation:
                         w, h = png_size(self.adb('exec-out', 'screencap', '-p'))
                         if (w > h) != (orientation == 'landscape'):
@@ -87,15 +90,17 @@ class Probe:
             except (subprocess.SubprocessError, ET.ParseError):
                 pass
             time.sleep(.5)
-        raise RuntimeError('Missing expected launcher nodes: '+repr((labels, clickable, orientation)))
+        raise RuntimeError('Missing expected launcher nodes: '+repr((labels, clickable, orientation, selected)))
 
     def tap(self, label):
         root, _ = self.wait((), (label,))
         x, y, r, b = target(root, label, True)
         self.shell('input', 'tap', str((x+r)//2), str((y+b)//2))
 
-    def capture(self, name, labels=(), orientation='portrait'):
-        _, raw = self.wait(labels, NAV+(LAUNCH,), orientation)
+    def capture(self, name, labels=(), orientation='portrait', page='Home'):
+        if page not in ('Home', 'Engine', 'Settings'):
+            raise ValueError('Unknown launcher page')
+        _, raw = self.wait(labels, tuple(n for n in NAV if n != page)+(LAUNCH,), orientation, selected=page)
         png = self.adb('exec-out', 'screencap', '-p')
         w, h = png_size(png)
         if (w > h) != (orientation == 'landscape'):
@@ -120,9 +125,9 @@ class Probe:
         self.shell('am', 'start', '-W', '-n', PACKAGE+'/.MainActivity')
         self.capture('01-home-dark', ('OUTPUT TARGET',))
         self.tap('Engine')
-        self.capture('02-engine-dark', ('Frame generation',))
+        self.capture('02-engine-dark', ('Frame generation',), page='Engine')
         self.tap('Settings')
-        self.capture('03-settings-dark', ('Access mode',))
+        self.capture('03-settings-dark', ('Access mode',), page='Settings')
         self.tap('Light')
         until = time.monotonic()+15
         while True:
@@ -134,7 +139,7 @@ class Probe:
             if time.monotonic() >= until:
                 raise RuntimeError('Theme preference was not saved')
             time.sleep(.5)
-        self.capture('04-settings-light', ('Access mode',))
+        self.capture('04-settings-light', ('Access mode',), page='Settings')
         self.shell('input', 'keyevent', 'KEYCODE_BACK')
         self.capture('05-home-light', ('OUTPUT TARGET',))
         self.shell('settings', 'put', 'system', 'font_scale', '1.3')
@@ -142,7 +147,7 @@ class Probe:
         self.shell('settings', 'put', 'system', 'user_rotation', '1')
         self.capture('07-landscape-large-text', orientation='landscape')
         self.tap('Engine')
-        self.capture('08-landscape-engine', orientation='landscape')
+        self.capture('08-landscape-engine', orientation='landscape', page='Engine')
         self.tap('Home')
         self.capture('09-landscape-home', orientation='landscape')
 
@@ -164,7 +169,14 @@ def self_test():
         try: png_size(bad)
         except ValueError: pass
         else: raise AssertionError('Bad screenshot accepted')
-    print('LAUNCHER_SMOKE: 8 offline helper checks passed')
+    selected_xml = f'''<hierarchy><node package="{PACKAGE}" selected="true" clickable="false" enabled="true" bounds="[0,100][100,150]"><node package="{PACKAGE}" text="Home" enabled="true" bounds="[20,120][80,140]"/></node><node package="{PACKAGE}" clickable="true" selected="false" enabled="true" text="Engine" bounds="[100,100][200,150]"/></hierarchy>'''
+    selected_root = ET.fromstring(selected_xml)
+    assert target(selected_root, 'Home', selected=True) == (0,100,100,150)
+    assert target(selected_root, 'Home', True) is None
+    assert target(selected_root, 'Engine', selected=True) is None
+    assert target(selected_root, 'Engine', True) == (100,100,200,150)
+    assert target(ET.fromstring(selected_xml.replace('enabled="true"', 'enabled="false"')), 'Home', selected=True) is None
+    print('LAUNCHER_SMOKE: 13 offline helper checks passed')
 
 
 if __name__ == '__main__':
