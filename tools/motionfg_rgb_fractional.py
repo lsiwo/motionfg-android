@@ -19,6 +19,7 @@ import motionfg_rgb_coherent_sequence as coherent_sequence
 import motionfg_rgb_known_motion as known_motion
 import motionfg_rgb_affine_epe as affine_epe
 import motionfg_rgb_boundary_guard as boundary
+import motionfg_rgb_evidence_guard as evidence_guard
 from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,metrics,rgb_encode,rgb_decode,save
 
 def sample64(p,w,h,x8,y8):
@@ -195,11 +196,12 @@ def guard_self_test():
 def run(binary,out):
     guard_self_test()
     boundary.self_test()
+    evidence_guard.self_test()
     quality_gate.self_test()
     coherent.self_test()
     coherent_hybrid.self_test()
     out.mkdir(parents=True,exist_ok=True)
-    rows=[];coherent_rows=[];hybrid_rows=[];boundary_rows=[]
+    rows=[];coherent_rows=[];hybrid_rows=[];boundary_rows=[];evidence_rows=[]
     changed=0
     # A small independent oracle checks every selected candidate.
     for tr in TRANSFERS:
@@ -247,6 +249,13 @@ def run(binary,out):
             assert reversed_border==swap(border_pair) and rbd==bd
             assert bd['proposed']==corrected
             previous_border=None
+            evidence_pair,ed=evidence_guard.select(base,refined,MAX_CODE[tr],cost,cycle)
+            reverse_evidence,red=evidence_guard.select(swap(base),swap(refined),MAX_CODE[tr],cost,cycle)
+            assert reverse_evidence==swap(evidence_pair) and red==ed
+            assert ed["boundary_selected"]==bd["selected"]
+            assert ed["selected"]==sum(p[:2]!=q[:2] for k in (5,6) for p,q in zip(base[k],evidence_pair[k]))
+            assert all(p==q or p==r for k in (5,6) for p,q,r in zip(evidence_pair[k],base[k],border_pair[k]))
+            previous_evidence=None
             shift=coherent.estimate(a,b,w,h,MAX_CODE[tr])
             previous={}
             prev_truth=None
@@ -270,6 +279,11 @@ def run(binary,out):
                 boundary_rows.append(dict(split=split,transfer=tr,scene=name,seed=seed,phase=t,
                     mode='boundary',**bd,**metrics(truth,border_output,tr,prev_truth,previous_border)))
                 previous_border=border_output
+                evidence_output=cov.render(evidence_pair,None,t,'baseline')
+                if not ed['selected']:assert evidence_output==baseline
+                evidence_rows.append(dict(split=split,transfer=tr,scene=name,seed=seed,phase=t,
+                    mode='evidence_guard',**ed,**metrics(truth,evidence_output,tr,prev_truth,previous_evidence)))
+                previous_evidence=evidence_output
                 candidate,admitted=coherent.reconstruct(a,b,w,h,MAX_CODE[tr],t,baseline,
                     lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr),shift)
                 changed_pixels=sum(x!=y for x,y in zip(candidate,baseline))
@@ -361,6 +375,18 @@ def run(binary,out):
             for k in ("proposed","border_rejected","cost_rejected","selected")}},sort_keys=True),flush=True)
     print("RGB_BOUNDARY_GUARD_GATE",boundary_gate["decision"],
         "regressions="+str(len(boundary_gate["regressions"])),flush=True)
+    assert len(evidence_rows)==96
+    evidence_gate=quality_gate.assess([r for r in rows if r["mode"]=="integer"]
+                                      +[dict(r,mode="guarded") for r in evidence_rows])
+    (out/"evidence-guard-report.json").write_text(json.dumps(
+        dict(schema=1,results=evidence_rows,**evidence_gate),indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    for group in evidence_gate["groups"]:
+        selected=[r for r in evidence_rows if r["split"]==group["split"] and r["transfer"]==group["transfer"]]
+        print("RGB_EVIDENCE_GUARD_GROUP",json.dumps({**group,**{
+            k:sum(r[k] for r in selected)//len(cov.PHASES)
+            for k in ("boundary_selected","proposed","selected","unresolved")}},sort_keys=True),flush=True)
+    print("RGB_EVIDENCE_GUARD_GATE",evidence_gate["decision"],
+        "regressions="+str(len(evidence_gate["regressions"])),flush=True)
     known_motion.run(binary,out,prepare,guarded_pair,cost)
     affine_epe.run(binary,out,integer.prepare,prepare,guarded_pair,verify_pair,verify_guarded,cost,cycle)
     coherent_sequence.run(binary,out)
