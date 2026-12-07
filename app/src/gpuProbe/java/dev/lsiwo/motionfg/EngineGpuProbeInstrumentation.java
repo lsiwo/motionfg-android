@@ -18,13 +18,28 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
     private static final EngineNativeMotionConfidence.Limits MOTION=new EngineNativeMotionConfidence.Limits(.000001,1.,.000001);
     private static final EngineNativeSceneGuard.Limits SCENE=new EngineNativeSceneGuard.Limits(.5,.9,.9,.5,.9);
 
-    private boolean costOnly;
+    private boolean costOnly,fullGpu,nativeQuality;
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
-        costOnly=arguments!=null&&"true".equals(arguments.getString("nativeCost"));start();
+        costOnly=arguments!=null&&"true".equals(arguments.getString("nativeCost"));
+        fullGpu=arguments!=null&&"true".equals(arguments.getString("fullGpu"));
+        nativeQuality=arguments!=null&&"true".equals(arguments.getString("nativeQuality"));start();
     }
     @Override public void onStart() {
         Bundle result=new Bundle();
+        if(fullGpu) {
+            try {
+                require(!costOnly,"Choose one diagnostic mode");
+                require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),"Wrong target");
+                String report=EngineFullGpuProbe.run(getTargetContext().getAssets(),nativeQuality);
+                result.putString("stream","\n"+report);
+                finish(report.contains("groups=3 verified_outputs=3 scope=offscreen-only")?Activity.RESULT_OK:Activity.RESULT_CANCELED,result);
+            } catch(Exception|AssertionError|LinkageError failure) {
+                result.putString("stream","\nMOTIONFG_FULL_GPU: FAIL: "+failure+"\n");
+                finish(Activity.RESULT_CANCELED,result);
+            }
+            return;
+        }
         if(costOnly) {
             try {
                 require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),"Wrong target");

@@ -1,0 +1,160 @@
+package dev.lsiwo.motionfg;
+
+import android.content.res.AssetManager;
+import static android.opengl.GLES30.*;
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+
+/** Dedicated offscreen device diagnostic for the existing full-resolution GLES pipeline.
+ * No CPU reference solver, MediaProjection, window surface, swap or runtime activation. */
+final class EngineFullGpuProbe {
+    private static final long MIB=1024L*1024L,BUDGET=64*MIB;
+    private static final long FENCE_TIMEOUT=2_000_000_000L;
+    private EngineFullGpuProbe() {}
+    private static void require(boolean valid,String message) {
+        if(!valid)throw new AssertionError(message);
+    }
+    private static void check(String op) {GlContext.checkGlError(glGetError(),op);}
+    private static long completed(GlContext context) throws InterruptedException {
+        long fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+        require(fence!=0,"Missing diagnostic fence");glFlush();
+        long start=System.nanoTime();
+        try {
+            while(true) {
+                int status=glClientWaitSync(fence,0,0L);check("Full GPU fence");
+                long now=System.nanoTime();
+                if(status==GL_ALREADY_SIGNALED||status==GL_CONDITION_SATISFIED)return now;
+                require(status==GL_TIMEOUT_EXPIRED&&now-start<FENCE_TIMEOUT,"Full GPU fence timeout/failure");
+                Thread.sleep(1);
+            }
+        } finally {if(!context.isContextLost())glDeleteSync(fence);}
+    }
+    private static int channel(int x,int y,int c) {
+        return 16+((x*13+y*7+(x/17^y/11)*29+c*53)&191);
+    }
+    private static void source(int texture,int w,int h,int shift,ByteBuffer bytes) {
+        bytes.clear();
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++) {
+            for(int c=0;c<3;c++)bytes.put((byte)channel(Math.max(0,x-shift),y,c));
+            bytes.put((byte)255);
+        }
+        bytes.flip();
+        glBindTexture(GL_TEXTURE_2D,texture);
+        glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,w,h);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
+        check("Full GPU source");
+    }
+    static String run(AssetManager assets,boolean nativeQuality) throws Exception {
+        StringBuilder report=new StringBuilder();int complete=0;
+        for(int[] size:new int[][]{{640,360},{1280,720},{1920,1080}}) {
+            // New context per geometry: no stale timing, texture, program or query state.
+            try(GlContext context=new GlContext(GlContext.SDR,false)) {
+                String row=one(context,assets,size[0],size[1],nativeQuality);
+                report.append(row).append('\n');
+                if(row.contains(" status=OUTPUT_VERIFIED "))complete++;
+            }
+        }
+        return report.append("MOTIONFG_FULL_GPU: groups=3 verified_outputs=").append(complete)
+                .append(" scope=offscreen-only\n").toString();
+    }
+    private static String one(GlContext context,AssetManager assets,int w,int h,boolean nativeQuality) throws Exception {
+        String prefix="MOTIONFG_FULL_GPU: size="+w+"x"+h+" profile="+(nativeQuality?"native":"performance");
+        int[] limit=new int[1],units=new int[1];
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE,limit,0);glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,units,0);
+        check("Full GPU caps");
+        EngineQualityPolicy.Settings quality=EngineQualityPolicy.forProfile(nativeQuality?CaptureProfile.NATIVE:CaptureProfile.PERFORMANCE);
+        EngineGpuFrameMemoryPlan plan;
+        long sourceAndReadbackBytes=12L*w*h; // two RGBA8 sources + RGBA8 validation target
+        try {
+            plan=EngineGpuFrameMemoryPlan.create(w,h,quality.pyramidLevels,quality.preferredTileSize,
+                    limit[0],(long)w*h,BUDGET-sourceAndReadbackBytes);
+        } catch(IllegalArgumentException incompatible) {return prefix+" status=MEMORY_OR_TEXTURE_LIMIT";}
+        String memory=" estimated_texture_bytes="+(plan.totalBytes+sourceAndReadbackBytes)
+                +" tile="+plan.tileSize+" levels="+plan.pyramidPlan.levelCount();
+        int[] textures=new int[3];glGenTextures(3,textures,0);
+        for(int texture:textures)require(texture!=0,"Texture allocation");
+        ByteBuffer bytes=ByteBuffer.allocateDirect(w*h*4);
+        source(textures[0],w,h,0,bytes);source(textures[1],w,h,8,bytes);
+        GlTextureState textureState=new GlTextureState(units[0]);
+        GlProgramState programState=new GlProgramState();
+        GlFramebufferState framebufferState=new GlFramebufferState();framebufferState.invalidateAll();
+        GlUniformState.Counters counters=new GlUniformState.Counters();
+        int vertex=GlProgram.compile(GL_VERTEX_SHADER,GlProgram.load(assets,"triangle.vert"),"triangle.vert");
+        String color=GlProgram.load(assets,"color.glsl");
+        GlProgram[] programs=new GlProgram[5];
+        String[] names={"luma.frag","engine_pyramid.frag","engine_flow.frag","engine_consistency.frag","engine_reconstruct.frag"};
+        for(int i=0;i<names.length;i++)programs[i]=new GlProgram(assets,vertex,color,names[i],textureState,programState,counters);
+        try(EngineGpuFramePipeline pipeline=EngineGpuFramePipelineFactory.create(context,plan,
+                programs[0],programs[1],programs[2],programs[3],programs[4],
+                textureState,framebufferState,limit[0],1L)) {
+            int warm=0;
+            while(warm<16&&!pipeline.timingReady()) {
+                pipeline.calibratePairAndDiscardSynthetic(textures[0],textures[1],quality,.5f);
+                completed(context);warm++;
+            }
+            if(!pipeline.timingReady())return prefix+memory+" warmups="+warm+" status=TIMING_NOT_READY";
+            long[] budgets={8_333_333L,16_666_667L,33_333_333L};
+            StringBuilder timing=new StringBuilder();
+            for(long budget:budgets) {
+                long start=System.nanoTime();
+                EngineGpuFramePipeline.Result result=pipeline.buildRealtime(start,start+budget,start,100_000_000L,
+                        1_000_000L,1_000_000L,textures[0],textures[1],quality,.5f);
+                boolean admitted=result.syntheticOutputReady();
+                String reason=result.reason().name();
+                long cost=result.estimatedWorkNanos();
+                long done=completed(context);
+                timing.append(" budget_ns=").append(budget).append(",admitted=").append(admitted)
+                        .append(",reason=").append(reason).append(",estimate_ns=").append(cost)
+                        .append(",submit_to_observed_fence_ns=").append(done-start)
+                        .append(",within_budget=").append(admitted&&done<=start+budget);
+            }
+            // Relaxed diagnostic deadline, not a real-time claim.
+            long now=System.nanoTime();
+            EngineGpuFramePipeline.Result output=pipeline.buildRealtime(now,now+2_000_000_000L,now,2_000_000_000L,
+                    1_000_000L,1_000_000L,textures[0],textures[1],quality,.5f);
+            int generated=output.outputTexture();
+            long done=completed(context);
+            if(generated==0||done>now+2_000_000_000L)
+                return prefix+memory+" warmups="+warm+" status=NO_RELAXED_OUTPUT "+timing;
+            // Convert even RGBA16F output through an explicit RGBA8 color target, rather
+            // than assuming a driver-specific half-float framebuffer read format.
+            int fragment=GlProgram.compile(GL_FRAGMENT_SHADER,
+                    "#version 300 es\nprecision highp float;\nuniform sampler2D image;\nout vec4 color;\nvoid main(){color=texelFetch(image,ivec2(gl_FragCoord.xy),0);}",
+                    "full GPU validation copy");
+            int copy=glCreateProgram();glAttachShader(copy,vertex);glAttachShader(copy,fragment);glLinkProgram(copy);
+            int[] linked=new int[1];glGetProgramiv(copy,GL_LINK_STATUS,linked,0);
+            require(linked[0]!=0,"Validation copy link");
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,textures[2]);
+            glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,w,h);
+            int[] fbo=new int[1];glGenFramebuffers(1,fbo,0);require(fbo[0]!=0,"Validation FBO");
+            glBindFramebuffer(GL_FRAMEBUFFER,fbo[0]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,textures[2],0);
+            require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"Validation framebuffer");
+            glViewport(0,0,w,h);glUseProgram(copy);glBindTexture(GL_TEXTURE_2D,generated);
+            glUniform1i(glGetUniformLocation(copy,"image"),0);glDrawArrays(GL_TRIANGLES,0,3);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,1);
+            glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+            bytes.clear();glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);check("Full GPU validation readback");
+            long error=0,nearest=0,count=0,nonzero=0;
+            for(int y=0;y<h;y++)for(int x=16;x<w-16;x++) {
+                int i=4*(y*w+x);require((bytes.get(i+3)&255)==255,"Invalid alpha");
+                for(int c=0;c<3;c++) {
+                    int actual=bytes.get(i+c)&255,expected=channel(x-4,y,c);
+                    error+=Math.abs(actual-expected);nearest+=Math.abs(channel(x-8,y,c)-expected);count++;
+                    if(actual!=0)nonzero++;
+                }
+            }
+            require(count>0&&nonzero>0,"Empty generated output");
+            // No quality threshold: report error relative to known translated midpoint and nearest input.
+            textureState.invalidateAll();framebufferState.invalidateAll();
+            return prefix+memory+" warmups="+warm+" status=OUTPUT_VERIFIED midpoint_mae="+(double)error/count
+                    +" nearest_mae="+(double)nearest/count+" "+timing;
+        }
+        // All caller-owned GL names/programs are reclaimed with this dedicated context.
+    }
+}
