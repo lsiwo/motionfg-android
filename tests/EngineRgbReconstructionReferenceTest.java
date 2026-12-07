@@ -81,7 +81,7 @@ final class EngineRgbReconstructionReferenceTest {
         DataInputStream in=new DataInputStream(System.in);
         DataOutputStream out=new DataOutputStream(System.out);
         int count=in.readInt();
-        check(count==54);
+        check(count==78);
         out.writeInt(count);
         EngineRgbReconstructionReference.CollisionLimits limits=
                 new EngineRgbReconstructionReference.CollisionLimits(.8,.01,.1,.1,0);
