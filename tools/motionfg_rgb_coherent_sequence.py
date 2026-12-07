@@ -8,6 +8,7 @@ import motionfg_rgb_causal_taper as taper
 import motionfg_rgb_cut_evidence as cut
 import motionfg_rgb_regional as regional
 import motionfg_rgb_visibility as visibility
+import motionfg_sequence_quality_gate as sequence_quality
 import motionfg_rgb_coverage as coverage
 import motionfg_rgb_motion as integer
 from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode, metrics
@@ -119,6 +120,7 @@ def run(binary,out):
     cut.self_test()
     regional.self_test()
     visibility.self_test()
+    sequence_quality.self_test()
     # Analytic reference continuity at the shared real capture, including cuts.
     for tr in TRANSFERS:
         for name in SCENES:
@@ -251,4 +253,15 @@ def run(binary,out):
                 print("RGB_COHERENT_SEQUENCE_GROUP",json.dumps(group,sort_keys=True),flush=True)
     (out/"coherent-sequence-report.json").write_text(json.dumps(
         {"schema":1,"results":rows,"groups":groups},indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    # Evaluation-only analytic events, never used to select a frame.
+    events={("visual_cut",1),("hard_cut",1),("flash",1),("flash",2),("duplicate",1)}
+    report=sequence_quality.assess(rows,SCENES,MODES,events)
+    (out/"sequence-quality-gate.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    for result in report["candidates"]:
+        print("RGB_SEQUENCE_QUALITY_GATE",json.dumps({
+            "mode":result["mode"],"decision":result["decision"],
+            "regressions":len(result["regressions"]),
+            "false_hold_phases":len(result["false_hold_phases"]),
+            "missed_event_phases":len(result["missed_event_phases"]),
+            "groups":result["groups"]},sort_keys=True),flush=True)
     print("RGB_COHERENT_SEQUENCE frames=264 outputs=1848",flush=True)
