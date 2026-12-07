@@ -15,7 +15,7 @@ final class EngineFullGpuProbe {
         if(!valid)throw new AssertionError(message);
     }
     private static void check(String op) {GlContext.checkGlError(glGetError(),op);}
-    private static long completed(GlContext context) throws InterruptedException {
+    static long completed(GlContext context) throws InterruptedException {
         long fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
         require(fence!=0,"Missing diagnostic fence");glFlush();
         long start=System.nanoTime();
@@ -32,7 +32,7 @@ final class EngineFullGpuProbe {
     private static int channel(int x,int y,int c) {
         return 16+((x*13+y*7+(x/17^y/11)*29+c*53)&191);
     }
-    private static void source(int texture,int w,int h,int shift,ByteBuffer bytes) {
+    static void source(int texture,int w,int h,int shift,ByteBuffer bytes) {
         bytes.clear();
         for(int y=0;y<h;y++)for(int x=0;x<w;x++) {
             for(int c=0;c<3;c++)bytes.put((byte)channel(Math.max(0,x-shift),y,c));

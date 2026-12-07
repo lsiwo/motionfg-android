@@ -18,16 +18,30 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
     private static final EngineNativeMotionConfidence.Limits MOTION=new EngineNativeMotionConfidence.Limits(.000001,1.,.000001);
     private static final EngineNativeSceneGuard.Limits SCENE=new EngineNativeSceneGuard.Limits(.5,.9,.9,.5,.9);
 
-    private boolean costOnly,fullGpu,nativeQuality,preparedSequence;
+    private boolean costOnly,fullGpu,nativeQuality,preparedSequence,preparedGpu;
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         costOnly=arguments!=null&&"true".equals(arguments.getString("nativeCost"));
         fullGpu=arguments!=null&&"true".equals(arguments.getString("fullGpu"));
         nativeQuality=arguments!=null&&"true".equals(arguments.getString("nativeQuality"));
-        preparedSequence=arguments!=null&&"true".equals(arguments.getString("preparedSequence"));start();
+        preparedSequence=arguments!=null&&"true".equals(arguments.getString("preparedSequence"));
+        preparedGpu=arguments!=null&&"true".equals(arguments.getString("preparedGpu"));start();
     }
     @Override public void onStart() {
         Bundle result=new Bundle();
+        if(preparedGpu) {
+            try {
+                require(!preparedSequence&&!fullGpu&&!costOnly,"Choose one diagnostic mode");
+                require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),"Wrong target");
+                String report=EnginePreparedGpuProbe.run(getTargetContext().getAssets(),nativeQuality);
+                result.putString("stream","\n"+report);
+                finish(Activity.RESULT_OK,result);
+            } catch(Exception|AssertionError|LinkageError failure) {
+                result.putString("stream","\nMOTIONFG_PREPARED_GPU: FAIL: "+failure+"\n");
+                finish(Activity.RESULT_CANCELED,result);
+            }
+            return;
+        }
         if(preparedSequence&&(fullGpu||costOnly)) {
             result.putString("stream","\nMOTIONFG_GPU_PROBE: FAIL: choose one diagnostic mode\n");
             finish(Activity.RESULT_CANCELED,result);return;
