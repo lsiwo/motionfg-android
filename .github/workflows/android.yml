@@ -599,6 +599,16 @@ jobs:
           retention-days: 14
 
 
+      - name: Audit spatial and temporal neural SR quality
+        run: python3 tools/motionfg_neural_sr_quality.py --self-test --root out
+      - name: Upload neural SR quality report
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-neural-SR-quality-v1
+          path: out/neural-sr-quality.json
+          if-no-files-found: error
+          retention-days: 14
+
   research-neural-fg:
     if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
@@ -809,9 +819,30 @@ jobs:
           retention-days: 14
 
 
+  research-host-cost:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build native reference for isolated cost benchmark
+        run: cargo build --manifest-path native/motion-reference/Cargo.toml --release --locked --offline
+      - name: Measure host reference stage costs
+        run: python3 tools/motionfg_host_cost.py --binary native/motion-reference/target/release/motionfg-motion-reference --out out/motionfg-host-cost-v1
+      - name: Upload host cost baseline
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-host-cost-v1
+          path: out/motionfg-host-cost-v1
+          if-no-files-found: error
+          retention-days: 14
+
   research-quality-complete:
     if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
-    needs: [verify-and-build, verify-windows, rust-jni-host-reference, rust-jni-android-reference, rust-motion-reference, rust-fractional-reference, fg-transfer-reference, research-reconstruction, research-neural-sr, research-neural-fg, research-golden]
+    needs: [verify-and-build, verify-windows, rust-jni-host-reference, rust-jni-android-reference, rust-motion-reference, rust-fractional-reference, fg-transfer-reference, research-reconstruction, research-neural-sr, research-neural-fg, research-golden, research-host-cost]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
