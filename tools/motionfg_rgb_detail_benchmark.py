@@ -8,6 +8,7 @@ import subprocess
 from statistics import mean
 
 import motionfg_rgb_trajectory as trajectory
+import motionfg_rgb_structural_detail as structural
 from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode, metrics
 
 SCENES=("opaque_hud","animated_hud","translucent_hud","covered_hud","world_only")
@@ -123,6 +124,7 @@ def read(stream,size):
 
 def run(binary,classes):
     self_test()
+    structural.self_test()
     w,h=40,28
     frames=[];cases=[]
     for tr in TRANSFERS:
@@ -140,7 +142,7 @@ def run(binary,classes):
                         input=struct.pack(">I",len(frames))+b"".join(frames),capture_output=True,check=True,timeout=90)
     stream=io.BytesIO(proc.stdout)
     assert struct.unpack(">I",read(stream,4))[0]==len(cases)
-    rows=[];previous={}
+    rows=[];previous={};stage_rows=[]
     for pair,name,seed,t,truth,regions,mask in cases:
         a,b,_,_,tr,*_=pair
         count,changed=struct.unpack(">II",read(stream,8))
@@ -149,23 +151,35 @@ def run(binary,classes):
         assert count==len(mask) and changed==len(ids) and ids<=mask
         assert all(out[i]==a[i] for i in mask)
         assert all(0<=c<=MAX_CODE[tr] for image in (base,out) for p in image for c in p)
+        strict,structural_mask,stages=structural.analyze(pair,t,MAX_CODE[tr])
+        assert strict==mask
+        alternative=structural.restore(pair,base,structural_mask)
+        alt_ids={i for i,(p,q) in enumerate(zip(base,alternative)) if p!=q}
+        assert alt_ids<=structural_mask and all(alternative[i]==a[i] for i in structural_mask)
+        stage_rows.append({"transfer":tr,"scene":name,**stages})
         key=(tr,name,seed)
         prior=previous.get(key)
-        for mode,output in (("baseline",base),("static_detail",out)):
+        modes=(("baseline",base,mask,set()),("static_detail",out,mask,ids),
+               ("structural_detail",alternative,structural_mask,alt_ids))
+        for mode,output,admission,changes in modes:
             row={"transfer":tr,"scene":name,"seed":seed,"phase":t,"mode":mode,
-                 "eligible":count,"changed":changed if mode=="static_detail" else 0,
+                 "eligible":len(admission),"changed":len(changes),
                  **metrics(truth,output,tr,None if prior is None else prior[0],None if prior is None else prior[1][mode])}
             decoded=[rgb_decode(p,tr) for p in output]
             for region,indices in regions.items():
                 row[region+"_pixels"]=len(indices)
-                row[region+"_changed"]=len(ids.intersection(indices)) if mode=="static_detail" else 0
+                row[region+"_changed"]=len(changes.intersection(indices))
                 row[region+"_mae"]=mean(abs(truth[i][c]-decoded[i][c]) for i in indices for c in range(3)) if indices else None
             rows.append(row)
-        previous[key]=(truth,{"baseline":base,"static_detail":out})
-    assert stream.read()==b"" and len(rows)==120
+        previous[key]=(truth,{mode:output for mode,output,_,_ in modes})
+    assert stream.read()==b"" and len(rows)==180
     for tr in TRANSFERS:
         for name in SCENES:
-            for mode in ("baseline","static_detail"):
+            stage_part=[r for r in stage_rows if r["transfer"]==tr and r["scene"]==name]
+            assert len(stage_part)==6
+            print("RGB_DETAIL_ADMISSION",json.dumps({"transfer":tr,"scene":name,
+                  **{k:sum(r[k] for r in stage_part) for k in structural.STAGES}},sort_keys=True),flush=True)
+            for mode in ("baseline","static_detail","structural_detail"):
                 part=[r for r in rows if (r["transfer"],r["scene"],r["mode"])==(tr,name,mode)]
                 assert len(part)==6
                 summary={"transfer":tr,"scene":name,"mode":mode,"count":len(part),
@@ -178,5 +192,7 @@ def run(binary,classes):
                     summary[region+"_pixels"]=n
                     summary[region+"_changed"]=sum(r[region+"_changed"] for r in part)
                     summary[region+"_mae"]=sum(r[region+"_pixels"]*r[region+"_mae"] for r in part if r[region+"_pixels"])/n if n else None
-                print("RGB_DETAIL_BENCHMARK",json.dumps(summary,sort_keys=True,allow_nan=False),flush=True)
+                tag="RGB_STRUCTURAL_DETAIL_BENCHMARK" if mode=="structural_detail" else "RGB_DETAIL_BENCHMARK"
+                print(tag,json.dumps(summary,sort_keys=True,allow_nan=False),flush=True)
     print("RGB_DETAIL_BENCHMARK frames=60 paired_outputs=120",flush=True)
+    print("RGB_STRUCTURAL_DETAIL_BENCHMARK frames=60 candidate_outputs=60 total_outputs=180",flush=True)
