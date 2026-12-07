@@ -2,6 +2,7 @@ package dev.lsiwo.motionfg;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.function.BooleanSupplier;
 import dev.lsiwo.motionfg.EngineRgbReconstructionReference.Transfer;
 
 /** Research-only baseline render with a finite code-to-linear lookup table. */
@@ -116,6 +117,15 @@ final class EngineRgbLutCandidate {
      * Supports only ordered interior phases, 1..3. No change to admission/deadlines. */
     static short[][] renderBatch(short[] a,short[] b,int w,int h,Transfer tr,double[] phases,
             long gapNs,boolean reset,byte[] field) {
+        return renderBatchGuarded(a,b,w,h,tr,phases,gapNs,reset,field,()->true);
+    }
+
+    /** Cooperative cancellation at bounded stage boundaries. A false gate discards
+     * the entire batch, never publishes partial output. Caller still must recheck
+     * freshness atomically at delivery; this does not interrupt an executing stage. */
+    static short[][] renderBatchGuarded(short[] a,short[] b,int w,int h,Transfer tr,double[] phases,
+            long gapNs,boolean reset,byte[] field,BooleanSupplier gate) {
+        if(gate==null)throw new IllegalArgumentException("Missing batch gate");
         long n=(long)w*h;
         if(w<=0||h<=0||n>EngineNativeMotionReference.MAX_PIXELS||tr==null||a==null||b==null
                 ||a.length!=3*n||b.length!=3*n||phases==null||phases.length<1||phases.length>3)
@@ -127,10 +137,11 @@ final class EngineRgbLutCandidate {
         }
         for(short[] pixels:new short[][]{a,b})for(short v:pixels)
             if(v<0||v>tr.maximum)throw new IllegalArgumentException("Invalid RGB code");
+        if(!gate.getAsBoolean())return null;
         short[][] frames=new short[phases.length][];
         if(reset||gapNs<=0||gapNs>100_000_000L||Arrays.equals(a,b)) {
             for(int i=0;i<frames.length;i++)frames[i]=b.clone();
-            return frames;
+            return gate.getAsBoolean()?frames:null;
         }
         if(!EngineNativeMotionReference.valid(field,w,h))throw new IllegalArgumentException("Invalid motion field");
         ByteBuffer in=ByteBuffer.wrap(field);
@@ -138,12 +149,16 @@ final class EngineRgbLutCandidate {
         f.validateReciprocal(r,w);r.validateReciprocal(f,w);
         Splat sa=new Splat((int)n),sb=new Splat((int)n);
         for(int i=0;i<phases.length;i++) {
+            if(!gate.getAsBoolean())return null;
             double t=phases[i];
             // New arrays are zero-initialized; clear only previously used scratch.
             if(i>0) {sa.clear();sb.clear();}
             splatInto(a,f,w,h,t,tr,sa);
+            if(!gate.getAsBoolean())return null;
             splatInto(b,r,w,h,1-t,tr,sb);
+            if(!gate.getAsBoolean())return null;
             frames[i]=composite(a,b,w,h,tr,t,sa,sb);
+            if(!gate.getAsBoolean())return null;
         }
         return frames;
     }

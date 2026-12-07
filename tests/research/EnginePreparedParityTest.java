@@ -66,8 +66,36 @@ final class EnginePreparedParityTest {
         if(checks!=50)throw new AssertionError("Incomplete lifecycle manifest: "+checks);
         System.out.println("PREPARED_LIFECYCLE: 50 ownership/fallback/validation checks passed");
     }
+    private static void cancellation() {
+        int checks=0;
+        for(Transfer tr:Transfer.values()) {
+            short[] a={0,0,0},b={(short)tr.maximum,(short)tr.maximum,(short)tr.maximum};
+            double[] phases={.25,.5,.75};byte[] zero=new byte[48];
+            short[][] expected=EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,1,false,zero);
+            for(int stop=1;stop<=13;stop++) {
+                final int cutoff=stop;int[] calls={0};
+                require(EngineRgbLutCandidate.renderBatchGuarded(a,b,1,1,tr,phases,1,false,zero,
+                        ()->++calls[0]<cutoff)==null&&calls[0]==cutoff);checks++;
+            }
+            int[] calls={0};
+            require(Arrays.deepEquals(expected,EngineRgbLutCandidate.renderBatchGuarded(a,b,1,1,tr,phases,1,false,zero,
+                    ()->{calls[0]++;return true;}))&&calls[0]==13);checks++;
+            for(int stop=1;stop<=2;stop++) {
+                final int cutoff=stop;calls[0]=0;
+                require(EngineRgbLutCandidate.renderBatchGuarded(a,b,1,1,tr,phases,1,true,null,
+                        ()->++calls[0]<cutoff)==null&&calls[0]==cutoff);checks++;
+            }
+            calls[0]=0;
+            require(Arrays.deepEquals(EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,1,true,null),
+                    EngineRgbLutCandidate.renderBatchGuarded(a,b,1,1,tr,phases,1,true,null,
+                            ()->{calls[0]++;return true;}))&&calls[0]==2);checks++;
+            reject(()->EngineRgbLutCandidate.renderBatchGuarded(a,b,1,1,tr,phases,1,false,zero,null));checks++;
+        }
+        if(checks!=36)throw new AssertionError("Incomplete cancellation manifest: "+checks);
+        System.out.println("PREPARED_CANCEL: 36 all-or-nothing checkpoint checks passed");
+    }
     public static void main(String[] args) {
-        lifecycle();
+        lifecycle();cancellation();
         int comparisons=0;
         for(Transfer tr:Transfer.values())for(int[] size:new int[][]{{1,1},{16,12},{32,24},{64,64}})
             for(int seed=0;seed<8;seed++) {
