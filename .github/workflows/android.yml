@@ -80,6 +80,20 @@ jobs:
           EXE=native/motion-reference/target/release/motionfg-motion-reference
           if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
           python tools/motionfg_rgb_trajectory.py --binary "$EXE" --out out/motionfg-rgb-trajectory-v1
+      - name: Compare paired trajectory visibility reconstruction
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_paired_visibility.py --self-test --binary "$EXE" --out out/motionfg-rgb-paired-visibility-v1
+      - name: Upload paired visibility comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-paired-visibility-${{ matrix.os }}
+          path: out/motionfg-rgb-paired-visibility-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload RGB trajectory comparisons
         if: always()
         uses: actions/upload-artifact@v7
