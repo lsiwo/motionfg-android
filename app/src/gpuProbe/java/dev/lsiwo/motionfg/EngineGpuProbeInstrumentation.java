@@ -18,17 +18,30 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
     private static final EngineNativeMotionConfidence.Limits MOTION=new EngineNativeMotionConfidence.Limits(.000001,1.,.000001);
     private static final EngineNativeSceneGuard.Limits SCENE=new EngineNativeSceneGuard.Limits(.5,.9,.9,.5,.9);
 
-    private boolean costOnly,fullGpu,nativeQuality,preparedSequence,preparedGpu;
+    private boolean costOnly,fullGpu,nativeQuality,preparedSequence,preparedGpu,arrayControl;
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         costOnly=arguments!=null&&"true".equals(arguments.getString("nativeCost"));
         fullGpu=arguments!=null&&"true".equals(arguments.getString("fullGpu"));
         nativeQuality=arguments!=null&&"true".equals(arguments.getString("nativeQuality"));
         preparedSequence=arguments!=null&&"true".equals(arguments.getString("preparedSequence"));
-        preparedGpu=arguments!=null&&"true".equals(arguments.getString("preparedGpu"));start();
+        preparedGpu=arguments!=null&&"true".equals(arguments.getString("preparedGpu"));
+        arrayControl=arguments!=null&&"true".equals(arguments.getString("arrayControl"));start();
     }
     @Override public void onStart() {
         Bundle result=new Bundle();
+        if(arrayControl) {
+            try(GlContext context=new GlContext(GlContext.SDR,false)) {
+                require(!preparedGpu&&!preparedSequence&&!fullGpu&&!costOnly,"Choose one diagnostic mode");
+                require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),"Wrong target");
+                EngineGlesPboRoundTrip.runArrayControl(context);
+                result.putString("stream","\nMOTIONFG_ARRAY_CONTROL: PASS\n");
+            } catch(Exception|AssertionError|LinkageError failure) {
+                result.putString("stream","\nMOTIONFG_ARRAY_CONTROL: FAIL: "+failure+"\n");
+                finish(Activity.RESULT_CANCELED,result);return;
+            }
+            finish(Activity.RESULT_OK,result);return;
+        }
         if(preparedGpu) {
             try {
                 require(!preparedSequence&&!fullGpu&&!costOnly,"Choose one diagnostic mode");
@@ -80,7 +93,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
             result.putString("sequence_timing",timing);
             result.putString("renderer",renderer);
             result.putLong("diagnostic_elapsed_ns",System.nanoTime()-start);
-            result.putString("stream","\n"+SEQUENCE+"\n"+timing+"\nMOTIONFG_GPU_PROBE: PASS (offscreen sequence, nine native SDR phases)\n");
+            result.putString("stream","\n"+SEQUENCE+"\nMOTIONFG_GPU_TRANSPORT: PBO_TEXTURE_2D\n"+timing+"\nMOTIONFG_GPU_PROBE: PASS (offscreen sequence, nine native SDR phases)\n");
         } catch(Exception|AssertionError|LinkageError failure) {
             result.putString("stream","\nMOTIONFG_GPU_PROBE: FAIL: "+failure+"\n");
             finish(Activity.RESULT_CANCELED,result);return;

@@ -14,12 +14,13 @@ final class EngineGlesPboRoundTrip {
         short[] other={1,2,3,4,5,6,255,128,9,10,11,12};
         EngineNativeSdrUploadPacket a=new EngineNativeSdrUploadPacket(2,2,1,0,1,rgb);
         EngineNativeSdrUploadPacket b=new EngineNativeSdrUploadPacket(2,2,1,0,2,other);
-        directControls(context,a,b);
+        direct2DControls(context,a,b);
         try(EngineGlesPboUploadAdapter upload=new EngineGlesPboUploadAdapter(context,2,2,2)) {
             EngineGlesPboUploadAdapter.Lease l=upload.submit(a),r=upload.submit(b);
             if(l==null||r==null||l.layer==r.layer||upload.submit(a)!=null)
                 throw new AssertionError("Ring capacity");
-            verify(upload,l,a);verify(upload,r,b);
+            int first=verify(upload,l,a),second=verify(upload,r,b);
+            if(first==second)throw new AssertionError("Retained PBO textures alias");
             upload.release(l);upload.release(r);
             if(upload.textureIfReady(l)!=0||upload.textureIfReady(r)!=0)throw new AssertionError("Retired lease");
             long start=System.nanoTime();
@@ -32,22 +33,59 @@ final class EngineGlesPboRoundTrip {
             verify(upload,fresh,a);upload.release(fresh);
         }
     }
-    static void verify(EngineGlesPboUploadAdapter upload,EngineGlesPboUploadAdapter.Lease lease,
+    static int verify(EngineGlesPboUploadAdapter upload,EngineGlesPboUploadAdapter.Lease lease,
             EngineNativeSdrUploadPacket expected) throws InterruptedException {
         long start=System.nanoTime();int texture;
         while((texture=upload.textureIfReady(lease))==0) {
             if(System.nanoTime()-start>2_000_000_000L)throw new AssertionError("Upload timeout");
             Thread.sleep(1);
         }
-        byte[] actual=readTexture(texture,lease.layer,expected.width,expected.height);
+        byte[] actual=readTexture(texture,-1,expected.width,expected.height);
         byte[] want=packetBytes(expected);
         if(!Arrays.equals(actual,want)) {
             String staged;
             try {staged=mismatch(upload.inspectReadyBuffer(lease),want);}
             catch(RuntimeException failure) {staged="inspection failed: "+failure;}
-            throw new AssertionError("PBO RGBA byte mismatch layer="+lease.layer+
+            throw new AssertionError("PBO RGBA byte mismatch slot="+lease.layer+
                     " texture="+mismatch(actual,want)+" unpack_buffer="+staged);
         }
+        return texture;
+    }
+
+    /** Validate both independent 2D texture outputs after both writes. */
+    private static void direct2DControls(GlContext context,EngineNativeSdrUploadPacket a,
+            EngineNativeSdrUploadPacket b) {
+        int[] names=new int[2];glGenTextures(2,names,0);
+        try {
+            if(names[0]==0||names[1]==0||names[0]==names[1])
+                throw new AssertionError("Direct 2D slot allocation");
+            EngineNativeSdrUploadPacket[] packets={a,b};
+            EngineGlesNativeUploadAdapter upload=new EngineGlesNativeUploadAdapter(context,a.width,a.height);
+            for(int i=0;i<names.length;i++) {
+                glBindTexture(GL_TEXTURE_2D,names[i]);
+                glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,a.width,a.height);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+                GlContext.checkGlError(glGetError(),"direct 2D slot allocation");
+                upload.upload(names[i],packets[i]);
+            }
+            for(int i=0;i<names.length;i++)
+                requireBytes("Direct 2D slot="+i,readTexture(names[i],-1,a.width,a.height),packetBytes(packets[i]));
+        } finally {
+            if(!context.isContextLost()) {
+                glBindTexture(GL_TEXTURE_2D,0);glDeleteTextures(2,names,0);
+                GlContext.checkGlError(glGetError(),"direct 2D slot cleanup");
+            }
+        }
+    }
+
+    /** Independent optional diagnostic; the new 2D transport does not depend on arrays.
+     * Keep the original strict failure rather than label the old path repaired. */
+    static void runArrayControl(GlContext context) {
+        short[] rgb={255,128,9,10,11,12,1,2,3,4,5,6};
+        short[] other={1,2,3,4,5,6,255,128,9,10,11,12};
+        directControls(context,new EngineNativeSdrUploadPacket(2,2,1,0,1,rgb),
+                new EngineNativeSdrUploadPacket(2,2,1,0,2,other));
     }
 
     /** Test controls in a dedicated fresh context, never a fallback or a pass waiver.

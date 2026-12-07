@@ -3,13 +3,13 @@ package dev.lsiwo.motionfg;
 import static android.opengl.GLES30.*;
 import java.nio.ByteBuffer;
 
-/** Test-only upload to an owned RGBA8 texture array. One PBO per layer.
+/** Test-only upload to independent owned RGBA8 2D textures. One PBO per slot.
  * No positive-timeout GL wait. Driver-side allocation/submission can still stall.
  * All calls, including consumption and release, belong to the same current context. */
 final class EngineGlesPboUploadAdapter implements AutoCloseable {
     static final class Lease {
         final long generation,sequence,target;
-        final int layer;
+        final int layer; // Logical ring index, not a texture-array layer.
         private final EngineNativeUploadSlots.Ticket ticket;
         private Lease(EngineNativeUploadSlots.Ticket ticket,EngineNativeSdrUploadPacket p) {
             this.ticket=ticket;layer=ticket.layer;generation=p.generation;sequence=p.sequence;target=p.target;
@@ -17,7 +17,7 @@ final class EngineGlesPboUploadAdapter implements AutoCloseable {
     }
     private final GlContext context;
     private final int w,h,count;
-    private final int[] pbo,texture=new int[1];
+    private final int[] pbo,texture;
     private final long[] fences;
     private final Lease[] leases;
     private final EngineNativeUploadSlots slots;
@@ -27,20 +27,24 @@ final class EngineGlesPboUploadAdapter implements AutoCloseable {
         if(context==null||w<=0||h<=0||(long)w*h>4096||count<2||count>4)
             throw new IllegalArgumentException("Invalid upload ring");
         this.context=context;this.w=w;this.h=h;this.count=count;
-        pbo=new int[count];fences=new long[count];leases=new Lease[count];
+        pbo=new int[count];texture=new int[count];fences=new long[count];leases=new Lease[count];
         slots=new EngineNativeUploadSlots(count);staging=ByteBuffer.allocateDirect(w*h*4);
         GlContext.ensureCurrent(context,"PBO upload initialization");
         int[] oldPbo=new int[1],oldTex=new int[1];
         glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,oldPbo,0);
-        glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY,oldTex,0);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D,oldTex,0);
         check("PBO upload initialization state");
         try {
-            glGenTextures(1,texture,0);
-            if(texture[0]==0)throw new IllegalStateException("No array texture");
-            glBindTexture(GL_TEXTURE_2D_ARRAY,texture[0]);
-            glTexStorage3D(GL_TEXTURE_2D_ARRAY,1,GL_RGBA8,w,h,count);
-            glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+            glGenTextures(count,texture,0);
+            for(int i=0;i<count;i++) {
+                if(texture[i]==0)throw new IllegalStateException("No 2D slot texture");
+                for(int j=0;j<i;j++)if(texture[i]==texture[j])
+                    throw new IllegalStateException("Aliased slot textures");
+                glBindTexture(GL_TEXTURE_2D,texture[i]);
+                glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,w,h);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+            }
             glGenBuffers(count,pbo,0);
             for(int buffer:pbo) {
                 if(buffer==0)throw new IllegalStateException("No unpack PBO");
@@ -54,7 +58,7 @@ final class EngineGlesPboUploadAdapter implements AutoCloseable {
         } finally {
             if(!context.isContextLost()) {
                 glBindBuffer(GL_PIXEL_UNPACK_BUFFER,oldPbo[0]);
-                glBindTexture(GL_TEXTURE_2D_ARRAY,oldTex[0]);
+                glBindTexture(GL_TEXTURE_2D,oldTex[0]);
             }
         }
     }
@@ -100,7 +104,7 @@ final class EngineGlesPboUploadAdapter implements AutoCloseable {
             int k=ticket.layer;Lease lease=new Lease(ticket,packet);leases[k]=lease;
             packet.copyInto(staging);
             int[] prior=new int[6];
-            int[] names={GL_PIXEL_UNPACK_BUFFER_BINDING,GL_TEXTURE_BINDING_2D_ARRAY,
+            int[] names={GL_PIXEL_UNPACK_BUFFER_BINDING,GL_TEXTURE_BINDING_2D,
                     GL_UNPACK_ALIGNMENT,GL_UNPACK_ROW_LENGTH,GL_UNPACK_SKIP_ROWS,GL_UNPACK_SKIP_PIXELS};
             for(int i=0;i<names.length;i++) {
                 int[] value=new int[1];glGetIntegerv(names[i],value,0);prior[i]=value[0];
@@ -111,19 +115,19 @@ final class EngineGlesPboUploadAdapter implements AutoCloseable {
             try {
                 glBindBuffer(GL_PIXEL_UNPACK_BUFFER,pbo[k]);
                 glBufferSubData(GL_PIXEL_UNPACK_BUFFER,0,w*h*4,staging);
-                glBindTexture(GL_TEXTURE_2D_ARRAY,texture[0]);
+                glBindTexture(GL_TEXTURE_2D,texture[k]);
                 glPixelStorei(GL_UNPACK_ALIGNMENT,1);
                 glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);
                 glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);glPixelStorei(GL_UNPACK_IMAGE_HEIGHT,0);
                 glPixelStorei(GL_UNPACK_SKIP_IMAGES,0);
-                glTexSubImage3D(GL_TEXTURE_2D_ARRAY,0,0,0,k,w,h,1,GL_RGBA,GL_UNSIGNED_BYTE,0);
-                check("PBO layer upload");fence(k);
+                glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,0);
+                check("PBO 2D slot upload");fence(k);
             } finally {
                 if(!context.isContextLost()) {
                     for(int i=2;i<names.length;i++)glPixelStorei(names[i],prior[i]);
                     glPixelStorei(GL_UNPACK_IMAGE_HEIGHT,imageHeight[0]);
                     glPixelStorei(GL_UNPACK_SKIP_IMAGES,skipImages[0]);
-                    glBindTexture(GL_TEXTURE_2D_ARRAY,prior[1]);
+                    glBindTexture(GL_TEXTURE_2D,prior[1]);
                     glBindBuffer(GL_PIXEL_UNPACK_BUFFER,prior[0]);
                     check("PBO upload state restore");
                 }
@@ -131,14 +135,14 @@ final class EngineGlesPboUploadAdapter implements AutoCloseable {
             return lease;
         } catch(RuntimeException failure) {broken=true;throw failure;}
     }
-    /** Returns array handle only after the upload fence. Never grants a presentation deadline. */
+    /** Returns the slot-specific 2D texture only after the upload fence. Never grants a presentation deadline. */
     int textureIfReady(Lease lease) {
         ensureOpen();
         if(lease==null)return 0;
         try {
             EngineNativeUploadSlots.State s=slots.state(lease.ticket);
             if(s==EngineNativeUploadSlots.State.UPLOADING&&signaled(lease.layer))slots.ready(lease.ticket);
-            return slots.state(lease.ticket)==EngineNativeUploadSlots.State.READY?texture[0]:0;
+            return slots.state(lease.ticket)==EngineNativeUploadSlots.State.READY?texture[lease.layer]:0;
         } catch(RuntimeException failure){broken=true;throw failure;}
     }
     /** Failure-only diagnostic; reads already signalled synthetic staging bytes.
@@ -189,7 +193,7 @@ final class EngineGlesPboUploadAdapter implements AutoCloseable {
         closed=true;slots.close();
         if(context.isContextLost())return;
         for(long f:fences)if(f!=0)glDeleteSync(f);
-        glDeleteBuffers(count,pbo,0);glDeleteTextures(1,texture,0);
+        glDeleteBuffers(count,pbo,0);glDeleteTextures(count,texture,0);
         check("PBO upload cleanup");
     }
 }
