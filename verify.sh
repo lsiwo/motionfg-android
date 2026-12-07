@@ -216,4 +216,5 @@ python3 "$project/tools/motionfg_neural_temporal_sr.py" --self-test
 python3 "$project/tools/motionfg_neural_fg.py" --self-test
 python3 "$project/tools/motionfg_fg_repair.py" --self-test
 python3 "$project/tools/motionfg_joint_mfg.py" --self-test
+python3 "$project/tools/motionfg_fg_transfer.py" --self-test
 python3 "$project/tools/motionfg_neural_export.py" --classes "$tmp" --self-test
