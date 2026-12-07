@@ -33,7 +33,8 @@ final class RenderPipelineProfiler {
 
     private static final long[] BUCKET_LIMITS_NS = {
             250_000L, 500_000L, 1_000_000L, 2_000_000L,
-            4_000_000L, 8_000_000L, 16_000_000L
+            4_000_000L, 8_000_000L, 16_000_000L,
+            32_000_000L, 64_000_000L, 128_000_000L, 256_000_000L, 512_000_000L
     };
     private static final String[] STAGE_NAMES = {
             "latch", "probe", "capture", "lumaPrefetch", "flowEstimate", "render",
@@ -107,15 +108,23 @@ final class RenderPipelineProfiler {
         appendMs(out, totalNs[stage] / count);
         out.append(",p95=").append(p95Limit(stage)).append("ms,max=");
         appendMs(out, maxNs[stage]);
-        out.append("ms}");
+        // Preserve the legacy coarse p95 field for historical comparisons.
+        // Emit the bounded extended histogram only once per five-second window.
+        out.append("ms,hist=");
+        for (int i = 0; i < histogram[stage].length; i++) {
+            if (i != 0) out.append(':');
+            out.append(histogram[stage][i]);
+        }
+        out.append('}');
     }
 
     private String p95Limit(int stage) {
-        long target = Math.max(1L, (counts[stage] * 95L + 99L) / 100L);
+        long count = counts[stage];
+        long target = count - count / 20L; // ceil(0.95 * count), without overflow
         long cumulative = 0L;
         for (int i = 0; i < histogram[stage].length; i++) {
             cumulative = saturatingAdd(cumulative, histogram[stage][i]);
-            if (cumulative >= target) return P95_LIMITS[i];
+            if (cumulative >= target) return P95_LIMITS[Math.min(i, P95_LIMITS.length - 1)];
         }
         return P95_LIMITS[P95_LIMITS.length - 1];
     }

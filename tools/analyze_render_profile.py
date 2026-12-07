@@ -3,7 +3,8 @@
 
 The profiler's avg values are rounded to 0.1 ms; sample-weighted averages are
 therefore approximate. The reported p95 is the worst per-window histogram
-bucket, not a merged/global p95 across all samples.
+bucket, not a merged/global p95 across all samples. Extended histogram logs
+also provide merged approximate percentile buckets when coverage is complete.
 """
 from __future__ import annotations
 
@@ -19,8 +20,8 @@ PROFILE_RE = re.compile(
 )
 STAGE_RE = re.compile(
     r"(?P<name>[A-Za-z][A-Za-z0-9]*)\{n=(?P<n>\d+),avg=(?P<avg>\d+(?:\.\d+)?),"
-    r"p95=(?P<p95><=?\d+(?:\.\d+)?|>\d+(?:\.\d+)?),"
-    r"max=(?P<max>\d+(?:\.\d+)?)ms\}"
+    r"p95=(?P<p95><=?\d+(?:\.\d+)?|>\d+(?:\.\d+)?)(?:ms)?,"
+    r"max=(?P<max>\d+(?:\.\d+)?)ms(?:,hist=(?P<hist>\d+(?::\d+)*))?\}"
 )
 PRESSURE_RE = re.compile(
     r"pressure\{missed=(?P<missed>\d+),replaced=(?P<replaced>\d+),"
@@ -30,8 +31,28 @@ P95_ORDER = {"<=0.25": 0, "<=0.5": 1, "<=1": 2, "<=2": 3,
              "<=4": 4, "<=8": 5, "<=16": 6, ">16": 7}
 
 
+# Same fixed bucket boundaries as RenderPipelineProfiler; indices 0..6
+# are the historical p95 buckets, and index 7+ maps to the old >16 bucket.
+HIST_LIMITS_MS = ("<=0.25", "<=0.5", "<=1", "<=2", "<=4", "<=8", "<=16",
+                  "<=32", "<=64", "<=128", "<=256", "<=512", ">512")
+
+
 class ProfileError(ValueError):
     pass
+
+
+def bucket_index(hist, percentile):
+    rank = (sum(hist) * percentile + 99) // 100
+    cumulative = 0
+    for i, count in enumerate(hist):
+        cumulative += count
+        if cumulative >= rank:
+            return i
+    raise ProfileError("Empty histogram")
+
+
+def merged_percentiles(hist):
+    return {f"p{p}": HIST_LIMITS_MS[bucket_index(hist, p)] for p in (50, 95, 99)}
 
 
 def parse_log(path: Path) -> dict[str, Any]:
@@ -48,15 +69,20 @@ def parse_log(path: Path) -> dict[str, Any]:
         windows += 1
         payload = profile.group(1)
         parsed_stages = 0
+        seen = set()
         for match in STAGE_RE.finditer(payload):
             parsed_stages += 1
             name = match.group("name")
+            if name in seen:
+                raise ProfileError(f"Duplicate stage at {path}:{line_number}: {name}")
+            seen.add(name)
             count = int(match.group("n"))
             if count <= 0:
-                continue
+                raise ProfileError(f"Invalid stage count at {path}:{line_number}")
             entry = stage_totals.setdefault(name, {
                 "samples": 0, "weighted_avg_ms": 0.0, "max_ms": 0.0,
                 "worst_window_p95": "<=0.25", "windows": 0,
+                "histogram": [0] * len(HIST_LIMITS_MS), "histogram_samples": 0,
             })
             entry["samples"] += count
             # Avg has already been rounded to 0.1 ms in the Android logger.
@@ -67,19 +93,33 @@ def parse_log(path: Path) -> dict[str, Any]:
                 raise ProfileError(f"Unsupported p95 bucket at {path}:{line_number}: {p95}")
             if P95_ORDER[p95] > P95_ORDER[entry["worst_window_p95"]]:
                 entry["worst_window_p95"] = p95
+            raw_hist = match.group("hist")
+            if raw_hist is not None:
+                hist = [int(x) for x in raw_hist.split(":")]
+                if len(hist) != len(HIST_LIMITS_MS) or sum(hist) != count:
+                    raise ProfileError(f"Invalid histogram at {path}:{line_number}: {name}")
+                if min(bucket_index(hist, 95), 7) != P95_ORDER[p95]:
+                    raise ProfileError(f"Inconsistent p95 histogram at {path}:{line_number}: {name}")
+                entry["histogram"] = [a + b for a, b in zip(entry["histogram"], hist)]
+                entry["histogram_samples"] += count
             entry["windows"] += 1
-        if parsed_stages == 0:
-            raise ProfileError(f"Malformed profiler line at {path}:{line_number}")
+        # Never silently drop a malformed stage in an otherwise valid window.
         pressure = PRESSURE_RE.search(payload)
+        if parsed_stages != len(re.findall(r"[A-Za-z][A-Za-z0-9]*\{n=", payload)) or (parsed_stages == 0 and not pressure):
+            raise ProfileError(f"Malformed profiler line at {path}:{line_number}")
         if pressure:
             missed += int(pressure.group("missed"))
             replaced += int(pressure.group("replaced"))
             fences_max = max(fences_max, int(pressure.group("fences")))
-    if windows == 0:
+    if windows == 0 or not stage_totals:
         raise ProfileError(f"No MotionFG five-second profiler windows found in {path}")
     for entry in stage_totals.values():
         entry["avg_ms"] = entry["weighted_avg_ms"] / entry["samples"]
         del entry["weighted_avg_ms"]
+        # Mixed old/new windows cannot support a merged distribution.
+        hist = entry.pop("histogram")
+        entry["merged_percentile_buckets_ms"] = (merged_percentiles(hist)
+            if entry["histogram_samples"] == entry["samples"] else None)
     return {
         "file": str(path), "windows": windows, "stages": stage_totals,
         "pressure": {"missed": missed, "replaced": replaced, "fences_max": fences_max},
@@ -108,6 +148,10 @@ def compare(baseline: dict[str, Any], candidate: dict[str, Any]) -> dict[str, An
                     - P95_ORDER[before["worst_window_p95"]],
             },
             "samples": {"baseline": before["samples"], "candidate": after["samples"]},
+            "merged_percentile_buckets_ms": {
+                "baseline": before["merged_percentile_buckets_ms"],
+                "candidate": after["merged_percentile_buckets_ms"],
+            },
         }
     pressure = {}
     for key in ("missed", "replaced", "fences_max"):
@@ -139,12 +183,16 @@ def render_text(result: dict[str, Any]) -> str:
             f"  {maximum['baseline']:6.1f} -> {maximum['candidate']:6.1f} ({maximum['delta']:+6.1f})"
             f"  {p95['baseline']} -> {p95['candidate']}"
         )
+        merged = values["merged_percentile_buckets_ms"]
+        if merged["baseline"] is not None or merged["candidate"] is not None:
+            lines.append(f"  merged p50/p95/p99 buckets (ms): {merged['baseline']} -> {merged['candidate']}")
     lines.append("Pressure (summed counters except max fences):")
     for key, value in result["pressure"].items():
         lines.append(f"  {key}: {value['baseline']} -> {value['candidate']} ({value['delta']:+d})")
     lines.append("NOTE: CPU stage values are wall-time around calls/submissions, not isolated GPU execution.")
     lines.append("NOTE: gpuComplete is submit-to-fence completion latency, including queueing and polling.")
     lines.append("NOTE: averages use rounded per-window averages; p95 is the worst window bucket, not a global p95.")
+    lines.append("NOTE: merged percentile buckets require complete histograms; not exact percentiles or physical scanout latency.")
     return "\n".join(lines)
 
 

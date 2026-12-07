@@ -51,6 +51,16 @@ public final class RenderPipelineProfilerSmokeTest {
 
         profiler.recordNs(RenderPipelineProfiler.SCHEDULER_LATENESS, 500_000L);
         check(profiler.drainSummary().contains("late{n=1"), "scheduler lateness stage");
+        for (int i=0;i<95;i++) profiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL,8_000_000L);
+        for (int i=0;i<4;i++) profiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL,64_000_000L);
+        profiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL,513_000_000L);
+        String tail = profiler.drainSummary();
+        check(tail.contains("p95=<=8ms"), "legacy percentile stays comparable");
+        check(tail.contains("hist=0:0:0:0:0:95:0:0:4:0:0:0:1"), "extended tail histogram");
+        check(profiler.drainSummary()==null, "histogram interval reset");
+        profiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL,16_000_001L);
+        tail=profiler.drainSummary();
+        check(tail.contains("p95=>16ms") && tail.contains("hist=0:0:0:0:0:0:0:1:0:0:0:0:0"), "extended boundary");
         System.out.println("Render pipeline profiler smoke test passed: bounded stage metrics, approximate p95 buckets, pressure counters, and clean interval reset.");
     }
 
