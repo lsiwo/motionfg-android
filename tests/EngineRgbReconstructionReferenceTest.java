@@ -1,6 +1,7 @@
 package dev.lsiwo.motionfg;
 
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
@@ -75,7 +76,40 @@ final class EngineRgbReconstructionReferenceTest {
         reject(()->new EngineRgbReconstructionReference.CollisionLimits(.8,.01,.1,0,0));
         System.out.println("RGB_COLLISION: SDR/PQ fixture checks passed");
     }
+    /** Separate binary experiment protocol. Truth images never enter this process. */
+    private static void collisionBenchmark() throws Exception {
+        DataInputStream in=new DataInputStream(System.in);
+        DataOutputStream out=new DataOutputStream(System.out);
+        int count=in.readInt();
+        check(count==54);
+        out.writeInt(count);
+        EngineRgbReconstructionReference.CollisionLimits limits=
+                new EngineRgbReconstructionReference.CollisionLimits(.8,.01,.1,.1,0);
+        for(int k=0;k<count;k++) {
+            int w=in.readInt(),h=in.readInt(),maximum=in.readInt();
+            long area=(long)w*h;
+            check(w>0&&h>0&&area<=4096&&(maximum==255||maximum==1023));
+            int n=(int)area;
+            EngineRgbReconstructionReference.Transfer tr=maximum==255?
+                    EngineRgbReconstructionReference.Transfer.SRGB_REC709:EngineRgbReconstructionReference.Transfer.PQ_REC2020;
+            double t=in.readDouble();
+            check(t>0&&t<1);
+            short[] a=new short[3*n],b=new short[3*n];
+            for(short[] p:new short[][]{a,b})for(int i=0;i<p.length;i++)p[i]=in.readShort();
+            byte[] field=new byte[48*n];in.readFully(field);
+            short[] base=EngineRgbReconstructionReference.render(a,b,w,h,tr,t,16_000_000L,false,field);
+            EngineRgbReconstructionReference.CollisionResult r=
+                    EngineRgbReconstructionReference.renderCollisionGuarded(a,b,w,h,tr,t,16_000_000L,false,field,limits);
+            check(r.changedPixels<=r.admittedPixels&&r.admittedPixels<=r.collisionPixels&&r.collisionPixels<=n);
+            out.writeInt(r.collisionPixels);out.writeInt(r.admittedPixels);out.writeInt(r.changedPixels);
+            for(short[] frame:new short[][]{base,r.pixels})for(short v:frame)out.writeShort(v);
+        }
+        check(in.read()==-1);out.flush();
+    }
     public static void main(String[] args) throws Exception {
+        if(args.length==1&&"--collision-benchmark".equals(args[0])) {
+            collisionBenchmark();return;
+        }
         fixtures();
         collisionFixtures();
         if(args.length==0)return;
