@@ -286,6 +286,7 @@ try {
         'EglContextRecoverySourceSmokeTest.py',
         'CaptureServiceStateMachineSourceSmokeTest.py',
         'ComposeMigrationSourceSmokeTest.py',
+        'LauncherGlassSourceSmokeTest.py',
         'DemoActivityLifecycleSourceSmokeTest.py',
         'VideoExportLifecycleSourceSmokeTest.py',
         'VideoExportTimelineSourceSmokeTest.py',

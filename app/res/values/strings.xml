@@ -243,4 +243,9 @@
     <string name="access_failed">Capability check failed.</string>
     <string name="access_magisk_version">Magisk version code: %1$d</string>
     <string name="access_gpu_clock">Optional KGSL GPU clock snapshot: %1$s Hz</string>
+    <string name="launcher_home">Home</string>
+    <string name="launcher_engine">Engine</string>
+    <string name="launcher_settings">Settings</string>
+    <string name="launcher_display">Display limit</string>
+    <string name="launcher_session">Session setup</string>
 </resources>

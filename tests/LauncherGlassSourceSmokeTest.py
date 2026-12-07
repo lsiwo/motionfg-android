@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Source contract for the new launcher; not a Compose rendering test."""
+from pathlib import Path
+import hashlib
+import re
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+path = "app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt"
+ui = (ROOT / path).read_text(encoding="utf-8")
+main = ui.split("internal fun MainScreen(", 1)[1].split("private fun CanvasDialog(", 1)[0]
+frame = ui.split("private fun LauncherFrame(", 1)[1].split("private fun LauncherMetric(", 1)[0]
+expected = ["\"theme_mode\"","CaptureScope.PREFERENCE","CaptureService.COUNTER","CaptureService.FPS","RenderSettings.ADAPTIVE","RenderSettings.EXPERIMENTAL_ENGINE","RenderSettings.FACTOR","RenderSettings.HDR","RenderSettings.LOW_LATENCY","RenderSettings.PROFILE","RenderSettings.SDR_WHITE","RenderSettings.TARGET_FPS","RenderSettings.VSYNC"]
+actual = sorted(set(re.findall(r"on(?:Int|Boolean)Setting\(([^,\n]+),", main)))
+assert actual == expected, (actual, expected)
+assert "rememberSaveable { mutableStateOf(0) }" in main
+assert "if (page == 0)" in main and "if (page == 1)" in main and "if (page == 3)" in main
+assert "onClick = onCaptureAction" in frame and "if (index == 2) onVideo() else onPage(index)" in frame
+assert "BackHandler(enabled = page != 0)" in frame
+assert "SaveableStateProvider(page)" in frame
+assert "WindowInsets.navigationBars" in frame and "WindowInsets.systemBars" in frame
+for key in ("onCanvas", "onLanguage", "onOpenProject", "onOpenDemo", "onAccessMode"):
+    assert main.count(key) >= 2, key
+for folder in ("values", "values-ru"):
+    resource = ET.parse(ROOT / "app/res" / folder / "strings.xml").getroot()
+    for name in ["launcher_home","launcher_engine","launcher_settings","launcher_display","launcher_session"]:
+        assert len(resource.findall(f"string[@name='{name}']")) == 1, name
+pins = dict((line.split(None, 1)[1], line.split(None, 1)[0]) for line in
+            (ROOT / "POST-M4.28-RUNTIME-SHA256.txt").read_text().splitlines()
+            if re.match(r"^[0-9a-f]{64}\s", line))
+assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == pins[path]
+print("Launcher glass source contract: PASS (settings, navigation, localization, exact pin)")

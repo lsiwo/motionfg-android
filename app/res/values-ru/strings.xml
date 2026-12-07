@@ -243,4 +243,9 @@
     <string name="access_failed">Не удалось проверить возможности.</string>
     <string name="access_magisk_version">Код версии Magisk: %1$d</string>
     <string name="access_gpu_clock">Снимок частоты GPU KGSL (если доступен): %1$s Гц</string>
+    <string name="launcher_home">Главная</string>
+    <string name="launcher_engine">Движок</string>
+    <string name="launcher_settings">Настройки</string>
+    <string name="launcher_display">Частота экрана</string>
+    <string name="launcher_session">Подготовка сеанса</string>
 </resources>
