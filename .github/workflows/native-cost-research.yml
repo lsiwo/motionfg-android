@@ -54,6 +54,9 @@ jobs:
             tests/research/EngineNativeCostProbe.java
           java -Xcheck:jni -Djava.library.path=out/native-cost/lib -cp out/native-cost/classes dev.lsiwo.motionfg.EngineNativeCostProbe | tee out/native-cost/native-cost.txt
           grep -Fx 'MOTIONFG_NATIVE_COST: groups=12 repeats=3 exact_candidate_phases=288' out/native-cost/native-cost.txt
+          javac --release 11 -cp out/native-cost/classes -d out/native-cost/classes app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java tests/research/EnginePreparedSceneBatch.java tests/research/EnginePreparedSceneBatchTest.java
+          java -Xcheck:jni -Djava.library.path=out/native-cost/lib -cp out/native-cost/classes dev.lsiwo.motionfg.EnginePreparedSceneBatchTest --native | tee -a out/native-cost/native-cost.txt
+          grep -Fx 'PREPARED_SCENE_NATIVE: 12 exact guarded JNI phases, multipliers 2/3/4, SDR/PQ (synthetic clock)' out/native-cost/native-cost.txt
       - name: Upload research results
         uses: actions/upload-artifact@v7
         with:

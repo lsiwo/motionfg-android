@@ -18,15 +18,20 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
     private static final EngineNativeMotionConfidence.Limits MOTION=new EngineNativeMotionConfidence.Limits(.000001,1.,.000001);
     private static final EngineNativeSceneGuard.Limits SCENE=new EngineNativeSceneGuard.Limits(.5,.9,.9,.5,.9);
 
-    private boolean costOnly,fullGpu,nativeQuality;
+    private boolean costOnly,fullGpu,nativeQuality,preparedSequence;
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         costOnly=arguments!=null&&"true".equals(arguments.getString("nativeCost"));
         fullGpu=arguments!=null&&"true".equals(arguments.getString("fullGpu"));
-        nativeQuality=arguments!=null&&"true".equals(arguments.getString("nativeQuality"));start();
+        nativeQuality=arguments!=null&&"true".equals(arguments.getString("nativeQuality"));
+        preparedSequence=arguments!=null&&"true".equals(arguments.getString("preparedSequence"));start();
     }
     @Override public void onStart() {
         Bundle result=new Bundle();
+        if(preparedSequence&&(fullGpu||costOnly)) {
+            result.putString("stream","\nMOTIONFG_GPU_PROBE: FAIL: choose one diagnostic mode\n");
+            finish(Activity.RESULT_CANCELED,result);return;
+        }
         if(fullGpu) {
             try {
                 require(!costOnly,"Choose one diagnostic mode");
@@ -57,7 +62,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
             String renderer=glGetString(GL_RENDERER);
             require(renderer!=null&&!renderer.isEmpty(),"Missing GL renderer");
             EngineGlesPboRoundTrip.run(context);
-            String timing=pipeline(context);
+            String timing=pipeline(context,preparedSequence);
             result.putString("sequence_timing",timing);
             result.putString("renderer",renderer);
             result.putLong("diagnostic_elapsed_ns",System.nanoTime()-start);
@@ -86,7 +91,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
         }
         throw new AssertionError("Capture fence timeout");
     }
-    private static String pipeline(GlContext context) throws Exception {
+    private static String pipeline(GlContext context,boolean comparePrepared) throws Exception {
         // Use the previously verified nonlinear translated texture. Synthetic timestamps
         // exercise admission logic, not the physical timing or latency of the device.
         short[] a=new short[W*H*3],b=new short[a.length];
@@ -125,7 +130,8 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
             long[] indices={0,1,2,4,5,0,1};
             int[] sources={0,1,1,0,1,0,1};
             long[] captureNs=new long[7],batchNs=new long[3],uploadNs=new long[9];
-            int batches=0,phases=0,duplicates=0,gaps=0,resets=0;
+            int batches=0,phases=0,duplicates=0,gaps=0,resets=0,preparedPhases=0;
+            AtomicInteger preparedCalls=new AtomicInteger();
             EngineNativeBatchMailbox.Phase last=null;
             try(EngineGlesOutputCaptureAdapter capture=new EngineGlesOutputCaptureAdapter(context,W,H,2,
                     EngineGlesOutputCaptureAdapter.PixelFormat.RGBA8);
@@ -155,6 +161,10 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
                             now,timestamp+50,20,250,2,10,8,5,1.,new double[]{.1,.2,.3});
                     require(planned.status==EngineNativeCapturePlanner.Status.READY&&planned.plan.multiplier==4,"MFG plan "+i);
                     EngineNativeFrameBatch.Request request=planned.request;
+                    EnginePreparedSceneBatch.Result candidate=comparePrepared?worker.submit(()->EnginePreparedSceneBatch.run(
+                            pair.older.pixels(),pair.newer.pixels(),W,H,SDR,planned.plan,request.id,(x,y,w,h,maximum)->{
+                                preparedCalls.incrementAndGet();return nativeSolver.estimate(x,y,w,h,maximum);
+                            },()->now,()->identity,MOTION,SCENE)).get(5,TimeUnit.SECONDS):null;
                     int priorCalls=calls.get();
                     require(mailbox.submit(request,now),"Mailbox submit "+i);
                     began=System.nanoTime();
@@ -164,6 +174,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
                         require(state==EngineNativeBatchMailbox.Run.REAL_ONLY&&calls.get()==priorCalls,
                                 "Duplicate must bypass native solver");
                         require(mailbox.takeNext(now)==null,"Duplicate generated a phase");
+                        require(candidate==null||candidate.status==EnginePreparedSceneBatch.Status.REAL_ONLY,"Prepared duplicate");
                         duplicates++;continue;
                     }
                     require(state==EngineNativeBatchMailbox.Run.COMPLETE&&calls.get()==priorCalls+1,"JNI batch "+i);
@@ -171,6 +182,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
                     EngineNativeFrameBatch.Result direct=worker.submit(()->EngineNativeFrameBatch.runSceneGuarded(
                             request,nativeSolver,()->now,()->request.id,MOTION,SCENE)).get(5,TimeUnit.SECONDS);
                     require(direct.status==EngineNativeFrameBatch.Status.COMPLETE,"Reference batch "+i);
+                    require(candidate==null||candidate.status==EnginePreparedSceneBatch.Status.COMPLETE,"Prepared scene batch");
                     for(int phaseIndex=0;phaseIndex<3;phaseIndex++) {
                         long logicalNow=now+10;
                         EngineNativeBatchMailbox.Phase phase=mailbox.takeNext(logicalNow);
@@ -179,6 +191,12 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
                         require(expected!=null&&Arrays.equals(expected,mailbox.pixelsIfCurrent(phase,logicalNow)),"JNI phase mismatch");
                         EngineNativeSdrUploadPacket packet=mailbox.claimSdrUpload(phase,logicalNow);
                         require(packet!=null&&mailbox.claimSdrUpload(phase,logicalNow)==null,"Upload claim");
+                        if(candidate!=null) {
+                            short[] prepared=candidate.frameIfCurrent(phaseIndex,identity,logicalNow);
+                            require(Arrays.equals(expected,prepared),"Prepared phase mismatch");
+                            packet=new EngineNativeSdrUploadPacket(W,H,generation,index,phase.target,prepared);
+                            preparedPhases++;
+                        }
                         began=System.nanoTime();
                         EngineGlesPboUploadAdapter.Lease lease;
                         while((lease=upload.submit(packet))==null) {
@@ -193,7 +211,9 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
                 }
             } finally {mailbox.close();worker.shutdownNow();}
             require(batches==3&&phases==9&&duplicates==1&&gaps==1&&resets==1&&calls.get()==3,"Incomplete sequence");
-            return "MOTIONFG_GPU_TIMING_NS: capture="+Arrays.toString(captureNs)
+            if(comparePrepared)require(preparedPhases==9&&preparedCalls.get()==3,"Incomplete prepared GPU sequence");
+            return (comparePrepared?"MOTIONFG_PREPARED_COMPARE: phases=9 solves=3 scope=offscreen-only\n":"")
+                    +"MOTIONFG_GPU_TIMING_NS: capture="+Arrays.toString(captureNs)
                     +" batch="+Arrays.toString(batchNs)+" upload_readback="+Arrays.toString(uploadNs);
         } finally {
             if(!context.isContextLost()) {
