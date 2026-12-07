@@ -4,6 +4,7 @@
 //! as tools/motionfg_neural_fg.py; no renderer, JNI or GPU assumptions.
 
 pub mod fractional;
+pub mod pyramid;
 
 pub const MAX_PIXELS: usize = 4096;
 const RADIUS: i32 = 4;

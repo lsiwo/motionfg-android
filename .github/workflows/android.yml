@@ -56,6 +56,20 @@ jobs:
           EXE=native/motion-reference/target/release/motionfg-motion-reference
           if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
           python tools/motionfg_rgb_fractional.py --binary "$EXE" --out out/motionfg-rgb-fractional-v1
+      - name: Compare multiscale RGB motion on small and large shifts
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_pyramid.py --binary "$EXE" --out out/motionfg-rgb-pyramid-v1
+      - name: Upload multiscale RGB comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-pyramid-${{ matrix.os }}
+          path: out/motionfg-rgb-pyramid-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload fractional RGB comparisons
         if: always()
         uses: actions/upload-artifact@v7

@@ -2,6 +2,7 @@
 use std::io::{self, Read, Write};
 use motionfg_motion_reference::{dimensions,prepare,prepare_rgb};
 use motionfg_motion_reference::fractional::prepare_rgb_fractional;
+use motionfg_motion_reference::pyramid::prepare_rgb_pyramid;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args:Vec<String>=std::env::args().skip(1).collect();
@@ -9,6 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         []=>0,
         [mode] if mode=="--rgb"=>1,
         [mode] if mode=="--rgb-fractional"=>2,
+        [mode] if mode=="--rgb-pyramid"=>3,
         _=>return Err("unknown motion protocol".into()),
     };
     let mut input=io::stdin().lock();
@@ -51,7 +53,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             output.flush()?;
             return Ok(());
         }
-        prepare_rgb(&a,&b,w,h,maximum)?
+        if mode==3 {prepare_rgb_pyramid(&a,&b,w,h,maximum)?}
+        else {prepare_rgb(&a,&b,w,h,maximum)?}
     } else {
         let mut a=vec![0;n];
         let mut b=vec![0;n];
