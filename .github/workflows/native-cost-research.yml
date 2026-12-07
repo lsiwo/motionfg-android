@@ -44,7 +44,7 @@ jobs:
           grep -Fx 'RETAINED_GPU_LEASE: 95 lifecycle checks passed (simulated fences)' out/native-cost/parity.txt
           javac --release 11 -cp out/native-cost/classes -d out/native-cost/classes tests/research/EngineRetainedGpuFenceController.java tests/research/EngineRetainedGpuFenceControllerTest.java
           java -cp out/native-cost/classes dev.lsiwo.motionfg.EngineRetainedGpuFenceControllerTest | tee -a out/native-cost/parity.txt
-          grep -Fx 'RETAINED_GPU_FENCES: 53 nonblocking and failure checks passed (mock backend)' out/native-cost/parity.txt
+          grep -Fx 'RETAINED_GPU_FENCES: 78 nonblocking and failure checks passed (mock backend)' out/native-cost/parity.txt
       - name: Build actual Rust JNI and measure reconstruction cost
         shell: bash
         run: |

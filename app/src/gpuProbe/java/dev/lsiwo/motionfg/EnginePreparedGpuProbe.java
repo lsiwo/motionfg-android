@@ -177,7 +177,7 @@ final class EnginePreparedGpuProbe {
             throws InterruptedException {
         long start=System.nanoTime();
         while(controller.state(ticket)==pending) {
-            controller.poll(logicalNow);
+            controller.poll(()->logicalNow);
             if(controller.state(ticket)!=pending)return;
             require(System.nanoTime()-start<2_000_000_000L,"Retained GPU fence timeout");
             Thread.sleep(1);

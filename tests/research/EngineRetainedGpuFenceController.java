@@ -1,5 +1,7 @@
 package dev.lsiwo.motionfg;
 
+import java.util.function.LongSupplier;
+
 /** Single GL-thread research controller. Backend poll must never wait.
  * Fence errors poison the texture set; only context teardown can recover it. */
 final class EngineRetainedGpuFenceController {
@@ -43,16 +45,19 @@ final class EngineRetainedGpuFenceController {
         if(!complete)leases.abort(t);
         insert();leases.submitted(t);
     }
-    /** One zero-wait poll. No loops, sleeps or finish. Timestamps from caller's clock. */
-    void poll(long now) {
-        usable();if(active==null)return;
+    /** One zero-wait poll. No loops, sleeps or finish. The completion timestamp
+     * is sampled AFTER signal observation and fence deletion, never before a
+     * possibly slow driver call. The clock must share the source clock domain. */
+    void poll(LongSupplier clock) {
+        usable();if(clock==null)throw new IllegalArgumentException("Missing completion clock");
+        if(active==null)return;
         EngineRetainedGpuBatch.State state=leases.state(active);
         if(state!=EngineRetainedGpuBatch.State.PENDING&&state!=EngineRetainedGpuBatch.State.RETIRING)return;
         try {
             if(fence==0)throw new IllegalStateException("Missing owned fence");
             if(!backend.signalled(fence))return;
             backend.delete(fence);fence=0;
-            if(state==EngineRetainedGpuBatch.State.PENDING)leases.producerComplete(active,now);
+            if(state==EngineRetainedGpuBatch.State.PENDING)leases.producerComplete(active,clock.getAsLong());
             else {leases.consumerComplete(active);active=null;}
         } catch(RuntimeException failure) {broken=true;throw failure;}
     }
