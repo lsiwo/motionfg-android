@@ -9,6 +9,10 @@ val releaseKeyAlias = providers.environmentVariable("MOTION_FG_KEY_ALIAS").orNul
 val releaseKeyPassword = providers.environmentVariable("MOTION_FG_KEY_PASS").orNull
 val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 
+// Explicit, debug-only native preview. No library is bundled by default.
+val nativeReferencePreview = providers.gradleProperty("motionfgNativeReference").orNull == "true"
+val nativeReferenceDir = rootProject.file("out/android-native-jniLibs")
+
 android {
     namespace = "dev.lsiwo.motionfg"
     // Compose BOM 2026.09.00 / Compose 1.12.1 require compileSdk 37.
@@ -42,6 +46,21 @@ android {
             assets.directories.clear()
             assets.directories.add("assets")
         }
+    }
+
+    if (nativeReferencePreview) {
+        val expected = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            .map { "$it/libmotionfg_motion_jni.so" }.toSet()
+        require(nativeReferenceDir.isDirectory &&
+            nativeReferenceDir.walkTopDown().filter { it.isFile }
+                .map { it.relativeTo(nativeReferenceDir).invariantSeparatorsPath }.toSet() == expected) {
+            "Native preview requires exactly four staged, verified JNI libraries"
+        }
+        sourceSets.getByName("debug").jniLibs.directories.add(nativeReferenceDir.absolutePath)
+        ndkVersion = "28.0.12433566"
+        packaging.jniLibs.useLegacyPackaging = false
+        // Preserve the cross-built bytes for the APK SHA-256 verification.
+        packaging.jniLibs.keepDebugSymbols.add("**/libmotionfg_motion_jni.so")
     }
 
     // Compose 1.12.x artifacts contain JVM 11 bytecode. AGP 9 built-in Kotlin

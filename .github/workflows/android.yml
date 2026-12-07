@@ -60,6 +60,50 @@ jobs:
           path: out/android-native-reference
           if-no-files-found: error
           retention-days: 14
+      - name: Install Android SDK platform and build tools for native preview
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Bootstrap and verify Gradle wrapper for native preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 \
+            https://raw.githubusercontent.com/gradle/gradle/v9.6.0/gradle/wrapper/gradle-wrapper.jar \
+            -o gradle/wrapper/gradle-wrapper.jar
+          echo "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check --strict
+      - name: Set up Gradle for native preview
+        uses: gradle/actions/setup-gradle@v6
+      - name: Assemble and verify isolated native preview APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage=out/android-native-jniLibs
+          test ! -e "$stage"
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            install -D -m 0644 "out/android-native-reference/$abi/libmotionfg_motion_jni.so" "$stage/$abi/libmotionfg_motion_jni.so"
+          done
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug -PmotionfgNativeReference=true
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          python3 tools/verify_android_native_apk.py --apk "$apk" --manifest out/android-native-reference/manifest.json
+          "$bt/zipalign" -c -P 16 -v 4 "$apk"
+          "$bt/apksigner" verify --verbose --print-certs "$apk"
+          "$bt/aapt" dump badging "$apk" > out/native-preview-badging.txt
+          grep -F "package: name='dev.lsiwo.motionfg'" out/native-preview-badging.txt
+          grep -Fx "sdkVersion:'34'" out/native-preview-badging.txt
+          grep -Fx "application-debuggable" out/native-preview-badging.txt
+          mkdir -p out/native-preview
+          cp "$apk" out/native-preview/MotionFG-2.0-native-reference-debug.apk
+          cp out/android-native-reference/manifest.json out/native-preview/native-manifest.json
+          cp out/native-preview-badging.txt out/native-preview/badging.txt
+          (cd out/native-preview && sha256sum MotionFG-2.0-native-reference-debug.apk > APK-SHA256.txt)
+      - name: Upload optional native preview debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-2.0-native-reference-debug
+          path: out/native-preview
+          if-no-files-found: error
+          retention-days: 14
   rust-jni-host-reference:
     if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
