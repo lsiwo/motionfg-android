@@ -10,6 +10,7 @@ import motionfg_rgb_regional as regional
 import motionfg_rgb_visibility as visibility
 import motionfg_sequence_quality_gate as sequence_quality
 import motionfg_rgb_cut_timing as cut_timing
+import motionfg_rgb_independent_sequences as independent
 import motionfg_rgb_coverage as coverage
 import motionfg_rgb_motion as integer
 from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode, metrics
@@ -274,6 +275,7 @@ def run(binary,out):
             "groups":result["groups"]},sort_keys=True),flush=True)
     print("RGB_COHERENT_SEQUENCE frames=264 outputs=2112",flush=True)
     cut_uncertainty(binary,out)
+    independent.run(binary,out,admit)
 
 
 def cut_uncertainty(binary,out):
