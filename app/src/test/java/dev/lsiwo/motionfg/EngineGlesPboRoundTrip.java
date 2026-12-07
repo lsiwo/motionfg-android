@@ -31,7 +31,7 @@ final class EngineGlesPboRoundTrip {
             verify(upload,fresh,a);upload.release(fresh);
         }
     }
-    private static void verify(EngineGlesPboUploadAdapter upload,EngineGlesPboUploadAdapter.Lease lease,
+    static void verify(EngineGlesPboUploadAdapter upload,EngineGlesPboUploadAdapter.Lease lease,
             EngineNativeSdrUploadPacket expected) throws InterruptedException {
         long start=System.nanoTime();int texture;
         while((texture=upload.textureIfReady(lease))==0) {
@@ -47,11 +47,12 @@ final class EngineGlesPboRoundTrip {
             glReadBuffer(GL_COLOR_ATTACHMENT0);glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
             glPixelStorei(GL_PACK_ALIGNMENT,1);glPixelStorei(GL_PACK_ROW_LENGTH,0);
             glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
-            ByteBuffer actual=ByteBuffer.allocateDirect(16),want=ByteBuffer.allocateDirect(16);
-            glReadPixels(0,0,2,2,GL_RGBA,GL_UNSIGNED_BYTE,actual);
+            int size=expected.width*expected.height*4;
+            ByteBuffer actual=ByteBuffer.allocateDirect(size),want=ByteBuffer.allocateDirect(size);
+            glReadPixels(0,0,expected.width,expected.height,GL_RGBA,GL_UNSIGNED_BYTE,actual);
             GlContext.checkGlError(glGetError(),"PBO layer readback");
             expected.copyInto(want);actual.position(0);
-            byte[] x=new byte[16],y=new byte[16];actual.get(x);want.get(y);
+            byte[] x=new byte[size],y=new byte[size];actual.get(x);want.get(y);
             if(!Arrays.equals(x,y))throw new AssertionError("PBO RGBA byte mismatch");
         } finally {
             glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,fbo,0);

@@ -106,6 +106,29 @@ jobs:
           path: out/native-preview
           if-no-files-found: error
           retention-days: 14
+      - name: Assemble opt-in GPU instrumentation APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleDebugAndroidTest -PmotionfgNativeReference=true -PmotionfgGpuProbe=true
+          apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/apksigner" verify --verbose "$apk"
+          "$bt/aapt" dump xmltree "$apk" AndroidManifest.xml > out/gpu-probe-manifest.txt
+          grep -F 'dev.lsiwo.motionfg.EngineGpuProbeInstrumentation' out/gpu-probe-manifest.txt
+          mkdir -p out/gpu-probe
+          cp "$apk" out/gpu-probe/MotionFG-GPU-probe-test.apk
+          cp out/gpu-probe-manifest.txt out/gpu-probe/manifest.txt
+          cp out/native-preview/MotionFG-2.0-native-reference-debug.apk out/gpu-probe/
+          (cd out/gpu-probe && sha256sum *.apk > APK-SHA256.txt)
+      - name: Upload optional GPU diagnostic APK pair
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-GPU-probe-debug
+          path: out/gpu-probe
+          if-no-files-found: error
+          retention-days: 14
+
   rust-jni-host-reference:
     if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest

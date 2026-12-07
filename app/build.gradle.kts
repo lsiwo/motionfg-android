@@ -12,6 +12,8 @@ val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releas
 // Explicit, debug-only native preview. No library is bundled by default.
 val nativeReferencePreview = providers.gradleProperty("motionfgNativeReference").orNull == "true"
 val nativeReferenceDir = rootProject.file("out/android-native-jniLibs")
+val gpuProbe = providers.gradleProperty("motionfgGpuProbe").orNull == "true"
+require(!gpuProbe || nativeReferencePreview) { "GPU probe requires the explicit native reference preview" }
 
 android {
     namespace = "dev.lsiwo.motionfg"
@@ -30,6 +32,7 @@ android {
         targetSdk = 35
         versionCode = 52
         versionName = "1.5.2"
+        if (gpuProbe) testInstrumentationRunner = "dev.lsiwo.motionfg.EngineGpuProbeInstrumentation"
     }
 
     // The release keeps the verified source layout. Moving to app/src/main is
@@ -46,6 +49,13 @@ android {
             assets.directories.clear()
             assets.directories.add("assets")
         }
+    }
+
+    if (gpuProbe) {
+        // Only the opt-in instrumentation APK includes existing test sources.
+        sourceSets.getByName("androidTest").java.directories.add("src/gpuProbe/java")
+        sourceSets.getByName("androidTest").java.directories.add("src/test/java")
+        sourceSets.getByName("androidTest").java.directories.add(rootProject.file("tests/research").absolutePath)
     }
 
     if (nativeReferencePreview) {
@@ -147,6 +157,7 @@ tasks.withType<JavaCompile>().configureEach {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    if (gpuProbe) androidTestImplementation("junit:junit:4.13.2")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.foundation:foundation")
