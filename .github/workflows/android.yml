@@ -546,6 +546,68 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  gpu-emulator-sequence:
+    # Execute JNI and GLES correctness independently of launcher evidence.
+    # Software GPU only: not a mobile performance or release qualification.
+    if: github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06'
+    needs: [rust-jni-android-reference]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: android-actions/setup-android@v4
+      - name: Verify GPU probe runner
+        run: python3 tools/motionfg_run_gpu_probe.py --self-test
+      - name: Download verified isolated GPU APK pair from this run
+        uses: actions/download-artifact@v8
+        with:
+          name: MotionFG-GPU-probe-debug
+          path: out/gpu-probe
+      - name: Set up disposable Android 14 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64"
+          echo no | avdmanager create avd --name motionfg-gpu-ci --package "system-images;android-34;google_apis;x86_64"
+      - name: Execute prepared GPU sequence on Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          "$ANDROID_HOME/emulator/emulator" -avd motionfg-gpu-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/gpu-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 240s adb -s emulator-5554 wait-for-device
+          ready=0
+          for i in $(seq 1 120); do
+            if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          timeout 15s adb -s emulator-5554 shell input keyevent 82
+          test "$(adb -s emulator-5554 emu avd name | head -n 1 | tr -d '\r')" = motionfg-gpu-ci
+          test "$(adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          python3 tools/motionfg_run_gpu_probe.py --bundle out/gpu-probe --serial emulator-5554 --install-probe --prepared-sequence --out out/gpu-emulator-evidence
+      - name: Upload Android GPU sequence evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-gpu-emulator-evidence
+          path: |
+            out/gpu-emulator-evidence
+            out/gpu-emulator.log
+          if-no-files-found: warn
+          retention-days: 14
+
   rust-fractional-reference:
     if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
     strategy:
