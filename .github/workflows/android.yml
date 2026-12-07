@@ -33,6 +33,16 @@ jobs:
         run: python3 tools/motionfg_fg_transfer.py --self-test --out out/motionfg-fg-transfer-v1
       - name: Compare sampled fractional flow on sRGB references
         run: python3 tools/motionfg_fg_fractional.py --out out/motionfg-fg-fractional-v1
+      - name: Compare inverse source warp on sRGB references
+        run: python3 tools/motionfg_fg_inverse.py --out out/motionfg-fg-inverse-v1
+      - name: Upload inverse source warp comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-inverse-v1
+          path: out/motionfg-fg-inverse-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload sampled fractional flow comparisons
         if: always()
         uses: actions/upload-artifact@v7

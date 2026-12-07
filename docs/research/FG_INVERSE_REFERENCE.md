@@ -1,0 +1,9 @@
+# MotionFG inverse source warp reference v1
+
+The tile flow solver estimates vectors on endpoint source grids. The existing approximate reconstruction evaluates F(q) on intermediate pixel q, then uses p=q-t*F(q). For spatially varying flow this is not generally the inverse of q=p+t*F(p). Independent candidate solves the latter approximately, separately for both directions (backward uses 1-t). No true motion, depth, visibility, or intermediate ground truth enters inference.
+
+Start with baseline source coordinate. Reject if outside the image or initial reliability <=1e-5. Sample edge-aware flow at the source coordinate; require reliability >= half initial and >1e-5, vector difference <=1.5+.08*initial vector magnitude. Up to four damped fixed-point steps (0.75), reject out-of-bounds, displacement from initial source > same local limit, incompatible evidence or nondecreasing measured geometric residual. Accept only if final residual improves >10%; otherwise keep baseline coordinates AND evidence. Updated evidence comes from corrected source, not ground truth. If no valid direction, existing fallback remains. Preserve linear-light color, phase and confidence policy. Provisional gates not calibrated visibility. This does not resolve multiple roots, true occlusion, bad initial flow or tile aliasing. Residual reduction is not guaranteed to improve images. Host-only; no GLES change.
+
+Tests in existing Java source self-test: varying field residual, exact uniform translation, unsupported evidence fallback, outside image fallback, exact static identity. Compare 45 frames per candidate on same sRGB dataset with identical sampled fractional flow and hashes, historical baseline 15.55672743 required, 90 outputs; decoded linear, code, edge and temporal metrics. Dedicated research CI job, no automatic promotion. Main/release unchanged.
+
+Run `python3 tools/motionfg_fg_inverse.py --out out/motionfg-fg-inverse-v1`. Full results pending.

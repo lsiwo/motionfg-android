@@ -841,7 +841,7 @@ def render_cpu_reference(root: Path, output: Path, tile_size: int = 8,
     manifest = load_and_verify_dataset(root)
     if flow_mode not in ("reference", "correlation", "correlation-shortlist", "correlation-fractional"):
         raise BenchmarkError("Unsupported flow mode: " + flow_mode)
-    if reconstruction_mode not in ("reference", "edge-aware-sdr") and not re.fullmatch(r"edge-ablation-[01]{3}", reconstruction_mode):
+    if reconstruction_mode not in ("reference", "edge-aware-sdr", "edge-inverse-sdr") and not re.fullmatch(r"edge-ablation-[01]{3}", reconstruction_mode):
         raise BenchmarkError("Unsupported reconstruction mode: " + reconstruction_mode)
     if photometric_mode not in ("none", "auto-mean-std", "auto-mean-gain"):
         raise BenchmarkError("Unsupported photometric mode: " + photometric_mode)
@@ -1831,7 +1831,7 @@ def main(argv: list[str] | None = None) -> int:
     cpu_reference.add_argument("--patch-radius", type=int, default=3)
     cpu_reference.add_argument("--max-displacement", type=int, default=32)
     cpu_reference.add_argument("--photometric-mode", choices=("none", "auto-mean-std", "auto-mean-gain"), default="none")
-    cpu_reference.add_argument("--reconstruction-mode", choices=("reference", "edge-aware-sdr", *("edge-ablation-"+format(i,"03b") for i in range(8))), default="reference")
+    cpu_reference.add_argument("--reconstruction-mode", choices=("reference", "edge-aware-sdr", "edge-inverse-sdr", *("edge-ablation-"+format(i,"03b") for i in range(8))), default="reference")
     cpu_reference.add_argument("--flow-mode", choices=("reference", "correlation", "correlation-shortlist", "correlation-fractional"), default="reference")
 
     evaluate = commands.add_parser("evaluate", help="Compare candidate frames with golden references")

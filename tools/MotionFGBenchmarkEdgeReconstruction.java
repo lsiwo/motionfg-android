@@ -12,13 +12,13 @@ final class MotionFGBenchmarkEdgeReconstruction {
     // Offline ablation only. Bit 2: linear warp, bit 1: phase weighting,
     // bit 0: confidence-floor policy (including exact-source preservation).
     static boolean supports(String mode) {
-        return "edge-aware-sdr".equals(mode)
+        return "edge-aware-sdr".equals(mode) || "edge-inverse-sdr".equals(mode)
                 || (mode != null && mode.matches("edge-ablation-[01]{3}"));
     }
 
     private static int flags(String mode) {
         if (!supports(mode)) throw new IllegalArgumentException("Invalid reconstruction experiment");
-        return "edge-aware-sdr".equals(mode) ? 7
+        return ("edge-aware-sdr".equals(mode) || "edge-inverse-sdr".equals(mode)) ? 7
                 : Integer.parseInt(mode.substring("edge-ablation-".length()), 2);
     }
 
@@ -35,6 +35,7 @@ final class MotionFGBenchmarkEdgeReconstruction {
             float[] fx, float[] fy, float[] fc, float[] fa,
             float[] bx, float[] by, float[] bc, float[] ba, String mode) {
         int policy = flags(mode);
+        boolean inverse = "edge-inverse-sdr".equals(mode);
         boolean linearWarp = (policy & 4) != 0;
         boolean phaseWeights = (policy & 2) != 0;
         boolean guardedConfidence = (policy & 1) != 0;
@@ -56,6 +57,8 @@ final class MotionFGBenchmarkEdgeReconstruction {
         double[] f = new double[4], r = new double[4];
         int[] indices = new int[4];
         double[] spatial = new double[4];
+        double[] inverseScratch = new double[4], next = new double[4];
+        double[] sourceA = new double[2], sourceB = new double[2];
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 int i = y * width + x;
@@ -64,6 +67,14 @@ final class MotionFGBenchmarkEdgeReconstruction {
                 sample(bx, by, bc, ba, indices, spatial, guide, r);
                 double ax = x - t * f[0], ay = y - t * f[1];
                 double rx = x - (1 - t) * r[0], ry = y - (1 - t) * r[1];
+                if (inverse) {
+                    inverseSource(x,y,t,width,height,tile,gw,gh,fx,fy,fc,fa,
+                            f,indices,spatial,inverseScratch,next,sourceA);
+                    inverseSource(x,y,1-t,width,height,tile,gw,gh,bx,by,bc,ba,
+                            r,indices,spatial,inverseScratch,next,sourceB);
+                    ax=sourceA[0]; ay=sourceA[1];
+                    rx=sourceB[0]; ry=sourceB[1];
+                }
                 double wa = f[2] * f[3], wb = r[2] * r[3];
                 boolean va = wa > minimum && inside(ax, ay, width, height);
                 boolean vb = wb > minimum && inside(rx, ry, width, height);
@@ -106,7 +117,7 @@ final class MotionFGBenchmarkEdgeReconstruction {
     }
 
     // Tile-centred coordinates, same nearest-guide tie rule as shader.
-    private static int taps(int x, int y, int tile, int gw, int gh,
+    private static int taps(double x, double y, int tile, int gw, int gh,
             int[] indices, double[] w) {
         double gx = Math.max(0, Math.min(gw - 1, (x - 0.5 * tile) / tile));
         double gy = Math.max(0, Math.min(gh - 1, (y - 0.5 * tile) / tile));
@@ -141,6 +152,59 @@ final class MotionFGBenchmarkEdgeReconstruction {
             result[2] = clamp01(sc / total);
         }
         result[3] = clamp01(sr);
+    }
+
+    /** Invert q=p+phase*flow(p), starting from the existing approximation.
+     * Only accept a strictly smaller geometric residual on the same local
+     * motion branch and with sufficient relative evidence. No extrapolation.
+     * Retain original coordinates AND reliability on rejection.
+     */
+    private static void inverseSource(double qx, double qy, double phase,
+            int w, int h, int tile, int gw, int gh,
+            float[] dx, float[] dy, float[] confidence, float[] consistency,
+            double[] seed, int[] indices, double[] spatial, double[] field,
+            double[] next, double[] output) {
+        double sx=qx-phase*seed[0], sy=qy-phase*seed[1];
+        output[0]=sx; output[1]=sy;
+        double evidence=seed[2]*seed[3];
+        if (evidence<=1e-5 || !inside(sx,sy,w,h)) return;
+        double seedX=seed[0], seedY=seed[1];
+        double limit=1.5+.08*Math.hypot(seedX,seedY);
+        int guide=taps(sx,sy,tile,gw,gh,indices,spatial);
+        sample(dx,dy,confidence,consistency,indices,spatial,guide,field);
+        if (!compatible(field,seedX,seedY,evidence,limit)) return;
+        double initial=Math.hypot(sx+phase*field[0]-qx,sy+phase*field[1]-qy);
+        double best=initial;
+        if (best<=1e-7) return;
+        double bestX=sx,bestY=sy;
+        double bestFx=field[0],bestFy=field[1],bestC=field[2],bestR=field[3];
+        for (int step=0;step<4;step++) {
+            double nx=sx-.75*(sx+phase*field[0]-qx);
+            double ny=sy-.75*(sy+phase*field[1]-qy);
+            if (!inside(nx,ny,w,h)
+                    || Math.hypot(nx-output[0],ny-output[1])>limit) break;
+            guide=taps(nx,ny,tile,gw,gh,indices,spatial);
+            sample(dx,dy,confidence,consistency,indices,spatial,guide,next);
+            if (!compatible(next,seedX,seedY,evidence,limit)) break;
+            double residual=Math.hypot(nx+phase*next[0]-qx,ny+phase*next[1]-qy);
+            if (residual>=best-1e-7) break;
+            best=residual;
+            bestX=nx; bestY=ny;
+            bestFx=next[0]; bestFy=next[1]; bestC=next[2]; bestR=next[3];
+            sx=nx; sy=ny;
+            System.arraycopy(next,0,field,0,4);
+        }
+        // Require a material relative improvement. A smaller inverse
+        // residual is not proof of correct visibility or actual motion.
+        if (best<initial*.9) {
+            output[0]=bestX; output[1]=bestY;
+            seed[0]=bestFx; seed[1]=bestFy; seed[2]=bestC; seed[3]=bestR;
+        }
+    }
+
+    private static boolean compatible(double[] field,double dx,double dy,double evidence,double limit) {
+        return field[2]*field[3]>1e-5 && field[2]*field[3]>=.5*evidence
+                && Math.hypot(field[0]-dx,field[1]-dy)<=limit;
     }
 
     private static boolean inside(double x, double y, int w, int h) {
@@ -230,6 +294,37 @@ final class MotionFGBenchmarkEdgeReconstruction {
         byte[] identical = {(byte) 17, (byte) 42, (byte) 100, (byte) 250, 0, 1, 2, 3, 4};
         check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.5f, identical, identical,
                 zero, zero, one, one, zero, zero, one, one), identical), "Static image must remain unchanged");
+        // Nonconstant, gently varying source field. Check the actual
+        // interpolated field residual, not an assumed analytic linear field.
+        float[] affine={1,2,3}, zeros={0,0,0}, ones={1,1,1};
+        double[] seed=new double[4], scratch=new double[4], next=new double[4], pos=new double[2];
+        int qx=12, qy=4;
+        guide=taps(qx,qy,8,3,1,indices,spatial);
+        sample(affine,zeros,ones,ones,indices,spatial,guide,seed);
+        double initialX=qx-.75*seed[0];
+        guide=taps(initialX,qy,8,3,1,indices,spatial);
+        sample(affine,zeros,ones,ones,indices,spatial,guide,scratch);
+        double residual=Math.abs(initialX+.75*scratch[0]-qx);
+        inverseSource(qx,qy,.75,24,8,8,3,1,affine,zeros,ones,ones,
+                seed,indices,spatial,scratch,next,pos);
+        check(Math.abs(pos[0]+.75*seed[0]-qx)<residual*.1,"Inverse warp reduces geometric residual");
+        check(pos[1]==qy,"No invented vertical motion");
+        double[] constantSeed={2,0,1,1};
+        float[] constant={2,2,2};
+        inverseSource(qx,qy,.5,24,8,8,3,1,constant,zeros,ones,ones,
+                constantSeed,indices,spatial,scratch,next,pos);
+        check(pos[0]==11 && pos[1]==qy && constantSeed[0]==2,"Constant translation is exact");
+        double[] unsupported={2,0,1,1};
+        inverseSource(qx,qy,.5,24,8,8,3,1,constant,zeros,zeros,ones,
+                unsupported,indices,spatial,scratch,next,pos);
+        check(pos[0]==11 && unsupported[2]==1,"Rejected correction retains original policy");
+        double[] outside={2,0,1,1};
+        inverseSource(0,qy,.5,24,8,8,3,1,constant,zeros,ones,ones,
+                outside,indices,spatial,scratch,next,pos);
+        check(pos[0]==-1 && outside[0]==2,"Out of bounds is not clamped into valid evidence");
+        check(java.util.Arrays.equals(reconstruct(3,3,8,.5f,identical,identical,
+                zero,zero,one,one,zero,zero,one,one,"edge-inverse-sdr"),identical),
+                "Inverse static identity");
         boolean rejected = false;
         try {
             reconstruct(3, 3, 8, 0.5f, dark, bright,
