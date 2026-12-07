@@ -193,7 +193,7 @@ def guard_self_test():
     print("RGB_FRACTIONAL_GUARD: policy and flat fallback fixtures passed",flush=True)
 
 
-def run(binary,out):
+def run_pairs(binary,out):
     guard_self_test()
     boundary.self_test()
     evidence_guard.self_test()
@@ -387,13 +387,39 @@ def run(binary,out):
             for k in ("boundary_selected","proposed","selected","unresolved")}},sort_keys=True),flush=True)
     print("RGB_EVIDENCE_GUARD_GATE",evidence_gate["decision"],
         "regressions="+str(len(evidence_gate["regressions"])),flush=True)
-    known_motion.run(binary,out,prepare,guarded_pair,cost,cycle)
-    affine_epe.run(binary,out,integer.prepare,prepare,guarded_pair,verify_pair,verify_guarded,cost,cycle)
-    coherent_sequence.run(binary,out)
+
+def run_stage(stage,binary,out):
+    out.mkdir(parents=True,exist_ok=True)
+    if stage=="pairs":
+        run_pairs(binary,out)
+    elif stage=="known":
+        known_motion.run(binary,out,prepare,guarded_pair,cost,cycle)
+    elif stage=="affine":
+        affine_epe.run(binary,out,integer.prepare,prepare,guarded_pair,verify_pair,verify_guarded,cost,cycle)
+    elif stage=="sequence":
+        coherent_sequence.run(binary,out)
+    else:
+        raise ValueError("Unknown fractional stage")
+
+
+def run(binary,out,workers=1):
+    from motionfg_parallel_stages import STAGES,run_stages
+    if workers==1:
+        for stage in STAGES:
+            run_stage(stage,binary,out)
+    else:
+        run_stages(Path(__file__),binary,out,workers)
+
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary",required=True,type=Path)
     parser.add_argument("--out",required=True,type=Path)
+    parser.add_argument("--workers",type=int,choices=(1,2,3,4),default=1)
+    parser.add_argument("--stage",choices=("pairs","known","affine","sequence"))
     args=parser.parse_args()
-    run(args.binary,args.out)
+    if args.stage:
+        if args.workers!=1:parser.error("--stage cannot be combined with parallel workers")
+        run_stage(args.stage,args.binary,args.out)
+    else:
+        run(args.binary,args.out,args.workers)

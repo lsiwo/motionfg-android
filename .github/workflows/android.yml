@@ -567,7 +567,8 @@ jobs:
         run: |
           EXE=native/motion-reference/target/release/motionfg-motion-reference
           if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
-          python tools/motionfg_rgb_fractional.py --binary "$EXE" --out out/motionfg-rgb-fractional-v1
+          python tools/motionfg_parallel_stages.py --self-test
+          python tools/motionfg_rgb_fractional.py --binary "$EXE" --out out/motionfg-rgb-fractional-v1 --workers 4
       - name: Upload fractional RGB comparisons
         if: always()
         uses: actions/upload-artifact@v7
