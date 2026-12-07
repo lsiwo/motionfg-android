@@ -110,3 +110,6 @@ c9b726d604dabd14732a0f23613a8db430adc027eefeb7f4e59a5a85e9d54b9d  app/java/dev/l
 
 # MotionFG 2.0: portable neural reference (not connected to the renderer).
 9b3069a69fd391f622d33ce07460a8cd0988d82c4a545bfb722d2c0bed44d694  app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java
+
+# MotionFG 2.0: bounded grayscale coverage repair reference (not renderer-connected).
+46bb40c61b98a8e5eb3dc654723eb8d21218e4ee477a25131e12f87c7d39d514  app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java

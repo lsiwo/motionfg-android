@@ -77,6 +77,7 @@ try {
         'app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java',
         'app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java',
         'app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java',
+        'app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java',
         'app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java',
         'app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java',
         'app/java/dev/lsiwo/motionfg/GlFramebufferState.java',
@@ -103,6 +104,7 @@ try {
         'tests/EngineDeadlineSchedulerTest.java',
         'tests/EngineTemporalHistoryPolicyTest.java',
         'tests/EngineNeuralFusionReferenceTest.java',
+        'tests/EngineCoverageRepairReferenceTest.java',
         'tests/RenderPipelineProfilerSmokeTest.java',
         'tests/SwapBackpressurePolicySmokeTest.java',
         'tests/GlFramebufferStateSmokeTest.java',
@@ -277,6 +279,7 @@ try {
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_joint_mfg.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_fg_transfer.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_export.py', '--classes', $Classes, '--java', $JavaPath, '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_coverage_java.py', '--classes', $Classes, '--java', $JavaPath))
     foreach ($test in $PythonTests) {
         Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @(Join-Path 'tests' $test))
     }

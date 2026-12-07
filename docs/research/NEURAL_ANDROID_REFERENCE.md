@@ -11,3 +11,7 @@ Exactly 1805 bytes: ASCII MFG1, one kind byte, 225 IEEE754 binary64 big-endian c
 Same logistic formula as Python including clamped logit. Python generates 96 deterministic feature/prior cases per checkpoint and feeds Java test through binary stdin. Fixture checks four models (two kinds, zero/nonzero heads) = 384 planned comparisons with tolerance 2e-12, invalid/truncated/corrupt/wrong-schema inputs, nonfinite coefficients with matching hash, immutable model and invalid features. Actual trained checkpoints additionally exported and parity checked in research CI (192 more cases, if both training stages succeed). Java test runs through native Linux/Windows verification. Exports remain CI research artifacts. No proof of runtime quality, numerical GPU parity, Android performance, RGB/HDR support or frame pacing. Future step: admission gates tied to validated feature producer, signed/pinned models, device capabilities, resource limits and deadline fallback. Do not select neural backend merely because root is present.
 
 Main and releases unchanged. Historical baseline untouched; new runtime reference explicitly allow-listed and pinned. Full CI pending.
+
+## Coverage feature producer and frame parity
+
+The new [COVERAGE_ANDROID_REFERENCE.md](COVERAGE_ANDROID_REFERENCE.md) extends the scalar Java inference reference with full endpoint splat, analytic baseline, trusted context and learned output. No renderer activation. Prior scalar parity completed on both OSes; full frame parity pending.

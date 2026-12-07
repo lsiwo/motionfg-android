@@ -315,9 +315,10 @@ jobs:
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         run: |
           mkdir -p out/neural-reference-classes
-          javac -encoding UTF-8 -d out/neural-reference-classes app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java tests/EngineNeuralFusionReferenceTest.java
+          javac -encoding UTF-8 -d out/neural-reference-classes app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java tests/EngineNeuralFusionReferenceTest.java app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java tests/EngineCoverageRepairReferenceTest.java
           python3 tools/motionfg_neural_export.py --classes out/neural-reference-classes --model out/motionfg-neural-fg-v1/model.json --out out/motionfg-neural-binary/fg.mfg
           python3 tools/motionfg_neural_export.py --classes out/neural-reference-classes --model out/motionfg-fg-repair-v1/model.json --out out/motionfg-neural-binary/repair.mfg
+          python3 tools/motionfg_coverage_java.py --classes out/neural-reference-classes --model out/motionfg-fg-repair-v1/model.json
 
       - name: Upload neural binary references and parity manifests
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
