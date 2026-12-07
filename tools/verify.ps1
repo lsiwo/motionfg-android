@@ -276,6 +276,7 @@ try {
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_temporal_sr.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_fg.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_fg_repair.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_rgb_coverage.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_joint_mfg.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_fg_transfer.py', '--self-test'))
     Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_export.py', '--classes', $Classes, '--java', $JavaPath, '--self-test'))

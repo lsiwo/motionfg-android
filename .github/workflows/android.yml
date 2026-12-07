@@ -47,6 +47,17 @@ jobs:
       - name: Train transfer-consistent coverage repair with Rust fields
         if: runner.os == 'Linux'
         run: python3 tools/motionfg_coverage_srgb.py --binary native/motion-reference/target/release/motionfg-motion-reference --out out/motionfg-coverage-srgb-v1
+      - name: Train and compare RGB and PQ coverage repair with Rust fields
+        if: runner.os == 'Linux'
+        run: python3 tools/motionfg_rgb_coverage.py --self-test --binary native/motion-reference/target/release/motionfg-motion-reference --out out/motionfg-rgb-coverage-v1
+      - name: Upload RGB and PQ coverage comparisons
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-coverage-v1
+          path: out/motionfg-rgb-coverage-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload sRGB coverage model and comparisons
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v7

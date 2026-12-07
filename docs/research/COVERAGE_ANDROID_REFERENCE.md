@@ -9,3 +9,5 @@ Parity: 5 endpoint/field fixtures (3 controlled evidence configurations, 2 indep
 ## Confirmed whole-frame parity
 
 OBSERVED: [47725255403](https://github.com/lsiwo/motionfg-android/actions/runs/47725255403) completed Linux and Windows full verification. Linux log reports 45 frames / 15120 exact code pixels for fixture weights (1083 changed learned pixels) and 45 frames / 15120 exact code pixels for trained weights (1070 changed). Total 90 frames / 30240 comparisons, no differences. This confirms the bounded GRAY8 port only, not device performance, RGB/HDR or GLES integration.
+
+Next independent quality stage: [RGB_COVERAGE_REFERENCE.md](RGB_COVERAGE_REFERENCE.md), separate SDR/PQ RGB coverage models, shared channel correction, no reuse of incompatible grayscale weights. No Android activation.
