@@ -120,3 +120,6 @@ c67f90fe47c4a8f32dd91d5f42772b1b32e0e9d44baf2f991f8fbb2ca8d914be  app/java/dev/l
 
 # MotionFG 2.0: source-owned model catalog and separate research/deployment admission.
 3170a0b2251fda2a448d839772815b44cd2cc9c4925739682425f798bef9dd4d  app/java/dev/lsiwo/motionfg/EngineModelCatalog.java
+
+# MotionFG 2.0: optional JNI reference adapter, not renderer-connected.
+ac325d748c5597d442ebc47d2af110e62aaa1546e61891f73bce8a325875e82a  app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java

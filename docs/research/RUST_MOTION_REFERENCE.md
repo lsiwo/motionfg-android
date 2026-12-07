@@ -13,3 +13,7 @@ Commands: cargo test --manifest-path native/motion-reference/Cargo.toml --locked
 OBSERVED: [47725985986](https://github.com/lsiwo/motionfg-android/actions/runs/47725985986) Linux cargo test failed E0689 (ambiguous numeric type in translated_texture fixture). Windows logged the same failure but proceeded to release build and parity because the multi-command native exit status was masked. Windows parity itself reported 12 pairs, 5686 directional vectors, 25587 identical downstream code pixels, maximum evidence discrepancy 1.6653345369377348e-16; host Python 1.7644345 s vs Rust CLI .1048175 s including process start. This is diagnostic only, not Android speedup or a successful full Rust test run.
 
 Correction: explicitly type fixture dimensions as usize; separate test and release build steps, use Bash fail-fast on both hosts. Add maximum-size reciprocal/swap test and two maximum-size directed parity cases, malformed zero/oversized requests. New full CI pending. No production renderer changes.
+
+## Optional JNI host bridge
+
+See [RUST_JNI_REFERENCE.md](RUST_JNI_REFERENCE.md). The safe core remains unchanged; optional isolated C ABI and JNI adapter exercise Java-to-Rust calls only in a host research job. No Android ABI package or render integration yet.
