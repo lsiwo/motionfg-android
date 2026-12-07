@@ -487,6 +487,65 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+  launcher-emulator-smoke:
+    # First device-like UI evidence, independent of the existing release gate.
+    if: github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06'
+    needs: [verify-and-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: android-actions/setup-android@v4
+      - name: Verify UI probe helpers
+        run: python3 tools/motionfg_launcher_smoke.py --self-test
+      - name: Download verified debug APK from this run
+        uses: actions/download-artifact@v8
+        with:
+          name: MotionFG-1.5.2-debug
+          path: out/launcher-apk
+      - name: Set up disposable Android 14 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64"
+          echo no | avdmanager create avd --name motionfg-ci --package "system-images;android-34;google_apis;x86_64"
+      - name: Launch Android and collect real UI screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          "$ANDROID_HOME/emulator/emulator" -avd motionfg-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/launcher-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 240s adb -s emulator-5554 wait-for-device
+          ready=0
+          for i in $(seq 1 120); do
+            if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          timeout 15s adb -s emulator-5554 shell input keyevent 82
+          python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk out/launcher-apk/app-debug.apk --out out/launcher-ui
+      - name: Upload launcher UI evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-launcher-emulator-evidence
+          path: |
+            out/launcher-ui
+            out/launcher-emulator.log
+          if-no-files-found: warn
+          retention-days: 14
+
   rust-fractional-reference:
     if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
     strategy:
