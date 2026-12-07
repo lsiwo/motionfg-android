@@ -76,7 +76,7 @@ def self_test():
         w,h=5,3
         a=[(0,0,0)]*15
         a[7]=(m,0,0)
-        b=a.copy();b[0]=(1,0,0)
+        b=a.copy();b[0]=b[4]=(1,0,0)
         f=[(0,0,1.)]*15;r=f.copy()
         rel=[.1]*15
         pair=(tuple(a),tuple(b),w,h,tr,f,r,rel,rel)
