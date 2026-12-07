@@ -106,15 +106,36 @@ final class EnginePreparedGpuProbe {
         }
         // Exercise the new single-owner lease around real producer/consumer
         // fences. Logical timestamps below are synthetic, not device deadlines.
-        EngineRetainedGpuBatch leases=new EngineRetainedGpuBatch(count);leases.advance(1,1);
+        EngineRetainedGpuFenceController leases=new EngineRetainedGpuFenceController(count,
+                new EngineRetainedGpuFenceController.Backend() {
+                    public long insert() {
+                        GlContext.ensureCurrent(context,"Retained GPU fence insertion");
+                        long fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+                        check("Retained GPU fence insertion");
+                        if(fence==0)throw new IllegalStateException("Missing GPU fence");
+                        glFlush();check("Retained GPU flush");return fence;
+                    }
+                    public boolean signalled(long fence) {
+                        GlContext.ensureCurrent(context,"Retained GPU fence poll");
+                        int result=glClientWaitSync(fence,0,0L);check("Retained GPU fence poll");
+                        if(result==GL_ALREADY_SIGNALED||result==GL_CONDITION_SATISFIED)return true;
+                        if(result==GL_TIMEOUT_EXPIRED)return false;
+                        throw new IllegalStateException("GPU fence wait failed: "+result);
+                    }
+                    public void delete(long fence) {
+                        GlContext.ensureCurrent(context,"Retained GPU fence deletion");
+                        glDeleteSync(fence);check("Retained GPU fence deletion");
+                    }
+                });
+        leases.advance(1,1);
         long[] targets=new long[count],deadlines=new long[count];
         for(int i=0;i<count;i++){targets[i]=100+100*(i+1)/(count+1);deadlines[i]=300+20*i;}
         EngineRetainedGpuBatch.Ticket ticket=leases.begin(1,1,100,200,210,300,10,targets,deadlines);
         require(ticket!=null&&leases.claim(ticket,210)==-1,"Lease before generation");
-        graph.batch(true);leases.submitted(ticket);
+        graph.batch(true);leases.submitted(ticket,true);
         require(leases.claim(ticket,215)==-1,"Lease before GPU completion");
-        EngineFullGpuProbe.completed(context);
-        require(leases.producerComplete(ticket,220),"Prepared producer fence");
+        waitForTransition(leases,ticket,EngineRetainedGpuBatch.State.PENDING,220);
+        require(leases.state(ticket)==EngineRetainedGpuBatch.State.READY,"Prepared producer fence");
         for(int i=0;i<count;i++) {
             int phase=leases.claim(ticket,221+i*2);
             require(phase==i&&leases.valid(ticket,phase,222+i*2),"Retained phase lease");
@@ -124,7 +145,7 @@ final class EnginePreparedGpuProbe {
         require(leases.claim(ticket,230)==-1,"Duplicate phase");
         leases.retire(ticket);leases.advance(1,2);
         require(leases.begin(1,2,100,200,230,300,10,targets,deadlines)==null,"Reuse before consumer fence");
-        EngineFullGpuProbe.completed(context);leases.consumerComplete(ticket);
+        waitForTransition(leases,ticket,EngineRetainedGpuBatch.State.RETIRING,231);
         require(leases.state(ticket)==null&&!leases.valid(ticket,0,231),"Retired lease survived");
         require(graph.preparations==count+1&&graph.reconstructions==2*count,"Unexpected parity stage count");
         // Warm both paths without synchronous readback. Timed runs include only
@@ -149,6 +170,18 @@ final class EnginePreparedGpuProbe {
                 +" texture_bytes="+total+" output_format="+outputs[0].outputFormat()
                 +" multiplier="+(count+1)+" retained_hash_matched_phases="+count+" baseline_ns="+Arrays.toString(times[0])
                 +" prepared_ns="+Arrays.toString(times[1]),count);
+    }
+    /** Diagnostic-only bounded wait around a single-poll controller. Never live rendering. */
+    private static void waitForTransition(EngineRetainedGpuFenceController controller,
+            EngineRetainedGpuBatch.Ticket ticket,EngineRetainedGpuBatch.State pending,long logicalNow)
+            throws InterruptedException {
+        long start=System.nanoTime();
+        while(controller.state(ticket)==pending) {
+            controller.poll(logicalNow);
+            if(controller.state(ticket)!=pending)return;
+            require(System.nanoTime()-start<2_000_000_000L,"Retained GPU fence timeout");
+            Thread.sleep(1);
+        }
     }
     private static byte[] digest(int output,int w,int h,int copy,int fbo,ByteBuffer bytes,
             GlTextureState ts,GlFramebufferState fs,GlProgramState ps) throws Exception {
