@@ -61,13 +61,18 @@ final class EngineNativeFrameBatch {
         private final long completed;
         private final short[][] frames;
         final EngineNativeMotionConfidence.Evidence evidence;
+        final EngineNativeSceneGuard.Evidence sceneEvidence;
         private Result(Status status, EngineInferenceGate.Reason reason, Request request, long completed, short[][] frames) {
             this(status,reason,request,completed,frames,null);
         }
         private Result(Status status, EngineInferenceGate.Reason reason, Request request, long completed,
                 short[][] frames, EngineNativeMotionConfidence.Evidence evidence) {
+            this(status,reason,request,completed,frames,evidence,null);
+        }
+        private Result(Status status, EngineInferenceGate.Reason reason, Request request, long completed,
+                short[][] frames, EngineNativeMotionConfidence.Evidence evidence, EngineNativeSceneGuard.Evidence sceneEvidence) {
             this.status=status; this.reason=reason; this.request=request; this.completed=completed; this.frames=frames;
-            this.evidence=evidence;
+            this.evidence=evidence;this.sceneEvidence=sceneEvidence;
         }
         int size() { return frames == null ? 0 : frames.length; }
         long target(int index) {
@@ -93,16 +98,22 @@ final class EngineNativeFrameBatch {
     /** All-or-nothing batch: one solve, finish every phase before the earliest
      * presentation deadline. Reconstruction cost covers the whole batch. */
     static Result run(Request q, Solver solver, LongSupplier clock, Supplier<Identity> current) {
-        return runInternal(q,solver,clock,current,null);
+        return runInternal(q,solver,clock,current,null,null);
     }
     /** Explicit experimental admission; no implicit thresholds or unguarded fallback. */
     static Result runGuarded(Request q, Solver solver, LongSupplier clock, Supplier<Identity> current,
             EngineNativeMotionConfidence.Limits limits) {
         if (limits == null) return rejected(EngineInferenceGate.Reason.INVALID);
-        return runInternal(q,solver,clock,current,limits);
+        return runInternal(q,solver,clock,current,limits,null);
+    }
+    /** Explicit pre-solve scene check plus post-solve confidence admission. */
+    static Result runSceneGuarded(Request q, Solver solver, LongSupplier clock, Supplier<Identity> current,
+            EngineNativeMotionConfidence.Limits limits, EngineNativeSceneGuard.Limits sceneLimits) {
+        if(limits==null||sceneLimits==null)return rejected(EngineInferenceGate.Reason.INVALID);
+        return runInternal(q,solver,clock,current,limits,sceneLimits);
     }
     private static Result runInternal(Request q, Solver solver, LongSupplier clock, Supplier<Identity> current,
-            EngineNativeMotionConfidence.Limits limits) {
+            EngineNativeMotionConfidence.Limits limits, EngineNativeSceneGuard.Limits sceneLimits) {
         if (q == null || clock == null || current == null) return rejected(EngineInferenceGate.Reason.INVALID);
         if (q.reset || q.newer-q.older > 100_000_000L || Arrays.equals(q.a,q.b))
             return new Result(Status.REAL_ONLY,null,null,0,null);
@@ -112,6 +123,20 @@ final class EngineNativeFrameBatch {
             EngineInferenceGate.Reason reason=EngineInferenceGate.before(true,solver!=null,q.id.generation,q.id.sequence,
                     id.generation,id.sequence,q.newer,previous,deadline,q.maxAge,q.pre,q.flow,q.reconstruction,q.reserve);
             if (reason != EngineInferenceGate.Reason.READY) return rejected(reason);
+            EngineNativeSceneGuard.Evidence scene=null;
+            if(sceneLimits!=null) {
+                scene=EngineNativeSceneGuard.evaluate(q.a,q.b,q.w,q.h,q.transfer.maximum,sceneLimits);
+                long checked=clock.getAsLong();
+                reason=check(q,current.get(),previous,checked,deadline,true);
+                if(reason!=EngineInferenceGate.Reason.READY)return rejected(reason);
+                if(scene.kind!=EngineNativeSceneGuard.Kind.CONTINUE)
+                    return new Result(Status.REAL_ONLY,null,null,0,null,null,scene);
+                // Recheck remaining cost after scene analysis, with the original conservative pre-cost.
+                reason=EngineInferenceGate.before(true,true,q.id.generation,q.id.sequence,
+                        id.generation,id.sequence,q.newer,checked,deadline,q.maxAge,q.pre,q.flow,q.reconstruction,q.reserve);
+                if(reason!=EngineInferenceGate.Reason.READY)return rejected(reason);
+                previous=checked;
+            }
             byte[] field=solver.estimate(q.a.clone(),q.b.clone(),q.w,q.h,q.transfer.maximum);
             boolean valid=EngineNativeMotionReference.valid(field,q.w,q.h);
             long now=clock.getAsLong();
@@ -124,7 +149,7 @@ final class EngineNativeFrameBatch {
                 now=clock.getAsLong();
                 reason=check(q,current.get(),previous,now,deadline,true);
                 if (reason != EngineInferenceGate.Reason.READY) return rejected(reason);
-                if (!evidence.admitted) return new Result(Status.REJECTED,EngineInferenceGate.Reason.LOW_CONFIDENCE,null,0,null,evidence);
+                if (!evidence.admitted) return new Result(Status.REJECTED,EngineInferenceGate.Reason.LOW_CONFIDENCE,null,0,null,evidence,scene);
                 previous=now;
             }
             short[][] frames=new short[q.targets.length][];
@@ -139,7 +164,7 @@ final class EngineNativeFrameBatch {
             now=clock.getAsLong();
             reason=check(q,current.get(),previous,now,deadline,true);
             return reason==EngineInferenceGate.Reason.READY
-                    ? new Result(Status.COMPLETE,reason,q,now,frames,evidence) : rejected(reason);
+                    ? new Result(Status.COMPLETE,reason,q,now,frames,evidence,scene) : rejected(reason);
         } catch (RuntimeException failure) {
             return rejected(EngineInferenceGate.Reason.BAD_OUTPUT);
         }

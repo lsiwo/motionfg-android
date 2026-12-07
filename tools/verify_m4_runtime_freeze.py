@@ -41,6 +41,7 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java",
     "app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java",
     "app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java",
+    "app/java/dev/lsiwo/motionfg/EngineNativeSceneGuard.java",
     "app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java",
     "app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java",
     "app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java",

@@ -145,10 +145,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes app/java/dev/lsiwo/motionfg/EngineInferenceGate.java app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java tests/EngineNativeFrameBatchTest.java tests/EngineNativeMotionConfidenceTest.java tests/EngineNativeSpatialConfidenceTest.java
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes app/java/dev/lsiwo/motionfg/EngineInferenceGate.java app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java tests/EngineNativeFrameBatchTest.java tests/EngineNativeMotionConfidenceTest.java tests/EngineNativeSpatialConfidenceTest.java app/java/dev/lsiwo/motionfg/EngineNativeSceneGuard.java tests/EngineNativeSceneGuardTest.java tests/EngineNativeSceneBatchTest.java
           java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeFrameBatchTest --native
           java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeMotionConfidenceTest --native
           java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeSpatialConfidenceTest
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeSceneGuardTest
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeSceneBatchTest
       - name: Verify native adaptive MFG planning
         shell: bash
         run: |

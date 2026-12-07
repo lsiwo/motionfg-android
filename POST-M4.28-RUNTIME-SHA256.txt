@@ -128,10 +128,13 @@ ac325d748c5597d442ebc47d2af110e62aaa1546e61891f73bce8a325875e82a  app/java/dev/l
 26b53224d1395946f00e0d16755554d2707db2a536b8774a0e766afe535c07a4  app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java
 
 # MotionFG 2.0: optional native multi-phase reference, not renderer-connected.
-d026aacb40f409bd506fa81da43367b822c9f060a06fcf6e61d11743a5cb6903  app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java
+e992d1a02831b11dd3903c7946d701b6047ac4eab0f235a6bf09f9185f7bbfd9  app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java
 
 # MotionFG 2.0: optional native MFG planning reference.
 959c00976375e2fe5f808611cc1534ea1f46b999cbbdac1eec2fb308630c6381  app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java
 
 # MotionFG 2.0: optional current-pair confidence reference.
 b63ae52bede9aa63e768b7a7ce72d864c104066b07c674e630ddf11282ef3c5b  app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java
+
+# MotionFG 2.0: optional scene discontinuity evidence.
+b799aa95353ad10df060c05c641e49bd90eae18afa9023ef746e1ec85b1ad4b6  app/java/dev/lsiwo/motionfg/EngineNativeSceneGuard.java
