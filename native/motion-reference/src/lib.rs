@@ -106,9 +106,111 @@ pub fn prepare(a: &[u8], b: &[u8], w: usize, h: usize)
     Ok((f,r))
 }
 
+/// Full RGB signal matching, retaining native 8/10-bit codes. A common
+/// displacement and mean absolute channel cost prevent luma-only ambiguity.
+/// Confidence uses mean per-channel spatial variance, not channel variance
+/// within a single pixel (a uniform saturated patch has no motion evidence).
+fn match_rgb(a: &[[u16;3]], b: &[[u16;3]], w: usize, h: usize, maximum:u16) -> Vec<Motion> {
+    let (wi,hi)=(w as i32,h as i32);
+    let scale=255.0/f64::from(maximum);
+    let mut field=Vec::with_capacity(a.len());
+    for y in 0..hi {
+        for x in 0..wi {
+            let (left,right)=((-1).max(-x),1.min(wi-1-x));
+            let (top,bottom)=((-1).max(-y),1.min(hi-1-y));
+            let mut support=[(0i32,0i32,[0u16;3]);9];
+            let mut n=0usize;
+            for j in top..=bottom {
+                for i in left..=right {
+                    support[n]=(i,j,a[(y+j) as usize*w+(x+i) as usize]);
+                    n+=1;
+                }
+            }
+            let support=&support[..n];
+            let mut variance=0.;
+            for c in 0..3 {
+                let average=support.iter().map(|s|f64::from(s.2[c])).sum::<f64>()/n as f64;
+                variance+=support.iter().map(|s| {
+                    let d=f64::from(s.2[c])-average; d*d
+                }).sum::<f64>()/n as f64;
+            }
+            variance=variance*scale*scale/3.;
+            let mut best=(i32::MAX,i32::MAX,0i32,0i32);
+            let mut second=i32::MAX;
+            for dy in -RADIUS..=RADIUS {
+                for dx in -RADIUS..=RADIUS {
+                    if x+dx+left<0 || x+dx+right>=wi || y+dy+top<0 || y+dy+bottom>=hi {continue;}
+                    let mut sum=0i32;
+                    for &(i,j,v) in support {
+                        let target=b[(y+dy+j) as usize*w+(x+dx+i) as usize];
+                        for c in 0..3 {sum+=(i32::from(v[c])-i32::from(target[c])).abs();}
+                    }
+                    let key=(sum,dx*dx+dy*dy,dx,dy);
+                    if key<best {second=second.min(best.0);best=key;}
+                    else {second=second.min(sum);}
+                }
+            }
+            let cost=f64::from(best.0)*scale/(3*n) as f64;
+            let margin=if second==i32::MAX {0.} else {
+                (f64::from(second)*scale/(3*n) as f64-cost).max(0.)
+            };
+            let confidence=unit(variance/256.)*unit(margin/12.)*unit(1.-cost/48.);
+            field.push(Motion{dx:best.2,dy:best.3,confidence,reliability:0.});
+        }
+    }
+    field
+}
+
+pub fn prepare_rgb(a:&[[u16;3]],b:&[[u16;3]],w:usize,h:usize,maximum:u16)
+    -> Result<(Vec<Motion>,Vec<Motion>), &'static str> {
+    let n=dimensions(w,h)?;
+    if !matches!(maximum,255|1023) || a.len()!=n || b.len()!=n
+        || a.iter().chain(b).any(|p|p.iter().any(|&v|v>maximum)) {
+        return Err("invalid RGB frame contract");
+    }
+    let mut f=match_rgb(a,b,w,h,maximum);
+    let mut r=match_rgb(b,a,w,h,maximum);
+    reciprocal(&mut f,&r,w,h);
+    reciprocal(&mut r,&f,w,h);
+    Ok((f,r))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rgb_contract() {
+        let (w,h)=(16usize,12usize);
+        let a:Vec<[u16;3]>=(0..w*h).map(|i| {
+            let v=((i*73+i*i*19)%251) as u16;
+            [4*v,1000-4*v,4*v]
+        }).collect();
+        let b:Vec<[u16;3]>=(0..w*h).map(|i|a[i/w*w+(i%w).saturating_sub(2)]).collect();
+        let (f,r)=prepare_rgb(&a,&b,w,h,1023).unwrap();
+        assert_eq!((f[5*w+5].dx,f[5*w+5].dy),(2,0));
+        assert_eq!((r[5*w+7].dx,r[5*w+7].dy),(-2,0));
+        assert!(f[5*w+5].confidence>0.);
+        let flat=vec![[1023,0,500];w*h];
+        let (f,r)=prepare_rgb(&flat,&flat,w,h,1023).unwrap();
+        assert_eq!(f,r);
+        assert!(f.iter().all(|m|m.dx==0 && m.dy==0 && m.confidence==0.));
+        assert!(prepare_rgb(&a,&b,w,h,255).is_err());
+        assert!(prepare_rgb(&a,&b,w,h,1024).is_err());
+    }
+    #[test]
+    fn rgb_grayscale_equivalence() {
+        let (w,h)=(9usize,7usize);
+        let a:Vec<u8>=(0..w*h).map(|i|((i*73+i*i*19)%251) as u8).collect();
+        let b:Vec<u8>=(0..w*h).map(|i|a[i/w*w+(i%w).saturating_sub(1)]).collect();
+        let rgb=|p:&[u8]|p.iter().map(|&v|[u16::from(v);3]).collect::<Vec<_>>();
+        let (f,r)=prepare(&a,&b,w,h).unwrap();
+        let (cf,cr)=prepare_rgb(&rgb(&a),&rgb(&b),w,h,255).unwrap();
+        for (lhs,rhs) in f.iter().chain(&r).zip(cf.iter().chain(&cr)) {
+            assert_eq!((lhs.dx,lhs.dy),(rhs.dx,rhs.dy));
+            assert!((lhs.confidence-rhs.confidence).abs()<2e-12);
+            assert!((lhs.reliability-rhs.reliability).abs()<2e-12);
+        }
+    }
     #[test]
     fn rejects_invalid() {
         assert!(prepare(&[],&[],0,1).is_err());

@@ -44,6 +44,20 @@ jobs:
           EXE=native/motion-reference/target/release/motionfg-motion-reference
           if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
           python tools/motionfg_rust_motion.py --binary "$EXE"
+      - name: Verify native RGB motion and compare color trajectories
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_motion.py --binary "$EXE" --out out/motionfg-rgb-motion-v1
+      - name: Upload RGB motion comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-motion-${{ matrix.os }}
+          path: out/motionfg-rgb-motion-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Train transfer-consistent coverage repair with Rust fields
         if: runner.os == 'Linux'
         run: python3 tools/motionfg_coverage_srgb.py --binary native/motion-reference/target/release/motionfg-motion-reference --out out/motionfg-coverage-srgb-v1

@@ -7,3 +7,5 @@ RGB splat and collision weights share geometry/evidence. Baseline quantized in i
 12 training seeds, 6 validation seeds, 6 held-out procedural evaluation seeds per transfer; six scene types. Three phases and baseline/context/learned modes = 108 comparisons. Report linear RGB and luma MAE/RMSE, normalized signal MAE, temporal delta, repairable-region error and PQ luma nits. No direct comparison of SDR vs PQ numeric MAE; distinct units. No real data, real device or visibility certification. Self-test in Linux/Windows source suite; full Rust-backed training in research Linux job after Rust parity. All results pending. Main and release unchanged.
 
 Run `python3 tools/motionfg_rgb_coverage.py --self-test --out out/motionfg-rgb-coverage-v1`; optional `--binary native/motion-reference/target/release/motionfg-motion-reference`.
+
+Next independent candidate: [RGB_MOTION_REFERENCE.md](RGB_MOTION_REFERENCE.md). Native full-channel RGB motion is compared with signal-luma motion using the same analytic reconstruction before changing the learned model's input distribution. No promotion.
