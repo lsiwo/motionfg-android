@@ -120,7 +120,16 @@ final class EngineGlesPboUploadAdapter implements AutoCloseable {
                 glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);
                 glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);glPixelStorei(GL_UNPACK_IMAGE_HEIGHT,0);
                 glPixelStorei(GL_UNPACK_SKIP_IMAGES,0);
-                glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,0);
+                // Android's Java GLES20/30 API exposes a Buffer overload, not
+                // an int offset overload for glTexSubImage2D. AOSP forwards a
+                // null Buffer as a null native pointer (PBO byte offset zero).
+                // Check the actual binding before using that interpretation.
+                int[] boundUnpack=new int[1];
+                glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,boundUnpack,0);
+                check("PBO 2D slot state");
+                if(pbo[k]==0||boundUnpack[0]!=pbo[k])
+                    throw new IllegalStateException("Missing expected unpack PBO");
+                glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,(java.nio.Buffer)null);
                 check("PBO 2D slot upload");fence(k);
             } finally {
                 if(!context.isContextLost()) {

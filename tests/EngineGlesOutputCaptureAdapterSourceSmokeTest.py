@@ -106,3 +106,25 @@ if "EngineGlesOutputCaptureAdapterSourceSmokeTest.py" not in verify_ps1:
     raise SystemExit("Windows verify.ps1 does not register the output capture adapter source test")
 
 print("GLES output capture adapter source checks passed: bounded PBO ring, zero-timeout fences, no hot-path readback wait, context-loss cleanup and production isolation.")
+
+# Java GLES20/30 glTexSubImage2D accepts Buffer, not a numeric offset.
+# Offset zero must be represented by null with a verified nonzero unpack PBO.
+upload_path = TEST_APP / "EngineGlesPboUploadAdapter.java"
+upload = upload_path.read_text(encoding="utf-8")
+submit = upload[upload.index("Lease submit("):upload.index("int textureIfReady(")]
+tokens = (
+    "glBindBuffer(GL_PIXEL_UNPACK_BUFFER,pbo[k]);",
+    "glBufferSubData(GL_PIXEL_UNPACK_BUFFER,0,w*h*4,staging);",
+    "glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,boundUnpack,0);",
+    'if(pbo[k]==0||boundUnpack[0]!=pbo[k])',
+    "glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,(java.nio.Buffer)null);",
+    'check("PBO 2D slot upload");fence(k);',
+)
+positions = [submit.find(token) for token in tokens]
+if any(p < 0 for p in positions) or positions != sorted(positions):
+    raise SystemExit("2D PBO upload must validate binding before null Buffer offset and fence after upload")
+if "glTexSubImage3D(" in submit or "glFinish(" in submit:
+    raise SystemExit("2D PBO path must remain independent of arrays and blocking GL completion")
+if (APP / upload_path.name).exists():
+    raise SystemExit("Research upload adapter must remain isolated from the production renderer")
+print("GLES 2D upload Java API and PBO binding guards passed.")
