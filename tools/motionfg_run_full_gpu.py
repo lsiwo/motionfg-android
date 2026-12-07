@@ -58,7 +58,7 @@ def run(bundle, out, adb, serial, profile, runner=subprocess.run, probe="full"):
     try:
         verify_installed()
         report['installed_before_verified'] = True
-        result = call('shell', 'am', 'instrument', '-w', '-e', 'preparedGpu' if probe == 'prepared' else 'fullGpu', 'true',
+        result = call('shell', 'am', 'instrument', '-w', '-r', '-e', 'preparedGpu' if probe == 'prepared' else 'fullGpu', 'true',
                       '-e', 'nativeQuality', 'true' if profile == 'native' else 'false', RUNNER, timeout=240)
         output = result.stdout + '\n' + result.stderr
         (out / 'instrumentation.txt').write_text(output, encoding='utf-8')
@@ -130,7 +130,7 @@ def self_test(probe="full"):
                     stdout = digest+'  '+args[-1]
                 elif 'instrument' in args:
                     assert args[-1] == RUNNER and args[-2] == ('true' if profile == 'native' else 'false')
-                    assert ('preparedGpu' if probe == 'prepared' else 'fullGpu') in args
+                    assert '-r' in args and ('preparedGpu' if probe == 'prepared' else 'fullGpu') in args
                     if mode == 'timeout':
                         raise subprocess.TimeoutExpired(args, 240, output=b'partial')
                     stdout = fixture('native' if mode == 'wrong_profile' else profile)

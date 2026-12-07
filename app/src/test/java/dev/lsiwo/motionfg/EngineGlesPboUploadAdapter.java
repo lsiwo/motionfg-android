@@ -141,6 +141,35 @@ final class EngineGlesPboUploadAdapter implements AutoCloseable {
             return slots.state(lease.ticket)==EngineNativeUploadSlots.State.READY?texture[0]:0;
         } catch(RuntimeException failure){broken=true;throw failure;}
     }
+    /** Failure-only diagnostic; reads already signalled synthetic staging bytes.
+     * Never called on the normal upload or timing path. */
+    byte[] inspectReadyBuffer(Lease lease) {
+        ensureOpen();
+        if(lease==null||slots.state(lease.ticket)!=EngineNativeUploadSlots.State.READY)
+            throw new IllegalArgumentException("Expected ready upload lease");
+        int[] old=new int[1];glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,old,0);
+        check("PBO inspection state");
+        boolean mapped=false;
+        try {
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER,pbo[lease.layer]);
+            java.nio.Buffer data=glMapBufferRange(GL_PIXEL_UNPACK_BUFFER,0,w*h*4,GL_MAP_READ_BIT);
+            mapped=data!=null;
+            check("PBO inspection map");
+            if(!(data instanceof ByteBuffer))throw new IllegalStateException("Missing mapped byte buffer");
+            byte[] result=new byte[w*h*4];((ByteBuffer)data).get(result);
+            return result;
+        } finally {
+            if(!context.isContextLost()) {
+                try {
+                    if(mapped&&!glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER))
+                        throw new IllegalStateException("PBO inspection unmap failed");
+                    check("PBO inspection unmap");
+                } finally {
+                    glBindBuffer(GL_PIXEL_UNPACK_BUFFER,old[0]);check("PBO inspection restore");
+                }
+            }
+        }
+    }
     /** Discard pending upload or retire a ready layer AFTER its last consumer command.
      * Retired slots cannot be reused until their respective fence signals. */
     void release(Lease lease) {

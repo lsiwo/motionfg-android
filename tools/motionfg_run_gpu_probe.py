@@ -39,7 +39,9 @@ def passed(output, prepared=False):
             and not any(x in output for x in ('MOTIONFG_GPU_PROBE: FAIL', 'INSTRUMENTATION_FAILED', 'INSTRUMENTATION_ABORTED', 'shortMsg=')))
 
 
-def run(folder, out, adb, serial, runner=subprocess.run, prepared=False):
+def run(folder, out, adb, serial, runner=subprocess.run, prepared=False, install_only=False):
+    if prepared and install_only:
+        raise ValueError("Cannot select prepared sequence with install-only")
     hashes = verify(folder)
     prefix = [adb] + (['-s', serial] if serial else [])
     def call(*args, timeout=30):
@@ -63,7 +65,7 @@ def run(folder, out, adb, serial, runner=subprocess.run, prepared=False):
     if any('package:' + name in installed for name in PACKAGES):
         raise RuntimeError('GPU probe already present; no overwrite or uninstall performed.')
     out.mkdir(parents=True, exist_ok=False)
-    report = dict(schema=2, api=api, apk_sha256=hashes, packages=list(PACKAGES), status='INCOMPLETE', scope='offscreen-diagnostic-only', prepared_sequence=prepared, release_qualified=False)
+    report = dict(schema=2, api=api, apk_sha256=hashes, packages=list(PACKAGES), status='INCOMPLETE', scope='offscreen-diagnostic-only', prepared_sequence=prepared, install_only=install_only, release_qualified=False)
     def save():
         (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     save()
@@ -74,8 +76,12 @@ def run(folder, out, adb, serial, runner=subprocess.run, prepared=False):
         installed = set(checked('shell', 'pm', 'list', 'packages', '-u').splitlines())
         if not all('package:' + name in installed for name in PACKAGES):
             raise RuntimeError('Isolated package installation not confirmed')
+        if install_only:
+            report['status'] = 'INSTALLED_PROBE_ONLY'
+            return report
         mode = ['-e', 'preparedSequence', 'true'] if prepared else []
-        result = call('shell', 'am', 'instrument', '-w', *mode, RUNNER, timeout=120)
+        result = call('shell', 'am', 'instrument', '-w', '-r', *mode, RUNNER, timeout=120)
+        report['adb_returncode'] = result.returncode
         output = result.stdout + '\n' + result.stderr
         (out / 'instrumentation.txt').write_text(output, encoding='utf-8')
         report['status'] = 'PASS_PROBE_ONLY' if result.returncode == 0 and passed(output, prepared) else 'FAIL'
@@ -121,7 +127,7 @@ def self_test():
         assert calls[0] == ['adb', 'get-serialno']
         assert all(x[:3] == ['adb', '-s', 'fixture'] for x in calls[1:])
         assert sum('install' in x and '-R' in x and '-t' in x for x in calls) == 2
-        assert not any('-r' in x or 'uninstall' in x for x in calls)
+        assert not any(('install' in x and '-r' in x) or 'uninstall' in x for x in calls)
         calls.clear()
         def prepared_mock(args, **kw):
             if 'instrument' in args:
@@ -132,8 +138,17 @@ def self_test():
         prepared_result = run(folder, folder / 'prepared', 'adb', 'fixture', prepared_mock, prepared=True)
         assert prepared_result['status'] == 'PASS_PROBE_ONLY' and prepared_result['prepared_sequence']
         assert not prepared_result['release_qualified']
+        assert any('instrument' in c and '-r' in c for c in calls)
         calls.clear()
         assert run(folder, folder / 'missing-prepared', 'adb', 'fixture', mock, prepared=True)['status'] == 'FAIL'
+        calls.clear()
+        installed = run(folder, folder / 'install-only', 'adb', 'fixture', mock, install_only=True)
+        assert installed['status'] == 'INSTALLED_PROBE_ONLY' and not installed['release_qualified']
+        assert not any('instrument' in c for c in calls)
+        assert sum('install' in c for c in calls) == 2
+        try: run(folder, folder / 'bad-mode', 'adb', 'fixture', mock, prepared=True, install_only=True)
+        except ValueError: pass
+        else: raise AssertionError('Conflicting modes accepted')
         def occupied(args, **kw):
             if args[-1] == '-u':
                 return SimpleNamespace(returncode=0, stdout='package:' + PACKAGES[0], stderr='')
@@ -162,14 +177,16 @@ if __name__ == '__main__':
     p.add_argument('--adb', default='adb')
     p.add_argument('--serial')
     p.add_argument('--install-probe', action='store_true')
-    p.add_argument('--prepared-sequence', action='store_true')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--prepared-sequence', action='store_true')
+    mode.add_argument('--install-only', action='store_true')
     p.add_argument('--self-test', action='store_true')
     a = p.parse_args()
     if a.self_test:
         self_test()
     if a.install_probe and a.out:
-        result = run(a.bundle, a.out, a.adb, a.serial, prepared=a.prepared_sequence)
+        result = run(a.bundle, a.out, a.adb, a.serial, prepared=a.prepared_sequence, install_only=a.install_only)
         print(json.dumps(result, indent=2))
-        raise SystemExit(0 if result['status'] == 'PASS_PROBE_ONLY' else 1)
+        raise SystemExit(0 if result['status'] in ('PASS_PROBE_ONLY', 'INSTALLED_PROBE_ONLY') else 1)
     elif not a.self_test:
         p.error('Explicit --install-probe and --out required')
