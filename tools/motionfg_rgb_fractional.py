@@ -18,6 +18,7 @@ import motionfg_rgb_coherent_hybrid as coherent_hybrid
 import motionfg_rgb_coherent_sequence as coherent_sequence
 import motionfg_rgb_known_motion as known_motion
 import motionfg_rgb_affine_epe as affine_epe
+import motionfg_rgb_boundary_guard as boundary
 from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,metrics,rgb_encode,rgb_decode,save
 
 def sample64(p,w,h,x8,y8):
@@ -193,11 +194,12 @@ def guard_self_test():
 
 def run(binary,out):
     guard_self_test()
+    boundary.self_test()
     quality_gate.self_test()
     coherent.self_test()
     coherent_hybrid.self_test()
     out.mkdir(parents=True,exist_ok=True)
-    rows=[];coherent_rows=[];hybrid_rows=[]
+    rows=[];coherent_rows=[];hybrid_rows=[];boundary_rows=[]
     changed=0
     # A small independent oracle checks every selected candidate.
     for tr in TRANSFERS:
@@ -240,6 +242,11 @@ def run(binary,out):
             swap=lambda p:(p[1],p[0],*p[2:5],p[6],p[5],p[8],p[7])
             reversed_guard,reversed_d=guarded_pair(swap(base),swap(refined))
             assert reversed_guard==swap(guarded) and reversed_d==d
+            border_pair,bd=boundary.select(base,refined,cost,cycle)
+            reversed_border,rbd=boundary.select(swap(base),swap(refined),cost,cycle)
+            assert reversed_border==swap(border_pair) and rbd==bd
+            assert bd['proposed']==corrected
+            previous_border=None
             shift=coherent.estimate(a,b,w,h,MAX_CODE[tr])
             previous={}
             prev_truth=None
@@ -258,6 +265,11 @@ def run(binary,out):
                     previous[mode]=output
                     if mode=="integer":baseline=output
                     save(prefix/(mode+".ppm"),output,w,h,tr)
+                border_output=cov.render(border_pair,None,t,'baseline')
+                if not bd['selected']:assert border_output==baseline
+                boundary_rows.append(dict(split=split,transfer=tr,scene=name,seed=seed,phase=t,
+                    mode='boundary',**bd,**metrics(truth,border_output,tr,prev_truth,previous_border)))
+                previous_border=border_output
                 candidate,admitted=coherent.reconstruct(a,b,w,h,MAX_CODE[tr],t,baseline,
                     lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr),shift)
                 changed_pixels=sum(x!=y for x,y in zip(candidate,baseline))
@@ -337,8 +349,20 @@ def run(binary,out):
             sort_keys=True),flush=True)
     print("RGB_COHERENT_HYBRID_GATE",hybrid_gate["decision"],
           "regressions="+str(len(hybrid_gate["regressions"])),flush=True)
+    assert len(boundary_rows)==96
+    boundary_gate=quality_gate.assess([r for r in rows if r["mode"]=="integer"]
+                                      +[dict(r,mode="guarded") for r in boundary_rows])
+    (out/"boundary-guard-report.json").write_text(json.dumps(
+        dict(schema=1,results=boundary_rows,**boundary_gate),indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    for group in boundary_gate["groups"]:
+        selected=[r for r in boundary_rows if r["split"]==group["split"] and r["transfer"]==group["transfer"]]
+        print("RGB_BOUNDARY_GUARD_GROUP",json.dumps({**group,**{
+            k:sum(r[k] for r in selected)//len(cov.PHASES)
+            for k in ("proposed","border_rejected","cost_rejected","selected")}},sort_keys=True),flush=True)
+    print("RGB_BOUNDARY_GUARD_GATE",boundary_gate["decision"],
+        "regressions="+str(len(boundary_gate["regressions"])),flush=True)
     known_motion.run(binary,out,prepare,guarded_pair,cost)
-    affine_epe.run(binary,out,integer.prepare,prepare,guarded_pair,verify_pair,verify_guarded,cost)
+    affine_epe.run(binary,out,integer.prepare,prepare,guarded_pair,verify_pair,verify_guarded,cost,cycle)
     coherent_sequence.run(binary,out)
 
 if __name__=="__main__":
