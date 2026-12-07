@@ -7,6 +7,7 @@ import motionfg_rgb_coherent as coherent
 import motionfg_rgb_causal_taper as taper
 import motionfg_rgb_cut_evidence as cut
 import motionfg_rgb_regional as regional
+import motionfg_rgb_visibility as visibility
 import motionfg_rgb_coverage as coverage
 import motionfg_rgb_motion as integer
 from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode, metrics
@@ -14,8 +15,8 @@ from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode
 MAX_GAP_NS=100_000_000
 MAX_SPEED_DELTA=.25
 REFERENCE_NS=16_000_000
-SCENES=("steady","accelerating","reversing","irregular","reset","duplicate","parallax","visual_cut","hard_cut","flash")
-MODES=("integer","coherent","causal","causal_taper","scene_safe","regional_safe")
+SCENES=("steady","accelerating","reversing","irregular","reset","duplicate","parallax","visual_cut","hard_cut","flash","disocclusion")
+MODES=("integer","coherent","causal","causal_taper","scene_safe","regional_safe","visibility_safe")
 PHASES=(.25,.5,.75)
 
 
@@ -68,6 +69,7 @@ def scene(name,index,phase,w,h,tr):
         "visual_cut":(.5,.5,.5,.5),
         "hard_cut":(.5,.5,.5,.5),
         "flash":(.5,.5,.5,.5),
+        "disocclusion":(.5,.5,.5,.5),
     }[name]
     pos=sum(steps[:index])+phase*steps[index]
     # Reset is a declared capture generation change at the second pair.
@@ -96,6 +98,18 @@ def scene(name,index,phase,w,h,tr):
                      (p[0]*.015,p[1]*.015,p[2]) for p in background)
     if name=="flash":
         return tuple(tuple(v*(1. if 2.<=time<3. else .002) for v in p) for p in background)
+    if name=="disocclusion":
+        # A translating opaque object covers and uncovers a textured world.
+        # Its analytic mask is never passed to inference.
+        result=[]
+        for i,p in enumerate(background):
+            y,x=divmod(i,w)
+            left=4+2.25*time
+            alpha=max(0.,min(1.,x-left+.5,left+7-x+.5,y-5.5,18.5-y))
+            world=tuple(.65*v+.35*scale*(.5+.25*math.sin(1.2*(x-pos)+.8*y+c))
+                        for c,v in enumerate(p))
+            result.append(tuple((1-alpha)*v+alpha*scale*c for v,c in zip(world,(.08,.82,.22))))
+        return tuple(result)
     return background
 
 
@@ -104,6 +118,7 @@ def run(binary,out):
     taper.self_test()
     cut.self_test()
     regional.self_test()
+    visibility.self_test()
     # Analytic reference continuity at the shared real capture, including cuts.
     for tr in TRANSFERS:
         for name in SCENES:
@@ -147,13 +162,30 @@ def run(binary,out):
                     regional_safe=cut.select(a,regional_output,evidence)
                     if held:assert regional_safe==a
                     elif history_reset:assert regional_safe==base
+                    if held or history_reset:
+                        visible,vmask=base,()
+                    else:
+                        visible,vmask=visibility.reconstruct(pair,t,base,MAX_CODE[tr],
+                            lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr))
+                    vchanged=tuple(j for j,(p,q) in enumerate(zip(base,visible)) if p!=q)
+                    assert set(vchanged)<=set(vmask) and len(vmask)==len(set(vmask))
+                    assert all(0<=c<=MAX_CODE[tr] for p in visible for c in p)
+                    # Score the identical set of changed positions for both methods.
+                    # Truth is used only here, after inference.
+                    vbase_error=sum(abs(truth[j][c]-rgb_decode(base[j],tr)[c])
+                                    for j in vchanged for c in range(3))
+                    vout_error=sum(abs(truth[j][c]-rgb_decode(visible[j],tr)[c])
+                                   for j in vchanged for c in range(3))
+                    visibility_safe=cut.select(a,visible,evidence)
+                    if held:assert visibility_safe==a
+                    elif history_reset:assert visibility_safe==base
                     if held:assert scene_safe==a
                     elif history_reset:assert scene_safe==base
                     if reason!="READY":assert guarded==tapered==base
                     assert all(p==q or p!=r for p,r,q in zip(base,candidate,tapered))
                     for mode,output in (("integer",base),("coherent",candidate),
                                         ("causal",guarded),("causal_taper",tapered),("scene_safe",scene_safe),
-                                        ("regional_safe",regional_safe)):
+                                        ("regional_safe",regional_safe),("visibility_safe",visibility_safe)):
                         previous_output=prev_outputs.get(mode)
                         original=metrics(truth,output,tr,prev_truth,previous_output)
                         # Actual display order has a real capture between each batch.
@@ -166,11 +198,14 @@ def run(binary,out):
                         boundary=([edge] if start else [])+([final] if end else [])
                         rows.append(dict(transfer=tr,scene=name,pair=i,phase=t,mode=mode,
                             reason=reason,shift=shift,cut_kind=kind,cut_evidence=evidence,
-                            real_hold=mode in ("scene_safe","regional_safe") and held,
-                            history_reset=mode in ("scene_safe","regional_safe") and history_reset,
+                            real_hold=mode in ("scene_safe","regional_safe","visibility_safe") and held,
+                            history_reset=mode in ("scene_safe","regional_safe","visibility_safe") and history_reset,
+                            visibility_changed=len(vchanged) if mode=="visibility_safe" else 0,
+                            visibility_base_error=vbase_error if mode=="visibility_safe" else 0.,
+                            visibility_output_error=vout_error if mode=="visibility_safe" else 0.,
                             regional_proposals=len(proposals) if mode=="regional_safe" else 0,
                             regional_counts=rd if mode=="regional_safe" else {},
-                            admitted=rd["admitted"] if mode=="regional_safe" else n if mode=="coherent" or
+                            admitted=len(vmask) if mode=="visibility_safe" else rd["admitted"] if mode=="regional_safe" else n if mode=="coherent" or
                             (mode in ("causal","causal_taper") and reason=="READY") or
                             (mode=="scene_safe" and reason=="READY" and not held and not history_reset) else 0,
                             changed=sum(x!=y for x,y in zip(base,output)),
@@ -179,7 +214,7 @@ def run(binary,out):
                     prev_truth=truth
                 previous,prior_shift,pm=pair,shift,cm
                 previous_kind=kind
-    assert len(rows)==1440
+    assert len(rows)==1848
     groups=[]
     for tr in TRANSFERS:
         for name in SCENES:
@@ -206,8 +241,14 @@ def run(binary,out):
                     group["proposal_pairs_sum"]=sum(r["regional_proposals"] for r in part)//len(PHASES)
                     group["regional_counts"]={k:sum(r["regional_counts"][k] for r in part)
                                               for k in ("unsupported","conflict","residual","admitted","changed")}
+                if mode=="visibility_safe":
+                    count=sum(r["visibility_changed"] for r in part)
+                    group["visibility_changed"]=count
+                    group["visibility_admitted"]=sum(r["admitted"] for r in part)
+                    group["changed_region_base_mae"]=sum(r["visibility_base_error"] for r in part)/(3*count) if count else None
+                    group["changed_region_output_mae"]=sum(r["visibility_output_error"] for r in part)/(3*count) if count else None
                 groups.append(group)
                 print("RGB_COHERENT_SEQUENCE_GROUP",json.dumps(group,sort_keys=True),flush=True)
     (out/"coherent-sequence-report.json").write_text(json.dumps(
         {"schema":1,"results":rows,"groups":groups},indent=2,allow_nan=False)+"\n",encoding="utf-8")
-    print("RGB_COHERENT_SEQUENCE frames=240 outputs=1440",flush=True)
+    print("RGB_COHERENT_SEQUENCE frames=264 outputs=1848",flush=True)
