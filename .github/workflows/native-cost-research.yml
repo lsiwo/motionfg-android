@@ -1,0 +1,62 @@
+name: MotionFG Native Cost Research
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-cost-research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native-cost-research:
+    if: github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Verify independent synthetic-field parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/native-cost/classes
+          javac --release 11 -d out/native-cost/classes \
+            app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java \
+            app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java \
+            tests/research/EngineRgbLutCandidate.java tests/research/EnginePreparedParityTest.java
+          java -cp out/native-cost/classes dev.lsiwo.motionfg.EnginePreparedParityTest | tee out/native-cost/parity.txt
+          grep -Fx 'PREPARED_PARITY: 768 exact synthetic-field comparisons passed (no JNI)' out/native-cost/parity.txt
+      - name: Build actual Rust JNI and measure reconstruction cost
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUSTFLAGS="-C relocation-model=pic" cargo build --manifest-path native/motion-ffi/Cargo.toml --release --locked --offline
+          mkdir -p out/native-cost/lib
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -shared -Wl,--no-undefined \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            native/motion-ffi/motion_jni.c native/motion-ffi/target/release/libmotionfg_motion_ffi.a \
+            -ldl -lpthread -lm -lrt -lutil -o out/native-cost/lib/libmotionfg_motion_jni.so
+          javac --release 11 -cp out/native-cost/classes -d out/native-cost/classes \
+            app/java/dev/lsiwo/motionfg/EngineInferenceGate.java \
+            app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java \
+            app/java/dev/lsiwo/motionfg/EngineNativeSceneGuard.java \
+            app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java \
+            tests/research/EngineNativeCostProbe.java
+          java -Xcheck:jni -Djava.library.path=out/native-cost/lib -cp out/native-cost/classes dev.lsiwo.motionfg.EngineNativeCostProbe | tee out/native-cost/native-cost.txt
+          grep -Fx 'MOTIONFG_NATIVE_COST: groups=12 repeats=3 exact_candidate_phases=288' out/native-cost/native-cost.txt
+      - name: Upload research results
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-native-cost-comparison-v1
+          path: |
+            out/native-cost/parity.txt
+            out/native-cost/native-cost.txt
+          if-no-files-found: error
+          retention-days: 14
