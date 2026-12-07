@@ -137,4 +137,4 @@ e992d1a02831b11dd3903c7946d701b6047ac4eab0f235a6bf09f9185f7bbfd9  app/java/dev/l
 b63ae52bede9aa63e768b7a7ce72d864c104066b07c674e630ddf11282ef3c5b  app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java
 
 # MotionFG 2.0: optional scene discontinuity evidence.
-b799aa95353ad10df060c05c641e49bd90eae18afa9023ef746e1ec85b1ad4b6  app/java/dev/lsiwo/motionfg/EngineNativeSceneGuard.java
+bd1c1e2f1efe907f3130320654c75ad7f7ba7feef1078b01c509a74939ae8495  app/java/dev/lsiwo/motionfg/EngineNativeSceneGuard.java

@@ -48,4 +48,58 @@ final class EngineNativeSceneGuard {
                 change>=limits.changedFraction&&distance>=limits.histogramDistance?Kind.CUT_CANDIDATE:Kind.CONTINUE;
         return new Evidence(kind,change,distance,up,down);
     }
+
+    enum SequenceKind { CONTINUE, DISCONTINUITY, FLASH_CANDIDATE, FREEZE_CANDIDATE, GAP }
+    static final class SequenceLimits {
+        final long maxGapNs, maxFlashSpanNs, minFreezeSpanNs;
+        final double returnDelta, returnFraction;
+        SequenceLimits(long maxGapNs,long maxFlashSpanNs,long minFreezeSpanNs,
+                double returnDelta,double returnFraction) {
+            if(maxGapNs<=0||maxFlashSpanNs<=0||minFreezeSpanNs<=0
+                    ||!Double.isFinite(returnDelta)||returnDelta<0||returnDelta>1
+                    ||!Double.isFinite(returnFraction)||returnFraction<=0||returnFraction>1)
+                throw new IllegalArgumentException("Invalid sequence limits");
+            this.maxGapNs=maxGapNs;this.maxFlashSpanNs=maxFlashSpanNs;this.minFreezeSpanNs=minFreezeSpanNs;
+            this.returnDelta=returnDelta;this.returnFraction=returnFraction;
+        }
+    }
+    static final class SequenceEvidence {
+        final SequenceKind kind;
+        final Evidence first, second;
+        final long spanNs;
+        final double returnFraction;
+        private SequenceEvidence(SequenceKind kind,Evidence first,Evidence second,long span,double fraction) {
+            this.kind=kind;this.first=first;this.second=second;this.spanNs=span;this.returnFraction=fraction;
+        }
+    }
+    /** Three already available, same-transfer frames only. Never wait for a future frame.
+     * Caller must reset history on capture generation, resize or transfer changes. */
+    static SequenceEvidence evaluateSequence(short[] a,short[] b,short[] c,int w,int h,int maximum,
+            long ta,long tb,long tc,Limits limits,SequenceLimits sequence) {
+        if(ta<0||tb<=ta||tc<=tb||sequence==null)
+            throw new IllegalArgumentException("Invalid sequence timestamps or limits");
+        Evidence first=evaluate(a,b,w,h,maximum,limits),second=evaluate(b,c,w,h,maximum,limits);
+        long span=tc-ta;
+        int n=a.length/3,returned=0;
+        for(int i=0;i<n;i++) {
+            int delta=0;
+            for(int k=0;k<3;k++)delta=Math.max(delta,Math.abs(a[3*i+k]-c[3*i+k]));
+            if((double)delta/maximum<=sequence.returnDelta)returned++;
+        }
+        double fraction=(double)returned/n;
+        SequenceKind kind;
+        if(tb-ta>sequence.maxGapNs||tc-tb>sequence.maxGapNs)kind=SequenceKind.GAP;
+        else if(first.kind==Kind.DUPLICATE&&second.kind==Kind.DUPLICATE&&span>=sequence.minFreezeSpanNs)
+            kind=SequenceKind.FREEZE_CANDIDATE;
+        else if(first.kind==Kind.EXPOSURE_STEP&&second.kind==Kind.EXPOSURE_STEP
+                &&span<=sequence.maxFlashSpanNs&&fraction>=sequence.returnFraction
+                &&((first.brighterFraction>=limits.exposureFraction&&second.darkerFraction>=limits.exposureFraction)
+                ||(first.darkerFraction>=limits.exposureFraction&&second.brighterFraction>=limits.exposureFraction)))
+            kind=SequenceKind.FLASH_CANDIDATE;
+        else if(first.kind==Kind.EXPOSURE_STEP||first.kind==Kind.CUT_CANDIDATE
+                ||second.kind==Kind.EXPOSURE_STEP||second.kind==Kind.CUT_CANDIDATE)
+            kind=SequenceKind.DISCONTINUITY;
+        else kind=SequenceKind.CONTINUE;
+        return new SequenceEvidence(kind,first,second,span,fraction);
+    }
 }
