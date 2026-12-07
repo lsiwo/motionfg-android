@@ -17,6 +17,7 @@ import motionfg_rgb_coherent as coherent
 import motionfg_rgb_coherent_hybrid as coherent_hybrid
 import motionfg_rgb_coherent_sequence as coherent_sequence
 import motionfg_rgb_known_motion as known_motion
+import motionfg_rgb_affine_epe as affine_epe
 from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,metrics,rgb_encode,rgb_decode,save
 
 def sample64(p,w,h,x8,y8):
@@ -337,6 +338,7 @@ def run(binary,out):
     print("RGB_COHERENT_HYBRID_GATE",hybrid_gate["decision"],
           "regressions="+str(len(hybrid_gate["regressions"])),flush=True)
     known_motion.run(binary,out,prepare,guarded_pair)
+    affine_epe.run(binary,out,integer.prepare,prepare,guarded_pair,verify_pair,verify_guarded)
     coherent_sequence.run(binary,out)
 
 if __name__=="__main__":
