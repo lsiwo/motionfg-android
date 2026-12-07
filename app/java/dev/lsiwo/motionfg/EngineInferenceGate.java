@@ -4,7 +4,7 @@ package dev.lsiwo.motionfg;
  * Approval and measured costs must come from the caller, not from the model.
  * All timestamps share a monotonic clock domain. */
 final class EngineInferenceGate {
-    enum Reason { READY, UNAPPROVED, UNAVAILABLE, INVALID, STALE, DEADLINE, BUDGET, BAD_OUTPUT }
+    enum Reason { READY, UNAPPROVED, UNAVAILABLE, INVALID, STALE, DEADLINE, BUDGET, BAD_OUTPUT, LOW_CONFIDENCE }
     private EngineInferenceGate() {}
 
     static Reason before(boolean approved, boolean available, long generation, long sequence,

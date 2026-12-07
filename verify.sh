@@ -38,6 +38,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/CaptureProfile.java" \
@@ -82,6 +83,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/EngineRgbReconstructionReferenceTest.java" \
   "$project/tests/EngineRgbPairedVisibilityTest.java" \
   "$project/tests/EngineNativeFrameBatchTest.java" \
+  "$project/tests/EngineNativeMotionConfidenceTest.java" \
   "$project/tests/EngineNativeMfgPolicyTest.java" \
   "$project/tests/EngineCoverageRepairReferenceTest.java" \
   "$project/tests/GenerationModePolicySmokeTest.java" \
@@ -120,6 +122,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.EngineModelCatalogTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineRgbReconstructionReferenceTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineRgbPairedVisibilityTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeFrameBatchTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeMotionConfidenceTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeMfgPolicyTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalHistoryPolicyTest
 java -cp "$tmp" dev.lsiwo.motionfg.GenerationModePolicySmokeTest

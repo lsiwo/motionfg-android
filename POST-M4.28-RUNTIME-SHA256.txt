@@ -115,7 +115,7 @@ c9b726d604dabd14732a0f23613a8db430adc027eefeb7f4e59a5a85e9d54b9d  app/java/dev/l
 46bb40c61b98a8e5eb3dc654723eb8d21218e4ee477a25131e12f87c7d39d514  app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java
 
 # MotionFG 2.0: optional inference admission and bounded CPU worker, not renderer-connected.
-c67f90fe47c4a8f32dd91d5f42772b1b32e0e9d44baf2f991f8fbb2ca8d914be  app/java/dev/lsiwo/motionfg/EngineInferenceGate.java
+8b5f4a31f564b04e3044f815a683fd30eaa989f51e190e75996a46e0076a733b  app/java/dev/lsiwo/motionfg/EngineInferenceGate.java
 0936ccb840865a78f1d56ed19251af070683ab8d7c9e696a5ed562dac785cc56  app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java
 
 # MotionFG 2.0: source-owned model catalog and separate research/deployment admission.
@@ -128,7 +128,10 @@ ac325d748c5597d442ebc47d2af110e62aaa1546e61891f73bce8a325875e82a  app/java/dev/l
 26b53224d1395946f00e0d16755554d2707db2a536b8774a0e766afe535c07a4  app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java
 
 # MotionFG 2.0: optional native multi-phase reference, not renderer-connected.
-31df36839164c25e2178de971dc7e91618fb14b2ef05f60d6292558965e892c1  app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java
+d026aacb40f409bd506fa81da43367b822c9f060a06fcf6e61d11743a5cb6903  app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java
 
 # MotionFG 2.0: optional native MFG planning reference.
 959c00976375e2fe5f808611cc1534ea1f46b999cbbdac1eec2fb308630c6381  app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java
+
+# MotionFG 2.0: optional current-pair confidence reference.
+b9d3720c65e40f10ec3a506eac52fe9f61d19fee2e95057a385578e08c441024  app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java
