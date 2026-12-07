@@ -13,7 +13,8 @@ import motionfg_rgb_coverage as cov
 import motionfg_rgb_motion as integer
 import motionfg_rgb_effects_scene as effects
 import motionfg_fractional_quality_gate as quality_gate
-from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,metrics,rgb_encode,save
+import motionfg_rgb_coherent as coherent
+from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,metrics,rgb_encode,rgb_decode,save
 
 def sample64(p,w,h,x8,y8):
     x,u=divmod(x8,8)
@@ -189,8 +190,9 @@ def guard_self_test():
 def run(binary,out):
     guard_self_test()
     quality_gate.self_test()
+    coherent.self_test()
     out.mkdir(parents=True,exist_ok=True)
-    rows=[]
+    rows=[];coherent_rows=[]
     changed=0
     # A small independent oracle checks every selected candidate.
     for tr in TRANSFERS:
@@ -233,8 +235,10 @@ def run(binary,out):
             swap=lambda p:(p[1],p[0],*p[2:5],p[6],p[5],p[8],p[7])
             reversed_guard,reversed_d=guarded_pair(swap(base),swap(refined))
             assert reversed_guard==swap(guarded) and reversed_d==d
+            shift=coherent.estimate(a,b,w,h,MAX_CODE[tr])
             previous={}
             prev_truth=None
+            previous_coherent=None
             for t in cov.PHASES:
                 truth=reference(t)
                 prefix=(out if split=="development" else out/"heldout")/tr/name/str(seed)/str(t)
@@ -246,7 +250,18 @@ def run(binary,out):
                                  "pair_fallback":d["pair_fallback"] if mode=="guarded" else False,
                                  **metrics(truth,output,tr,prev_truth,previous.get(mode))})
                     previous[mode]=output
+                    if mode=="integer":baseline=output
                     save(prefix/(mode+".ppm"),output,w,h,tr)
+                candidate,admitted=coherent.reconstruct(a,b,w,h,MAX_CODE[tr],t,baseline,
+                    lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr),shift)
+                changed_pixels=sum(x!=y for x,y in zip(candidate,baseline))
+                assert 0<=changed_pixels<=admitted<=w*h
+                if shift is None:assert candidate==baseline
+                coherent_rows.append({"split":split,"transfer":tr,"scene":name,"seed":seed,"phase":t,
+                    "mode":"coherent","shift_eighths":shift,"admitted":admitted,"changed":changed_pixels,
+                    **metrics(truth,candidate,tr,prev_truth,previous_coherent)})
+                previous_coherent=candidate
+                save(prefix/"coherent.ppm",candidate,w,h,tr)
                 save(prefix/"reference.ppm",tuple(rgb_encode(p,tr) for p in truth),w,h,tr)
                 prev_truth=truth
     summaries=[]
@@ -275,6 +290,20 @@ def run(binary,out):
         print("RGB_FRACTIONAL_QUALITY_GROUP",json.dumps(group,sort_keys=True),flush=True)
     print("RGB_FRACTIONAL_QUALITY_GATE",gate["decision"],
           "regressions="+str(len(gate["regressions"])),flush=True)
+    assert len(coherent_rows)==96
+    # Same existing admission policy, independently applied to this candidate.
+    coherent_gate=quality_gate.assess([r for r in rows if r["mode"]=="integer"]
+                                     +[dict(r,mode="guarded") for r in coherent_rows])
+    (out/"coherent-report.json").write_text(json.dumps({"schema":1,"results":coherent_rows,
+        "baseline":[r for r in rows if r["mode"]=="integer"],**coherent_gate},
+        indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    for group in coherent_gate["groups"]:
+        selected=[r for r in coherent_rows if r["split"]==group["split"] and r["transfer"]==group["transfer"]]
+        print("RGB_COHERENT_GROUP",json.dumps({**group,"admitted":sum(r["admitted"] for r in selected),
+            "changed":sum(r["changed"] for r in selected),
+            "shift_pairs":sum(r["shift_eighths"] is not None for r in selected)//len(cov.PHASES)},sort_keys=True),flush=True)
+    print("RGB_COHERENT_GATE",coherent_gate["decision"],
+          "regressions="+str(len(coherent_gate["regressions"])),flush=True)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
