@@ -210,6 +210,21 @@ jobs:
           java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeCapturePairTest
           java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeCapturePlannerTest
           java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeBatchMailboxTest --native
+      - name: Measure native reference costs and verify exact LUT candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes tests/research/EngineRgbLutCandidate.java tests/research/EngineNativeCostProbe.java
+          java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeCostProbe | tee out/jni-host/native-cost.txt
+          grep -Fx 'MOTIONFG_NATIVE_COST: groups=12 repeats=3 exact_candidate_phases=144' out/jni-host/native-cost.txt
+      - name: Upload native reference cost comparison
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-native-cost-comparison-v1
+          path: out/jni-host/native-cost.txt
+          if-no-files-found: error
+          retention-days: 14
+
   rust-motion-reference:
     if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
     strategy:

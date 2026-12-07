@@ -18,11 +18,23 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
     private static final EngineNativeMotionConfidence.Limits MOTION=new EngineNativeMotionConfidence.Limits(.000001,1.,.000001);
     private static final EngineNativeSceneGuard.Limits SCENE=new EngineNativeSceneGuard.Limits(.5,.9,.9,.5,.9);
 
+    private boolean costOnly;
     @Override public void onCreate(Bundle arguments) {
-        super.onCreate(arguments);start();
+        super.onCreate(arguments);
+        costOnly=arguments!=null&&"true".equals(arguments.getString("nativeCost"));start();
     }
     @Override public void onStart() {
         Bundle result=new Bundle();
+        if(costOnly) {
+            try {
+                require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),"Wrong target");
+                result.putString("stream","\n"+EngineNativeCostProbe.run("android")+"MOTIONFG_NATIVE_COST: PASS (offscreen CPU reference only)\n");
+            } catch(Exception|AssertionError|LinkageError failure) {
+                result.putString("stream","\nMOTIONFG_NATIVE_COST: FAIL: "+failure+"\n");
+                finish(Activity.RESULT_CANCELED,result);return;
+            }
+            finish(Activity.RESULT_OK,result);return;
+        }
         long start=System.nanoTime();
         try(GlContext context=new GlContext(GlContext.SDR,false)) {
             require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),
