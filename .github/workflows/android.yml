@@ -121,6 +121,8 @@ jobs:
           cp out/gpu-probe-manifest.txt out/gpu-probe/manifest.txt
           cp out/native-preview/MotionFG-2.0-native-reference-debug.apk out/gpu-probe/
           (cd out/gpu-probe && sha256sum *.apk > APK-SHA256.txt)
+          python3 tools/motionfg_run_gpu_probe.py --self-test
+          cp tools/motionfg_run_gpu_probe.py out/gpu-probe/
       - name: Upload optional GPU diagnostic APK pair
         uses: actions/upload-artifact@v7
         with:
