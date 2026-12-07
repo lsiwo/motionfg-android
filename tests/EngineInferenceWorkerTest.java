@@ -7,9 +7,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 final class EngineInferenceWorkerTest {
+    private static final EngineModelCatalog.Contract CONTRACT=EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1;
     private static void check(boolean b) { if (!b) throw new AssertionError(); }
     private static EngineInferenceWorker.Job job(long gen,long seq,double prior) {
-        return new EngineInferenceWorker.Job(gen,seq,100,200,100,2,10,3,5,
+        return new EngineInferenceWorker.Job(CONTRACT,gen,seq,100,200,100,2,10,3,5,
                 new double[][]{new double[12]},new double[]{prior});
     }
     private static void await(CountDownLatch latch) {
@@ -19,15 +20,15 @@ final class EngineInferenceWorkerTest {
     public static void main(String[] args) throws Exception {
         byte[] raw=new byte[EngineNeuralFusionReference.MODEL_BYTES];
         ByteBuffer.wrap(raw).putInt(0x4d464731).put((byte)1);
-        EngineNeuralFusionReference model=EngineNeuralFusionReference.load(raw,
-                MessageDigest.getInstance("SHA-256").digest(raw),EngineNeuralFusionReference.Kind.FG_FUSION);
-        EngineInferenceWorker worker=new EngineInferenceWorker(model,true);
+        EngineModelCatalog.Approval approval=EngineModelCatalog.research(new EngineModelCatalog.Pin(CONTRACT,
+                MessageDigest.getInstance("SHA-256").digest(raw),"unit fixture")).open(CONTRACT,raw);
+        EngineInferenceWorker worker=EngineInferenceWorker.forResearch(approval);
         worker.advance(1,1);
         check(worker.runNext(()->110)==EngineInferenceWorker.Run.IDLE);
         check(worker.submit(job(1,0,.2),110)==EngineInferenceGate.Reason.STALE);
         check(worker.submit(job(1,1,.2),110)==EngineInferenceGate.Reason.READY);
         double[][] x={new double[12]}; double[] priors={.7};
-        EngineInferenceWorker.Job newest=new EngineInferenceWorker.Job(1,1,100,200,100,2,10,3,5,x,priors);
+        EngineInferenceWorker.Job newest=new EngineInferenceWorker.Job(CONTRACT,1,1,100,200,100,2,10,3,5,x,priors);
         x[0][0]=Double.NaN; priors[0]=Double.NaN;
         check(worker.submit(newest,110)==EngineInferenceGate.Reason.READY);
         check(worker.runNext(()->110)==EngineInferenceWorker.Run.COMPLETED);
@@ -66,9 +67,13 @@ final class EngineInferenceWorkerTest {
         worker.close();
         check(worker.take(120)==null && worker.runNext(()->110)==EngineInferenceWorker.Run.IDLE);
         check(worker.submit(job(2,0,.4),110)==EngineInferenceGate.Reason.UNAVAILABLE);
-        EngineInferenceWorker denied=new EngineInferenceWorker(model,false); denied.advance(1,1);
-        check(denied.submit(job(1,1,.5),110)==EngineInferenceGate.Reason.UNAPPROVED);
-        try { new EngineInferenceWorker.Job(1,1,100,200,100,2,10,3,5,new double[4097][],new double[4097]);
+        try { EngineInferenceWorker.forProduction(approval); throw new AssertionError("Research promoted"); }
+        catch (IllegalArgumentException expected) { }
+        EngineInferenceWorker another=EngineInferenceWorker.forResearch(approval); another.advance(1,1);
+        check(another.submit(new EngineInferenceWorker.Job(EngineModelCatalog.Contract.COVERAGE_GRAY8_SRGB_V1,
+                1,1,100,200,100,2,10,3,5,new double[][]{new double[12]},new double[]{.5}),110)
+                ==EngineInferenceGate.Reason.INVALID);
+        try { new EngineInferenceWorker.Job(CONTRACT,1,1,100,200,100,2,10,3,5,new double[4097][],new double[4097]);
             throw new AssertionError("oversized batch accepted"); } catch (IllegalArgumentException expected) { }
         System.out.println("INFERENCE_WORKER: ownership, prediction, replacement, cancellation, deadline and failure checks passed");
     }

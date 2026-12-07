@@ -7,7 +7,7 @@ final class EngineInferenceWorker {
     static final int MAX_ROWS = 4096;
     enum Run { IDLE, BUSY, DROPPED, COMPLETED, FAILED }
     private final EngineNeuralFusionReference model;
-    private final boolean approved;
+    private final EngineModelCatalog.Contract contract;
     private long generation = -1, sequence = -1;
     private boolean closed;
     private Ticket pending, running, latest;
@@ -17,20 +17,29 @@ final class EngineInferenceWorker {
     }
     private Result ready;
 
-    EngineInferenceWorker(EngineNeuralFusionReference model, boolean approved) {
-        this.model = model;
-        this.approved = approved;
+    private EngineInferenceWorker(EngineModelCatalog.Approval approval) {
+        this.model=approval.model(); this.contract=approval.contract;
+    }
+    static EngineInferenceWorker forProduction(EngineModelCatalog.Approval approval) {
+        if (approval==null || !approval.deployment()) throw new IllegalArgumentException("No deployment approval");
+        return new EngineInferenceWorker(approval);
+    }
+    static EngineInferenceWorker forResearch(EngineModelCatalog.Approval approval) {
+        if (approval==null || approval.deployment()) throw new IllegalArgumentException("No research approval");
+        return new EngineInferenceWorker(approval);
     }
 
     static final class Job {
         final long generation, sequence, source, deadline, maxAge, pre, infer, post, reserve;
+        final EngineModelCatalog.Contract contract;
         private final double[][] features;
         private final double[] priors;
-        Job(long generation, long sequence, long source, long deadline, long maxAge,
+        Job(EngineModelCatalog.Contract contract, long generation, long sequence, long source, long deadline, long maxAge,
                 long pre, long infer, long post, long reserve, double[][] features, double[] priors) {
-            if (features == null || priors == null || features.length != priors.length
+            if (contract == null || features == null || priors == null || features.length != priors.length
                     || features.length == 0 || features.length > MAX_ROWS)
                 throw new IllegalArgumentException("Invalid inference batch");
+            this.contract=contract;
             this.generation=generation; this.sequence=sequence; this.source=source;
             this.deadline=deadline; this.maxAge=maxAge; this.pre=pre; this.infer=infer;
             this.post=post; this.reserve=reserve;
@@ -61,7 +70,7 @@ final class EngineInferenceWorker {
         }
     }
     private EngineInferenceGate.Reason before(Job j,long now) {
-        return EngineInferenceGate.before(approved,!closed && model!=null,j.generation,j.sequence,
+        return EngineInferenceGate.before(true,!closed && model!=null,j.generation,j.sequence,
                 generation,sequence,j.source,now,j.deadline,j.maxAge,j.pre,j.infer,j.post,j.reserve);
     }
     private EngineInferenceGate.Reason after(Job j,long started,long now) {
@@ -69,7 +78,7 @@ final class EngineInferenceWorker {
                 started,now,j.deadline,j.maxAge,j.reserve,true);
     }
     synchronized EngineInferenceGate.Reason submit(Job j,long now) {
-        if (j==null) return EngineInferenceGate.Reason.INVALID;
+        if (j==null || j.contract!=contract) return EngineInferenceGate.Reason.INVALID;
         EngineInferenceGate.Reason reason=before(j,now);
         if (reason==EngineInferenceGate.Reason.READY) {
             pending=new Ticket(j); latest=pending; ready=null;

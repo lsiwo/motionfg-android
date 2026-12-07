@@ -116,4 +116,7 @@ c9b726d604dabd14732a0f23613a8db430adc027eefeb7f4e59a5a85e9d54b9d  app/java/dev/l
 
 # MotionFG 2.0: optional inference admission and bounded CPU worker, not renderer-connected.
 c67f90fe47c4a8f32dd91d5f42772b1b32e0e9d44baf2f991f8fbb2ca8d914be  app/java/dev/lsiwo/motionfg/EngineInferenceGate.java
-c9194cf910630f0e10de309b2dd883c0b01611666b0a8ac6efe5c2e3f1eeaa94  app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java
+0936ccb840865a78f1d56ed19251af070683ab8d7c9e696a5ed562dac785cc56  app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java
+
+# MotionFG 2.0: source-owned model catalog and separate research/deployment admission.
+3170a0b2251fda2a448d839772815b44cd2cc9c4925739682425f798bef9dd4d  app/java/dev/lsiwo/motionfg/EngineModelCatalog.java
