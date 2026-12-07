@@ -127,8 +127,31 @@ mod tests {
         }
     }
     #[test]
+    fn bounded_edge_and_reciprocity() {
+        let (w,h): (usize,usize)=(64,64);
+        let a:Vec<u8>=(0..w*h).map(|i| ((i*73+i*i*19)%251) as u8).collect();
+        let b:Vec<u8>=(0..w*h).map(|i| a[i/w*w+(i%w).saturating_sub(4)]).collect();
+        let (f,r)=prepare(&a,&b,w,h).unwrap();
+        let (swapped_r,swapped_f)=prepare(&b,&a,w,h).unwrap();
+        assert_eq!(f,swapped_f);
+        assert_eq!(r,swapped_r);
+        for field in [&f,&r] {
+            for (i,m) in field.iter().enumerate() {
+                let x=(i%w) as i32;
+                let y=(i/w) as i32;
+                assert!((-RADIUS..=RADIUS).contains(&m.dx));
+                assert!((-RADIUS..=RADIUS).contains(&m.dy));
+                assert!(x+m.dx>=0 && x+m.dx<w as i32);
+                assert!(y+m.dy>=0 && y+m.dy<h as i32);
+                assert!((0.0..=1.0).contains(&m.confidence));
+                assert!((0.0..=1.0).contains(&m.reliability));
+            }
+        }
+        assert_eq!((f[32*w+32].dx,f[32*w+32].dy),(4,0));
+    }
+    #[test]
     fn translated_texture() {
-        let (w,h)=(16,12);
+        let (w,h): (usize,usize)=(16,12);
         let a:Vec<u8>=(0..w*h).map(|i| ((i*73+i*i*19)%251) as u8).collect();
         let b:Vec<u8>=(0..w*h).map(|i| a[i/w*w+(i%w).saturating_sub(1)]).collect();
         let (f,r)=prepare(&a,&b,w,h).unwrap();

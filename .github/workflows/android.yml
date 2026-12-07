@@ -29,11 +29,15 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Test and build dependency-free Rust motion reference
+      - name: Test dependency-free Rust motion reference
+        shell: bash
         run: |
+          set -euo pipefail
           rustc --version
           cargo test --manifest-path native/motion-reference/Cargo.toml --locked --offline
-          cargo build --manifest-path native/motion-reference/Cargo.toml --release --locked --offline
+      - name: Build dependency-free Rust motion reference
+        shell: bash
+        run: cargo build --manifest-path native/motion-reference/Cargo.toml --release --locked --offline
       - name: Compare Rust and Python motion and coverage pixels
         shell: bash
         run: |

@@ -39,6 +39,12 @@ def parity(binary):
         a=bytes(rng.randrange(256) for _ in range(w*h))
         b=bytes(a[i//w*w+max(0,i%w-1)] for i in range(w*h))
         pairs.extend(((a,b,w,h),(bytes([77])*(w*h),bytes([88])*(w*h),w,h)))
+    # Maximum permitted geometry, opposite motion directions and a flat
+    # one-pixel-wide border exercise the complete binary field contract.
+    w,h=64,64
+    a=bytes(rng.randrange(256) for _ in range(w*h))
+    b=bytes(a[i//w*w+min(w-1,i%w+4)] for i in range(w*h))
+    pairs.extend(((a,b,w,h),(b,a,w,h)))
     for seed in range(63221,63224):
         _,frames=fg.dataset(seed,32,24)
         pairs.append((frames[0].translate(transfer.ENCODE),frames[-1].translate(transfer.ENCODE),32,24))
@@ -70,8 +76,9 @@ def parity(binary):
                 compared_pixels+=len(lhs)
     if maximum>2e-12: raise AssertionError("Native confidence/reliability mismatch")
     # Reject malformed and oversized requests at the CLI boundary.
-    for malformed in (b"",struct.pack(">II",65,65),struct.pack(">II",1,1)+b"x",
-                      struct.pack(">II",1,1)+b"xyz"):
+    for malformed in (b"",struct.pack(">II",65,65),struct.pack(">II",0,1),
+                      struct.pack(">II",0xffffffff,0xffffffff),
+                      struct.pack(">II",1,1)+b"x",struct.pack(">II",1,1)+b"xyz"):
         run=subprocess.run([str(Path(binary).resolve())],input=malformed,
                            capture_output=True,timeout=30)
         if run.returncode==0 or run.stdout: raise AssertionError("Malformed input accepted")
