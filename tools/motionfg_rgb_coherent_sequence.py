@@ -5,6 +5,7 @@ from statistics import mean
 
 import motionfg_rgb_coherent as coherent
 import motionfg_rgb_causal_taper as taper
+import motionfg_rgb_cut_evidence as cut
 import motionfg_rgb_coverage as coverage
 import motionfg_rgb_motion as integer
 from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode, metrics
@@ -12,8 +13,8 @@ from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode
 MAX_GAP_NS=100_000_000
 MAX_SPEED_DELTA=.25
 REFERENCE_NS=16_000_000
-SCENES=("steady","accelerating","reversing","irregular","reset","duplicate","parallax","visual_cut")
-MODES=("integer","coherent","causal","causal_taper")
+SCENES=("steady","accelerating","reversing","irregular","reset","duplicate","parallax","visual_cut","hard_cut","flash")
+MODES=("integer","coherent","causal","causal_taper","scene_safe")
 PHASES=(.25,.5,.75)
 
 
@@ -64,6 +65,8 @@ def scene(name,index,phase,w,h,tr):
         "duplicate":(.5,0.,.5,.5),
         "parallax":(.5,.5,.5,.5),
         "visual_cut":(.5,.5,.5,.5),
+        "hard_cut":(.5,.5,.5,.5),
+        "flash":(.5,.5,.5,.5),
     }[name]
     pos=sum(steps[:index])+phase*steps[index]
     # Reset is a declared capture generation change at the second pair.
@@ -87,12 +90,18 @@ def scene(name,index,phase,w,h,tr):
         return tuple(tuple(scale*(.42+.2*math.cos(.51*x+.38*y+c*1.7)
                 +.12*math.sin(.25*x-.62*y+pos+c))
                 for c in range(3)) for y in range(h) for x in range(w))
+    if name=="hard_cut":
+        return tuple((p[0],p[1]*.015,p[2]*.015) if time<1.5 else
+                     (p[0]*.015,p[1]*.015,p[2]) for p in background)
+    if name=="flash":
+        return tuple(tuple(v*(1. if 2.<=time<3. else .002) for v in p) for p in background)
     return background
 
 
 def run(binary,out):
     self_test()
     taper.self_test()
+    cut.self_test()
     # Analytic reference continuity at the shared real capture, including cuts.
     for tr in TRANSFERS:
         for name in SCENES:
@@ -107,12 +116,17 @@ def run(binary,out):
             for i in range(4):
                 ts.append(ts[-1]+(32_000_000 if name=="irregular" and i%2 else 16_000_000))
             previous=None;pm=None;prior_shift=None;prev_truth=None;prev_outputs={}
+            previous_kind=None
             for i in range(4):
                 a,b=(tuple(rgb_encode(p,tr) for p in scene(name,i,t,w,h,tr)) for t in (0.,1.))
                 pair=integer.prepare(a,b,w,h,tr,binary)
                 shift=coherent.estimate(a,b,w,h,MAX_CODE[tr])
                 cm=(2 if name=="reset" and i>=2 else 1,i,ts[i],ts[i+1])
                 reason=admit(previous,pair,prior_shift,shift,pm,cm)
+                evidence=cut.evaluate(pair,MAX_CODE[tr])
+                kind=evidence["kind"]
+                held=kind!="CONTINUE"
+                history_reset=previous_kind in ("CUT_CANDIDATE","EXPOSURE_STEP")
                 anchor_a,anchor_b=scene(name,i,0.,w,h,tr),scene(name,i,1.,w,h,tr)
                 for t in PHASES:
                     truth=scene(name,i,t,w,h,tr)
@@ -122,10 +136,13 @@ def run(binary,out):
                     guarded=candidate if reason=="READY" else base
                     tapered=taper.blend(base,candidate,t,reason,
                            lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr))
+                    scene_safe=cut.select(a,base if history_reset else tapered,evidence)
+                    if held:assert scene_safe==a
+                    elif history_reset:assert scene_safe==base
                     if reason!="READY":assert guarded==tapered==base
                     assert all(p==q or p!=r for p,r,q in zip(base,candidate,tapered))
                     for mode,output in (("integer",base),("coherent",candidate),
-                                        ("causal",guarded),("causal_taper",tapered)):
+                                        ("causal",guarded),("causal_taper",tapered),("scene_safe",scene_safe)):
                         previous_output=prev_outputs.get(mode)
                         original=metrics(truth,output,tr,prev_truth,previous_output)
                         # Actual display order has a real capture between each batch.
@@ -137,14 +154,19 @@ def run(binary,out):
                         timeline=[edge]+([final] if end else [])
                         boundary=([edge] if start else [])+([final] if end else [])
                         rows.append(dict(transfer=tr,scene=name,pair=i,phase=t,mode=mode,
-                            reason=reason,shift=shift,admitted=n if mode=="coherent" or
-                            (mode in ("causal","causal_taper") and reason=="READY") else 0,
+                            reason=reason,shift=shift,cut_kind=kind,cut_evidence=evidence,
+                            real_hold=mode=="scene_safe" and held,
+                            history_reset=mode=="scene_safe" and history_reset,
+                            admitted=n if mode=="coherent" or
+                            (mode in ("causal","causal_taper") and reason=="READY") or
+                            (mode=="scene_safe" and reason=="READY" and not held and not history_reset) else 0,
                             changed=sum(x!=y for x,y in zip(base,output)),
                             timeline_edges=timeline,capture_boundary_edges=boundary,**original))
                         prev_outputs[mode]=output
                     prev_truth=truth
                 previous,prior_shift,pm=pair,shift,cm
-    assert len(rows)==768
+                previous_kind=kind
+    assert len(rows)==1200
     groups=[]
     for tr in TRANSFERS:
         for name in SCENES:
@@ -159,6 +181,9 @@ def run(binary,out):
                            capture_boundary_delta_mae=mean(boundary),
                            ready_frames=sum(r["reason"]=="READY" for r in part),
                            changed=sum(r["changed"] for r in part),
+                           held_phases=sum(r["real_hold"] for r in part),
+                           history_reset_phases=sum(r["history_reset"] for r in part),
+                           cut_kinds={k:sum(r["cut_kind"]==k for r in part) for k in sorted({r["cut_kind"] for r in part})},
                            linear_rgb_mae=mean(r["linear_rgb_mae"] for r in part),
                            temporal_linear_delta_mae=mean(r["temporal_linear_delta_mae"]
                                for r in part if "temporal_linear_delta_mae" in r),
@@ -168,4 +193,4 @@ def run(binary,out):
                 print("RGB_COHERENT_SEQUENCE_GROUP",json.dumps(group,sort_keys=True),flush=True)
     (out/"coherent-sequence-report.json").write_text(json.dumps(
         {"schema":1,"results":rows,"groups":groups},indent=2,allow_nan=False)+"\n",encoding="utf-8")
-    print("RGB_COHERENT_SEQUENCE frames=192 outputs=768",flush=True)
+    print("RGB_COHERENT_SEQUENCE frames=240 outputs=1200",flush=True)
