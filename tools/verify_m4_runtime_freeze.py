@@ -34,6 +34,8 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java",
     "app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java",
     "app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java",
+    "app/java/dev/lsiwo/motionfg/EngineInferenceGate.java",
+    "app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java",
     "app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java",
     "app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java",
     "app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java",

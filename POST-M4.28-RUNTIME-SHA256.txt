@@ -113,3 +113,7 @@ c9b726d604dabd14732a0f23613a8db430adc027eefeb7f4e59a5a85e9d54b9d  app/java/dev/l
 
 # MotionFG 2.0: bounded grayscale coverage repair reference (not renderer-connected).
 46bb40c61b98a8e5eb3dc654723eb8d21218e4ee477a25131e12f87c7d39d514  app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java
+
+# MotionFG 2.0: optional inference admission and bounded CPU worker, not renderer-connected.
+c67f90fe47c4a8f32dd91d5f42772b1b32e0e9d44baf2f991f8fbb2ca8d914be  app/java/dev/lsiwo/motionfg/EngineInferenceGate.java
+c9194cf910630f0e10de309b2dd883c0b01611666b0a8ac6efe5c2e3f1eeaa94  app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java

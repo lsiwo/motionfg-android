@@ -1,0 +1,75 @@
+package dev.lsiwo.motionfg;
+
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+final class EngineInferenceWorkerTest {
+    private static void check(boolean b) { if (!b) throw new AssertionError(); }
+    private static EngineInferenceWorker.Job job(long gen,long seq,double prior) {
+        return new EngineInferenceWorker.Job(gen,seq,100,200,100,2,10,3,5,
+                new double[][]{new double[12]},new double[]{prior});
+    }
+    private static void await(CountDownLatch latch) {
+        try { check(latch.await(5,TimeUnit.SECONDS)); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
+    }
+    public static void main(String[] args) throws Exception {
+        byte[] raw=new byte[EngineNeuralFusionReference.MODEL_BYTES];
+        ByteBuffer.wrap(raw).putInt(0x4d464731).put((byte)1);
+        EngineNeuralFusionReference model=EngineNeuralFusionReference.load(raw,
+                MessageDigest.getInstance("SHA-256").digest(raw),EngineNeuralFusionReference.Kind.FG_FUSION);
+        EngineInferenceWorker worker=new EngineInferenceWorker(model,true);
+        worker.advance(1,1);
+        check(worker.runNext(()->110)==EngineInferenceWorker.Run.IDLE);
+        check(worker.submit(job(1,0,.2),110)==EngineInferenceGate.Reason.STALE);
+        check(worker.submit(job(1,1,.2),110)==EngineInferenceGate.Reason.READY);
+        double[][] x={new double[12]}; double[] priors={.7};
+        EngineInferenceWorker.Job newest=new EngineInferenceWorker.Job(1,1,100,200,100,2,10,3,5,x,priors);
+        x[0][0]=Double.NaN; priors[0]=Double.NaN;
+        check(worker.submit(newest,110)==EngineInferenceGate.Reason.READY);
+        check(worker.runNext(()->110)==EngineInferenceWorker.Run.COMPLETED);
+        EngineInferenceWorker.Result result=worker.take(120);
+        check(result!=null && result.job==newest && Math.abs(result.values()[0]-.7)<1e-12);
+        double[] copy=result.values(); copy[0]=0.; check(result.values()[0]>.69);
+        check(worker.take(120)==null);
+        check(worker.canPresent(result,120));
+        check(worker.submit(newest,120)==EngineInferenceGate.Reason.READY);
+        check(!worker.canPresent(result,120));
+        check(worker.submit(job(1,1,.4),110)==EngineInferenceGate.Reason.READY);
+        check(worker.runNext(()->181)==EngineInferenceWorker.Run.DROPPED);
+        check(worker.take(181)==null);
+        check(worker.submit(job(1,1,Double.NaN),110)==EngineInferenceGate.Reason.READY);
+        check(worker.runNext(()->110)==EngineInferenceWorker.Run.FAILED);
+        check(worker.take(120)==null);
+        check(worker.submit(job(1,1,.4),110)==EngineInferenceGate.Reason.READY);
+        check(worker.runNext(()->110)==EngineInferenceWorker.Run.COMPLETED);
+        check(worker.take(196)==null);
+        check(worker.submit(job(1,1,.4),110)==EngineInferenceGate.Reason.READY);
+        CountDownLatch entered=new CountDownLatch(1), release=new CountDownLatch(1);
+        AtomicReference<EngineInferenceWorker.Run> status=new AtomicReference<>();
+        Thread t=new Thread(()->status.set(worker.runNext(()->{entered.countDown();await(release);return 110;})));
+        t.start();
+        try {
+            await(entered);
+            check(worker.runNext(()->110)==EngineInferenceWorker.Run.BUSY);
+            worker.advance(2,0);
+            check(worker.submit(job(2,0,.6),110)==EngineInferenceGate.Reason.READY);
+        } finally { release.countDown(); t.join(6000); }
+        check(!t.isAlive() && status.get()==EngineInferenceWorker.Run.DROPPED);
+        check(worker.take(120)==null);
+        check(worker.runNext(()->110)==EngineInferenceWorker.Run.COMPLETED);
+        check(Math.abs(worker.take(120).values()[0]-.6)<1e-12);
+        check(worker.submit(job(2,0,.4),110)==EngineInferenceGate.Reason.READY);
+        worker.close();
+        check(worker.take(120)==null && worker.runNext(()->110)==EngineInferenceWorker.Run.IDLE);
+        check(worker.submit(job(2,0,.4),110)==EngineInferenceGate.Reason.UNAVAILABLE);
+        EngineInferenceWorker denied=new EngineInferenceWorker(model,false); denied.advance(1,1);
+        check(denied.submit(job(1,1,.5),110)==EngineInferenceGate.Reason.UNAPPROVED);
+        try { new EngineInferenceWorker.Job(1,1,100,200,100,2,10,3,5,new double[4097][],new double[4097]);
+            throw new AssertionError("oversized batch accepted"); } catch (IllegalArgumentException expected) { }
+        System.out.println("INFERENCE_WORKER: ownership, prediction, replacement, cancellation, deadline and failure checks passed");
+    }
+}
