@@ -68,6 +68,20 @@ jobs:
           EXE=native/motion-reference/target/release/motionfg-motion-reference
           if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
           python tools/motionfg_rgb_hybrid.py --binary "$EXE" --out out/motionfg-rgb-hybrid-v1
+      - name: Compare local reciprocal RGB motion and foreground errors
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_local.py --binary "$EXE" --out out/motionfg-rgb-local-v1
+      - name: Upload local RGB motion comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-local-${{ matrix.os }}
+          path: out/motionfg-rgb-local-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload hybrid RGB comparisons
         if: always()
         uses: actions/upload-artifact@v7

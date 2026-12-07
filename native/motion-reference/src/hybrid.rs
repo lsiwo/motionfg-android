@@ -33,7 +33,7 @@ fn supported(total:usize,agree:usize,regions:u8,n:usize)->bool {
 }
 
 // All callers supply validated fields produced by the bounded solver.
-fn admit(f:&[Motion],r:&[Motion],w:usize,h:usize)->Option<(i32,i32)> {
+pub(super) fn admit(f:&[Motion],r:&[Motion],w:usize,h:usize)->Option<(i32,i32)> {
     if w<8 || h<8 {return None;}
     let mut histogram=[0usize;SIDE*SIDE];
     for (field,sign) in [(f,1),(r,-1)] {
