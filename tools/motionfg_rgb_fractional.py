@@ -11,6 +11,8 @@ from statistics import mean
 
 import motionfg_rgb_coverage as cov
 import motionfg_rgb_motion as integer
+import motionfg_rgb_effects_scene as effects
+import motionfg_fractional_quality_gate as quality_gate
 from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,metrics,rgb_encode,save
 
 def sample64(p,w,h,x8,y8):
@@ -186,6 +188,7 @@ def guard_self_test():
 
 def run(binary,out):
     guard_self_test()
+    quality_gate.self_test()
     out.mkdir(parents=True,exist_ok=True)
     rows=[]
     changed=0
@@ -210,10 +213,17 @@ def run(binary,out):
         assert p.returncode!=0 and not p.stdout
     for tr in TRANSFERS:
         w,h=40,28
-        for seed in range(cov.SEED+4000,cov.SEED+4006):
-            name=cov.SCENES[seed%len(cov.SCENES)]
-            a=tuple(rgb_encode(p,tr) for p in cov.scene(name,w,h,seed,0.,tr))
-            b=tuple(rgb_encode(p,tr) for p in cov.scene(name,w,h,seed,1.,tr))
+        cases=[("development",cov.SCENES[seed%len(cov.SCENES)],seed)
+               for seed in range(cov.SEED+4000,cov.SEED+4006)]
+        cases += [("heldout",cov.SCENES[seed%len(cov.SCENES)],seed)
+                  for seed in range(cov.SEED+12000,cov.SEED+12006)]
+        cases += [("heldout",name,seed) for name in effects.SCENES for seed in (12031,12032)]
+        for split,name,seed in cases:
+            def reference(t):
+                if name in effects.SCENES:return effects.scene(name,w,h,seed,t,tr)[0]
+                return cov.scene(name,w,h,seed,t,tr)
+            a=tuple(rgb_encode(p,tr) for p in reference(0.))
+            b=tuple(rgb_encode(p,tr) for p in reference(1.))
             base=integer.prepare(a,b,w,h,tr,binary)
             refined=prepare(a,b,w,h,tr,binary)
             corrected=verify_pair(a,b,w,h,tr,base,refined)
@@ -226,11 +236,11 @@ def run(binary,out):
             previous={}
             prev_truth=None
             for t in cov.PHASES:
-                truth=cov.scene(name,w,h,seed,t,tr)
-                prefix=out/tr/name/str(seed)/str(t)
+                truth=reference(t)
+                prefix=(out if split=="development" else out/"heldout")/tr/name/str(seed)/str(t)
                 for mode,pair in (("integer",base),("fractional",refined),("guarded",guarded)):
                     output=cov.render(pair,None,t,"baseline")
-                    rows.append({"transfer":tr,"scene":name,"seed":seed,"phase":t,"mode":mode,
+                    rows.append({"split":split,"transfer":tr,"scene":name,"seed":seed,"phase":t,"mode":mode,
                                  "refined_vectors":0 if mode=="integer" else corrected if mode=="fractional" else d["selected"],
                                  "proposed_vectors":d["proposed"] if mode=="guarded" else 0,
                                  "pair_fallback":d["pair_fallback"] if mode=="guarded" else False,
@@ -242,7 +252,7 @@ def run(binary,out):
     summaries=[]
     for tr in TRANSFERS:
         for mode in ("integer","fractional","guarded"):
-            part=[r for r in rows if r["transfer"]==tr and r["mode"]==mode]
+            part=[r for r in rows if r["split"]=="development" and r["transfer"]==tr and r["mode"]==mode]
             summary={"transfer":tr,"mode":mode,"count":len(part),
                      "refined_vectors":sum(r["refined_vectors"] for r in part)//len(cov.PHASES),
                      "proposed_vectors":sum(r["proposed_vectors"] for r in part)//len(cov.PHASES),
@@ -252,9 +262,19 @@ def run(binary,out):
                 if values: summary[k]=mean(values)
             summaries.append(summary)
             print("RGB_FRACTIONAL",json.dumps(summary,sort_keys=True),flush=True)
-    assert len(rows)==108
-    (out/"report.json").write_text(json.dumps({"schema":1,"results":rows,"summaries":summaries},
+    development=[r for r in rows if r["split"]=="development"]
+    heldout=[r for r in rows if r["split"]=="heldout"]
+    assert len(development)==108 and len(heldout)==180
+    # Keep the existing development report and its summary contract.
+    (out/"report.json").write_text(json.dumps({"schema":1,"results":development,"summaries":summaries},
                                              indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    gate=quality_gate.assess(rows)
+    (out/"quality-gate.json").write_text(json.dumps({"schema":1,"heldout_results":heldout,**gate},
+                                                     indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    for group in gate["groups"]:
+        print("RGB_FRACTIONAL_QUALITY_GROUP",json.dumps(group,sort_keys=True),flush=True)
+    print("RGB_FRACTIONAL_QUALITY_GATE",gate["decision"],
+          "regressions="+str(len(gate["regressions"])),flush=True)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
