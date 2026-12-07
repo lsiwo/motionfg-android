@@ -144,3 +144,24 @@ New standalone tools/motionfg_full_gpu_report.py parses complete fullGpu output 
 OBSERVED main Android CI 47900612508 still queued with no jobs; independent cost workflow 47900603321 startup_failure. No new workflow visible for 71c44d9 at inspection. Last green Android build remains 338321e. Keep the existing 4096-pixel research bound and stable renderer unchanged. Do not equate queued CI with a passed test.
 
 Fresh Java double arrays are already zero-initialized. Move scratch clear out of the per-call splat routine and perform it only before subsequent prepared phases; new single-phase splats and the first prepared phase no longer perform a redundant explicit fill. Arithmetic and output ownership unchanged. Extended existing independent parity executable with 50 lifecycle checks: repeated batches, no cross-phase array aliasing, mutation isolation, independent fallback copies, reset/duplicate/gap behavior, invalid phase order/count/value and malformed reciprocal evidence, invalid code even on reset. Local javac --release 11 on OpenJDK 21, both 768 exact synthetic-field comparisons and all 50 lifecycle checks passed. Verified Git blob IDs of tested candidate e9b8ab2fc3fa219f9277e6448e6ffdf9da91b688 and test cdc9b592ea6565b914f63a1d3a759531fe1aa4c3; local native protocol copy 4b5c5434e59c7bdd334bd9ae2f3a58ce74af3107 and transcribed analytic reference portion 33550633af83b27d2f36ca4961f2720863a1331e. No actual JNI or Android compile here, no timing claim. Unchanged CI already invokes this fixture in native-cost workflow, which remains blocked. No runtime, release or workflow changes.
+
+## Release Focus: measured local prepared reconstruction microbenchmark
+
+OBSERVED branch ca99f29, Android CI 47900612508 queued with no jobs; last successful Android CI 47897696404. Recompiled local Java sources with javac --release 11 (OpenJDK 21.0.12.1), repeated 768 synthetic-field parity and 50 lifecycle checks successfully. Candidate and fixture exact Git blobs e9b8ab2fc3fa219f9277e6448e6ffdf9da91b688 / cdc9b592ea6565b914f63a1d3a759531fe1aa4c3; protocol 4b5c5434e59c7bdd334bd9ae2f3a58ce74af3107. Baseline local copy is transcribed analytic render portion only (33550633af83b27d2f36ca4961f2720863a1331e), not the entire repository reference file. New test benchmark exact blob 39d0510f0d47efd8177fb3c99bf1c7cf74bd8d30. Uses deterministic two-pixel translation, synthetic reciprocal field, all three phases, 24 warmups per variant, 21 timed samples per variant per group, rotated order, exact result equality outside timing. Two separate JVM launches with -Xms128m -Xmx512m, 6 groups each, 378 timing samples and 1134 timed phase comparisons per run, all exact. Median nanoseconds for the three-phase batch:
+
+| Transfer / size | Run | Baseline | LUT | Prepared |
+|---|---:|---:|---:|---:|
+| SDR 16x12 | 1 | 573911 | 423095 | 305889 |
+| SDR 32x24 | 1 | 2573081 | 1236325 | 1048183 |
+| SDR 64x64 | 1 | 3924767 | 1874022 | 1616435 |
+| PQ 16x12 | 1 | 916565 | 850005 | 739900 |
+| PQ 32x24 | 1 | 1418408 | 519770 | 480361 |
+| PQ 64x64 | 1 | 7941715 | 2854032 | 2617036 |
+| SDR 16x12 | 2 | 403706 | 255313 | 238668 |
+| SDR 32x24 | 2 | 1413661 | 795994 | 540370 |
+| SDR 64x64 | 2 | 4309686 | 2083206 | 1702575 |
+| PQ 16x12 | 2 | 962164 | 642905 | 615363 |
+| PQ 32x24 | 2 | 1496315 | 519099 | 476465 |
+| PQ 64x64 | 2 | 8056647 | 2926180 | 2810677 |
+
+64x64 prepared speedup vs baseline 2.43–2.53x SDR, 2.87–3.03x PQ. Timing includes reconstruction validation/allocation, excludes native motion solving, GPU, capture and presentation. Small synthetic workload on one shared host, no statistical confidence intervals; results cannot predict phone performance or whole-engine FPS. Reproduce from checkout: javac --release 11 -d out/prepared-host app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java tests/research/EngineRgbLutCandidate.java tests/research/EnginePreparedHostBenchmark.java ; java -Xms128m -Xmx512m -cp out/prepared-host dev.lsiwo.motionfg.EnginePreparedHostBenchmark . Full repository reference compilation and actual JNI/Android testing still pending; no CI workflow modifications or runtime promotion. No main/release changes.
