@@ -9,3 +9,7 @@ Train 9 procedural seeds, validate 6 distinct seeds, test 9 further unused seeds
 Run `python3 tools/motionfg_fg_repair.py --self-test --out out/motionfg-fg-repair-v1`.
 
 Next sequence experiment: [JOINT_MFG_REFERENCE.md](JOINT_MFG_REFERENCE.md), using the separately trained coverage repair checkpoint with shared motion trajectories across phases. No quality promotion until measured.
+
+## Transfer contract follow-up
+
+Historical training treats generator's linear_synthetic GRAY8 as sRGB. Retain the old checkpoint for comparison, retrain on separately recoded sRGB inputs and targets using identical model/seed/optimizer settings and new optional Rust dense CPU matching. Compare 180 outputs on the same recoded test split against baseline, context, legacy and retrained models; report code/linear/region/temporal errors. No automatic promotion. [Rust reference](RUST_MOTION_REFERENCE.md). The recode preserves initial linear 8-bit quantization. No RGB/HDR or real-device evidence.

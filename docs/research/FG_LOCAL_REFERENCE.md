@@ -5,3 +5,7 @@ Host-only candidate edge-local-sdr. Hold the verified sampled fractional flow an
 Host fixtures: known two-pixel shift, flat and out-of-bounds rejection, static identity. Compare 90 outputs with same fractional flow and sRGB references, baseline MAE 15.55672743 required. In addition to code, linear, temporal, edge metrics, evaluate exact phase-specific rectangular foreground masks for thin_foreground and occlusion_foreground: current foreground, its one-pixel inner/outer boundary, and union of endpoint footprints outside current target. Pixel-weighted code and decoded-linear MAE, region counts and per-phase results. Last region is a ghost-sensitive proxy, not a direct measurement of perceptual ghosting. These masks use the existing renderer's geometry only for evaluation. Same development scene family, no held-out real data. Dedicated research job, no actual Android runtime change, no optimization claim or automatic promotion. Previous cycle results pending at preparation. Main/release unchanged.
 
 Run `python3 tools/motionfg_fg_local.py --out out/motionfg-fg-local-v1`.
+
+## Observed comparison
+
+Dedicated job 146322185752 of [47725255403](https://github.com/lsiwo/motionfg-android/actions/runs/47725255403) passed. 90 outputs: MAE 15.55672743 -> 15.50757017, temporal MAE 18.72947591 -> 18.68043077, edge 18.92744979 -> 18.87153511. Thin foreground MAE 51.54167 -> 51.47917; all three occlusion foreground regional metrics unchanged. No promotion or solved ghosting claim.

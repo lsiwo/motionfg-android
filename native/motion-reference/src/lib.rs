@@ -1,0 +1,140 @@
+#![forbid(unsafe_code)]
+
+//! Bounded CPU dense motion reference. Same integer SAD and tie semantics
+//! as tools/motionfg_neural_fg.py; no renderer, JNI or GPU assumptions.
+
+pub const MAX_PIXELS: usize = 4096;
+const RADIUS: i32 = 4;
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    pub dx: i32,
+    pub dy: i32,
+    pub confidence: f64,
+    pub reliability: f64,
+}
+
+pub fn dimensions(w: usize, h: usize) -> Result<usize, &'static str> {
+    let n = w.checked_mul(h).ok_or("dimension overflow")?;
+    if w == 0 || h == 0 || n > MAX_PIXELS {
+        return Err("unsupported frame dimensions");
+    }
+    Ok(n)
+}
+
+fn unit(v: f64) -> f64 {
+    v.clamp(0.0, 1.0)
+}
+
+fn match_field(a: &[u8], b: &[u8], w: usize, h: usize) -> Vec<Motion> {
+    let (wi, hi) = (w as i32, h as i32);
+    let mut field = Vec::with_capacity(a.len());
+    for y in 0..hi {
+        for x in 0..wi {
+            let (left, right) = ((-1).max(-x), 1.min(wi - 1 - x));
+            let (top, bottom) = ((-1).max(-y), 1.min(hi - 1 - y));
+            let mut support = [(0i32, 0i32, 0u8); 9];
+            let mut n = 0usize;
+            for j in top..=bottom {
+                for i in left..=right {
+                    support[n] = (i, j, a[(y+j) as usize*w+(x+i) as usize]);
+                    n += 1;
+                }
+            }
+            let support = &support[..n];
+            let average = support.iter().map(|s| f64::from(s.2)).sum::<f64>() / n as f64;
+            let variance = support.iter().map(|s| {
+                let d = f64::from(s.2) - average;
+                d*d
+            }).sum::<f64>() / n as f64;
+            // Each valid candidate has the same support size. Integer sum
+            // comparison is exactly equivalent to mean SAD ordering.
+            let mut best = (i32::MAX, i32::MAX, 0i32, 0i32);
+            let mut second = i32::MAX;
+            for dy in -RADIUS..=RADIUS {
+                for dx in -RADIUS..=RADIUS {
+                    if x+dx+left < 0 || x+dx+right >= wi ||
+                       y+dy+top < 0 || y+dy+bottom >= hi {
+                        continue;
+                    }
+                    let mut sum = 0i32;
+                    for &(i,j,v) in support {
+                        let target = b[(y+dy+j) as usize*w+(x+dx+i) as usize];
+                        sum += (i32::from(v)-i32::from(target)).abs();
+                    }
+                    let key = (sum, dx*dx+dy*dy, dx, dy);
+                    if key < best {
+                        second = second.min(best.0);
+                        best = key;
+                    } else {
+                        second = second.min(sum);
+                    }
+                }
+            }
+            let cost = f64::from(best.0)/n as f64;
+            let margin = if second == i32::MAX {0.0} else {
+                (f64::from(second)/n as f64-cost).max(0.0)
+            };
+            let confidence = unit(variance/256.0)*unit(margin/12.0)*unit(1.0-cost/48.0);
+            field.push(Motion { dx:best.2, dy:best.3, confidence, reliability:0.0 });
+        }
+    }
+    field
+}
+
+fn reciprocal(field: &mut [Motion], other: &[Motion], w: usize, h: usize) {
+    for (i, m) in field.iter_mut().enumerate() {
+        let x = (i%w) as i32 + m.dx;
+        let y = (i/w) as i32 + m.dy;
+        if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
+            m.reliability=0.0;
+            continue;
+        }
+        let r = other[y as usize*w+x as usize];
+        let (dx,dy) = (m.dx+r.dx, m.dy+r.dy);
+        m.reliability=m.confidence*r.confidence/f64::from(1+dx*dx+dy*dy);
+    }
+}
+
+pub fn prepare(a: &[u8], b: &[u8], w: usize, h: usize)
+    -> Result<(Vec<Motion>, Vec<Motion>), &'static str> {
+    let n = dimensions(w,h)?;
+    if a.len()!=n || b.len()!=n { return Err("frame size mismatch"); }
+    let mut f = match_field(a,b,w,h);
+    let mut r = match_field(b,a,w,h);
+    reciprocal(&mut f,&r,w,h);
+    reciprocal(&mut r,&f,w,h);
+    Ok((f,r))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejects_invalid() {
+        assert!(prepare(&[],&[],0,1).is_err());
+        assert!(prepare(&[0],&[0],usize::MAX,2).is_err());
+        assert!(prepare(&[0],&[0],65,65).is_err());
+        assert!(prepare(&[0],&[],1,1).is_err());
+    }
+    #[test]
+    fn flat_and_singleton() {
+        for (w,h) in [(1,1),(1,8),(8,1),(8,8)] {
+            let a=vec![42;w*h];
+            let (f,r)=prepare(&a,&a,w,h).unwrap();
+            assert_eq!(f,r);
+            assert!(f.iter().all(|m| m.dx==0 && m.dy==0
+                && m.confidence==0.0 && m.reliability==0.0));
+        }
+    }
+    #[test]
+    fn translated_texture() {
+        let (w,h)=(16,12);
+        let a:Vec<u8>=(0..w*h).map(|i| ((i*73+i*i*19)%251) as u8).collect();
+        let b:Vec<u8>=(0..w*h).map(|i| a[i/w*w+(i%w).saturating_sub(1)]).collect();
+        let (f,r)=prepare(&a,&b,w,h).unwrap();
+        let m=f[5*w+5];
+        assert_eq!((m.dx,m.dy),(1,0));
+        assert_eq!((r[5*w+6].dx,r[5*w+6].dy),(-1,0));
+        assert!(m.reliability>0.0 && m.reliability<=1.0);
+    }
+}

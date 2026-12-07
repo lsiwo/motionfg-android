@@ -7,3 +7,5 @@ When both directions are valid and relative linear color disagreement exceeds .0
 Tests: reciprocal translation, invalid reverse and bounds, missing confidence, symmetric preference and ambiguity fallback, agreeing color and static identity. Compare 90 outputs on the same sRGB dataset with identical fractional flow and reference hashes, baseline MAE 15.55672743 required. Report per-scene, edge, linear and temporal metrics. No automatic promotion, no runtime or GPU change. Full results pending. Run `python3 tools/motionfg_fg_cycle.py --out out/motionfg-fg-cycle-v1`. Main/release unchanged.
 
 Next independent candidate: [FG_LOCAL_REFERENCE.md](FG_LOCAL_REFERENCE.md), local common-trajectory search and phase-specific foreground scoring. Directional cycle CI was pending at preparation; no result assumed.
+
+Observed: same dedicated job 146322185752 passed 90 comparisons, MAE 15.55672743 -> 15.55457538, temporal MAE 18.72947591 -> 18.72692600. Negligible improvement; no promotion.
