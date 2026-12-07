@@ -25,7 +25,7 @@ fn support(field:&[Motion],i:usize,w:usize,h:usize,m:Motion)->bool {
 
 // Compare exactly the same full 5x5 source support. At frame boundaries
 // where either candidate is invalid, reject the wide substitution.
-fn patch(a:&[[u16;3]],b:&[[u16;3]],i:usize,w:usize,h:usize,m:Motion)->Option<u32> {
+pub(super) fn patch(a:&[[u16;3]],b:&[[u16;3]],i:usize,w:usize,h:usize,m:Motion)->Option<u32> {
     let (x,y)=((i%w) as i32,(i/w) as i32);
     let (u,v)=(x+m.dx,y+m.dy);
     if x<2 || y<2 || u<2 || v<2 || x+2>=w as i32 || y+2>=h as i32 ||

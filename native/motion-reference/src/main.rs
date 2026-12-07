@@ -5,6 +5,7 @@ use motionfg_motion_reference::fractional::prepare_rgb_fractional;
 use motionfg_motion_reference::pyramid::prepare_rgb_pyramid;
 use motionfg_motion_reference::hybrid::prepare_rgb_hybrid;
 use motionfg_motion_reference::local::prepare_rgb_local;
+use motionfg_motion_reference::trajectory::prepare_rgb_trajectory;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args:Vec<String>=std::env::args().skip(1).collect();
@@ -15,6 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [mode] if mode=="--rgb-pyramid"=>3,
         [mode] if mode=="--rgb-hybrid"=>4,
         [mode] if mode=="--rgb-local"=>5,
+        [mode] if mode=="--rgb-trajectory"=>6,
         _=>return Err("unknown motion protocol".into()),
     };
     let mut input=io::stdin().lock();
@@ -57,7 +59,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             output.flush()?;
             return Ok(());
         }
-        if mode==5 {prepare_rgb_local(&a,&b,w,h,maximum)?}
+        if mode==6 {prepare_rgb_trajectory(&a,&b,w,h,maximum)?}
+        else if mode==5 {prepare_rgb_local(&a,&b,w,h,maximum)?}
         else if mode==4 {prepare_rgb_hybrid(&a,&b,w,h,maximum)?}
         else if mode==3 {prepare_rgb_pyramid(&a,&b,w,h,maximum)?}
         else {prepare_rgb(&a,&b,w,h,maximum)?}
