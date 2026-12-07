@@ -6,12 +6,16 @@ import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.util.Arrays;
 
-/** Offscreen A/B only: reuse motion and consistency across three phases.
+/** Offscreen A/B only: reuse motion and consistency across up to three retained phases.
  * Dedicated context, immutable sources, sequential consumer on the same GL thread.
  * Never delivers an output texture to the live renderer or changes its policies. */
 final class EnginePreparedGpuProbe {
     private static final long BUDGET=64L*1024*1024;
-    private static final float[] PHASES={.25f,.5f,.75f};
+    private static final class Group {
+        final String row;
+        final int phases;
+        Group(String row,int phases) {this.row=row;this.phases=phases;}
+    }
     private EnginePreparedGpuProbe() {}
     private static void require(boolean valid,String message) {
         if(!valid)throw new AssertionError(message);
@@ -23,14 +27,15 @@ final class EnginePreparedGpuProbe {
             // All GL resources, including partially allocated names on failure,
             // are reclaimed by destruction of this dedicated non-shared context.
             try(GlContext context=new GlContext(GlContext.SDR,false)) {
-                report.append(one(context,assets,size[0],size[1],nativeQuality)).append('\n');
-                phases+=3;
+                Group group=one(context,assets,size[0],size[1],nativeQuality);
+                report.append(group.row).append('\n');phases+=group.phases;
             }
         }
-        require(phases==9,"Incomplete GPU comparison");
-        return report.append("MOTIONFG_PREPARED_GPU: groups=3 hash_matched_phases=9 scope=offscreen-only\n").toString();
+        require(phases>=3&&phases<=9,"Incomplete GPU comparison");
+        return report.append("MOTIONFG_PREPARED_GPU: groups=3 retained_hash_matched_phases=").append(phases)
+                .append(" scope=offscreen-only\n").toString();
     }
-    private static String one(GlContext context,AssetManager assets,int w,int h,boolean nativeQuality) throws Exception {
+    private static Group one(GlContext context,AssetManager assets,int w,int h,boolean nativeQuality) throws Exception {
         int[] limit=new int[1],units=new int[1];
         glGetIntegerv(GL_MAX_TEXTURE_SIZE,limit,0);
         glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,units,0);check("Prepared GPU caps");
@@ -38,6 +43,12 @@ final class EnginePreparedGpuProbe {
         long sourceBytes=12L*w*h; // two source textures and validation RGBA8 copy
         EngineGpuFrameMemoryPlan plan=EngineGpuFrameMemoryPlan.create(w,h,q.pyramidLevels,q.preferredTileSize,
                 limit[0],(long)w*h,BUDGET-sourceBytes);
+        long base=plan.totalBytes+sourceBytes;
+        int count=EnginePreparedGpuCapacity.choose(w,h,base,BUDGET,3);
+        require(count>0,"No retained output fits budget");
+        long total=EnginePreparedGpuCapacity.total(w,h,base,BUDGET,count);
+        float[] phases=new float[count];
+        for(int i=0;i<count;i++)phases[i]=(float)(i+1)/(count+1);
         int[] tex=new int[3];glGenTextures(3,tex,0);
         for(int t:tex)require(t!=0,"Prepared texture allocation");
         ByteBuffer bytes=ByteBuffer.allocateDirect(w*h*4);
@@ -59,11 +70,17 @@ final class EnginePreparedGpuProbe {
         EngineGpuFlow reverse=new EngineGpuFlow(p[2],ts,fs,limit[0]);reverse.configure(plan.flowPlan);
         EngineGpuBidirectionalFlow flow=new EngineGpuBidirectionalFlow(plan,luma,pa,pb,forward,reverse,null);
         EngineGpuConsistency consistency=new EngineGpuConsistency(p[3],ts,fs,limit[0]);consistency.configure(plan.consistencyPlan);
-        EngineGpuReconstruction reconstruction=new EngineGpuReconstruction(p[4],ts,fs,limit[0]);
-        reconstruction.configure(w,h,plan.flowPlan.tileSize);
-        // Same programs and allocations for both paths; no timer query or
-        // deadline admission, so elapsed values are observed batch completion.
-        Graph graph=new Graph(flow,consistency,reconstruction,q,tex[0],tex[1]);
+        EngineGpuReconstruction[] outputs=new EngineGpuReconstruction[count];
+        for(int i=0;i<count;i++) {
+            outputs[i]=new EngineGpuReconstruction(p[4],ts,fs,limit[0]);
+            outputs[i].configure(w,h,plan.flowPlan.tileSize);
+            require(outputs[i].outputFormat()==outputs[0].outputFormat(),"Inconsistent output format");
+            require(outputs[i].outputTexture()!=0,"Missing output texture");
+            for(int j=0;j<i;j++)require(outputs[i].outputTexture()!=outputs[j].outputTexture(),"Aliased phase textures");
+        }
+        // Both variants retain every phase in its own original-format texture.
+        // No timer query or deadline admission in this comparison.
+        Graph graph=new Graph(flow,consistency,outputs,phases,q,tex[0],tex[1]);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[2]);
         glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,w,h);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
@@ -79,19 +96,20 @@ final class EnginePreparedGpuProbe {
         int[] linked=new int[1];glGetProgramiv(copy,GL_LINK_STATUS,linked,0);
         require(linked[0]!=0,"Prepared copy link");check("Prepared setup");
         ts.invalidateAll();fs.invalidateAll();ps.invalidateAll();
-        // Compare hashes of every RGBA8 code value, not just a sample of pixels.
-        byte[][] expected=new byte[3][];
-        for(int i=0;i<3;i++) {
-            graph.prepare();int output=graph.render(PHASES[i]);
-            expected[i]=digest(output,w,h,copy,fbo[0],bytes,ts,fs,ps);
+        // Compare only after ALL phase writes are complete, including the earliest
+        // output. Distinct expected phase hashes make overwrite detection meaningful.
+        byte[][] expected=new byte[count][];
+        graph.batch(false);EngineFullGpuProbe.completed(context);
+        for(int i=0;i<count;i++) {
+            expected[i]=digest(outputs[i].outputTexture(),w,h,copy,fbo[0],bytes,ts,fs,ps);
+            for(int j=0;j<i;j++)require(!Arrays.equals(expected[i],expected[j]),"Indistinguishable reference phases");
         }
-        graph.prepare();
-        for(int i=0;i<3;i++) {
-            int output=graph.render(PHASES[i]);
-            require(Arrays.equals(expected[i],digest(output,w,h,copy,fbo[0],bytes,ts,fs,ps)),
-                    "Prepared GPU output mismatch "+w+"x"+h+" phase="+PHASES[i]);
+        graph.batch(true);EngineFullGpuProbe.completed(context);
+        for(int i=0;i<count;i++) {
+            require(Arrays.equals(expected[i],digest(outputs[i].outputTexture(),w,h,copy,fbo[0],bytes,ts,fs,ps)),
+                    "Retained GPU output mismatch "+w+"x"+h+" phase="+phases[i]);
         }
-        require(graph.preparations==4&&graph.reconstructions==6,"Unexpected parity stage count");
+        require(graph.preparations==count+1&&graph.reconstructions==2*count,"Unexpected parity stage count");
         // Warm both paths without synchronous readback. Timed runs include only
         // submission and observed completion fence, not parity hashing/readback.
         for(int k=0;k<2;k++)for(int variant=0;variant<2;variant++) {
@@ -103,13 +121,17 @@ final class EnginePreparedGpuProbe {
             int prepBefore=graph.preparations,renderBefore=graph.reconstructions;
             long start=System.nanoTime();graph.batch(variant==1);
             times[variant][r]=EngineFullGpuProbe.completed(context)-start;
-            require(graph.preparations-prepBefore==(variant==1?1:3)
-                    &&graph.reconstructions-renderBefore==3,"Unexpected timed stage count");
+            require(graph.preparations-prepBefore==(variant==1?1:count)
+                    &&graph.reconstructions-renderBefore==count,"Unexpected timed stage count");
         }
-        return "MOTIONFG_PREPARED_GPU: size="+w+"x"+h+" profile="+(nativeQuality?"native":"performance")
-                +" texture_bytes="+(plan.totalBytes+sourceBytes)+" output_format="+reconstruction.outputFormat()
-                +" hash_matched_phases=3 baseline_ns="+Arrays.toString(times[0])
-                +" prepared_ns="+Arrays.toString(times[1]);
+        // Check the final timed prepared batch too, outside its timed interval.
+        for(int i=0;i<count;i++)
+            require(Arrays.equals(expected[i],digest(outputs[i].outputTexture(),w,h,copy,fbo[0],bytes,ts,fs,ps)),
+                    "Retained timed output mismatch");
+        return new Group("MOTIONFG_PREPARED_GPU: size="+w+"x"+h+" profile="+(nativeQuality?"native":"performance")
+                +" texture_bytes="+total+" output_format="+outputs[0].outputFormat()
+                +" multiplier="+(count+1)+" retained_hash_matched_phases="+count+" baseline_ns="+Arrays.toString(times[0])
+                +" prepared_ns="+Arrays.toString(times[1]),count);
     }
     private static byte[] digest(int output,int w,int h,int copy,int fbo,ByteBuffer bytes,
             GlTextureState ts,GlFramebufferState fs,GlProgramState ps) throws Exception {
@@ -133,13 +155,14 @@ final class EnginePreparedGpuProbe {
     private static final class Graph {
         final EngineGpuBidirectionalFlow flow;
         final EngineGpuConsistency consistency;
-        final EngineGpuReconstruction reconstruction;
+        final EngineGpuReconstruction[] outputs;
+        final float[] phases;
         final EngineQualityPolicy.Settings q;
         final int a,b;
         int preparations,reconstructions;
-        Graph(EngineGpuBidirectionalFlow flow,EngineGpuConsistency consistency,EngineGpuReconstruction reconstruction,
-                EngineQualityPolicy.Settings q,int a,int b) {
-            this.flow=flow;this.consistency=consistency;this.reconstruction=reconstruction;this.q=q;this.a=a;this.b=b;
+        Graph(EngineGpuBidirectionalFlow flow,EngineGpuConsistency consistency,EngineGpuReconstruction[] outputs,
+                float[] phases,EngineQualityPolicy.Settings q,int a,int b) {
+            this.flow=flow;this.consistency=consistency;this.outputs=outputs;this.phases=phases;this.q=q;this.a=a;this.b=b;
         }
         void prepare() {
             flow.buildFromColor(a,b,q.coarseSearchRadius,q.refineSearchRadius,q.patchRadius,q.maxBaseDisplacement);
@@ -147,18 +170,18 @@ final class EnginePreparedGpuProbe {
                     flow.backwardFlowEncoding(),q.maxBaseDisplacement,q.alpha,q.beta,q.minimumConfidence);
             preparations++;
         }
-        int render(float phase) {
+        int render(int index) {
             int range=Math.max(1,q.maxBaseDisplacement);
-            int output=reconstruction.build(a,b,flow.forwardFlow().textureAt(0),flow.backwardFlow().textureAt(0),
+            int output=outputs[index].build(a,b,flow.forwardFlow().textureAt(0),flow.backwardFlow().textureAt(0),
                     consistency.textureAt(0),consistency.reverseTextureAt(0),flow.forwardFlowEncoding(),
-                    flow.backwardFlowEncoding(),range,range,phase,false);
+                    flow.backwardFlowEncoding(),range,range,phases[index],false);
             reconstructions++;return output;
         }
         void batch(boolean prepared) {
             if(prepared)prepare();
-            for(float phase:PHASES) {
+            for(int i=0;i<phases.length;i++) {
                 if(!prepared)prepare();
-                render(phase);
+                render(i);
             }
         }
     }

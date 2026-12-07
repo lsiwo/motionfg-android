@@ -36,6 +36,9 @@ jobs:
           javac --release 11 -cp out/native-cost/classes -d out/native-cost/classes app/java/dev/lsiwo/motionfg/EngineInferenceGate.java tests/research/EnginePreparedDeadlineGate.java tests/research/EnginePreparedDeadlineGateTest.java
           java -cp out/native-cost/classes dev.lsiwo.motionfg.EnginePreparedDeadlineGateTest | tee -a out/native-cost/parity.txt
           grep -Fx 'PREPARED_DEADLINE: 73 clock, identity and cancellation checks passed (synthetic clock)' out/native-cost/parity.txt
+          javac --release 11 -cp out/native-cost/classes -d out/native-cost/classes tests/research/EnginePreparedGpuCapacity.java tests/research/EnginePreparedGpuCapacityTest.java
+          java -cp out/native-cost/classes dev.lsiwo.motionfg.EnginePreparedGpuCapacityTest | tee -a out/native-cost/parity.txt
+          grep -Fx 'PREPARED_GPU_CAPACITY: 20 budget and overflow checks passed' out/native-cost/parity.txt
       - name: Build actual Rust JNI and measure reconstruction cost
         shell: bash
         run: |
