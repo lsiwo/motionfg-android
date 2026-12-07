@@ -35,4 +35,23 @@ pins = dict((line.split(None, 1)[1], line.split(None, 1)[0]) for line in
             (ROOT / "POST-M4.28-RUNTIME-SHA256.txt").read_text().splitlines()
             if re.match(r"^[0-9a-f]{64}\s", line))
 assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == pins[path]
-print("Launcher glass source contract: PASS (settings, navigation, localization, exact pin)")
+activity_path = "app/kotlin/dev/lsiwo/motionfg/MainActivity.kt"
+activity = (ROOT / activity_path).read_text(encoding="utf-8")
+poll = activity.split("private val sessionPoll = object : Runnable {", 1)[1].split("override fun attachBaseContext", 1)[0]
+resume = activity.split("override fun onResume()", 1)[1].split("override fun onPause()", 1)[0]
+pause = activity.split("override fun onPause()", 1)[1].split("private fun refreshUi()", 1)[0]
+destroy = activity.split("override fun onDestroy()", 1)[1].split("private object Api33", 1)[0]
+assert "if (!launcherResumed) return" in poll
+assert "CaptureService.running != uiState.running" in poll
+assert "(MotionOverlay.getActive() != null) != uiState.overlayReady" in poll
+assert 'sessionPrefs.getString("status", "").orEmpty() != uiState.lastStatus' in poll
+assert poll.count("refreshUi()") == 1
+assert "if (launcherResumed) mainHandler.postDelayed(this, 500L)" in poll
+assert "launcherResumed = true" in resume and "refreshUi()" in resume
+assert resume.index("removeCallbacks(sessionPoll)") < resume.index("postDelayed(sessionPoll, 500L)")
+assert "launcherResumed = false" in pause and "removeCallbacks(sessionPoll)" in pause
+assert "launcherResumed = false" in destroy and "removeCallbacksAndMessages(null)" in destroy
+assert 'sessionPrefs = getSharedPreferences("session", MODE_PRIVATE)' in activity
+assert "postDelayed(::refreshUi, 180L)" not in activity
+assert hashlib.sha256((ROOT / activity_path).read_bytes()).hexdigest() == pins[activity_path]
+print("Launcher glass source contract: PASS (settings, navigation, localization, lifecycle, exact pins)")
