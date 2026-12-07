@@ -89,6 +89,37 @@ final class EngineNativeBatchMailboxTest {
                 check(actual.takeNext(120)==null);actual.close();
             }
             check(nativeCalls.get()==2);
+            // Simulated completed RGBA8 PBO readbacks; real GL capture remains separate.
+            EngineNativeCapturePair pairs=new EngineNativeCapturePair();pairs.reset(4);
+            byte[] raw=new byte[16*16*4];
+            for(int i=0;i<raw.length;i+=4) {
+                raw[i]=(byte)(i*13);raw[i+1]=(byte)(i*17+3);raw[i+2]=(byte)(i*29+7);raw[i+3]=(byte)255;
+            }
+            EngineNativeCapturePair.Frame first=new EngineNativeCapturePair.Frame(4,0,1,16,16,raw);
+            check(pairs.accept(first).status==EngineNativeCapturePair.Status.PRIMED);
+            raw[0]++;
+            EngineNativeCapturePair.Offer pair=pairs.accept(new EngineNativeCapturePair.Frame(4,1,101,16,16,raw));
+            check(pair.status==EngineNativeCapturePair.Status.PAIRED);
+            EngineNativeFrameBatch.Identity captureId=new EngineNativeFrameBatch.Identity(pair.newer.generation,pair.newer.index);
+            EngineNativeFrameBatch.Request captureRequest=new EngineNativeFrameBatch.Request(captureId,
+                    pair.newer.width,pair.newer.height,SDR,pair.older.pixels(),pair.newer.pixels(),
+                    pair.older.time,pair.newer.time,new long[]{26,51,76},new long[]{151,161,171},
+                    false,200,2,10,8,5);
+            EngineNativeBatchMailbox captureMailbox=new EngineNativeBatchMailbox(nativeSolver,MOTION,SCENE);
+            captureMailbox.advance(captureId);check(captureMailbox.submit(captureRequest,111));
+            EngineNativeFrameBatch.Result expected=EngineNativeFrameBatch.runSceneGuarded(captureRequest,nativeSolver,
+                    ()->111,()->captureId,MOTION,SCENE);
+            check(expected.status==EngineNativeFrameBatch.Status.COMPLETE);
+            check(captureMailbox.runNext(()->111)==EngineNativeBatchMailbox.Run.COMPLETE);
+            EngineNativeBatchMailbox.Phase capturePhase=captureMailbox.takeNext(121);
+            check(capturePhase!=null&&java.util.Arrays.equals(captureMailbox.pixelsIfCurrent(capturePhase,121),
+                    expected.frameIfCurrent(0,captureId,121)));
+            EngineNativeCapturePair.Offer gap=pairs.accept(new EngineNativeCapturePair.Frame(4,3,201,16,16,raw));
+            check(gap.status==EngineNativeCapturePair.Status.GAP);
+            captureMailbox.advance(new EngineNativeFrameBatch.Identity(gap.newer.generation,gap.newer.index));
+            check(captureMailbox.pixelsIfCurrent(capturePhase,121)==null&&captureMailbox.takeNext(121)==null);
+            captureMailbox.close();
+            System.out.println("NATIVE_CAPTURE_BRIDGE: simulated RGBA8 to actual JNI, then gap invalidation");
             System.out.println("NATIVE_MAILBOX: 6 actual JNI phases matched guarded synchronous result");
         }
         System.out.println("NATIVE_MAILBOX: "+checks+" checks passed");
