@@ -21,6 +21,8 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
         Bundle result=new Bundle();
         long start=System.nanoTime();
         try(GlContext context=new GlContext(GlContext.SDR,false)) {
+            require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),
+                    "GPU probe must not target the stable application");
             String renderer=glGetString(GL_RENDERER);
             require(renderer!=null&&!renderer.isEmpty(),"Missing GL renderer");
             EngineGlesPboRoundTrip.run(context);

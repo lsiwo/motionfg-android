@@ -106,20 +106,35 @@ jobs:
           path: out/native-preview
           if-no-files-found: error
           retention-days: 14
-      - name: Assemble opt-in GPU instrumentation APK
+      - name: Assemble isolated GPU probe target and instrumentation APKs
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --stacktrace :app:assembleDebugAndroidTest -PmotionfgNativeReference=true -PmotionfgGpuProbe=true
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest -PmotionfgNativeReference=true -PmotionfgGpuProbe=true
+          target=app/build/outputs/apk/debug/app-debug.apk
           apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           bt="$ANDROID_HOME/build-tools/36.0.0"
-          "$bt/apksigner" verify --verbose "$apk"
+          python3 tools/verify_android_native_apk.py --apk "$target" --manifest out/android-native-reference/manifest.json
+          "$bt/zipalign" -c -P 16 -v 4 "$target"
+          "$bt/apksigner" verify --verbose --print-certs "$target" > out/gpu-probe-target-signing.txt
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > out/gpu-probe-test-signing.txt
+          diff <(grep 'certificate SHA-256 digest:' out/gpu-probe-target-signing.txt) <(grep 'certificate SHA-256 digest:' out/gpu-probe-test-signing.txt)
+          "$bt/aapt" dump badging "$target" > out/gpu-probe-target-badging.txt
+          "$bt/aapt" dump badging "$apk" > out/gpu-probe-test-badging.txt
+          grep -F "package: name='dev.lsiwo.motionfg.gpuprobe'" out/gpu-probe-target-badging.txt
+          grep -F "package: name='dev.lsiwo.motionfg.gpuprobe.test'" out/gpu-probe-test-badging.txt
+          grep -Fx "sdkVersion:'34'" out/gpu-probe-target-badging.txt
           "$bt/aapt" dump xmltree "$apk" AndroidManifest.xml > out/gpu-probe-manifest.txt
           grep -F 'dev.lsiwo.motionfg.EngineGpuProbeInstrumentation' out/gpu-probe-manifest.txt
+          grep -E 'android:targetPackage.*"dev\.lsiwo\.motionfg\.gpuprobe"' out/gpu-probe-manifest.txt
+          "$bt/aapt" dump xmltree "$target" AndroidManifest.xml > out/gpu-probe-target-manifest.txt
           mkdir -p out/gpu-probe
           cp "$apk" out/gpu-probe/MotionFG-GPU-probe-test.apk
+          cp "$target" out/gpu-probe/MotionFG-GPU-probe-target.apk
           cp out/gpu-probe-manifest.txt out/gpu-probe/manifest.txt
-          cp out/native-preview/MotionFG-2.0-native-reference-debug.apk out/gpu-probe/
+          cp out/gpu-probe-target-manifest.txt out/gpu-probe/target-manifest.txt
+          cp out/gpu-probe-{target,test}-badging.txt out/gpu-probe/
+          cp out/gpu-probe-{target,test}-signing.txt out/gpu-probe/
           (cd out/gpu-probe && sha256sum *.apk > APK-SHA256.txt)
           python3 tools/motionfg_run_gpu_probe.py --self-test
           cp tools/motionfg_run_gpu_probe.py out/gpu-probe/

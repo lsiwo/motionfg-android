@@ -32,7 +32,10 @@ android {
         targetSdk = 35
         versionCode = 52
         versionName = "1.5.2"
-        if (gpuProbe) testInstrumentationRunner = "dev.lsiwo.motionfg.EngineGpuProbeInstrumentation"
+        if (gpuProbe) {
+            testApplicationId = "dev.lsiwo.motionfg.gpuprobe.test"
+            testInstrumentationRunner = "dev.lsiwo.motionfg.EngineGpuProbeInstrumentation"
+        }
     }
 
     // The release keeps the verified source layout. Moving to app/src/main is
@@ -52,6 +55,8 @@ android {
     }
 
     if (gpuProbe) {
+        // Isolate only this explicitly requested debug diagnostic target.
+        sourceSets.getByName("debug").manifest.srcFile("src/gpuProbe/AndroidManifest.xml")
         // Only the opt-in instrumentation APK includes existing test sources.
         sourceSets.getByName("androidTest").java.directories.add("src/gpuProbe/java")
         sourceSets.getByName("androidTest").java.directories.add("src/test/java")
@@ -98,6 +103,12 @@ android {
     }
 
     buildTypes {
+        if (gpuProbe) {
+            getByName("debug") {
+                applicationIdSuffix = ".gpuprobe"
+                versionNameSuffix = "-gpu-probe"
+            }
+        }
         getByName("release") {
             // Keep shrinking disabled until device/instrumentation coverage is available.
             isMinifyEnabled = false
