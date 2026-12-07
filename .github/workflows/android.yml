@@ -62,6 +62,20 @@ jobs:
           EXE=native/motion-reference/target/release/motionfg-motion-reference
           if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
           python tools/motionfg_rgb_pyramid.py --binary "$EXE" --out out/motionfg-rgb-pyramid-v1
+      - name: Compare guarded hybrid RGB motion and held-out scenes
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_hybrid.py --binary "$EXE" --out out/motionfg-rgb-hybrid-v1
+      - name: Upload hybrid RGB comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-hybrid-${{ matrix.os }}
+          path: out/motionfg-rgb-hybrid-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload multiscale RGB comparisons
         if: always()
         uses: actions/upload-artifact@v7

@@ -5,6 +5,7 @@
 
 pub mod fractional;
 pub mod pyramid;
+pub mod hybrid;
 
 pub const MAX_PIXELS: usize = 4096;
 const RADIUS: i32 = 4;
