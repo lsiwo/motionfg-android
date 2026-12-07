@@ -129,3 +129,6 @@ ac325d748c5597d442ebc47d2af110e62aaa1546e61891f73bce8a325875e82a  app/java/dev/l
 
 # MotionFG 2.0: optional native multi-phase reference, not renderer-connected.
 31df36839164c25e2178de971dc7e91618fb14b2ef05f60d6292558965e892c1  app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java
+
+# MotionFG 2.0: optional native MFG planning reference.
+959c00976375e2fe5f808611cc1534ea1f46b999cbbdac1eec2fb308630c6381  app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java
