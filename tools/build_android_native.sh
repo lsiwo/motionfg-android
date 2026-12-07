@@ -2,13 +2,14 @@
 # Research-only cross build; no Gradle or APK mutation.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-: "${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME to NDK 28.0.12433566}"
+: "${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME to NDK 28.0.13004108}"
 ndk=$(cd "$ANDROID_NDK_HOME" && pwd)
-version=28.0.12433566
+version=28.0.13004108
 rust=1.85.1
 api=34
-if ! grep -Eq "^Pkg.Revision[[:space:]]*=[[:space:]]*${version//./\\.}[[:space:]]*$" "$ndk/source.properties"; then
-  echo "Wrong NDK version" >&2; exit 1
+actual=$(awk -F= '$1 ~ /^[[:space:]]*Pkg[.]Revision[[:space:]]*$/ {v=$2; sub(/^[[:space:]]+/,"",v); sub(/[[:space:]]+$/,"",v); print v}' "$ndk/source.properties")
+if [[ "$actual" != "$version" ]]; then
+  printf 'Wrong NDK version: expected %s, observed <%s>\n' "$version" "$actual" >&2; exit 1
 fi
 tools="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
 root="$PWD/out/android-native-reference"

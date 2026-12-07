@@ -57,7 +57,7 @@ android {
             "Native preview requires exactly four staged, verified JNI libraries"
         }
         sourceSets.getByName("debug").jniLibs.directories.add(nativeReferenceDir.absolutePath)
-        ndkVersion = "28.0.12433566"
+        ndkVersion = "28.0.13004108"
         packaging.jniLibs.useLegacyPackaging = false
         // Preserve the cross-built bytes for the APK SHA-256 verification.
         packaging.jniLibs.keepDebugSymbols.add("**/libmotionfg_motion_jni.so")
