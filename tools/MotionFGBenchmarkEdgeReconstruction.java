@@ -13,14 +13,14 @@ final class MotionFGBenchmarkEdgeReconstruction {
     // bit 0: confidence-floor policy (including exact-source preservation).
     static boolean supports(String mode) {
         return "edge-aware-sdr".equals(mode) || "edge-inverse-sdr".equals(mode)
-                || "edge-cycle-sdr".equals(mode)
+                || "edge-cycle-sdr".equals(mode) || "edge-local-sdr".equals(mode)
                 || (mode != null && mode.matches("edge-ablation-[01]{3}"));
     }
 
     private static int flags(String mode) {
         if (!supports(mode)) throw new IllegalArgumentException("Invalid reconstruction experiment");
         return ("edge-aware-sdr".equals(mode) || "edge-inverse-sdr".equals(mode)
-                || "edge-cycle-sdr".equals(mode)) ? 7
+                || "edge-cycle-sdr".equals(mode) || "edge-local-sdr".equals(mode)) ? 7
                 : Integer.parseInt(mode.substring("edge-ablation-".length()), 2);
     }
 
@@ -39,6 +39,7 @@ final class MotionFGBenchmarkEdgeReconstruction {
         int policy = flags(mode);
         boolean inverse = "edge-inverse-sdr".equals(mode);
         boolean cycle = "edge-cycle-sdr".equals(mode);
+        boolean localMatch = "edge-local-sdr".equals(mode);
         boolean linearWarp = (policy & 4) != 0;
         boolean phaseWeights = (policy & 2) != 0;
         boolean guardedConfidence = (policy & 1) != 0;
@@ -62,6 +63,7 @@ final class MotionFGBenchmarkEdgeReconstruction {
         double[] spatial = new double[4];
         double[] inverseScratch = new double[4], next = new double[4];
         double[] sourceA = new double[2], sourceB = new double[2];
+        double[] proposalsX = new double[10], proposalsY = new double[10], scores = new double[10];
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 int i = y * width + x;
@@ -92,6 +94,16 @@ final class MotionFGBenchmarkEdgeReconstruction {
                     double la = linear(ca), lb = linear(cb);
                     double disagreement = Math.min(1, Math.abs(la - lb)
                             / Math.max(0.02, Math.max(la, lb)));
+                    if (localMatch && disagreement > .08) {
+                        // Only consider a local common trajectory if both endpoints
+                        // already supply valid evidence. Do not repair unseen surfaces.
+                        double alternate=localCandidate(a,b,width,height,x,y,t,ax,ay,rx,ry,
+                                f,r,fx,fy,fc,fa,bx,by,bc,ba,indices,proposalsX,proposalsY,scores);
+                        if (Double.isFinite(alternate)) {
+                            out[i]=(byte)Math.round(clamp01(alternate)*255);
+                            continue;
+                        }
+                    }
                     double z = clamp01((disagreement - 0.08) / (0.40 - 0.08));
                     double agreement = 1 - z * z * (3 - 2 * z);
                     int preferred=0;
@@ -213,6 +225,75 @@ final class MotionFGBenchmarkEdgeReconstruction {
             output[0]=bestX; output[1]=bestY;
             seed[0]=bestFx; seed[1]=bestFy; seed[2]=bestC; seed[3]=bestR;
         }
+    }
+
+    /** Fixed 3x3 patch, same valid support for all hypotheses. Compare decoded
+     * intensities, not a golden image. Return infinity if either footprint
+     * leaves the image or has no useful texture in one endpoint.
+     */
+    private static double localCost(byte[] a,byte[] b,int w,int h,
+            double ax,double ay,double bx,double by) {
+        if (!inside(ax-1,ay-1,w,h) || !inside(ax+1,ay+1,w,h)
+                || !inside(bx-1,by-1,w,h) || !inside(bx+1,by+1,w,h))
+            return Double.POSITIVE_INFINITY;
+        double minA=1,maxA=0,minB=1,maxB=0,error=0;
+        for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) {
+            double va=linear(sampleFrame(a,w,h,ax+i,ay+j,true));
+            double vb=linear(sampleFrame(b,w,h,bx+i,by+j,true));
+            minA=Math.min(minA,va); maxA=Math.max(maxA,va);
+            minB=Math.min(minB,vb); maxB=Math.max(maxB,vb);
+            error+=(i==0 && j==0 ? 4 : 1)*Math.abs(va-vb);
+        }
+        if (maxA-minA<.04 || maxB-minB<.04) return Double.POSITIVE_INFINITY;
+        return error/12;
+    }
+
+    private static int addProposal(double dx,double dy,double[] px,double[] py,int count) {
+        for(int k=0;k<count;k++) if(Math.hypot(dx-px[k],dy-py[k])<.125) return count;
+        px[count]=dx; py[count]=dy;
+        return count+1;
+    }
+
+    /** At most ten candidate trajectories, from the two interpolated vectors
+     * and four adjacent tiles of each endpoint. Negative reverse vectors
+     * share the forward convention. All candidates use the same phase.
+     * NaN means preserve the old reconstruction byte-for-byte.
+     */
+    private static double localCandidate(byte[] a,byte[] b,int w,int h,int x,int y,double t,
+            double ax,double ay,double rx,double ry,double[] f,double[] r,
+            float[] fx,float[] fy,float[] fc,float[] fa,
+            float[] bx,float[] by,float[] bc,float[] ba,int[] indices,
+            double[] px,double[] py,double[] scores) {
+        double base=localCost(a,b,w,h,ax,ay,rx,ry);
+        if (!Double.isFinite(base) || base<.035) return Double.NaN;
+        int n=addProposal(f[0],f[1],px,py,0);
+        n=addProposal(-r[0],-r[1],px,py,n);
+        for(int k:indices) {
+            if(fc[k]*fa[k]>.01) n=addProposal(fx[k],fy[k],px,py,n);
+            if(bc[k]*ba[k]>.01) n=addProposal(-bx[k],-by[k],px,py,n);
+        }
+        int best=-1;
+        double bestScore=Double.POSITIVE_INFINITY;
+        for(int k=0;k<n;k++) {
+            double dx=px[k],dy=py[k];
+            // Avoid large unsupported jumps from both original local vectors.
+            double distance=Math.min(Math.hypot(dx-f[0],dy-f[1]),Math.hypot(dx+r[0],dy+r[1]));
+            double limit=1.5+.08*Math.max(Math.hypot(f[0],f[1]),Math.hypot(r[0],r[1]));
+            scores[k]=distance<=limit?localCost(a,b,w,h,x-t*dx,y-t*dy,
+                    x+(1-t)*dx,y+(1-t)*dy):Double.POSITIVE_INFINITY;
+            if(scores[k]<bestScore) {best=k;bestScore=scores[k];}
+        }
+        if(best<0 || bestScore>.075 || bestScore>base*.65 || base-bestScore<.025)
+            return Double.NaN;
+        // A substantially different near-tied trajectory is ambiguous.
+        for(int k=0;k<n;k++) if(k!=best && Math.hypot(px[k]-px[best],py[k]-py[best])>=.5
+                && scores[k]<bestScore+.012) return Double.NaN;
+        double dx=px[best],dy=py[best];
+        double va=linear(sampleFrame(a,w,h,x-t*dx,y-t*dy,true));
+        double vb=linear(sampleFrame(b,w,h,x+(1-t)*dx,y+(1-t)*dy,true));
+        // A low patch cost must not hide a large disagreement at its centre.
+        if(Math.abs(va-vb)>.08) return Double.NaN;
+        return encoded((1-t)*va+t*vb);
     }
 
     /** Directional evidence at the actual source and its projected opposite
@@ -398,6 +479,27 @@ final class MotionFGBenchmarkEdgeReconstruction {
         check(java.util.Arrays.equals(reconstruct(3,3,8,.5f,identical,identical,
                 zero,zero,one,one,zero,zero,one,one,"edge-cycle-sdr"),identical),
                 "Cycle static identity");
+        // A translated textured fixture has a unique common trajectory.
+        byte[] localA=new byte[24*16],localB=new byte[24*16];
+        java.util.Random random=new java.util.Random(721);
+        for(int k=0;k<localA.length;k++) localA[k]=(byte)random.nextInt(256);
+        for(int yy=0;yy<16;yy++) for(int xx=0;xx<24;xx++)
+            localB[yy*24+xx]=localA[yy*24+Math.max(0,xx-2)];
+        double[] ff={0,0,1,1},rr={-2,0,1,1};
+        double[] px=new double[10],py=new double[10],sc=new double[10];
+        double candidate=localCandidate(localA,localB,24,16,10,8,.5,10,8,11,8,
+                ff,rr,new float[]{0},new float[]{0},one,one,new float[]{-2},new float[]{0},one,one,
+                new int[]{0,0,0,0},px,py,sc);
+        check(Double.isFinite(candidate) && Math.abs(candidate-(localA[8*24+9]&255)/255.)<1e-10,
+                "Local common trajectory fixture");
+        check(Double.isNaN(localCandidate(dark,bright,3,3,1,1,.5,1,1,1,1,
+                ff,rr,zero,zero,one,one,zero,zero,one,one,new int[]{0,0,0,0},px,py,sc)),
+                "Flat ambiguous patch retains baseline");
+        check(Double.isInfinite(localCost(localA,localB,24,16,0,8,1,8)),
+                "Local patch must not extrapolate");
+        check(java.util.Arrays.equals(reconstruct(3,3,8,.5f,identical,identical,
+                zero,zero,one,one,zero,zero,one,one,"edge-local-sdr"),identical),
+                "Local static identity");
         boolean rejected = false;
         try {
             reconstruct(3, 3, 8, 0.5f, dark, bright,

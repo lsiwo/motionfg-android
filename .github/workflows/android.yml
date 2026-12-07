@@ -37,6 +37,16 @@ jobs:
         run: python3 tools/motionfg_fg_inverse.py --out out/motionfg-fg-inverse-v1
       - name: Compare directional cycle gating on sRGB references
         run: python3 tools/motionfg_fg_cycle.py --out out/motionfg-fg-cycle-v1
+      - name: Compare local trajectories and foreground errors
+        run: python3 tools/motionfg_fg_local.py --out out/motionfg-fg-local-v1
+      - name: Upload local trajectory comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-local-v1
+          path: out/motionfg-fg-local-v1
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload directional cycle comparisons
         if: always()
         uses: actions/upload-artifact@v7
