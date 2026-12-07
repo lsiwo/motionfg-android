@@ -9,10 +9,36 @@ package dev.lsiwo.motionfg;
 final class MotionFGBenchmarkEdgeReconstruction {
     private MotionFGBenchmarkEdgeReconstruction() {}
 
+    // Offline ablation only. Bit 2: linear warp, bit 1: phase weighting,
+    // bit 0: confidence-floor policy (including exact-source preservation).
+    static boolean supports(String mode) {
+        return "edge-aware-sdr".equals(mode)
+                || (mode != null && mode.matches("edge-ablation-[01]{3}"));
+    }
+
+    private static int flags(String mode) {
+        if (!supports(mode)) throw new IllegalArgumentException("Invalid reconstruction experiment");
+        return "edge-aware-sdr".equals(mode) ? 7
+                : Integer.parseInt(mode.substring("edge-ablation-".length()), 2);
+    }
+
     static byte[] reconstruct(int width, int height, int tile, float phase,
             byte[] a, byte[] b,
             float[] fx, float[] fy, float[] fc, float[] fa,
             float[] bx, float[] by, float[] bc, float[] ba) {
+        return reconstruct(width, height, tile, phase, a, b, fx, fy, fc, fa,
+                bx, by, bc, ba, "edge-aware-sdr");
+    }
+
+    static byte[] reconstruct(int width, int height, int tile, float phase,
+            byte[] a, byte[] b,
+            float[] fx, float[] fy, float[] fc, float[] fa,
+            float[] bx, float[] by, float[] bc, float[] ba, String mode) {
+        int policy = flags(mode);
+        boolean linearWarp = (policy & 4) != 0;
+        boolean phaseWeights = (policy & 2) != 0;
+        boolean guardedConfidence = (policy & 1) != 0;
+        double minimum = guardedConfidence ? 1.0e-5 : 0.;
         long pixels = (long) width * height;
         if (width <= 0 || height <= 0 || pixels > Integer.MAX_VALUE
                 || tile < 8 || tile > 64 || (tile & (tile - 1)) != 0
@@ -39,14 +65,14 @@ final class MotionFGBenchmarkEdgeReconstruction {
                 double ax = x - t * f[0], ay = y - t * f[1];
                 double rx = x - (1 - t) * r[0], ry = y - (1 - t) * r[1];
                 double wa = f[2] * f[3], wb = r[2] * r[3];
-                boolean va = wa > 1.0e-5 && inside(ax, ay, width, height);
-                boolean vb = wb > 1.0e-5 && inside(rx, ry, width, height);
+                boolean va = wa > minimum && inside(ax, ay, width, height);
+                boolean vb = wb > minimum && inside(rx, ry, width, height);
                 if (!va && !vb) {
                     out[i] = t < 0.5 ? a[i] : b[i];
                     continue;
                 }
-                double ca = va ? sampleFrame(a, width, height, ax, ay) : 0;
-                double cb = vb ? sampleFrame(b, width, height, rx, ry) : 0;
+                double ca = va ? sampleFrame(a, width, height, ax, ay, linearWarp) : 0;
+                double cb = vb ? sampleFrame(b, width, height, rx, ry, linearWarp) : 0;
                 double color;
                 if (va && vb) {
                     double la = linear(ca), lb = linear(cb);
@@ -58,11 +84,12 @@ final class MotionFGBenchmarkEdgeReconstruction {
                     else if (wb > wa * 1.15) wa *= agreement;
                     else if (t < 0.5) wb *= agreement;
                     else wa *= agreement;
-                    double weightA = (1 - t) * wa;
-                    double temporalWeightB = t * wb;
-                    double weightB = temporalWeightB / (weightA + temporalWeightB);
-                    color = weightB <= 0 || ca == cb ? ca
-                            : weightB >= 1 ? cb : encoded(la + (lb - la) * weightB);
+                    double weightA = phaseWeights ? (1 - t) * wa : wa;
+                    double temporalWeightB = phaseWeights ? t * wb : wb;
+                    double total = weightA + temporalWeightB;
+                    double weightB = temporalWeightB / (guardedConfidence ? total : Math.max(total, 1.0e-5));
+                    color = guardedConfidence && (weightB <= 0 || ca == cb) ? ca
+                            : guardedConfidence && weightB >= 1 ? cb : encoded(la + (lb - la) * weightB);
                 } else color = va ? ca : cb;
                 out[i] = (byte) Math.round(clamp01(color) * 255);
             }
@@ -121,9 +148,20 @@ final class MotionFGBenchmarkEdgeReconstruction {
     }
 
     private static double sampleFrame(byte[] frame, int w, int h, double x, double y) {
+        return sampleFrame(frame, w, h, x, y, true);
+    }
+
+    private static double sampleFrame(byte[] frame, int w, int h, double x, double y, boolean linearWarp) {
         int x0 = (int) x, y0 = (int) y;
         int x1 = Math.min(x0 + 1, w - 1), y1 = Math.min(y0 + 1, h - 1);
         double dx = x - x0, dy = y - y0;
+        if (!linearWarp) {
+            double top = (frame[y0 * w + x0] & 255) * (1 - dx)
+                    + (frame[y0 * w + x1] & 255) * dx;
+            double bottom = (frame[y1 * w + x0] & 255) * (1 - dx)
+                    + (frame[y1 * w + x1] & 255) * dx;
+            return (top * (1 - dy) + bottom * dy) / 255.0;
+        }
         double a = (frame[y0 * w + x0] & 255) / 255.0;
         double b = (frame[y0 * w + x1] & 255) / 255.0;
         double c = (frame[y1 * w + x0] & 255) / 255.0;
@@ -179,6 +217,16 @@ final class MotionFGBenchmarkEdgeReconstruction {
                 "Low-confidence lone direction must fall back to nearest real A");
         check(Math.abs(sampleFrame(new byte[]{0,(byte)255},2,1,.5,0)-encoded(.5))<1e-9,
                 "Fractional warp must interpolate decoded linear light");
+        check(Math.abs(sampleFrame(new byte[]{0,(byte)255},2,1,.5,0,false)-.5)<1e-12,
+                "Legacy encoded interpolation control");
+        for (String mode : new String[]{"000","001","010","011","100","101","110","111"}) {
+            byte[] result = reconstruct(3,3,8,.25f,mildA,mildB,
+                    zero,zero,one,one,zero,zero,one,one,"edge-ablation-"+mode);
+            int expected = (int)Math.round(255*encoded(linear(180/255.)+
+                    (linear(185/255.)-linear(180/255.))*(mode.charAt(1)=='1'?.25:.5)));
+            for (byte value : result) check((value & 255)==expected,"Ablation phase control "+mode);
+        }
+        check(!supports("edge-ablation-112") && !supports("edge-ablation-00"),"Reject unknown variant");
         byte[] identical = {(byte) 17, (byte) 42, (byte) 100, (byte) 250, 0, 1, 2, 3, 4};
         check(java.util.Arrays.equals(reconstruct(3, 3, 8, 0.5f, identical, identical,
                 zero, zero, one, one, zero, zero, one, one), identical), "Static image must remain unchanged");

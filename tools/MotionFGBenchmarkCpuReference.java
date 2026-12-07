@@ -43,10 +43,10 @@ public final class MotionFGBenchmarkCpuReference {
             throw new IllegalArgumentException("photometricMode must be none, auto-mean-std or auto-mean-gain");
         }
         String reconstructionMode = args[6];
-        if (!"reference".equals(reconstructionMode) && !"edge-aware-sdr".equals(reconstructionMode)) {
+        if (!"reference".equals(reconstructionMode) && !MotionFGBenchmarkEdgeReconstruction.supports(reconstructionMode)) {
             throw new IllegalArgumentException("Unsupported reconstruction mode");
         }
-        if ("edge-aware-sdr".equals(reconstructionMode)) MotionFGBenchmarkEdgeReconstruction.selfTest();
+        if (MotionFGBenchmarkEdgeReconstruction.supports(reconstructionMode)) MotionFGBenchmarkEdgeReconstruction.selfTest();
         String flowMode = args[7];
         if (!"reference".equals(flowMode) && !"correlation".equals(flowMode)
                 && !"correlation-shortlist".equals(flowMode))
@@ -220,11 +220,11 @@ public final class MotionFGBenchmarkCpuReference {
                 float phase = Float.parseFloat(args[cursor++]);
                 String outputRelative = args[cursor++];
                 byte[] reconstructed;
-                if ("edge-aware-sdr".equals(reconstructionMode)) {
+                if (MotionFGBenchmarkEdgeReconstruction.supports(reconstructionMode)) {
                     reconstructed = MotionFGBenchmarkEdgeReconstruction.reconstruct(
                             width, height, tileSize, phase, frameA.pixels, frameB.pixels,
                             forwardX, forwardY, forwardConfidence, consistencyA.reliability,
-                            backwardX, backwardY, backwardConfidence, consistencyB.reliability);
+                            backwardX, backwardY, backwardConfidence, consistencyB.reliability, reconstructionMode);
                 } else {
                     reconstructed = rgbToGrayscale(EngineBidirectionalReconstruction.reconstruct(
                             width, height, tileSize, phase, rgbA, rgbB,
