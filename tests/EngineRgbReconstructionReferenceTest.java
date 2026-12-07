@@ -28,8 +28,56 @@ final class EngineRgbReconstructionReferenceTest {
         }
         System.out.println("RGB_JAVA: 16 local fixture checks passed");
     }
+
+    private static byte[] collisionField(double middleConfidence,boolean reverse) {
+        // A[0] -> B[2], A[1] -> B[1], all remaining links have zero confidence.
+        ByteBuffer f=ByteBuffer.allocate(144);
+        for(int direction=0;direction<2;direction++) {
+            boolean back=(direction==1)^reverse;
+            for(int i=0;i<3;i++) {
+                boolean moving=i==(back?2:0);
+                double confidence=moving?1:i==1?middleConfidence:0;
+                f.putInt(moving?(back?-2:2):0).putInt(0)
+                        .putDouble(confidence).putDouble(confidence*confidence);
+            }
+        }
+        return f.array();
+    }
+    private static void collisionFixtures() {
+        for(EngineRgbReconstructionReference.Transfer tr:EngineRgbReconstructionReference.Transfer.values()) {
+            short m=(short)tr.maximum;
+            short[] a={m,0,0, 0,0,m, 0,0,0},b={0,0,0, 0,0,m, m,0,0};
+            byte[] weak=collisionField(0,false),conflict=collisionField(1,false);
+            EngineRgbReconstructionReference.CollisionLimits l=new EngineRgbReconstructionReference.CollisionLimits(.8,.01,.1,.1,0);
+            short[] baseline=EngineRgbReconstructionReference.render(a,b,3,1,tr,.5,1,false,weak);
+            EngineRgbReconstructionReference.CollisionResult r=EngineRgbReconstructionReference.renderCollisionGuarded(a,b,3,1,tr,.5,1,false,weak,l);
+            check(r.collisionPixels==1&&r.admittedPixels==1&&r.changedPixels==1);
+            check(r.pixels[3]==m&&r.pixels[4]==0&&r.pixels[5]==0&&baseline[5]>0);
+            for(int i:new int[]{0,1,2,6,7,8})check(r.pixels[i]==baseline[i]);
+            EngineRgbReconstructionReference.CollisionResult swap=EngineRgbReconstructionReference.renderCollisionGuarded(b,a,3,1,tr,.5,1,false,collisionField(0,true),l);
+            check(swap.admittedPixels==1&&swap.pixels[3]==r.pixels[3]&&swap.pixels[5]==r.pixels[5]);
+            r=EngineRgbReconstructionReference.renderCollisionGuarded(a,b,3,1,tr,.5,1,false,conflict,l);
+            check(r.collisionPixels==1&&r.admittedPixels==0&&Arrays.equals(r.pixels,EngineRgbReconstructionReference.render(a,b,3,1,tr,.5,1,false,conflict)));
+            r=EngineRgbReconstructionReference.renderCollisionGuarded(a,b,3,1,tr,.25,1,false,weak,l);
+            check(r.admittedPixels==0&&Arrays.equals(r.pixels,EngineRgbReconstructionReference.render(a,b,3,1,tr,.25,1,false,weak)));
+            short[] different=b.clone();different[6]=0;different[8]=m;
+            r=EngineRgbReconstructionReference.renderCollisionGuarded(a,different,3,1,tr,.5,1,false,weak,l);
+            check(r.admittedPixels==0&&Arrays.equals(r.pixels,EngineRgbReconstructionReference.render(a,different,3,1,tr,.5,1,false,weak)));
+            byte[] staticField=new byte[144];
+            r=EngineRgbReconstructionReference.renderCollisionGuarded(a,b,3,1,tr,.5,1,false,staticField,l);
+            check(r.collisionPixels==0&&r.changedPixels==0&&Arrays.equals(r.pixels,EngineRgbReconstructionReference.render(a,b,3,1,tr,.5,1,false,staticField)));
+            r=EngineRgbReconstructionReference.renderCollisionGuarded(a,b,3,1,tr,.5,1,true,null,l);
+            check(r.collisionPixels==0&&Arrays.equals(r.pixels,b)&&r.pixels!=b);
+            reject(()->EngineRgbReconstructionReference.renderCollisionGuarded(a,b,3,1,tr,.5,1,false,null,l));
+        }
+        reject(()->new EngineRgbReconstructionReference.CollisionLimits(Double.NaN,.01,.1,.1,0));
+        reject(()->new EngineRgbReconstructionReference.CollisionLimits(.8,.01,.5,.1,0));
+        reject(()->new EngineRgbReconstructionReference.CollisionLimits(.8,.01,.1,0,0));
+        System.out.println("RGB_COLLISION: SDR/PQ fixture checks passed");
+    }
     public static void main(String[] args) throws Exception {
         fixtures();
+        collisionFixtures();
         if(args.length==0)return;
         DataInputStream in=new DataInputStream(System.in);
         int count=in.readInt(),samples=0,maxError=0,changed=0;

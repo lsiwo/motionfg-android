@@ -147,4 +147,87 @@ final class EngineRgbReconstructionReference {
         }
         return out;
     }
+
+    /** Explicit experiment settings, not production thresholds. */
+    static final class CollisionLimits {
+        final double minReliability,maxCodeResidual,coverageTolerance,collisionExcess;
+        final int maxVectorSpread;
+        CollisionLimits(double minReliability,double maxCodeResidual,double coverageTolerance,
+                double collisionExcess,int maxVectorSpread) {
+            if(!Double.isFinite(minReliability)||minReliability<=0||minReliability>1
+                    ||!Double.isFinite(maxCodeResidual)||maxCodeResidual<0||maxCodeResidual>1
+                    ||!Double.isFinite(coverageTolerance)||coverageTolerance<0||coverageTolerance>=.5
+                    ||!Double.isFinite(collisionExcess)||collisionExcess<=0||collisionExcess>1
+                    ||maxVectorSpread<0||maxVectorSpread>32)
+                throw new IllegalArgumentException("Invalid collision limits");
+            this.minReliability=minReliability;this.maxCodeResidual=maxCodeResidual;
+            this.coverageTolerance=coverageTolerance;this.collisionExcess=collisionExcess;
+            this.maxVectorSpread=maxVectorSpread;
+        }
+    }
+    static final class CollisionResult {
+        final short[] pixels;
+        final int collisionPixels,admittedPixels,changedPixels;
+        private CollisionResult(short[] pixels,int collisionPixels,int admittedPixels,int changedPixels) {
+            this.pixels=pixels;this.collisionPixels=collisionPixels;
+            this.admittedPixels=admittedPixels;this.changedPixels=changedPixels;
+        }
+    }
+    /** Separate offline candidate: at collided pixels, replace analytic blending
+     * only with a near-unit, motion-consistent set of reciprocal trajectories.
+     * No depth inference. Ambiguity retains the exact analytic output. */
+    static CollisionResult renderCollisionGuarded(short[] a,short[] b,int w,int h,Transfer tr,
+            double t,long gapNs,boolean reset,byte[] field,CollisionLimits limits) {
+        if(limits==null)throw new IllegalArgumentException("Missing collision limits");
+        short[] out=render(a,b,w,h,tr,t,gapNs,reset,field);
+        if(t==0||t==1||reset||gapNs<=0||gapNs>100_000_000L||Arrays.equals(a,b))
+            return new CollisionResult(out,0,0,0);
+        int n=w*h;
+        ByteBuffer in=ByteBuffer.wrap(field);
+        Field f=new Field(in,n),r=new Field(in,n);
+        // The baseline already validated both reciprocal fields.
+        Splat sa=splat(a,f,w,h,t,tr),sb=splat(b,r,w,h,1-t,tr);
+        double[] rgb=new double[3*n],coverage=new double[n];
+        int[] minX=new int[n],maxX=new int[n],minY=new int[n],maxY=new int[n];
+        for(int i=0;i<n;i++) {
+            int dx=f.dx[i],dy=f.dy[i],j=(i/w+dy)*w+i%w+dx;
+            if(r.dx[j]!=-dx||r.dy[j]!=-dy
+                    ||Math.min(f.reliability[i],r.reliability[j])<limits.minReliability)continue;
+            int diff=0;
+            for(int c=0;c<3;c++)diff=Math.max(diff,Math.abs(a[3*i+c]-b[3*j+c]));
+            if((double)diff/tr.maximum>limits.maxCodeResidual)continue;
+            double x=i%w+t*dx,y=i/w+t*dy;
+            int ix=(int)Math.floor(x),iy=(int)Math.floor(y);
+            double fx=x-ix,fy=y-iy;
+            for(int yy=0;yy<2;yy++)for(int xx=0;xx<2;xx++) {
+                int px=ix+xx,py=iy+yy;
+                double g=(xx==0?1-fx:fx)*(yy==0?1-fy:fy);
+                if(g<=0||px<0||px>=w||py<0||py>=h)continue;
+                int k=py*w+px;
+                if(Math.max(sa.coverage[k],sb.coverage[k])<1+limits.collisionExcess)continue;
+                if(coverage[k]==0) {minX[k]=maxX[k]=dx;minY[k]=maxY[k]=dy;}
+                else {minX[k]=Math.min(minX[k],dx);maxX[k]=Math.max(maxX[k],dx);
+                      minY[k]=Math.min(minY[k],dy);maxY[k]=Math.max(maxY[k],dy);}
+                coverage[k]+=g;
+                for(int c=0;c<3;c++) {
+                    double v=decode(a[3*i+c],tr),u=decode(b[3*j+c],tr);
+                    rgb[3*k+c]+=g*clamp(v+(u-v)*t);
+                }
+            }
+        }
+        int collisions=0,admitted=0,changed=0;
+        for(int k=0;k<n;k++) {
+            if(Math.max(sa.coverage[k],sb.coverage[k])<1+limits.collisionExcess)continue;
+            collisions++;
+            if(Math.abs(coverage[k]-1)>limits.coverageTolerance
+                    ||maxX[k]-minX[k]>limits.maxVectorSpread||maxY[k]-minY[k]>limits.maxVectorSpread)continue;
+            admitted++;boolean different=false;
+            for(int c=0;c<3;c++) {
+                int q=3*k+c;short v=encode(rgb[q]/coverage[k],tr);
+                different|=out[q]!=v;out[q]=v;
+            }
+            if(different)changed++;
+        }
+        return new CollisionResult(out,collisions,admitted,changed);
+    }
 }
