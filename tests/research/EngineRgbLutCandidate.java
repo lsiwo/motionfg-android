@@ -48,13 +48,13 @@ final class EngineRgbLutCandidate {
     private static final class Splat {
         final double[] rgb,weight,coverage,quality;
         Splat(int n) {rgb=new double[3*n];weight=new double[n];coverage=new double[n];quality=new double[n];}
+        void clear() {Arrays.fill(rgb,0.);Arrays.fill(weight,0.);Arrays.fill(coverage,0.);Arrays.fill(quality,0.);}
     }
     private static Splat splat(short[] pixels,Field f,int w,int h,double t,Transfer tr) {
         return splatInto(pixels,f,w,h,t,tr,new Splat(w*h));
     }
     private static Splat splatInto(short[] pixels,Field f,int w,int h,double t,Transfer tr,Splat s) {
         int n=w*h;
-        Arrays.fill(s.rgb,0.);Arrays.fill(s.weight,0.);Arrays.fill(s.coverage,0.);Arrays.fill(s.quality,0.);
         for(int i=0;i<n;i++) {
             double x=i%w+t*f.dx[i],y=i/w+t*f.dy[i];
             int ix=(int)Math.floor(x),iy=(int)Math.floor(y);
@@ -139,6 +139,8 @@ final class EngineRgbLutCandidate {
         Splat sa=new Splat((int)n),sb=new Splat((int)n);
         for(int i=0;i<phases.length;i++) {
             double t=phases[i];
+            // New arrays are zero-initialized; clear only previously used scratch.
+            if(i>0) {sa.clear();sb.clear();}
             splatInto(a,f,w,h,t,tr,sa);
             splatInto(b,r,w,h,1-t,tr,sb);
             frames[i]=composite(a,b,w,h,tr,t,sa,sb);

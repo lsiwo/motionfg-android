@@ -25,7 +25,49 @@ final class EnginePreparedParityTest {
         }
         return b.array();
     }
+    private static void require(boolean valid) {
+        if(!valid)throw new AssertionError("Prepared lifecycle mismatch");
+    }
+    private static void reject(Runnable action) {
+        try {action.run();}catch(IllegalArgumentException expected){return;}
+        throw new AssertionError("Invalid batch accepted");
+    }
+    private static void lifecycle() {
+        int checks=0;
+        for(Transfer tr:Transfer.values()) {
+            short[] a={0,0,0},b={(short)tr.maximum,(short)tr.maximum,(short)tr.maximum};
+            double[] phases={.25,.5,.75};byte[] zero=new byte[48];
+            short[][] first=EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,1,false,zero);
+            short[][] second=EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,1,false,zero);
+            require(Arrays.deepEquals(first,second));checks++;
+            require(first[0]!=first[1]&&first[1]!=first[2]&&first[0]!=first[2]);checks++;
+            first[0][0]=123;
+            require(Arrays.equals(first[1],second[1])&&Arrays.equals(first[2],second[2]));checks++;
+            require(Arrays.deepEquals(second,EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,1,false,zero)));checks++;
+            require(a[0]==0&&b[0]==tr.maximum);checks++;
+            for(long gap:new long[]{0,-1,100_000_001L}) {
+                short[][] fallback=EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,gap,false,null);
+                require(Arrays.equals(fallback[0],b)&&Arrays.equals(fallback[1],b)&&Arrays.equals(fallback[2],b));checks++;
+                require(fallback[0]!=b&&fallback[0]!=fallback[1]&&fallback[1]!=fallback[2]&&fallback[0]!=fallback[2]);checks++;
+            }
+            short[][] reset=EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,1,true,null);
+            require(Arrays.equals(reset[0],b)&&reset[0]!=b);checks++;
+            short[][] duplicate=EngineRgbLutCandidate.renderBatch(a,a,1,1,tr,phases,1,false,null);
+            require(Arrays.equals(duplicate[0],a)&&duplicate[0]!=a&&duplicate[0]!=duplicate[1]);checks++;
+            for(double[] bad:new double[][]{null,{}, {0}, {1}, {.75,.5}, {.5,.5}, {Double.NaN}, {Double.POSITIVE_INFINITY}, {.1,.2,.3,.4}}) {
+                reject(()->EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,bad,1,false,zero));checks++;
+            }
+            reject(()->EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,1,false,null));checks++;
+            byte[] corrupt=zero.clone();ByteBuffer.wrap(corrupt).putDouble(16,.5);
+            reject(()->EngineRgbLutCandidate.renderBatch(a,b,1,1,tr,phases,1,false,corrupt));checks++;
+            short[] invalid={(short)(tr.maximum+1),0,0};
+            reject(()->EngineRgbLutCandidate.renderBatch(invalid,b,1,1,tr,phases,1,true,null));checks++;
+        }
+        if(checks!=50)throw new AssertionError("Incomplete lifecycle manifest: "+checks);
+        System.out.println("PREPARED_LIFECYCLE: 50 ownership/fallback/validation checks passed");
+    }
     public static void main(String[] args) {
+        lifecycle();
         int comparisons=0;
         for(Transfer tr:Transfer.values())for(int[] size:new int[][]{{1,1},{16,12},{32,24},{64,64}})
             for(int seed=0;seed<8;seed++) {
