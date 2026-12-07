@@ -338,7 +338,7 @@ def run(binary,out):
     print("RGB_COHERENT_HYBRID_GATE",hybrid_gate["decision"],
           "regressions="+str(len(hybrid_gate["regressions"])),flush=True)
     known_motion.run(binary,out,prepare,guarded_pair)
-    affine_epe.run(binary,out,integer.prepare,prepare,guarded_pair,verify_pair,verify_guarded)
+    affine_epe.run(binary,out,integer.prepare,prepare,guarded_pair,verify_pair,verify_guarded,cost)
     coherent_sequence.run(binary,out)
 
 if __name__=="__main__":

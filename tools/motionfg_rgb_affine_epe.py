@@ -1,6 +1,7 @@
 """Direct affine motion error; analytic coordinates are evaluator-only."""
 import json
 import math
+import motionfg_rgb_confidence_audit as confidence
 from statistics import mean
 
 # name, dx, dy, angle in radians, scale
@@ -109,10 +110,11 @@ def aggregate(parts):
                 above_half=sum(p["above_half"] for p in parts),above_one=sum(p["above_one"] for p in parts))
 
 
-def run(binary,out,integer_prepare,fractional_prepare,guarded_pair,verify_pair,verify_guarded):
-    from motionfg_rgb_temporal_aa import TRANSFERS,rgb_encode
+def run(binary,out,integer_prepare,fractional_prepare,guarded_pair,verify_pair,verify_guarded,cost):
+    from motionfg_rgb_temporal_aa import TRANSFERS,MAX_CODE,rgb_encode
     self_test()
-    rows=[]
+    confidence.self_test()
+    rows=[];audit={}
     for tr in TRANSFERS:
         for case in CASES:
             a,b=(tuple(rgb_encode(p,tr) for p in frame(case,t,tr)) for t in (False,True))
@@ -122,7 +124,13 @@ def run(binary,out,integer_prepare,fractional_prepare,guarded_pair,verify_pair,v
             guarded,d=guarded_pair(base,refined)
             verify_guarded(base,refined,guarded,d)
             for mode,pair in (("integer",base),("fractional",refined),("guarded",guarded)):
+                # Evaluate the same vector field with two distinct evidence scores.
+                # No changes to the vectors or renderer weights.
+                new_scores=confidence.scores(pair,MAX_CODE[tr],cost) if mode!="guarded" else None
                 for rev,k in ((False,5),(True,6)):
+                    if new_scores is not None:
+                        key=(tr,case[0],mode,"reverse" if rev else "forward")
+                        audit[key]=confidence.observations(pair[k],pair[k+2],new_scores[int(rev)],reference(case,rev))
                     rows.append(dict(transfer=tr,scene=case[0],mode=mode,direction="reverse" if rev else "forward",
                         **evaluate(pair[k],pair[k+2],reference(case,rev))))
     assert len(rows)==48
@@ -137,6 +145,22 @@ def run(binary,out,integer_prepare,fractional_prepare,guarded_pair,verify_pair,v
             groups.append(group)
             print("RGB_AFFINE_EPE_GROUP",json.dumps(group,sort_keys=True,allow_nan=False),flush=True)
     (out/"affine-epe-report.json").write_text(json.dumps(dict(schema=1,results=rows,groups=groups),
+        indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    audit_rows=[];audit_groups=[]
+    assert len(audit)==32
+    for (tr,name,mode,direction),values in sorted(audit.items()):
+        for source in ("legacy","experimental"):
+            audit_rows.append(dict(transfer=tr,scene=name,mode=mode,direction=direction,
+                source=source,thresholds=confidence.summarize(values,source)))
+    for tr in TRANSFERS:
+        for mode in ("integer","fractional"):
+            values=[p for key,part in audit.items() if key[0]==tr and key[2]==mode for p in part]
+            for source in ("legacy","experimental"):
+                group=dict(transfer=tr,mode=mode,source=source,
+                    thresholds=confidence.summarize(values,source))
+                audit_groups.append(group)
+                print("RGB_CONFIDENCE_AUDIT_GROUP",json.dumps(group,sort_keys=True,allow_nan=False),flush=True)
+    (out/"confidence-audit-report.json").write_text(json.dumps(dict(schema=1,results=audit_rows,groups=audit_groups),
         indent=2,allow_nan=False)+"\n",encoding="utf-8")
     print("RGB_AFFINE_EPE pairs=8 directional_fields=48",flush=True)
 
