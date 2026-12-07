@@ -9,6 +9,7 @@ import motionfg_rgb_cut_evidence as cut
 import motionfg_rgb_regional as regional
 import motionfg_rgb_visibility as visibility
 import motionfg_sequence_quality_gate as sequence_quality
+import motionfg_rgb_cut_timing as cut_timing
 import motionfg_rgb_coverage as coverage
 import motionfg_rgb_motion as integer
 from motionfg_rgb_temporal_aa import TRANSFERS, MAX_CODE, rgb_encode, rgb_decode, metrics
@@ -17,7 +18,7 @@ MAX_GAP_NS=100_000_000
 MAX_SPEED_DELTA=.25
 REFERENCE_NS=16_000_000
 SCENES=("steady","accelerating","reversing","irregular","reset","duplicate","parallax","visual_cut","hard_cut","flash","disocclusion")
-MODES=("integer","coherent","causal","causal_taper","scene_safe","regional_safe","visibility_safe")
+MODES=("integer","coherent","causal","causal_taper","scene_safe","regional_safe","visibility_safe","cut_midpoint")
 PHASES=(.25,.5,.75)
 
 
@@ -121,6 +122,7 @@ def run(binary,out):
     regional.self_test()
     visibility.self_test()
     sequence_quality.self_test()
+    cut_timing.self_test()
     # Analytic reference continuity at the shared real capture, including cuts.
     for tr in TRANSFERS:
         for name in SCENES:
@@ -157,6 +159,9 @@ def run(binary,out):
                     tapered=taper.blend(base,candidate,t,reason,
                            lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr))
                     scene_safe=cut.select(a,base if history_reset else tapered,evidence)
+                    midpoint,endpoint=cut_timing.select(a,b,base if history_reset else tapered,t,kind)
+                    if held:assert endpoint in ("A","B") and midpoint==(a if endpoint=="A" else b)
+                    else:assert endpoint is None and midpoint==scene_safe
                     regional_output,rd=regional.reconstruct(a,b,w,h,MAX_CODE[tr],t,base,
                            lambda p:rgb_decode(p,tr),lambda p:rgb_encode(p,tr),proposals)
                     assert sum(rd[k] for k in ("unsupported","conflict","residual","admitted"))==w*h
@@ -187,7 +192,7 @@ def run(binary,out):
                     assert all(p==q or p!=r for p,r,q in zip(base,candidate,tapered))
                     for mode,output in (("integer",base),("coherent",candidate),
                                         ("causal",guarded),("causal_taper",tapered),("scene_safe",scene_safe),
-                                        ("regional_safe",regional_safe),("visibility_safe",visibility_safe)):
+                                        ("regional_safe",regional_safe),("visibility_safe",visibility_safe),("cut_midpoint",midpoint)):
                         previous_output=prev_outputs.get(mode)
                         original=metrics(truth,output,tr,prev_truth,previous_output)
                         # Actual display order has a real capture between each batch.
@@ -200,8 +205,9 @@ def run(binary,out):
                         boundary=([edge] if start else [])+([final] if end else [])
                         rows.append(dict(transfer=tr,scene=name,pair=i,phase=t,mode=mode,
                             reason=reason,shift=shift,cut_kind=kind,cut_evidence=evidence,
-                            real_hold=mode in ("scene_safe","regional_safe","visibility_safe") and held,
-                            history_reset=mode in ("scene_safe","regional_safe","visibility_safe") and history_reset,
+                            real_hold=mode in ("scene_safe","regional_safe","visibility_safe","cut_midpoint") and held,
+                            history_reset=mode in ("scene_safe","regional_safe","visibility_safe","cut_midpoint") and history_reset,
+                            endpoint_repeat=endpoint if mode=="cut_midpoint" else None,
                             visibility_changed=len(vchanged) if mode=="visibility_safe" else 0,
                             visibility_base_error=vbase_error if mode=="visibility_safe" else 0.,
                             visibility_output_error=vout_error if mode=="visibility_safe" else 0.,
@@ -209,14 +215,14 @@ def run(binary,out):
                             regional_counts=rd if mode=="regional_safe" else {},
                             admitted=len(vmask) if mode=="visibility_safe" else rd["admitted"] if mode=="regional_safe" else n if mode=="coherent" or
                             (mode in ("causal","causal_taper") and reason=="READY") or
-                            (mode=="scene_safe" and reason=="READY" and not held and not history_reset) else 0,
+                            (mode in ("scene_safe","cut_midpoint") and reason=="READY" and not held and not history_reset) else 0,
                             changed=sum(x!=y for x,y in zip(base,output)),
                             timeline_edges=timeline,capture_boundary_edges=boundary,**original))
                         prev_outputs[mode]=output
                     prev_truth=truth
                 previous,prior_shift,pm=pair,shift,cm
                 previous_kind=kind
-    assert len(rows)==1848
+    assert len(rows)==2112
     groups=[]
     for tr in TRANSFERS:
         for name in SCENES:
@@ -249,6 +255,8 @@ def run(binary,out):
                     group["visibility_admitted"]=sum(r["admitted"] for r in part)
                     group["changed_region_base_mae"]=sum(r["visibility_base_error"] for r in part)/(3*count) if count else None
                     group["changed_region_output_mae"]=sum(r["visibility_output_error"] for r in part)/(3*count) if count else None
+                if mode=="cut_midpoint":
+                    group["endpoint_repeats"]={k:sum(r["endpoint_repeat"]==k for r in part) for k in ("A","B")}
                 groups.append(group)
                 print("RGB_COHERENT_SEQUENCE_GROUP",json.dumps(group,sort_keys=True),flush=True)
     (out/"coherent-sequence-report.json").write_text(json.dumps(
@@ -264,4 +272,54 @@ def run(binary,out):
             "false_hold_phases":len(result["false_hold_phases"]),
             "missed_event_phases":len(result["missed_event_phases"]),
             "groups":result["groups"]},sort_keys=True),flush=True)
-    print("RGB_COHERENT_SEQUENCE frames=264 outputs=1848",flush=True)
+    print("RGB_COHERENT_SEQUENCE frames=264 outputs=2112",flush=True)
+    cut_uncertainty(binary,out)
+
+
+def cut_uncertainty(binary,out):
+    """Same captured endpoints, four possible hidden step times; no fitting."""
+    rows=[]
+    for tr in TRANSFERS:
+        w=h=24
+        for name in ("chromatic","spatial_permutation"):
+            if name=="chromatic":
+                a,b=(tuple(rgb_encode(p,tr) for p in scene("hard_cut",1,t,w,h,tr)) for t in (0.,1.))
+            else:
+                scale=1. if tr=="sRGB" else .18
+                colors=[rgb_encode(tuple(scale*c for c in p),tr) for p in ((.8,.05,.1),(.1,.6,.8))]
+                a=tuple(colors[x%2] for y in range(h) for x in range(w))
+                b=tuple(colors[1-x%2] for y in range(h) for x in range(w))
+            pair=integer.prepare(a,b,w,h,tr,binary)
+            evidence=cut.evaluate(pair,MAX_CODE[tr])
+            la,lb=tuple(rgb_decode(p,tr) for p in a),tuple(rgb_decode(p,tr) for p in b)
+            outputs=[]
+            for t in cut_timing.PHASES:
+                base=coverage.render(pair,None,t,"baseline")
+                old=cut.select(a,base,evidence)
+                midpoint,endpoint=cut_timing.select(a,b,base,t,evidence["kind"])
+                outputs.append((t,base,old,midpoint,endpoint))
+            # The hidden event time affects only truth and metrics, never output.
+            for instant in cut_timing.CUT_PHASES:
+                for t,base,old,midpoint,endpoint in outputs:
+                    truth=cut_timing.truth(la,lb,t,instant)
+                    for mode,output in (("integer",base),("older_hold",old),("cut_midpoint",midpoint)):
+                        rows.append(dict(transfer=tr,scene=name,cut_phase=instant,phase=t,mode=mode,
+                            kind=evidence["kind"],endpoint_repeat=endpoint if mode=="cut_midpoint" else None,
+                            **metrics(truth,output,tr)))
+    assert len(rows)==144
+    groups=[]
+    for tr in TRANSFERS:
+        for name in ("chromatic","spatial_permutation"):
+            for mode in ("integer","older_hold","cut_midpoint"):
+                part=[r for r in rows if (r["transfer"],r["scene"],r["mode"])==(tr,name,mode)]
+                assert len(part)==12
+                by_instant=[dict(cut_phase=t,mae=mean(r["linear_rgb_mae"] for r in part if r["cut_phase"]==t))
+                            for t in cut_timing.CUT_PHASES]
+                group=dict(transfer=tr,scene=name,mode=mode,kind=part[0]["kind"],
+                    mean_mae=mean(r["mae"] for r in by_instant),
+                    worst_case_mae=max(r["mae"] for r in by_instant),by_instant=by_instant)
+                groups.append(group)
+                print("RGB_CUT_UNCERTAINTY",json.dumps(group,sort_keys=True),flush=True)
+    (out/"cut-uncertainty-report.json").write_text(json.dumps(
+        {"schema":1,"results":rows,"groups":groups},indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    print("RGB_CUT_UNCERTAINTY phases=48 outputs=144",flush=True)
