@@ -70,9 +70,15 @@ final class EngineNativeBatchMailboxTest {
             EngineNativeFrameBatch.Solver nativeSolver=EngineNativeFrameBatch.openNative();check(nativeSolver!=null);
             AtomicInteger nativeCalls=new AtomicInteger();
             for(EngineRgbReconstructionReference.Transfer tr:EngineRgbReconstructionReference.Transfer.values()) {
-                int w=16,h=16;short[] a=new short[w*h*3],b;
-                for(int i=0;i<a.length;i++)a[i]=(short)((i*73L+i/3*17L)%(tr.maximum+1));
-                b=a.clone();b[0]=(short)((b[0]+1)%(tr.maximum+1));
+                int w=16,h=12;short[] a=new short[w*h*3],b=new short[a.length];
+                int scale=tr.maximum==255?1:4;
+                // Nonlinear texture and two-pixel shift from the native RGB contract fixture.
+                for(int i=0;i<w*h;i++) {
+                    int v=(int)((i*73L+i*i*19L)%251);
+                    a[3*i]=(short)(scale*v);a[3*i+1]=(short)(scale*(250-v));a[3*i+2]=(short)(scale*v);
+                }
+                for(int i=0;i<w*h;i++)
+                    System.arraycopy(a,3*(i/w*w+Math.max(0,i%w-2)),b,3*i,3);
                 EngineNativeFrameBatch.Identity key=id(0);
                 EngineNativeFrameBatch.Request q=new EngineNativeFrameBatch.Request(key,w,h,tr,a,b,0,100,
                         new long[]{25,50,75},new long[]{150,160,170},false,200,2,10,8,5);
@@ -81,7 +87,10 @@ final class EngineNativeBatchMailboxTest {
                     nativeCalls.incrementAndGet();return nativeSolver.estimate(x,y,ww,hh,m);},MOTION,SCENE);
                 actual.advance(key);check(actual.submit(q,110));
                 EngineNativeBatchMailbox.Run result=actual.runNext(()->110);
-                check(direct.status==EngineNativeFrameBatch.Status.COMPLETE&&result==EngineNativeBatchMailbox.Run.COMPLETE);
+                if(direct.status!=EngineNativeFrameBatch.Status.COMPLETE||result!=EngineNativeBatchMailbox.Run.COMPLETE)
+                    throw new AssertionError("Positive native fixture "+tr+": direct="+direct.status+
+                            " reason="+direct.reason+" mailbox="+result);
+                check(direct.size()==3);
                 for(int i=0;i<3;i++) {
                     EngineNativeBatchMailbox.Phase p=actual.takeNext(120);
                     check(p!=null&&java.util.Arrays.equals(actual.pixelsIfCurrent(p,120),direct.frameIfCurrent(i,key,120)));
@@ -89,22 +98,38 @@ final class EngineNativeBatchMailboxTest {
                 check(actual.takeNext(120)==null);actual.close();
             }
             check(nativeCalls.get()==2);
+            // Flat nonduplicate captures cannot provide texture evidence.
+            short[] flatA=new short[16*12*3],flatB=new short[flatA.length];
+            java.util.Arrays.fill(flatA,(short)10);java.util.Arrays.fill(flatB,(short)11);
+            EngineNativeFrameBatch.Identity flatId=id(0);
+            EngineNativeFrameBatch.Request flat=new EngineNativeFrameBatch.Request(flatId,16,12,SDR,flatA,flatB,
+                    0,100,new long[]{50},new long[]{150},false,200,2,10,8,5);
+            EngineNativeFrameBatch.Result flatDirect=EngineNativeFrameBatch.runSceneGuarded(flat,nativeSolver,
+                    ()->110,()->flatId,MOTION,SCENE);
+            check(flatDirect.status==EngineNativeFrameBatch.Status.REJECTED
+                    &&flatDirect.reason==EngineInferenceGate.Reason.LOW_CONFIDENCE);
+            EngineNativeBatchMailbox flatMailbox=new EngineNativeBatchMailbox(nativeSolver,MOTION,SCENE);
+            flatMailbox.advance(flatId);check(flatMailbox.submit(flat,110));
+            check(flatMailbox.runNext(()->110)==EngineNativeBatchMailbox.Run.REJECTED&&flatMailbox.takeNext(120)==null);
+            flatMailbox.close();
             // Simulated completed RGBA8 PBO readbacks; real GL capture remains separate.
             EngineNativeCapturePair pairs=new EngineNativeCapturePair();pairs.reset(4);
-            byte[] raw=new byte[16*16*4];
-            for(int i=0;i<raw.length;i+=4) {
-                raw[i]=(byte)(i*13);raw[i+1]=(byte)(i*17+3);raw[i+2]=(byte)(i*29+7);raw[i+3]=(byte)255;
+            int cw=16,ch=12;byte[] raw=new byte[cw*ch*4],shifted=new byte[raw.length];
+            for(int i=0;i<cw*ch;i++) {
+                int v=(int)((i*73L+i*i*19L)%251);
+                raw[4*i]=(byte)v;raw[4*i+1]=(byte)(250-v);raw[4*i+2]=(byte)v;raw[4*i+3]=(byte)255;
             }
-            EngineNativeCapturePair.Frame first=new EngineNativeCapturePair.Frame(4,0,1,16,16,raw);
+            for(int i=0;i<cw*ch;i++)
+                System.arraycopy(raw,4*(i/cw*cw+Math.max(0,i%cw-2)),shifted,4*i,4);
+            EngineNativeCapturePair.Frame first=new EngineNativeCapturePair.Frame(4,0,1,cw,ch,raw);
             check(pairs.accept(first).status==EngineNativeCapturePair.Status.PRIMED);
-            raw[0]++;
-            EngineNativeCapturePair.Offer pair=pairs.accept(new EngineNativeCapturePair.Frame(4,1,101,16,16,raw));
+            EngineNativeCapturePair.Offer pair=pairs.accept(new EngineNativeCapturePair.Frame(4,1,101,cw,ch,shifted));
             check(pair.status==EngineNativeCapturePair.Status.PAIRED);
             EngineNativeFrameBatch.Identity captureId=new EngineNativeFrameBatch.Identity(pair.newer.generation,pair.newer.index);
-            EngineNativeFrameBatch.Request captureRequest=new EngineNativeFrameBatch.Request(captureId,
-                    pair.newer.width,pair.newer.height,SDR,pair.older.pixels(),pair.newer.pixels(),
-                    pair.older.time,pair.newer.time,new long[]{26,51,76},new long[]{151,161,171},
-                    false,200,2,10,8,5);
+            EngineNativeCapturePlanner.Decision planned=EngineNativeCapturePlanner.choose(pair,4,3,4,
+                    111,151,20,250,2,10,8,5,1.,new double[]{.1,.2,.3});
+            check(planned.status==EngineNativeCapturePlanner.Status.READY&&planned.plan.multiplier==4);
+            EngineNativeFrameBatch.Request captureRequest=planned.request;
             EngineNativeBatchMailbox captureMailbox=new EngineNativeBatchMailbox(nativeSolver,MOTION,SCENE);
             captureMailbox.advance(captureId);check(captureMailbox.submit(captureRequest,111));
             EngineNativeFrameBatch.Result expected=EngineNativeFrameBatch.runSceneGuarded(captureRequest,nativeSolver,
@@ -114,7 +139,7 @@ final class EngineNativeBatchMailboxTest {
             EngineNativeBatchMailbox.Phase capturePhase=captureMailbox.takeNext(121);
             check(capturePhase!=null&&java.util.Arrays.equals(captureMailbox.pixelsIfCurrent(capturePhase,121),
                     expected.frameIfCurrent(0,captureId,121)));
-            EngineNativeCapturePair.Offer gap=pairs.accept(new EngineNativeCapturePair.Frame(4,3,201,16,16,raw));
+            EngineNativeCapturePair.Offer gap=pairs.accept(new EngineNativeCapturePair.Frame(4,3,201,cw,ch,shifted));
             check(gap.status==EngineNativeCapturePair.Status.GAP);
             captureMailbox.advance(new EngineNativeFrameBatch.Identity(gap.newer.generation,gap.newer.index));
             check(captureMailbox.pixelsIfCurrent(capturePhase,121)==null&&captureMailbox.takeNext(121)==null);
