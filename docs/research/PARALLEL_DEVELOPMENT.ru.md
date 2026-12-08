@@ -369,3 +369,7 @@ Parent ded767d Android 48118220055 and Native Cost 48118219998 completed success
 ## Temporal SR reference and measured spatial result
 
 47ac506 Android 48121817399 all 21 executed jobs success and Native Cost 48121817429 success. Full GPU 147677980886 verifies all four spatial paths and 36 matched 32x24 samples; 4x block median 3.527084ms vs direct 36.148599ms (software renderer, not phone). Added Android-compatible conservative temporal reference with motion-compensated genuine spatial history and local/metadata rejection, preserving current observation; 315 block-channel fixtures plus reset/occlusion tests registered, not executed here. Still no live integration, real motion/visibility, or measured temporal benefit. Ledger unchanged 20 V/3 I/13 O, formal 1/9. Main/release unchanged.
+
+## Temporal GPU parity diagnostic
+
+8167428 Native Cost 48124501837 success, Android 48124502136 running at inspection. Added isolated GLES temporal pixel implementation and CPU comparison on 15 cases / 15225 RGB channels, metadata gate host-side, exact-bit integer inputs. New mandatory schema-8 temporal evidence and rejection fixtures. No local execution; GPU parity pending. No runtime, ledger (20 V/3 I/13 O), formal gate or main/release change.
