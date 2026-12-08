@@ -41,7 +41,7 @@ required = (
     "float uniqueness = secondCost < 1.0e5",
     "float parabolicSubpixel(float minusCost, float centerCost, float plusCost)",
     "return clamp(0.5 * (minusCost - plusCost) / curvature, -0.5, 0.5)",
-    "if (confidence >= 0.15)",
+    "if (confidence >= 0.15 && matchingMode != 2)",
     "localX > -safeSearchRadius && localX < safeSearchRadius",
     "localY > -safeSearchRadius && localY < safeSearchRadius",
     "refinedOffset.x += parabolicSubpixel(minusCostX, bestCost, plusCostX)",

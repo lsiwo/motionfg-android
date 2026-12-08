@@ -13,6 +13,8 @@ val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releas
 val nativeReferencePreview = providers.gradleProperty("motionfgNativeReference").orNull == "true"
 val nativeReferenceDir = rootProject.file("out/android-native-jniLibs")
 val gpuProbe = providers.gradleProperty("motionfgGpuProbe").orNull == "true"
+val learnedMotionPreview = providers.gradleProperty("motionfgLearnedMotionPreview").orNull == "true"
+require(!gpuProbe || !learnedMotionPreview) { "Learned motion preview and GPU probe must be separate debug packages" }
 require(!gpuProbe || nativeReferencePreview) { "GPU probe requires the explicit native reference preview" }
 
 android {
@@ -63,6 +65,10 @@ android {
         sourceSets.getByName("androidTest").java.directories.add(rootProject.file("tests/research").absolutePath)
     }
 
+    if (learnedMotionPreview) {
+        sourceSets.getByName("debug").assets.directories.add("src/learnedPreview/assets")
+    }
+
     if (nativeReferencePreview) {
         val expected = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
             .map { "$it/libmotionfg_motion_jni.so" }.toSet()
@@ -103,6 +109,12 @@ android {
     }
 
     buildTypes {
+        if (learnedMotionPreview) {
+            getByName("debug") {
+                applicationIdSuffix = ".learnedpreview"
+                versionNameSuffix = "-learned-motion-research"
+            }
+        }
         if (gpuProbe) {
             getByName("debug") {
                 applicationIdSuffix = ".gpuprobe"

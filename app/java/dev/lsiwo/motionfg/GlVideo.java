@@ -268,6 +268,39 @@ final class GlVideo implements AutoCloseable {
         if (engineReconstructionProgram == null) engineReconstructionProgram = program("engine_reconstruct.frag");
     }
 
+    // Only the explicit learned-preview debug source set contains this asset.
+    // The pinned digest is for the original procedural research checkpoint.
+    private static final String LEARNED_RESEARCH_ASSET="research/learned_motion.mfm.hex";
+    private static final String LEARNED_RESEARCH_SHA256="c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f";
+
+    private static int researchHexDigit(int c) throws IOException {
+        if(c>='0'&&c<='9')return c-'0';
+        if(c>='a'&&c<='f')return c-'a'+10;
+        throw new IOException("Invalid learned motion hex");
+    }
+
+    private boolean attachLearnedMotionResearch(EngineGpuFramePipeline pipeline) {
+        if(egl.mode!=GlContext.SDR)return false;
+        try(java.io.InputStream raw=assets.open(LEARNED_RESEARCH_ASSET)){
+            byte[] model=new byte[EngineNeuralFgFrameReference.LearnedMotion.BYTES];
+            for(int i=0;i<model.length;i++)
+                model[i]=(byte)((researchHexDigit(raw.read())<<4)|researchHexDigit(raw.read()));
+            if(raw.read()!=-1)throw new IOException("Trailing learned motion data");
+            byte[] hash=new byte[32];
+            for(int i=0;i<hash.length;i++)
+                hash[i]=(byte)((researchHexDigit(LEARNED_RESEARCH_SHA256.charAt(2*i))<<4)
+                        |researchHexDigit(LEARNED_RESEARCH_SHA256.charAt(2*i+1)));
+            pipeline.configureLearnedMotionResearch(model,hash);
+            return true;
+        }catch(java.io.FileNotFoundException absent){
+            // Normal and release packages have no research checkpoint.
+            return false;
+        }catch(IOException invalid){
+            android.util.Log.w("MotionFG","Learned preview asset unavailable; using analytic flow",invalid);
+            return false;
+        }
+    }
+
     private boolean configureExperimentalPipeline() {
         if (!experimentalEngineRequested || width <= 0 || height <= 0) return false;
         if (egl.mode == GlContext.SCRGB) {
@@ -290,6 +323,7 @@ final class GlVideo implements AutoCloseable {
                     egl, memoryPlan, luma, enginePyramidProgram, engineFlowProgram,
                     engineConsistencyProgram, engineReconstructionProgram,
                     textureState, framebufferState, textureLimit, experimentalContextGeneration++);
+            boolean learnedMotion=attachLearnedMotionResearch(experimentalPipeline);
             if (!experimentalPipeline.canWarmupWithoutBlocking()) {
                 releaseExperimentalPipeline();
                 disableExperimentalEngine("driver lacks non-blocking GLES 3.0 synchronization support", null);
@@ -299,6 +333,7 @@ final class GlVideo implements AutoCloseable {
             android.util.Log.i("MotionFG", "Motion FG 1.4 engine active: "
                     + width + "x" + height + ", renderer=" + rendererName
                     + ", quality=" + quality.summary()
+                    + ", learnedResearch=" + learnedMotion
                     + ", allocatedTile=" + memoryPlan.tileSize
                     + ", allocatedPyramidLevels=" + memoryPlan.pyramidPlan.levelCount()
                     + ", gpuBudget=" + memoryPlan.totalBytes + "/" + memoryPlan.budgetBytes);
