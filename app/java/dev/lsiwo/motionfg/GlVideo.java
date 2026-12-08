@@ -87,7 +87,7 @@ final class GlVideo implements AutoCloseable {
     private boolean spatialSrRequested,spatialSrFailed;
     private GlProgram spatialBlock,spatialResolve;
     private final int[] spatialTargets=new int[2];
-    private long spatialFrameId,srFirstFrameId=1;
+    private long spatialFrameId,srFirstFrameId=1,spatialHistoryArrivalNs;
     private int spatialPresentedTexture;
     private boolean temporalSrFailed;
     private GlProgram spatialTemporal,spatialScene;
@@ -1260,10 +1260,11 @@ final class GlVideo implements AutoCloseable {
     private void releaseTemporalSr() {
         if(!egl.isContextLost())deleteTextures(temporalTargets);
         java.util.Arrays.fill(temporalTargets,0);
+        spatialHistoryArrivalNs=0;
     }
 
     void resetSpatialHistory() {
-        spatialFrameId=0;spatialPresentedTexture=0;srFirstFrameId=sequence+1;
+        spatialFrameId=0;spatialPresentedTexture=0;spatialHistoryArrivalNs=0;srFirstFrameId=sequence+1;
         if(experimentalPipeline!=null&&!egl.isContextLost())experimentalPipeline.resetSpatialHistoryMotion();
     }
 
@@ -1288,6 +1289,7 @@ final class GlVideo implements AutoCloseable {
      */
     private int temporalSource(int slot,long deadline,long maxAge) {
         final int fallback=spatialTargets[1];
+        spatialHistoryArrivalNs=0;
         long id=frameIds[slot],now=System.nanoTime();
         if(temporalSrFailed||experimentalPipeline==null||id<=srFirstFrameId
                 ||deadline<=now||(long)width*height>(16L*1024*1024-1)/64L)return fallback;
@@ -1332,13 +1334,26 @@ final class GlVideo implements AutoCloseable {
             spatialTemporal.scalar("weight",0.08f);draw();
             if(!noGlError())throw new IllegalStateException("Temporal SR pass");
             long submitted=System.nanoTime();
-            return submitted>=deadline||submitted-frameArrivalNs[previous]>=maxAge?fallback:temporalTargets[1];
+            long historyArrival=frameArrivalNs[previous];
+            if(submitted>=deadline||submitted<historyArrival||submitted-historyArrival>=maxAge)return fallback;
+            spatialHistoryArrivalNs=historyArrival;
+            return temporalTargets[1];
         } catch(IOException|RuntimeException failure){
             if(egl.isContextLost())throw new IllegalStateException("Temporal SR context lost",failure);
             temporalSrFailed=true;releaseTemporalSr();clearGlErrorsAndInvalidateState();
             android.util.Log.w("MotionFG","Temporal SR unavailable; spatial fallback",failure);
             return fallback;
         }
+    }
+
+    // Repeated presentation of the same genuine frame must recheck the oldest
+    // source of a cached temporal result, not just the current frame timestamp.
+    private int cachedSpatialSource(long now,long maxAge) {
+        if(spatialPresentedTexture!=spatialTargets[1]&&(spatialHistoryArrivalNs<=0
+                ||now<spatialHistoryArrivalNs||now-spatialHistoryArrivalNs>=maxAge)){
+            spatialPresentedTexture=spatialTargets[1];spatialHistoryArrivalNs=0;
+        }
+        return spatialPresentedTexture;
     }
 
     /** Explicit alpha path: independent linear-light Lanczos/box projection.
@@ -1353,7 +1368,7 @@ final class GlVideo implements AutoCloseable {
                 ||outputWidth/2<width||outputHeight/2<height
                 ||frameIds[slot]<=0||frameArrivalNs[slot]<=0||now<frameArrivalNs[slot]
                 ||maxAge<=0||now-frameArrivalNs[slot]>=maxAge||deadline<=now)return source;
-        if(spatialFrameId==frameIds[slot]&&spatialPresentedTexture!=0)return spatialPresentedTexture;
+        if(spatialFrameId==frameIds[slot]&&spatialPresentedTexture!=0)return cachedSpatialSource(now,maxAge);
         // 16 bytes/LR shift + 4 bytes/HR output = 32 bytes/LR at 2x.
         // Separate conservative alpha allocation cap; no real residency claim.
         if((long)width*height>16L*1024*1024/32L)return source;
@@ -1370,7 +1385,7 @@ final class GlVideo implements AutoCloseable {
             spatialPresentedTexture=temporalSource(slot,deadline,maxAge);
             spatialFrameId=frameIds[slot];
             long submitted=System.nanoTime();
-            return submitted>=deadline||submitted-frameArrivalNs[slot]>=maxAge?source:spatialPresentedTexture;
+            return submitted>=deadline||submitted-frameArrivalNs[slot]>=maxAge?source:cachedSpatialSource(submitted,maxAge);
         } catch(IOException|RuntimeException failure){
             if(egl.isContextLost())throw new IllegalStateException("SR context lost",failure);
             spatialSrFailed=true;releaseSpatialSr();clearGlErrorsAndInvalidateState();
