@@ -32,6 +32,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineSpatialSrReference.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineTemporalSrReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineInferenceGate.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java" \
@@ -79,6 +80,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/EngineDeadlineSchedulerTest.java" \
   "$project/tests/EngineTemporalHistoryPolicyTest.java" \
   "$project/tests/EngineSpatialSrReferenceTest.java" \
+  "$project/tests/EngineTemporalSrReferenceTest.java" \
   "$project/tests/EngineNeuralFusionReferenceTest.java" \
   "$project/tests/EngineInferenceGateTest.java" \
   "$project/tests/EngineInferenceWorkerTest.java" \
@@ -135,6 +137,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeSceneBatchTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeMfgPolicyTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalHistoryPolicyTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineSpatialSrReferenceTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalSrReferenceTest
 java -cp "$tmp" dev.lsiwo.motionfg.GenerationModePolicySmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.DeviceRenderBudgetSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.RenderPipelineProfilerSmokeTest

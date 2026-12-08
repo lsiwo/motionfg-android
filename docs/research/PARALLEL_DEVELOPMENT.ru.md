@@ -365,3 +365,7 @@ Parent ded767d Android 48118220055 and Native Cost 48118219998 completed success
 ## SR matched cost evidence
 
 6c78ee7 Native Cost 48121331510 success, Android 48121331834 pending; 6945f56 Android 48120383172 running and full GPU job 147672365975 not complete at inspection. 341f76c run job list not available. Added matched small four-candidate SR benchmark with CPU parity at timing geometry, fence-drained trials, rotated order and separate submit/observed times. 36 planned measurements and schema-7 strict parser, nine independent order checks. New Java/GL/CI not executed locally. This is diagnostic only; no ledger change (20 V/3 I/13 O), stable runtime/main or release change.
+
+## Temporal SR reference and measured spatial result
+
+47ac506 Android 48121817399 all 21 executed jobs success and Native Cost 48121817429 success. Full GPU 147677980886 verifies all four spatial paths and 36 matched 32x24 samples; 4x block median 3.527084ms vs direct 36.148599ms (software renderer, not phone). Added Android-compatible conservative temporal reference with motion-compensated genuine spatial history and local/metadata rejection, preserving current observation; 315 block-channel fixtures plus reset/occlusion tests registered, not executed here. Still no live integration, real motion/visibility, or measured temporal benefit. Ledger unchanged 20 V/3 I/13 O, formal 1/9. Main/release unchanged.
