@@ -12,7 +12,7 @@ package dev.lsiwo.motionfg;
  */
 final class EngineGpuStageCostModel {
     static final int BIDIRECTIONAL_FLOW = 0, CONSISTENCY = 1, RECONSTRUCTION = 2;
-    static final int FINE_REFINEMENT = 3, HOLE_FILL = 4, STAGE_COUNT = 5;
+    static final int FINE_REFINEMENT = 3, HOLE_FILL = 4, PREPARED_RECONSTRUCTION = 5, STAGE_COUNT = 6;
     static final int WINDOW_SIZE = 31, MIN_SAMPLES = 8;
     static final long MAX_SAMPLE_NANOS = 500_000_000L;
     static final int HEADROOM_NUMERATOR = 5, HEADROOM_DENOMINATOR = 4;
@@ -26,6 +26,8 @@ final class EngineGpuStageCostModel {
         private int aggregateSamples;
         private long flowNanos, consistencyNanos, reconstructionNanos, fineNanos, holeFillNanos;
         private int flowSamples, consistencySamples, reconstructionSamples, fineSamples, holeFillSamples;
+        private long preparedReconstructionNanos;
+        private int preparedReconstructionSamples;
         Status status() { return status; }
         boolean ready() { return status == Status.READY; }
         boolean aggregateFallback() { return aggregateFallback; }
@@ -41,6 +43,8 @@ final class EngineGpuStageCostModel {
         int reconstructionSamples() { return reconstructionSamples; }
         int fineSamples() { return fineSamples; }
         int holeFillSamples() { return holeFillSamples; }
+        long preparedReconstructionNanos() { return preparedReconstructionNanos; }
+        int preparedReconstructionSamples() { return preparedReconstructionSamples; }
     }
 
     private final long[][] windows = new long[STAGE_COUNT][WINDOW_SIZE];
@@ -129,6 +133,7 @@ final class EngineGpuStageCostModel {
         estimate.reconstructionSamples = counts[RECONSTRUCTION];
         estimate.fineSamples = counts[FINE_REFINEMENT];
         estimate.holeFillSamples = counts[HOLE_FILL];
+        estimate.preparedReconstructionSamples = counts[PREPARED_RECONSTRUCTION];
         if (counts[BIDIRECTIONAL_FLOW] < MIN_SAMPLES
                 || counts[CONSISTENCY] < MIN_SAMPLES
                 || counts[RECONSTRUCTION] < MIN_SAMPLES) {
@@ -144,6 +149,10 @@ final class EngineGpuStageCostModel {
         estimate.flowNanos = conservativeP95(BIDIRECTIONAL_FLOW);
         estimate.consistencyNanos = conservativeP95(CONSISTENCY);
         estimate.reconstructionNanos = conservativeP95(RECONSTRUCTION);
+        if (counts[PREPARED_RECONSTRUCTION] >= MIN_SAMPLES) {
+            // Do not infer this cost from the complete-chain reconstruction window.
+            estimate.preparedReconstructionNanos = conservativeP95(PREPARED_RECONSTRUCTION);
+        }
         if (counts[FINE_REFINEMENT] >= MIN_SAMPLES) estimate.fineNanos = conservativeP95(FINE_REFINEMENT);
         if (counts[HOLE_FILL] >= MIN_SAMPLES) estimate.holeFillNanos = conservativeP95(HOLE_FILL);
         estimate.status = Status.READY;
@@ -192,5 +201,7 @@ final class EngineGpuStageCostModel {
         estimate.fineNanos = estimate.holeFillNanos = 0L;
         estimate.flowSamples = estimate.consistencySamples = estimate.reconstructionSamples = 0;
         estimate.fineSamples = estimate.holeFillSamples = 0;
+        estimate.preparedReconstructionNanos = 0L;
+        estimate.preparedReconstructionSamples = 0;
     }
 }

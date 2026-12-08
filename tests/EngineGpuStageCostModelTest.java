@@ -13,6 +13,7 @@ final class EngineGpuStageCostModelTest {
         invalidMeasurementsMustNotPoisonTheModel();
         oversizedGpuStallMustInvalidateAllStageEstimates();
         estimateObjectMustBeReused();
+        preparedMeasurementsHaveIndependentWindow();
         System.out.println("EngineGpuStageCostModel tests passed.");
     }
 
@@ -149,6 +150,30 @@ final class EngineGpuStageCostModelTest {
         model.invalidate();
         check(model.estimate().status() == EngineGpuStageCostModel.Status.UNCONFIGURED,
                 "invalidated model must require a fresh configuration");
+    }
+
+    private static void preparedMeasurementsHaveIndependentWindow() {
+        EngineGpuStageCostModel model = configured();
+        recordMandatory(model, 4_000_000L, EngineGpuStageCostModel.MIN_SAMPLES);
+        recordStage(model, EngineGpuStageCostModel.PREPARED_RECONSTRUCTION, 1_000_000L,
+                EngineGpuStageCostModel.MIN_SAMPLES-1);
+        check(model.estimate().preparedReconstructionNanos() == 0L,
+                "prepared workload independently warms up");
+        recordStage(model, EngineGpuStageCostModel.PREPARED_RECONSTRUCTION, 1_000_000L, 1);
+        check(model.estimate().preparedReconstructionNanos() == 1_250_000L
+                        && model.estimate().reconstructionNanos() == 5_000_000L,
+                "separate windows and headroom");
+        model.recordGpuDurationNanos(EngineGpuStageCostModel.PREPARED_RECONSTRUCTION,
+                EngineGpuStageCostModel.MAX_SAMPLE_NANOS+1L, false);
+        check(!model.estimate().ready() && model.estimate().preparedReconstructionSamples() == 0
+                        && model.estimate().preparedReconstructionNanos() == 0L,
+                "oversized retained measurement resets all samples");
+        recordMandatory(model, 4_000_000L, EngineGpuStageCostModel.MIN_SAMPLES);
+        recordStage(model, EngineGpuStageCostModel.PREPARED_RECONSTRUCTION, 1_000_000L);
+        model.configure(1280,720,0,2L);
+        check(model.estimate().preparedReconstructionSamples() == 0
+                        && model.estimate().preparedReconstructionNanos() == 0L,
+                "configuration change clears retained measurement");
     }
 
     private static EngineGpuStageCostModel configured() {

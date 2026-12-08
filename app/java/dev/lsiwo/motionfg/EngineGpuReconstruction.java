@@ -192,6 +192,28 @@ final class EngineGpuReconstruction implements AutoCloseable {
         }
     }
 
+    /** Keep retained-pair timings separate from cold/full-pair reconstruction. */
+    int buildMeasured(int frameA, int frameB, int forwardFlow, int backwardFlow,
+            int consistencyMaskA, int consistencyMaskB,
+            int forwardEncoding, int backwardEncoding,
+            float forwardRange, float backwardRange, float phase, boolean hdrOutput,
+            EngineGlesTimerQueryAdapter timerQueries, boolean preparedPair) {
+        if (!preparedPair) {
+            return buildMeasured(frameA, frameB, forwardFlow, backwardFlow,
+                    consistencyMaskA, consistencyMaskB, forwardEncoding, backwardEncoding,
+                    forwardRange, backwardRange, phase, hdrOutput, timerQueries);
+        }
+        boolean measured = timerQueries != null
+                && timerQueries.begin(EngineGpuStageCostModel.PREPARED_RECONSTRUCTION);
+        try {
+            return build(frameA, frameB, forwardFlow, backwardFlow,
+                    consistencyMaskA, consistencyMaskB, forwardEncoding, backwardEncoding,
+                    forwardRange, backwardRange, phase, hdrOutput);
+        } finally {
+            if (measured) timerQueries.end();
+        }
+    }
+
     boolean isConfiguredFor(int expectedWidth, int expectedHeight, int expectedTileSize) {
         ensureOpen();
         return outputTexture != 0 && width == expectedWidth

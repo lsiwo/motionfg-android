@@ -76,3 +76,9 @@ for source, method, end_marker in (
             raise SystemExit(f"Per-frame GPU stage wrapper allocates an array: {method}")
 
 print("GPU stage timing source checks passed: both flow directions and both luma pyramids are grouped; consistency and reconstruction are measured separately with exception-safe query closure.")
+
+assert "timerQueries.begin(EngineGpuStageCostModel.PREPARED_RECONSTRUCTION)" in RECONSTRUCTION
+pipeline = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java").read_text(encoding="utf-8")
+assert "context.mode != GlContext.SDR, timerQueries, reuse)" in pipeline
+assert "scheduler.planMeasured(" in pipeline and "scheduler.planPreparedMeasured(" not in pipeline
+print("Retained-pair measurement guard: independent query stage; live admission remains conservative.")

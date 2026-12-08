@@ -68,16 +68,16 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 01ae9dfe12d0c67567e76309c57f18205364e7b03dba51d218ce541fe5a29193  app/assets/shaders/engine_reconstruct.frag
 
 # MotionFG Engine 1.4.0: reusable GLES bidirectional reconstruction target owner.
-d87526aeb2852475f44380653bc7d81f04901f830fdfdfa813233354f114c7b2  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
+cfef3e61d9a836147884e01852a03199eea58a3ea5c730beed8d6aa583da5015  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
 
 # MotionFG Engine 1.4.0: conservative temporal-history validity gate.
 df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java
 
 # MotionFG Engine 1.4.0: deadline-based scheduling and optional-pass shedding.
-f0f50824a541c25a422a18d5d56dc266166e7fbbdfea8646e1741f4936362c23  app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
+89d29b42260d393c73736cbc36b4921529f99e7d217d72ee081786cd9dd8bce9  app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java
 
 # MotionFG Engine 1.4.0: rolling non-disjoint per-pass GPU timing model.
-9dd90d8369ab58ce0d73097b9ab9f3c1b14266993c324bb51cf7f64691ad993b  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
+280ed8bf603f08be04a870392a2abfab6177e2acf8ac11da6555c1e13d788cf8  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
 
 # MotionFG Engine 1.4.0: optional non-blocking GLES disjoint timer-query adapter.
 1b72cdf01f429dbda9439547e9253a9d3c3e23e5ac24973f1cf0ffe667813681  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
@@ -86,7 +86,7 @@ f0f50824a541c25a422a18d5d56dc266166e7fbbdfea8646e1741f4936362c23  app/java/dev/l
 edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.5.2: deadline-gated top-level GPU frame coordinator that consumes the validated quality policy.
-a4b63fb71c2615dfd5c5381280b528397b817afe3e402c6a7dc8e53fc69bc9dd  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+2e2b6ff368bd36a9d838b1ded50d795e0d3bcc795d4c668e1e344823388b7a45  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.5.2: single validated Native-max/Performance-bounded quality policy.
 e00c15d97d9a1ca87ead355bc29d4d91ed1265f7deb79d53f5c0a6d874eb5a76  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java

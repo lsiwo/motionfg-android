@@ -73,6 +73,55 @@ final class EngineDeadlineScheduler {
     }
 
     /**
+     * Separate admission policy for an already verified retained pair. This is
+     * not yet used by live rendering: the caller must additionally prove that
+     * the pair is current, the timing configuration matches and preceding GPU
+     * work cannot consume the reserved budget. Aggregate-only drivers retain the
+     * complete-chain policy; no guessed reconstruction duration is admitted.
+     */
+    Decision planPreparedMeasured(long nowNanos, long presentationDeadlineNanos,
+            long sourceTimestampNanos, long maxSourceAgeNanos,
+            EngineGpuStageCostModel.Estimate costs,
+            long cpuSubmissionReserveNanos, long presentationReserveNanos) {
+        clearDecision();
+        if (costs == null || !costs.ready() || costs.aggregateFallback()
+                || costs.preparedReconstructionNanos() <= 0L) {
+            decision.reason = Reason.COST_MODEL_WARMING_UP;
+            return decision;
+        }
+        if (nowNanos <= 0L || maxSourceAgeNanos <= 0L
+                || cpuSubmissionReserveNanos <= 0L || presentationReserveNanos <= 0L) {
+            throw new IllegalArgumentException("Invalid prepared-pair timing or reserve");
+        }
+        if (sourceTimestampNanos <= 0L || sourceTimestampNanos > nowNanos) {
+            decision.reason = Reason.INVALID_SOURCE_TIMESTAMP;
+            return decision;
+        }
+        if (presentationDeadlineNanos <= nowNanos) {
+            decision.reason = Reason.DEADLINE_EXPIRED;
+            return decision;
+        }
+        if (nowNanos - sourceTimestampNanos > maxSourceAgeNanos) {
+            decision.reason = Reason.SOURCE_TOO_OLD;
+            return decision;
+        }
+        long remaining = presentationDeadlineNanos - nowNanos;
+        if (cpuSubmissionReserveNanos > remaining) return decision;
+        remaining -= cpuSubmissionReserveNanos;
+        if (presentationReserveNanos > remaining) return decision;
+        remaining -= presentationReserveNanos;
+        long work = costs.preparedReconstructionNanos();
+        if (work > remaining) return decision;
+        decision.syntheticAllowed = true;
+        decision.reason = Reason.READY;
+        decision.workDeadlineNanos = presentationDeadlineNanos
+                - presentationReserveNanos - cpuSubmissionReserveNanos;
+        decision.estimatedWorkNanos = work;
+        decision.slackNanos = remaining - work;
+        return decision;
+    }
+
+    /**
      * All times are in the same monotonic nanosecond clock domain.
      * Mandatory estimates must be positive; optional pass estimates may be zero
      * to express that the pass is unavailable or deliberately disabled.
