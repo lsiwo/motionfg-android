@@ -8,7 +8,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 78d5542c6bb6da41be98c78d26aa742b4c007201c827113479134459315bc8d6  app/java/dev/lsiwo/motionfg/FramePacer.java
-b557e79a937848b4ff7be1fd0f908c053dfa2122438397305a646cd2122a455c  app/java/dev/lsiwo/motionfg/GlVideo.java
+49a27df49c213757e77897b699636f6e9866296e7c71ffba1ff0e93f35156da7  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
@@ -150,4 +150,4 @@ d01535aced935b5536818203ef8567b8960c1a309eaec48d1f19c2c1e50019c1  app/java/dev/l
 214dabb2829e891c5c84d8132563527a1711bee716cae7633fcd9f5604b1c1fd  app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java
 
 # MotionFG 2.0 research branch: centralized MFM1 uniform writer and explicitly selected learned shader compiler variant.
-22db7ec63cae05a1f88bcd57687b56a1cb2571607f2d9d9259bfe04ec9728162  app/java/dev/lsiwo/motionfg/GlProgram.java
+73819ecb4c75766dcbe613d655d82f940180d4e5b09b1549471da7061c7cfad8  app/java/dev/lsiwo/motionfg/GlProgram.java

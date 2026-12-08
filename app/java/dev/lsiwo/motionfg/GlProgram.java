@@ -21,6 +21,14 @@ final class GlProgram {
     GlProgram(AssetManager assets, int vertex, String colorFunctions, String fragmentFile,
             GlTextureState textureState, GlProgramState programState,
             GlUniformState.Counters uniformCounters) throws IOException {
+        this(assets, vertex, colorFunctions, fragmentFile, textureState, programState, uniformCounters, false);
+    }
+
+    GlProgram(AssetManager assets, int vertex, String colorFunctions, String fragmentFile,
+            GlTextureState textureState, GlProgramState programState,
+            GlUniformState.Counters uniformCounters, boolean learnedFlow) throws IOException {
+        if (learnedFlow && !"engine_flow.frag".equals(fragmentFile))
+            throw new IllegalArgumentException("Learned variant requires the flow shader");
         if (textureState == null) throw new IllegalArgumentException("Texture state cache is required");
         if (programState == null) throw new IllegalArgumentException("Program state cache is required");
         if (uniformCounters == null) throw new IllegalArgumentException("Uniform counters are required");
@@ -28,8 +36,7 @@ final class GlProgram {
         this.programState = programState;
         this.uniformState = new GlUniformState(uniformCounters);
         // Ordinary GLES/diagnostic sessions do not compile learned inference.
-        boolean learnedFlow = "engine_flow_learned.frag".equals(fragmentFile);
-        String fragment = load(assets, learnedFlow ? "engine_flow.frag" : fragmentFile);
+        String fragment = load(assets, fragmentFile);
         if (learnedFlow) {
             String version = "#version 300 es\n";
             if (!fragment.startsWith(version)) throw new IOException("Unexpected flow shader version");

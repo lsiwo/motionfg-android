@@ -218,7 +218,11 @@ final class GlVideo implements AutoCloseable {
     }
 
     private GlProgram program(String fragment) throws IOException {
-        return new GlProgram(assets, vertex, colorFunctions, fragment, textureState, programState, uniformCounters);
+        return program(fragment, false);
+    }
+
+    private GlProgram program(String fragment, boolean learnedFlow) throws IOException {
+        return new GlProgram(assets, vertex, colorFunctions, fragment, textureState, programState, uniformCounters, learnedFlow);
     }
 
     int width() { return width; }
@@ -267,7 +271,7 @@ final class GlVideo implements AutoCloseable {
         if (engineFlowProgram == null) {
             if (egl.mode == GlContext.SDR && learnedResearchAssetPresent()) {
                 try {
-                    engineFlowProgram = program("engine_flow_learned.frag");
+                    engineFlowProgram = program("engine_flow.frag", true);
                     learnedFlowProgram = true;
                 } catch (IOException | RuntimeException failure) {
                     if (failure instanceof RuntimeException) rethrowIfContextLost((RuntimeException) failure);
