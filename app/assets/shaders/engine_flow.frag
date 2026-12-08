@@ -171,13 +171,14 @@ void main() {
     ivec2 bestOffset = predicted;
     bool found = false;
 
-    // Static loop bounds keep shader work predictable on mobile GPUs.
-    for (int candidateY = -8; candidateY <= 8; ++candidateY) {
-        if (abs(candidateY) > safeSearchRadius) continue;
-        for (int candidateX = -8; candidateX <= 8; ++candidateX) {
-            if (abs(candidateX) > safeSearchRadius) continue;
+    // Intersect the bounded search window with the displacement limit once.
+    // The row-major candidate order is identical to the former guarded loops.
+    // At most 17x17 candidates; no approximation or reduction in search quality.
+    ivec2 candidateLo = max(ivec2(-safeSearchRadius), ivec2(-displacementLimit) - predicted);
+    ivec2 candidateHi = min(ivec2(safeSearchRadius), ivec2(displacementLimit) - predicted);
+    for (int candidateY = candidateLo.y; candidateY <= candidateHi.y; ++candidateY) {
+        for (int candidateX = candidateLo.x; candidateX <= candidateHi.x; ++candidateX) {
             ivec2 candidate = predicted + ivec2(candidateX, candidateY);
-            if (any(greaterThan(abs(candidate), ivec2(displacementLimit)))) continue;
             float cost = matchingCost(center, candidate, previousSize,
                     currentSize, safePatchRadius, secondCost);
             if (cost < bestCost || (matchingMode == 1 && found && cost == bestCost
