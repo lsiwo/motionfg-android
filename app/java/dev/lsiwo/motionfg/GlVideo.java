@@ -89,6 +89,7 @@ final class GlVideo implements AutoCloseable {
     private final int[] spatialTargets=new int[2];
     private long spatialFrameId,srFirstFrameId=1,spatialHistoryArrivalNs;
     private int spatialPresentedTexture;
+    private long spatialTemporalAttemptFrameId;
     private boolean temporalSrFailed;
     private GlProgram spatialTemporal,spatialScene;
     private final int[] temporalTargets=new int[3]; // genuine previous spatial, temporal output, scene gate
@@ -1254,6 +1255,7 @@ final class GlVideo implements AutoCloseable {
     private void releaseSpatialSr() {
         if(!egl.isContextLost())deleteTextures(spatialTargets);
         spatialTargets[0]=spatialTargets[1]=0;spatialFrameId=0;spatialPresentedTexture=0;
+        spatialTemporalAttemptFrameId=0;
         releaseTemporalSr();
     }
 
@@ -1265,6 +1267,7 @@ final class GlVideo implements AutoCloseable {
 
     void resetSpatialHistory() {
         spatialFrameId=0;spatialPresentedTexture=0;spatialHistoryArrivalNs=0;srFirstFrameId=sequence+1;
+        spatialTemporalAttemptFrameId=0;
         if(experimentalPipeline!=null&&!egl.isContextLost())experimentalPipeline.resetSpatialHistoryMotion();
     }
 
@@ -1298,10 +1301,14 @@ final class GlVideo implements AutoCloseable {
         if(previous<0||frameArrivalNs[previous]<=0||frameArrivalNs[slot]<=frameArrivalNs[previous]
                 ||frameArrivalNs[slot]-frameArrivalNs[previous]>EngineTemporalHistoryPolicy.MAX_HISTORY_GAP_NANOS
                 ||now<frameArrivalNs[previous]||now-frameArrivalNs[previous]>=maxAge)return fallback;
-        EngineGpuFramePipeline.SrMotion motion=experimentalPipeline.spatialHistoryMotion(
-                colors[previous],colors[slot],frameIds[previous],id);
-        if(motion==null)return fallback;
+        if(spatialTemporalAttemptFrameId==id)return fallback;
         try {
+            EngineGpuFramePipeline.SrMotion motion=experimentalPipeline.spatialHistoryMotion(
+                    colors[previous],colors[slot],frameIds[previous],id);
+            if(motion==null)return fallback;
+            // Exactly one temporal GPU attempt per original frame, even when
+            // a submitted pass misses its deadline. A missing pair is not an attempt.
+            spatialTemporalAttemptFrameId=id;
             if(spatialTemporal==null)spatialTemporal=program("engine_sr_temporal.frag");
             if(spatialScene==null)spatialScene=program("engine_sr_scene.frag");
             if(temporalTargets[0]==0||temporalTargets[1]==0||temporalTargets[2]==0){
@@ -1368,7 +1375,18 @@ final class GlVideo implements AutoCloseable {
                 ||outputWidth/2<width||outputHeight/2<height
                 ||frameIds[slot]<=0||frameArrivalNs[slot]<=0||now<frameArrivalNs[slot]
                 ||maxAge<=0||now-frameArrivalNs[slot]>=maxAge||deadline<=now)return source;
-        if(spatialFrameId==frameIds[slot]&&spatialPresentedTexture!=0)return cachedSpatialSource(now,maxAge);
+        if(spatialFrameId==frameIds[slot]&&spatialPresentedTexture!=0){
+            int cached=cachedSpatialSource(now,maxAge);
+            if(cached==spatialTargets[1]&&spatialTemporalAttemptFrameId!=frameIds[slot]){
+                // The first genuine presentation may precede FG pair preparation.
+                // Upgrade the cached spatial image only if exact history is now ready.
+                spatialPresentedTexture=temporalSource(slot,deadline,maxAge);
+                long submitted=System.nanoTime();
+                return submitted>=deadline||submitted-frameArrivalNs[slot]>=maxAge
+                        ?source:cachedSpatialSource(submitted,maxAge);
+            }
+            return cached;
+        }
         // 16 bytes/LR shift + 4 bytes/HR output = 32 bytes/LR at 2x.
         // Separate conservative alpha allocation cap; no real residency claim.
         if((long)width*height>16L*1024*1024/32L)return source;
