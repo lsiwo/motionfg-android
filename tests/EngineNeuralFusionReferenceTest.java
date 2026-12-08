@@ -49,6 +49,25 @@ final class EngineNeuralFusionReferenceTest {
         short[] color=rgb.render(.5,16_000_000L,false);
         for(int i=0;i<a.length;i++)if(color[3*i+2]!=73)
             throw new AssertionError("Shared RGB fusion changed constant blue");
+        // Explicit SDR fusion adaptation with the actual checkpoint.
+        for(double phase:new double[]{.25,1./3,.5,2./3,.75}){
+            short[] fused=rgb.render(phase,16_000_000L,false,approval);
+            if(!java.util.Arrays.equals(fused,rgb.render(phase,16_000_000L,false,approval)))
+                throw new AssertionError("RGB learned fusion nondeterministic");
+            for(int i=0;i<a.length;i++)if(fused[3*i+2]!=73)
+                throw new AssertionError("Learned RGB fusion changed constant blue");
+        }
+        // Degenerate zero-motion gray RGB pair retains the grayscale feature contract.
+        EngineNeuralFgFrameReference.Pair grayOne=EngineNeuralFgFrameReference.prepare(
+                new byte[]{(byte)40},new byte[]{(byte)180},1,1);
+        EngineNeuralFgFrameReference.RgbPair rgbOne=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(
+                new short[]{40,40,40},new short[]{180,180,180},1,1,
+                EngineNeuralFgFrameReference.RgbTransfer.SRGB_REC709);
+        for(double phase:new double[]{.25,.5,.75}){
+            int expected=grayOne.render(phase,16_000_000L,false,approval)[0]&255;
+            for(short value:rgbOne.render(phase,16_000_000L,false,approval))
+                if(Math.abs(value-expected)>1)throw new AssertionError("Gray RGB fusion mismatch");
+        }
         // Distinct colors share the same quantized Rec.709 encoded luma.
         // Shift a nonrepeating chromatic texture by two pixels; midpoint
         // must be the one-pixel shift in the interior for the analytic path.
@@ -73,6 +92,7 @@ final class EngineNeuralFusionReferenceTest {
         short[] pa={0,256,512},pb={1023,768,512};
         EngineNeuralFgFrameReference.RgbPair pq=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(
                 pa,pb,1,1,EngineNeuralFgFrameReference.RgbTransfer.PQ_REC2020);
+        reject(()->pq.render(.5,16_000_000L,false,approval));
         short[] mid=pq.render(.5,16_000_000L,false);
         if(mid[0]<850||mid[0]>=1023||mid[1]<=256||mid[1]>=768||mid[2]!=512
                 ||!java.util.Arrays.equals(pb,pq.render(1,16_000_000L,false)))

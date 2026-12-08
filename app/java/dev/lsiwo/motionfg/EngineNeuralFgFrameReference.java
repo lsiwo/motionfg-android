@@ -337,9 +337,14 @@ final class EngineNeuralFgFrameReference {
         return s;
     }
 
-    /** Reusable RGB pair; learned motion only for SDR, analytic RGB fusion.
-     * PQ uses analytic motion and linear absolute-light reconstruction
-     * normalized to 10000 nits; SDR-trained neural weights are not admitted.
+    private static double linearLuma709(double r,double g,double b){
+        return clamp(.2126*r+.7152*g+.0722*b);
+    }
+
+    /** Reusable RGB pair. Default fusion is analytic; the explicit research
+     * overload adapts the gray SDR fusion model to linear Rec.709 luminance.
+     * One scalar weight applies to all channels; this is not an RGB-trained
+     * model or a deployment contract. PQ remains entirely analytic.
      */
     static final class RgbPair {
         private final short[] a,b;
@@ -353,12 +358,20 @@ final class EngineNeuralFgFrameReference {
             consistency(f,r,w,h);consistency(r,f,w,h);
         }
         short[] render(double t,long gapNs,boolean reset){
+            return render(t,gapNs,reset,null);
+        }
+        short[] render(double t,long gapNs,boolean reset,EngineModelCatalog.Approval approval){
             if(!Double.isFinite(t)||t<0||t>1)throw new IllegalArgumentException("Invalid RGB phase");
+            if(approval!=null&&(tr!=RgbTransfer.SRGB_REC709||approval.deployment()
+                    ||approval.contract!=EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1))
+                throw new IllegalArgumentException("Research SDR fusion model required");
+            EngineNeuralFusionReference model=approval==null?null:approval.model();
             if(t==0)return a.clone();
             if(t==1||reset||gapNs<=0||gapNs>MAX_GAP)return b.clone();
             if(Arrays.equals(a,b))return a.clone();
             RgbSplat sa=rgbSplat(a,f,w,h,t,tr),sb=rgbSplat(b,r,w,h,1-t,tr);
             short[] out=new short[a.length],nearest=t<.5?a:b;
+            double[] x=model==null?null:new double[EngineNeuralFusionReference.FEATURES];
             for(int i=0;i<w*h;i++){
                 boolean va=sa.weight[i]>0,vb=sb.weight[i]>0;
                 int p=3*i;
@@ -366,6 +379,23 @@ final class EngineNeuralFgFrameReference {
                 double wa=va?(1-t)*(.05+.95*sa.quality[i]):0;
                 double wb=vb?t*(.05+.95*sb.quality[i]):0;
                 double alpha=wb/(wa+wb);
+                if(model!=null&&va&&vb&&alpha>0&&alpha<1){
+                    // Same feature layout as the trained grayscale splat model.
+                    // Luminance is derived from already linear RGB; motion,
+                    // reciprocal reliability and coverage belong to the RGB pair.
+                    double la=linearLuma709(sa.rgb[p],sa.rgb[p+1],sa.rgb[p+2]);
+                    double lb=linearLuma709(sb.rgb[p],sb.rgb[p+1],sb.rgb[p+2]);
+                    x[0]=la;x[1]=lb;x[2]=Math.abs(la-lb);
+                    x[3]=sa.quality[i];x[4]=sb.quality[i];
+                    x[5]=Math.min(sa.coverage[i],4)/4;
+                    x[6]=Math.min(sb.coverage[i],4)/4;
+                    x[7]=t;x[8]=alpha;
+                    x[9]=clamp(Math.hypot(f.dx[i],f.dy[i])/MOTION_NORM);
+                    x[10]=clamp(Math.hypot(r.dx[i],r.dy[i])/MOTION_NORM);
+                    x[11]=Math.abs(linearLuma709(LINEAR[a[p]],LINEAR[a[p+1]],LINEAR[a[p+2]])
+                            -linearLuma709(LINEAR[b[p]],LINEAR[b[p+1]],LINEAR[b[p+2]]));
+                    alpha=model.predict(x,alpha);
+                }
                 for(int c=0;c<3;c++)out[p+c]=rgbEncode(
                         sa.rgb[p+c]+(sb.rgb[p+c]-sa.rgb[p+c])*alpha,tr);
             }
