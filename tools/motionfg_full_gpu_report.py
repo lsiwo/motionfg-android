@@ -132,13 +132,13 @@ def integrated_sr_evidence(lines):
     return dict(cases=9,rgb_channels=200448,max_code_error=int(m.group(1)),vs_hybrid=int(m.group(2)),
                 scope='offscreen-only',realtime_qualified=False)
 
-ROLLING_SR_FIXTURE = 'MOTIONFG_ROLLING_SR_GPU: pairs=9 rgb_channels=200448 retained_builds=12 rebuilt_builds=18 max_code_error=0 scope=offscreen-only'
+ROLLING_SR_FIXTURE = 'MOTIONFG_ROLLING_SR_GPU: pairs=9 rgb_channels=200448 retained_builds=12 rebuilt_builds=18 max_code_error=0 motion_path=fused scope=offscreen-only'
 
 def rolling_sr_evidence(lines):
     rows = [line for line in lines if line.startswith('MOTIONFG_ROLLING_SR_GPU:')]
     if len(rows) != 1 or rows[0] != ROLLING_SR_FIXTURE:
         raise ValueError('Missing, duplicate or invalid rolling SR parity evidence')
-    return dict(pairs=9,rgb_channels=200448,retained_builds=12,rebuilt_builds=18,max_code_error=0,
+    return dict(pairs=9,rgb_channels=200448,retained_builds=12,rebuilt_builds=18,max_code_error=0,motion_path='fused',
                 scope='offscreen-only',realtime_qualified=False)
 
 def evaluate(output, profile):
@@ -200,7 +200,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=12, rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=13, rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -295,6 +295,7 @@ def self_test():
     for bad in (good.replace(ROLLING_SR_FIXTURE,''),good+'\n'+ROLLING_SR_FIXTURE,
                 good.replace('retained_builds=12','retained_builds=18'),
                 good.replace('rebuilt_builds=18','rebuilt_builds=12'),
+                good.replace('motion_path=fused','motion_path=materialized'),
                 good.replace(ROLLING_SR_FIXTURE,ROLLING_SR_FIXTURE.replace('max_code_error=0','max_code_error=1'))):
         try: evaluate(bad,'performance')
         except ValueError: pass

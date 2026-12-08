@@ -187,6 +187,7 @@ def self_test(probe="full"):
                     assert report['evidence']['gpu_flow_temporal']['rgb_channels'] == 200448
                     assert report['evidence']['integrated_sr_gpu']['rgb_channels'] == 200448
                     assert report['evidence']['rolling_sr_gpu']['retained_builds'] == 12
+                    assert report['evidence']['rolling_sr_gpu']['motion_path'] == 'fused'
             else:
                 assert report['status'] == 'FAIL' and 'evidence' not in report
             if mode in ('before_mismatch', 'split', 'unreadable'):

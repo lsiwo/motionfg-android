@@ -12,30 +12,40 @@ import java.util.Arrays;
  * Compares CPU spatial initialization with a fully GPU-generated spatial path.
  */
 final class EngineTemporalSrGpuFlowProbe {
-    private static final String ADAPTER =
-            "#version 300 es\n" +
-            "precision highp float;\n" +
-            "precision highp int;\n" +
+    private static final String MOTION_FIELDS =
             "uniform highp sampler2D reverseFlow,reverseMask;\n" +
-            "uniform int scale,tileSize,encoding;\n" +
+            "uniform int tileSize,encoding;\n" +
             "uniform float flowRange;\n" +
             "uniform ivec2 sourceSize;\n" +
-            "out highp uvec4 motion;\n" +
-            "void main(){\n" +
-            "    motion=uvec4(0u);\n" +
-            "    ivec2 p=ivec2(gl_FragCoord.xy),tile=p/scale/tileSize;\n" +
+            "vec3 motionAt(ivec2 p){\n" +
+            "    ivec2 tile=p/scale/tileSize;\n" +
             "    ivec2 grid=(sourceSize+tileSize-1)/tileSize;\n" +
-            "    if(any(notEqual(grid,textureSize(reverseFlow,0)))||any(notEqual(grid,textureSize(reverseMask,0))))return;\n" +
-            "    if(any(greaterThanEqual(tile,grid)))return;\n" +
+            "    if(any(notEqual(grid,textureSize(reverseFlow,0)))||any(notEqual(grid,textureSize(reverseMask,0))))return vec3(0.0);\n" +
+            "    if(any(greaterThanEqual(tile,grid)))return vec3(0.0);\n" +
             "    vec4 f=texelFetch(reverseFlow,tile,0),m=texelFetch(reverseMask,tile,0);\n" +
             "    vec2 v=encoding==0?f.rg:((f.rg*255.0-128.0)/127.0)*max(flowRange,1.0);\n" +
             "    float confidence=min(f.b,m.r);\n" +
             "    if(any(isnan(v))||any(isinf(v))||!(confidence>=0.75&&confidence<=1.0)\n" +
-            "       ||!(f.a>=0.0&&f.a<=0.08)||!(m.g<0.5))return;\n" +
+            "       ||!(f.a>=0.0&&f.a<=0.08)||!(m.g<0.5))return vec3(0.0);\n" +
             "    vec2 hr=v*float(scale),endpoint=vec2(p)+hr;\n" +
-            "    if(length(hr)>32.0||any(lessThan(endpoint,vec2(0)))||any(greaterThan(endpoint,vec2(sourceSize*scale-1))))return;\n" +
-            "    motion=uvec4(floatBitsToUint(vec3(hr,confidence)),0u);\n" +
+            "    if(length(hr)>32.0||any(lessThan(endpoint,vec2(0)))||any(greaterThan(endpoint,vec2(sourceSize*scale-1))))return vec3(0.0);\n" +
+            "    return vec3(hr,confidence);\n" +
             "}\n";
+    private static final String ADAPTER =
+            "#version 300 es\nprecision highp float;\nprecision highp int;\nuniform int scale;\n"
+            + "out highp uvec4 motion;\n" + MOTION_FIELDS
+            + "void main(){motion=uvec4(floatBitsToUint(motionAt(ivec2(gl_FragCoord.xy))),0u);}\n";
+
+    // Both paths share the identical decode/reliability/bounds function.
+    // The fused consumer never declares or samples an HR motion texture.
+    private static String fusedFragment() {
+        String source=EngineTemporalSrGpuProbe.FRAGMENT;
+        if(!source.contains("historyImage,motionImage;")||!source.contains("rgb(motionImage,q)")||!source.contains("void main(){"))
+            throw new IllegalStateException("Temporal shader composition changed");
+        return source.replace("historyImage,motionImage;","historyImage;")
+                .replace("void main(){",MOTION_FIELDS+"void main(){")
+                .replace("rgb(motionImage,q)","motionAt(q)");
+    }
     private static void require(boolean ok,String message){if(!ok)throw new AssertionError(message);}
     private static void check(String op){GlContext.checkGlError(glGetError(),op);}
     private static int link(int vertex,String source,String label){
@@ -104,7 +114,7 @@ final class EngineTemporalSrGpuFlowProbe {
      * Raw GL state is invalidated before every existing flow-owner dispatch.
      */
     private static int[] rollingSequence(int fbo,int[] tex,int w,int h,int scale,int range,
-            int initialProgram,int blockProgram,int resolveProgram,int packLow,int adapter,int temporal,
+            int initialProgram,int blockProgram,int resolveProgram,int packLow,int adapter,int temporal,int fused,
             EngineGpuFrameMemoryPlan plan,EngineGpuBidirectionalFlow pair,EngineGpuConsistency consistency,
             GlTextureState ts,GlFramebufferState fs,GlProgramState ps) {
         int ow=w*scale,oh=h*scale,n=ow*oh;
@@ -133,6 +143,27 @@ final class EngineTemporalSrGpuFlowProbe {
             pair.buildFromColor(tex[previous],tex[current],4,4,2,range);
             consistency.build(pair.forwardFlowTextures(),pair.backwardFlowTextures(),
                     pair.forwardFlowEncoding(),pair.backwardFlowEncoding(),range,1.5f,0.04f,0.22f);
+            target(fbo,tex[2],w,h);glUseProgram(packLow);bind(0,tex[current]);
+            glUniform1i(glGetUniformLocation(packLow,"image"),0);glDrawArrays(GL_TRIANGLES,0,3);
+            check("Rolling low observation");
+            // Retained candidate: consume coarse GPU flow/mask directly, before
+            // the diagnostic comparator even materializes HR motion.
+            target(fbo,tex[9],ow,oh);glUseProgram(fused);
+            bind(0,tex[2]);bind(1,tex[3+current]);bind(2,tex[3+previous]);
+            bind(3,pair.backwardFlowTextures()[0]);bind(4,consistency.reverseTextureAt(0));
+            glUniform1i(glGetUniformLocation(fused,"lowImage"),0);
+            glUniform1i(glGetUniformLocation(fused,"currentImage"),1);
+            glUniform1i(glGetUniformLocation(fused,"historyImage"),2);
+            glUniform1i(glGetUniformLocation(fused,"reverseFlow"),3);
+            glUniform1i(glGetUniformLocation(fused,"reverseMask"),4);
+            glUniform1i(glGetUniformLocation(fused,"scale"),scale);
+            glUniform1i(glGetUniformLocation(fused,"tileSize"),plan.tileSize);
+            glUniform1i(glGetUniformLocation(fused,"encoding"),pair.backwardFlowEncoding());
+            glUniform1f(glGetUniformLocation(fused,"flowRange"),range);
+            glUniform2i(glGetUniformLocation(fused,"sourceSize"),w,h);
+            glUniform1f(glGetUniformLocation(fused,"weight"),weight);
+            glDrawArrays(GL_TRIANGLES,0,3);check("Fused rolling temporal pass");
+            // HR motion belongs only to the independently rebuilt comparator.
             target(fbo,tex[5],ow,oh);glUseProgram(adapter);
             bind(0,pair.backwardFlowTextures()[0]);bind(1,consistency.reverseTextureAt(0));
             glUniform1i(glGetUniformLocation(adapter,"reverseFlow"),0);
@@ -143,10 +174,6 @@ final class EngineTemporalSrGpuFlowProbe {
             glUniform1f(glGetUniformLocation(adapter,"flowRange"),range);
             glUniform2i(glGetUniformLocation(adapter,"sourceSize"),w,h);glDrawArrays(GL_TRIANGLES,0,3);
             check("Rolling motion adapter");
-            target(fbo,tex[2],w,h);glUseProgram(packLow);bind(0,tex[current]);
-            glUniform1i(glGetUniformLocation(packLow,"image"),0);glDrawArrays(GL_TRIANGLES,0,3);
-            check("Rolling low observation");
-            temporalPass(fbo,tex[9],ow,oh,temporal,tex[2],tex[3+current],tex[3+previous],tex[5],scale,weight);
             // Independent, fresh spatial reconstruction of both genuine inputs.
             spatial(fbo,tex[previous],tex[10],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
             rebuilds++;
@@ -189,6 +216,7 @@ final class EngineTemporalSrGpuFlowProbe {
             GlProgram masks=new GlProgram(assets,vertex,color,"engine_consistency.frag",ts,ps,counters);
             int adapter=link(vertex,ADAPTER,"Temporal GPU reverse flow adapter");
             int temporal=link(vertex,EngineTemporalSrGpuProbe.FRAGMENT,"Temporal GPU flow consumer");
+            int fused=link(vertex,fusedFragment(),"Fused temporal flow consumer");
             int initialProgram=link(vertex,EngineSpatialSrGpuProbe.initialFragment(),"Integrated spatial initial");
             int blockProgram=link(vertex,EngineSpatialSrGpuProbe.blockFragment(),"Integrated spatial block");
             int resolveProgram=link(vertex,EngineSpatialSrGpuProbe.exactResolveFragment(),"Integrated exact spatial resolve");
@@ -324,9 +352,9 @@ final class EngineTemporalSrGpuFlowProbe {
                         cases++;
                     }
                     int[] rolling=rollingSequence(fbo[0],tex,w,h,scale,range,initialProgram,blockProgram,resolveProgram,
-                            packLow,adapter,temporal,plan,pair,consistency,ts,fs,ps);
+                            packLow,adapter,temporal,fused,plan,pair,consistency,ts,fs,ps);
                     rollingPairs+=rolling[0];rollingChannels+=rolling[1];rollingBuilds+=rolling[2];fullBuilds+=rolling[3];
-                    for(int unit=0;unit<4;unit++)bind(unit,0);
+                    for(int unit=0;unit<5;unit++)bind(unit,0);
                     glBindFramebuffer(GL_FRAMEBUFFER,fbo[0]);
                     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
                     glDeleteTextures(tex.length,tex,0);
@@ -341,6 +369,6 @@ final class EngineTemporalSrGpuFlowProbe {
                 +"MOTIONFG_INTEGRATED_SR_GPU: cases="+cases+" rgb_channels="+integratedChannels
                 +" max_code_error="+integratedError+" vs_hybrid="+integratedVsHybrid+" scope=offscreen-only\n"
                 +"MOTIONFG_ROLLING_SR_GPU: pairs="+rollingPairs+" rgb_channels="+rollingChannels
-                +" retained_builds="+rollingBuilds+" rebuilt_builds="+fullBuilds+" max_code_error=0 scope=offscreen-only";
+                +" retained_builds="+rollingBuilds+" rebuilt_builds="+fullBuilds+" max_code_error=0 motion_path=fused scope=offscreen-only";
     }
 }

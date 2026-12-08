@@ -401,3 +401,7 @@ c3a7f4d full GPU 147704783427 and automated 147707409466 success; 50112 estimate
 ## Integrated SR budget preflight
 
 0de1b30 Android 48135785789 all 21 executed jobs and Native Cost 48135785949 success; full GPU 147725623533 success. Added logical SR texture budget including rolling history, initial, motion, low/shift and output, diagnostic-only comparators, existing flow/FG reservation. Preflight used in GPU probe before allocations; 1275 planned host cases plus limit fixtures. No new local execution; CI pending. Logical storage remains too large for many full-resolution mobile budgets; next remove HR motion materialization and consider compact spatial scratch. Ledger 20 V/3 I/13 O, formal 1/9, main/release unchanged.
+
+## Fused temporal flow consumer
+
+b8a4528 Native Cost 48138272345 and Windows/full/prepared/sequence GPU succeeded; Linux 147732561403 failed HTTP 429 Maven dependency resolution, Android aggregate failed. New diagnostic rolling path directly reads coarse motion/consistency, shared decode with materialized comparator, no intermediate HR motion dependency. Schema 13 retains exact parity requirement (200448 channels) and identifies fused path. Candidate eliminates logical 16 bytes/HR pixel and one pass; diagnostic comparator still allocates texture. No local execution or measured speedup; CI pending. Ledger unchanged 20 V/3 I/13 O, formal 1/9; main/release unchanged.
