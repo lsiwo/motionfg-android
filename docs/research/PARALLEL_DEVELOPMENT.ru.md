@@ -357,3 +357,7 @@ Parent ded767d Android 48118220055 and Native Cost 48118219998 completed success
 ## SR source-resolution projection diagnostic
 
 341f76c Native Cost 48119893104 success, Android 48119894017 pending; previous 7328e73 Android 48118653403 still in progress at check. Added low-resolution block shift pass and full-resolution resolve, keeping previous candidates for parity. Nine geometry operation-count checks confirm theoretical 4/9/16 reduction in repeated bisection work; new schema-5 mandatory parity and negative fixtures. Three-way GPU/CPU comparison not executed locally. Extra source-resolution integer texture increases memory use; hardware performance unmeasured. No change to live runtime, ledger (20 V/3 I/13 O), gates or stable main.
+
+## Compact spatial SR diagnostic
+
+7328e73 full GPU job 147667660769 succeeded, schema 3 reports 9 cases / 4437 RGB channels / max_code_error 0; aggregate 147670859961 success. Full FG quality improves nearest at all geometries, one of nine realtime budget trials fit (360p 33.333ms); reduced prepared admission remains unsupported on emulator. Current 6945f56 Native Cost 48120383167 success; Android 48120383172 running. 341f76c Android job list not yet available at inspection. Added compact variant with no HR initial texture, explicit disposal before diagnostic; 9 arithmetic memory checks, mandatory schema-6 parity fixtures, GPU execution pending. Compute/memory tradeoff, no measured speed/VRAM claim. No runtime, ledger (20 V/3 I/13 O), formal gate or main/release change.

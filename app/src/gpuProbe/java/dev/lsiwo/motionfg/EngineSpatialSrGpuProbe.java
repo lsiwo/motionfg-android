@@ -88,6 +88,17 @@ final class EngineSpatialSrGpuProbe {
                 + "vec3 projected=clamp(initialAt(p)+shift,lo,hi);\n"
                 + source.substring(end);
     }
+    // Memory-bounded alternative: recompute initial values in the block and
+    // resolve passes, retaining only the source-resolution shift texture.
+    private static String withoutInitialCache(String source) {
+        int begin=source.indexOf("uniform highp usampler2D initialImage;\n");
+        int end=source.indexOf("vec3 initialAt(ivec2 p){return uintBitsToFloat(texelFetch(initialImage,p,0).rgb);}\n",begin);
+        if(begin<0||end<0)throw new IllegalStateException("SR shader composition");
+        String direct=FRAGMENT.substring(FRAGMENT.indexOf("vec3 initialAt("),FRAGMENT.indexOf("void main()"));
+        int after=end+"vec3 initialAt(ivec2 p){return uintBitsToFloat(texelFetch(initialImage,p,0).rgb);}\n".length();
+        String declarations=source.substring(begin,end).replace("uniform highp usampler2D initialImage;\n","");
+        return source.substring(0,begin)+declarations+direct+source.substring(after);
+    }
     private static int link(int vertex,String fragmentSource,String label) {
         int fragment=GlProgram.compile(GL_FRAGMENT_SHADER,fragmentSource,label);
         int program=glCreateProgram();glAttachShader(program,vertex);glAttachShader(program,fragment);glLinkProgram(program);
@@ -103,6 +114,7 @@ final class EngineSpatialSrGpuProbe {
     static String run(AssetManager assets) throws Exception {
         int cases=0, channels=0, maxError=0, splitMaxError=0, splitDelta=0;
         int blockMaxError=0, blockDelta=0, blockVsSplit=0;
+        int compactMaxError=0, compactVsBlock=0;
         try(GlContext context=new GlContext(GlContext.SDR,false)) {
             int vertex=GlProgram.compile(GL_VERTEX_SHADER,GlProgram.load(assets,"triangle.vert"),"SR vertex");
             int program=link(vertex,FRAGMENT,"SR bounded projection");
@@ -110,6 +122,8 @@ final class EngineSpatialSrGpuProbe {
             int projectionProgram=link(vertex,projectionFragment(),"SR cached projection");
             int blockProgram=link(vertex,blockFragment(),"SR low-resolution block projection");
             int resolveProgram=link(vertex,resolveFragment(),"SR final resolve");
+            int compactBlock=link(vertex,withoutInitialCache(blockFragment()),"SR compact block");
+            int compactResolve=link(vertex,withoutInitialCache(resolveFragment()),"SR compact resolve");
             glUseProgram(program);glUniform1i(glGetUniformLocation(program,"image"),0);
             int scaleLocation=glGetUniformLocation(program,"scale");
             glUseProgram(initialProgram);glUniform1i(glGetUniformLocation(initialProgram,"image"),0);
@@ -124,6 +138,11 @@ final class EngineSpatialSrGpuProbe {
             glUniform1i(glGetUniformLocation(resolveProgram,"initialImage"),1);
             glUniform1i(glGetUniformLocation(resolveProgram,"blockShift"),2);
             int resolveScale=glGetUniformLocation(resolveProgram,"scale");
+            glUseProgram(compactBlock);glUniform1i(glGetUniformLocation(compactBlock,"image"),0);
+            int compactBlockScale=glGetUniformLocation(compactBlock,"scale");
+            glUseProgram(compactResolve);glUniform1i(glGetUniformLocation(compactResolve,"image"),0);
+            glUniform1i(glGetUniformLocation(compactResolve,"blockShift"),2);
+            int compactResolveScale=glGetUniformLocation(compactResolve,"scale");
             glDisable(GL_DITHER);glDisable(GL_BLEND);glDisable(GL_SCISSOR_TEST);
             int[] fbo=new int[1], tex=new int[4];glGenFramebuffers(1,fbo,0);
             glBindFramebuffer(GL_FRAMEBUFFER,fbo[0]);
@@ -212,8 +231,35 @@ final class EngineSpatialSrGpuProbe {
                         require(delta<=1&&originalDelta<=1&&splitDifference<=1,"SR block parity exceeds one code value");
                     }
                 }
+                byte[] cachedBlock=new byte[ow*oh*4];
+                for(int i=0;i<cachedBlock.length;i++)cachedBlock[i]=out.get(i);
+                // Discard the full-resolution 16-byte/pixel intermediate before
+                // exercising the compact path. Only source, output and shift remain.
+                glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,0);
+                glDeleteTextures(1,tex,2);tex[2]=0;
                 glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,0);
-                glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,0);glActiveTexture(GL_TEXTURE0);
+                glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex[3],0);
+                require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"SR compact block target incomplete");
+                glUseProgram(compactBlock);glUniform1i(compactBlockScale,scale);glViewport(0,0,w,h);
+                glDrawArrays(GL_TRIANGLES,0,3);check("SR compact block");
+                glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex[1],0);
+                require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"SR compact resolve target incomplete");
+                glBindTexture(GL_TEXTURE_2D,tex[3]);
+                glUseProgram(compactResolve);glUniform1i(compactResolveScale,scale);glViewport(0,0,ow,oh);
+                glDrawArrays(GL_TRIANGLES,0,3);
+                out.clear();glReadPixels(0,0,ow,oh,GL_RGBA,GL_UNSIGNED_BYTE,out);check("SR compact parity readback");
+                for(int i=0;i<ow*oh;i++) {
+                    require((out.get(i*4+3)&255)==255,"SR compact alpha");
+                    for(int c=0;c<3;c++) {
+                        int actual=out.get(i*4+c)&255;
+                        int delta=Math.abs(actual-Math.round(expected[i*3+c]*255f));
+                        int cachedDelta=Math.abs(actual-(cachedBlock[i*4+c]&255));
+                        compactMaxError=Math.max(compactMaxError,delta);compactVsBlock=Math.max(compactVsBlock,cachedDelta);
+                        require(delta<=1&&cachedDelta<=1,"SR compact parity exceeds one code value");
+                    }
+                }
+                glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,0);
+                glActiveTexture(GL_TEXTURE0);
                 glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
                 glDeleteTextures(4,tex,0);cases++;
             }
@@ -221,6 +267,7 @@ final class EngineSpatialSrGpuProbe {
         }
         return "MOTIONFG_SPATIAL_GPU: cases="+cases+" rgb_channels="+channels+" max_code_error="+maxError+" split_max_code_error="+splitMaxError
                 +" split_vs_original="+splitDelta+" block_max_code_error="+blockMaxError
-                +" block_vs_original="+blockDelta+" block_vs_split="+blockVsSplit+" scope=offscreen-only";
+                +" block_vs_original="+blockDelta+" block_vs_split="+blockVsSplit
+                +" compact_max_code_error="+compactMaxError+" compact_vs_block="+compactVsBlock+" scope=offscreen-only";
     }
 }
