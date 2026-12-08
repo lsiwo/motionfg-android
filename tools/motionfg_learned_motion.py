@@ -12,6 +12,8 @@ import json
 import math
 from pathlib import Path
 import random
+import struct
+import subprocess
 
 from motionfg_neural_fg import (
     RADIUS, clamp, validate_pair, match, consistency, render, validate_model,
@@ -165,15 +167,45 @@ def prepare_learned(a,b,w,h,m):
     return (a,b,w,h,f,r,consistency(f,r,w,h),consistency(r,f,w,h))
 
 
+def binary_model(m):
+    validate(m)
+    coeff=[v for row in m["weights"] for v in row]+m["bias"]+m["head"]+[m["offset"]]
+    return b"MFM1"+struct.pack(">97d",*coeff)
+
+
+def java_parity(classes, motion_path, fusion_path):
+    model=json.loads(motion_path.read_text(encoding="utf-8"))
+    fusion=json.loads(fusion_path.read_text(encoding="utf-8"))
+    from motionfg_neural_export import encode_model
+    weights=binary_model(model)
+    fg=encode_model(fusion)
+    w,h=16,12
+    rng=random.Random(SEED+2000)
+    a=bytes(rng.randrange(256) for _ in range(w*h))
+    b=bytes(a[y*w+max(0,x-2)] for y in range(h) for x in range(w))
+    pair=prepare_learned(a,b,w,h,model)
+    frames=[render(pair,fusion,t,"neural") for t in (.25,.5,.75)]
+    payload=hashlib.sha256(weights).digest()+weights+hashlib.sha256(fg).digest()+fg
+    payload+=struct.pack(">ii",w,h)+a+b+b"".join(frames)
+    subprocess.run(["java","-cp",str(classes),"dev.lsiwo.motionfg.EngineNeuralFusionReferenceTest","learned"],
+                   input=payload,check=True,timeout=60)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out",type=Path,required=True)
+    parser.add_argument("--classes",type=Path)
     parser.add_argument("--fusion-model",type=Path,required=True)
     args=parser.parse_args()
     args.out.mkdir(parents=True,exist_ok=True)
+    if args.classes is not None:
+        java_parity(args.classes,args.out/"motion.json",args.fusion_model)
+        return
     model,report=train()
     raw=(json.dumps(model,sort_keys=True,allow_nan=False)+"\n").encode()
     (args.out/"motion.json").write_bytes(raw)
+    binary=binary_model(model)
+    (args.out/"motion.mfm").write_bytes(binary)
     model=json.loads(raw)
     fusion=json.loads(args.fusion_model.read_text(encoding="utf-8"))
     validate_model(fusion)
@@ -194,6 +226,7 @@ def main():
             f"P5\n{w} {h}\n255\n".encode()+output)
         phases[str(t)]=hashlib.sha256(output).hexdigest()
     report.update({"schema":SCHEMA,"checkpoint_sha256":hashlib.sha256(raw).hexdigest(),
+                   "binary_sha256":hashlib.sha256(binary).hexdigest(),
                    "phase_sha256":phases,"scope":"synthetic grayscale research only"})
     (args.out/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     print("LEARNED_MOTION",json.dumps(report,sort_keys=True))

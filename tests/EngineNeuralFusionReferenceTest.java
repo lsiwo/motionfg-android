@@ -11,7 +11,36 @@ final class EngineNeuralFusionReferenceTest {
         throw new AssertionError("Invalid input accepted");
     }
 
+    private static void learned() throws Exception {
+        DataInputStream in=new DataInputStream(System.in);
+        byte[] mh=new byte[32],motion=new byte[EngineNeuralFgFrameReference.LearnedMotion.BYTES];
+        byte[] fh=new byte[32],fusion=new byte[EngineNeuralFusionReference.MODEL_BYTES];
+        in.readFully(mh);in.readFully(motion);in.readFully(fh);in.readFully(fusion);
+        int w=in.readInt(),h=in.readInt();
+        if(w!=16||h!=12)throw new AssertionError("Invalid fixture geometry");
+        byte[] a=new byte[w*h],b=new byte[w*h];in.readFully(a);in.readFully(b);
+        EngineModelCatalog.Approval approval=EngineModelCatalog.research(
+                new EngineModelCatalog.Pin(EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1,fh,"learned parity"))
+                .open(EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1,fusion);
+        EngineNeuralFgFrameReference.Pair pair=EngineNeuralFgFrameReference.prepareLearnedResearch(a,b,w,h,motion,mh);
+        byte[] bad=motion.clone();bad[0]^=1;
+        reject(()->EngineNeuralFgFrameReference.prepareLearnedResearch(a,b,w,h,bad,mh));
+        if(!java.util.Arrays.equals(a,pair.render(0,16_000_000L,false,approval))
+                ||!java.util.Arrays.equals(b,pair.render(1,16_000_000L,false,approval)))
+            throw new AssertionError("Learned endpoint mismatch");
+        int max=0;
+        for(double t:new double[]{.25,.5,.75}){
+            byte[] expected=new byte[w*h];in.readFully(expected);
+            byte[] actual=pair.render(t,16_000_000L,false,approval);
+            for(int i=0;i<expected.length;i++)
+                max=Math.max(max,Math.abs((expected[i]&255)-(actual[i]&255)));
+        }
+        if(max>1||in.read()!=-1)throw new AssertionError("Learned motion frame parity max="+max);
+        System.out.println("LEARNED_MOTION_JAVA phases=3 max_code_error="+max);
+    }
+
     public static void main(String[] args) throws Exception {
+        if(args.length==1&&args[0].equals("learned")){learned();return;}
         DataInputStream in = new DataInputStream(System.in);
         int id = in.readUnsignedByte();
         EngineNeuralFusionReference.Kind kind;
