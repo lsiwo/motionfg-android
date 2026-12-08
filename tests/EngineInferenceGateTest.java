@@ -11,7 +11,37 @@ final class EngineInferenceGateTest {
     private static EngineInferenceGate.Reason after(long gen,long seq,long now,long deadline,boolean valid) {
         return EngineInferenceGate.after(gen,seq,3,7,100,110,now,deadline,100,5,valid);
     }
+    // Independent arbitrary-precision oracle: never add four long costs in long arithmetic.
+    private static void budgetBoundaries() {
+        long[] values={1,2,7,Long.MAX_VALUE/2,Long.MAX_VALUE-1,Long.MAX_VALUE};
+        int count=0;
+        for(long pre:values)for(long infer:values)for(long post:values)for(long reserve:values) {
+            java.math.BigInteger sum=java.math.BigInteger.valueOf(pre)
+                    .add(java.math.BigInteger.valueOf(infer))
+                    .add(java.math.BigInteger.valueOf(post))
+                    .add(java.math.BigInteger.valueOf(reserve));
+            for(long remaining:values) {
+                EngineInferenceGate.Reason expected=sum.compareTo(java.math.BigInteger.valueOf(remaining))<=0
+                        ?EngineInferenceGate.Reason.READY:EngineInferenceGate.Reason.BUDGET;
+                expect(EngineInferenceGate.before(true,true,3,7,3,7,0,0,remaining,
+                        Long.MAX_VALUE,pre,infer,post,reserve),expected);
+                count++;
+            }
+        }
+        if(count!=7776)throw new AssertionError("Incomplete matrix");
+        long max=Long.MAX_VALUE;
+        expect(EngineInferenceGate.before(true,true,3,7,3,7,max-10,max-4,max,6,1,1,1,1),
+                EngineInferenceGate.Reason.READY);
+        expect(EngineInferenceGate.before(true,true,3,7,3,7,max-10,max-4,max,5,1,1,1,1),
+                EngineInferenceGate.Reason.STALE);
+        expect(EngineInferenceGate.after(3,7,3,7,max-10,max-8,max-2,max,8,2,true),
+                EngineInferenceGate.Reason.READY);
+        expect(EngineInferenceGate.after(3,7,3,7,max-10,max-8,max-1,max,9,2,true),
+                EngineInferenceGate.Reason.DEADLINE);
+        System.out.println("INFERENCE_GATE: "+count+" arbitrary-precision budget comparisons and 4 timestamp boundaries passed");
+    }
     public static void main(String[] args) {
+        budgetBoundaries();
         expect(before(true,true,3,7,110,130,10),EngineInferenceGate.Reason.READY);
         expect(before(true,true,3,7,110,129,10),EngineInferenceGate.Reason.BUDGET);
         expect(before(false,true,3,7,110,130,10),EngineInferenceGate.Reason.UNAPPROVED);

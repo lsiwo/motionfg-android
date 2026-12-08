@@ -75,6 +75,45 @@ final class EngineInferenceWorkerTest {
                 ==EngineInferenceGate.Reason.INVALID);
         try { new EngineInferenceWorker.Job(CONTRACT,1,1,100,200,100,2,10,3,5,new double[4097][],new double[4097]);
             throw new AssertionError("oversized batch accepted"); } catch (IllegalArgumentException expected) { }
-        System.out.println("INFERENCE_WORKER: ownership, prediction, replacement, cancellation, deadline and failure checks passed");
+        // A failing caller clock must release the running slot and never publish.
+        check(another.submit(job(1,1,.4),110)==EngineInferenceGate.Reason.READY);
+        check(another.runNext(()->{throw new IllegalStateException("clock fixture");})==EngineInferenceWorker.Run.FAILED);
+        check(another.take(120)==null && another.runNext(()->110)==EngineInferenceWorker.Run.IDLE);
+        check(another.submit(job(1,1,.8),110)==EngineInferenceGate.Reason.READY);
+        check(another.runNext(()->110)==EngineInferenceWorker.Run.COMPLETED);
+        EngineInferenceWorker.Result recovered=another.take(120);
+        check(recovered!=null && Math.abs(recovered.values()[0]-.8)<1e-12);
+        // Same-generation replacement while the previous job is still running.
+        check(another.submit(job(1,1,.1),110)==EngineInferenceGate.Reason.READY);
+        CountDownLatch oldEntered=new CountDownLatch(1), oldRelease=new CountDownLatch(1);
+        AtomicReference<EngineInferenceWorker.Run> oldStatus=new AtomicReference<>();
+        Thread oldThread=new Thread(()->oldStatus.set(another.runNext(()->{
+            oldEntered.countDown();await(oldRelease);return 110;
+        })));
+        oldThread.start();
+        try {
+            await(oldEntered);
+            check(another.submit(job(1,1,.9),110)==EngineInferenceGate.Reason.READY);
+            check(another.take(120)==null && !another.canPresent(recovered,120));
+        } finally { oldRelease.countDown();oldThread.join(6000); }
+        check(!oldThread.isAlive() && oldStatus.get()==EngineInferenceWorker.Run.DROPPED);
+        check(another.runNext(()->110)==EngineInferenceWorker.Run.COMPLETED);
+        check(Math.abs(another.take(120).values()[0]-.9)<1e-12);
+        // Closing with active work must invalidate the ticket and reject new jobs.
+        check(another.submit(job(1,1,.5),110)==EngineInferenceGate.Reason.READY);
+        CountDownLatch closeEntered=new CountDownLatch(1), closeRelease=new CountDownLatch(1);
+        AtomicReference<EngineInferenceWorker.Run> closeStatus=new AtomicReference<>();
+        Thread closeThread=new Thread(()->closeStatus.set(another.runNext(()->{
+            closeEntered.countDown();await(closeRelease);return 110;
+        })));
+        closeThread.start();
+        try {
+            await(closeEntered);another.close();
+            check(another.submit(job(1,1,.7),110)==EngineInferenceGate.Reason.UNAVAILABLE);
+            check(another.take(120)==null);
+        } finally { closeRelease.countDown();closeThread.join(6000); }
+        check(!closeThread.isAlive() && closeStatus.get()==EngineInferenceWorker.Run.DROPPED);
+        check(another.runNext(()->110)==EngineInferenceWorker.Run.IDLE && another.take(120)==null);
+        System.out.println("INFERENCE_WORKER: ownership, prediction, replacement, cancellation, deadline, failure recovery and close-race checks passed");
     }
 }
