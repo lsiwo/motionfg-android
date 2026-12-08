@@ -76,6 +76,7 @@ final class EngineFullGpuProbe {
             }
             stage.accept("geometry_complete");
         }
+        report.append(EngineSpatialSrGpuProbe.run(assets)).append('\n');
         return report.append("MOTIONFG_FULL_GPU: groups=3 verified_outputs=").append(complete)
                 .append(" scope=offscreen-only\n").toString();
     }

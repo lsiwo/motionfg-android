@@ -345,3 +345,7 @@ Exact a94337f Android CI 48109236160: all 21 executed jobs succeeded; Native Cos
 ## Spatial SR: bounded Android-compatible RGB reference
 
 Exact bfc01dc Android CI 48114298497 all 21 executed jobs success and Native Cost 48114298401 success. Full GPU job 147648809003 explicit prepared_budget UNSUPPORTED, no reduced-budget parity or realtime qualification; live full policy retained. Added bounded Java spatial RGB reference (see SPATIAL_SR_REFERENCE.md), locally compiled with javac --release 11 and 11340 RGB block checks passed, exact source and test SHA256 verified before commit. Added Linux/Windows host test registration, explicit runtime allow-list and digest, not live renderer invocation. No performance claim. Ledger 5.3 O->I: first Android-compatible spatial component implemented; temporal and actual renderer integration remain open. No formal gate, stable main or release change.
+
+## Spatial SR GPU reference diagnostic
+
+Parent ded767d Android CI 48118220055 and Native Cost 48118219998 queued at inspection. Added isolated GLES spatial projection candidate and nine small CPU/GPU parity cases (4437 channel comparisons required, not yet executed). Full probe now mandates schema-3 spatial parity row; missing/duplicate/out-of-range/wrong-count evidence rejected. Test-only shader, no runtime changes, no FPS claim; 5.3 remains I and 20 V/3 I/13 O, formal 1/9. Main/release unchanged.
