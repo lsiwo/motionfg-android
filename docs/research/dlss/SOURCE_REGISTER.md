@@ -22,7 +22,6 @@
 | S16 | Huang et al. — RIFE, ECCV 2022 | ECCV 2022 | https://www.ecva.net/papers/eccv_2022/papers_ECCV/html/95_ECCV_2022_paper.php | Academic paper; code/model licenses are separate | IFNet estimates intermediate flows end-to-end; privileged distillation; arbitrary timestep encoding |
 | S17 | Niklaus & Liu — Softmax Splatting, CVPR 2020 | CVPR 2020 | https://openaccess.thecvf.com/content_CVPR_2020/html/Niklaus_Softmax_Splatting_for_Video_Frame_Interpolation_CVPR_2020_paper.html | Academic paper; code/model licenses are separate | Forward-warp collision handling with softmax splatting, flow-based interpolation |
 | S18 | Bao et al. — DAIN, CVPR 2019 | CVPR 2019 | https://openaccess.thecvf.com/content_CVPR_2019/html/Bao_Depth-Aware_Video_Frame_Interpolation_CVPR_2019_paper.html | Academic paper; code/model licenses are separate | Depth-aware flow projection to handle occlusion/foreground-background visibility in interpolation |
-
 | S19 | Android Developers — GLES30 API reference | Android API reference; access 2026-12-06 | https://developer.android.com/reference/android/opengl/GLES30 | Android API documentation | Pixel-pack buffers, fence sync, zero-timeout client wait, map-buffer-range return type, PBO-offset glReadPixels overload |
 
 ## Source quality and pinning

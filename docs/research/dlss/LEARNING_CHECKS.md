@@ -7,7 +7,7 @@ The agent must answer each question with a source and evidence label. Passing th
 1. SR vs sharpening? SR reconstructs higher-resolution output from lower-resolution render input and temporal/geometry data; sharpening modifies local contrast/detail and cannot restore missing scene samples. [S01][S03] — CONFIRMED.
 2. Why is DLAA not FG? DLAA is native-resolution anti-aliasing using SR technology; FG synthesizes intermediate display frames. [S01] — CONFIRMED.
 3. What does public SR contract require? Render-resolution input color, final-resolution output, depth and motion vectors; frame constants/jitter and optional exposure follow exact guide. [S03] — CONFIRMED.
-4. Why is screen-space optical flow not game motion vectors? It is inferred from already composited image changes and lacks object transforms, true depth and renderer motion for hidden/occluded surfaces. — INFERRED.
+4. Why is screen-space optical flow not game motion vectors? It is inferred from already composited image changes and lacks object transforms, true depth and renderer motion for hidden/occluded surfaces. [S04][S10][S11] — INFERRED.
 5. Why does FG use depth and HUD/UI resources? Depth/MVs help describe scene motion; separate HUD-less/UI resources allow UI recomposition instead of treating all pixels as world geometry. [S04] — CONFIRMED.
 6. MFG vs FG? MFG generates multiple synthetic frames per rendered frame; supported count depends on hardware/configuration. [S01][S04] — CONFIRMED.
 7. What does 6× mean? Up to five generated frames for one rendered frame on supported RTX 50/RTX PRO Blackwell configurations; not six engine-rendered frames and not MotionFG capability. [S01] — CONFIRMED.
