@@ -252,8 +252,11 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         int completed = timerQueries.poll();
         if (!timerQueries.isSupported()) pollAggregateWarmupFence();
         EngineGpuStageCostModel.Estimate estimate = costModel.estimate();
+        // Non-blocking query polling still consumes CPU time. Admission must use
+        // the remaining budget after that work, not the timestamp before polling.
+        long admissionNowNanos = Math.max(nowNanos, System.nanoTime());
         EngineDeadlineScheduler.Decision decision = scheduler.planMeasured(
-                nowNanos, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos,
+                admissionNowNanos, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos,
                 estimate, cpuSubmissionReserveNanos, presentationReserveNanos);
         result.clear(completed, decision.reason(),
                 decision.estimatedWorkNanos(), decision.slackNanos());
@@ -264,7 +267,8 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         int output = runMeasuredStages(frameA, frameB, quality, phase, frameIdA, frameIdB);
 
         long completedAtNanos = System.nanoTime();
-        if (completedAtNanos >= presentationDeadlineNanos) {
+        if (completedAtNanos >= presentationDeadlineNanos
+                || presentationDeadlineNanos - completedAtNanos < presentationReserveNanos) {
             clearPreparedPair();
             result.clear(completed, EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED,
                     decision.estimatedWorkNanos(), 0L);

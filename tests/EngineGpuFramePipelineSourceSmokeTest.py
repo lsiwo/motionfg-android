@@ -224,3 +224,10 @@ assert "colors[prior], colors[slot], frameIds[prior], frameIds[slot]," in video
 release = video.split("private void releaseSizeResources()", 1)[1].split("private void clearGlErrors()", 1)[0]
 assert release.index("releaseExperimentalPipeline();") < release.index("sequence = 0;")
 print("Prepared pair source guard passed: identity, invalidation, full-cost admission and phase-independent reuse.")
+
+assert live.index("timerQueries.poll()") < live.index("long admissionNowNanos = Math.max(nowNanos, System.nanoTime());") < live.index("scheduler.planMeasured(")
+assert "admissionNowNanos, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos," in live
+assert "presentationDeadlineNanos - completedAtNanos < presentationReserveNanos" in live
+assert "precedingGpuDebtBoundNanos < 0L" in SCHEDULER
+assert "remaining -= precedingGpuDebtBoundNanos;" in SCHEDULER
+assert "scheduler.planPreparedMeasured(" not in live

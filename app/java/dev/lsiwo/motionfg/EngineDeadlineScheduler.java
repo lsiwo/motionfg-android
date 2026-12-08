@@ -16,7 +16,8 @@ final class EngineDeadlineScheduler {
         DEADLINE_EXPIRED,
         INVALID_SOURCE_TIMESTAMP,
         SOURCE_TOO_OLD,
-        MANDATORY_WORK_EXCEEDS_BUDGET
+        MANDATORY_WORK_EXCEEDS_BUDGET,
+        QUEUE_DEBT_UNKNOWN
     }
 
     static final class Decision {
@@ -76,13 +77,16 @@ final class EngineDeadlineScheduler {
      * Separate admission policy for an already verified retained pair. This is
      * not yet used by live rendering: the caller must additionally prove that
      * the pair is current, the timing configuration matches and preceding GPU
-     * work cannot consume the reserved budget. Aggregate-only drivers retain the
+     * work is bounded by the supplied queue-debt estimate. A negative bound is
+     * unknown; zero is allowed only with affirmative completion evidence, not
+     * merely empty render-fence slots. Aggregate-only drivers retain the
      * complete-chain policy; no guessed reconstruction duration is admitted.
      */
     Decision planPreparedMeasured(long nowNanos, long presentationDeadlineNanos,
             long sourceTimestampNanos, long maxSourceAgeNanos,
             EngineGpuStageCostModel.Estimate costs,
-            long cpuSubmissionReserveNanos, long presentationReserveNanos) {
+            long cpuSubmissionReserveNanos, long presentationReserveNanos,
+            long precedingGpuDebtBoundNanos) {
         clearDecision();
         if (costs == null || !costs.ready() || costs.aggregateFallback()
                 || costs.preparedReconstructionNanos() <= 0L) {
@@ -105,7 +109,13 @@ final class EngineDeadlineScheduler {
             decision.reason = Reason.SOURCE_TOO_OLD;
             return decision;
         }
+        if (precedingGpuDebtBoundNanos < 0L) {
+            decision.reason = Reason.QUEUE_DEBT_UNKNOWN;
+            return decision;
+        }
         long remaining = presentationDeadlineNanos - nowNanos;
+        if (precedingGpuDebtBoundNanos > remaining) return decision;
+        remaining -= precedingGpuDebtBoundNanos;
         if (cpuSubmissionReserveNanos > remaining) return decision;
         remaining -= cpuSubmissionReserveNanos;
         if (presentationReserveNanos > remaining) return decision;

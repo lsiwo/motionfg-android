@@ -186,38 +186,52 @@ final class EngineDeadlineSchedulerTest {
         record(model, EngineGpuStageCostModel.CONSISTENCY, 2_000_000L);
         record(model, EngineGpuStageCostModel.RECONSTRUCTION, 4_000_000L);
         EngineDeadlineScheduler.Decision d = scheduler.planPreparedMeasured(NOW, NOW + 30_000_000L,
-                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L);
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 0L);
         check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP,
                 "full-pair measurements cannot authorize the prepared policy");
         record(model, EngineGpuStageCostModel.PREPARED_RECONSTRUCTION, 2_000_000L);
         d = scheduler.planPreparedMeasured(NOW, NOW + 4_500_000L,
-                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L);
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 0L);
         check(d.syntheticAllowed() && !d.runConsistency() && !d.runFineRefinement()
                         && !d.runHoleFill() && d.estimatedWorkNanos() == 2_500_000L
                         && d.workDeadlineNanos() == NOW + 2_500_000L && d.slackNanos() == 0L,
                 "exact prepared-work deadline and two reserves");
         d = scheduler.planPreparedMeasured(NOW, NOW + 4_499_999L,
-                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L);
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 0L);
         check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.MANDATORY_WORK_EXCEEDS_BUDGET,
                 "one nanosecond short rejects prepared work");
         d = scheduler.planPreparedMeasured(NOW, NOW + 30_000_000L,
-                NOW-MAX_AGE-1L, MAX_AGE, model.estimate(), 1L, 1L);
+                NOW-MAX_AGE-1L, MAX_AGE, model.estimate(), 1L, 1L, 0L);
         check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
                 "prepared state does not exempt stale sources");
-        d = scheduler.planPreparedMeasured(NOW, NOW, SOURCE, MAX_AGE, model.estimate(), 1L, 1L);
+        d = scheduler.planPreparedMeasured(NOW, NOW, SOURCE, MAX_AGE, model.estimate(), 1L, 1L, 0L);
         check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED,
                 "prepared state does not exempt expired deadlines");
         d = scheduler.planPreparedMeasured(NOW, Long.MAX_VALUE, SOURCE, MAX_AGE,
-                model.estimate(), Long.MAX_VALUE, Long.MAX_VALUE);
+                model.estimate(), Long.MAX_VALUE, Long.MAX_VALUE, 0L);
         check(!d.syntheticAllowed(), "prepared reserves cannot overflow into admission");
+        d = scheduler.planPreparedMeasured(NOW, NOW + 30_000_000L,
+                SOURCE, MAX_AGE, model.estimate(), 1L, 1L, -1L);
+        check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.QUEUE_DEBT_UNKNOWN,
+                "unknown predecessor queue debt fails closed");
+        d = scheduler.planPreparedMeasured(NOW, NOW + 7_500_000L,
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 3_000_000L);
+        check(d.syntheticAllowed() && d.slackNanos() == 0L,
+                "exact budget includes preceding GPU queue debt");
+        d = scheduler.planPreparedMeasured(NOW, NOW + 7_499_999L,
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 3_000_000L);
+        check(!d.syntheticAllowed(), "queue debt one nanosecond over budget rejects");
+        d = scheduler.planPreparedMeasured(NOW, Long.MAX_VALUE,
+                SOURCE, MAX_AGE, model.estimate(), 1L, 1L, Long.MAX_VALUE);
+        check(!d.syntheticAllowed(), "queue debt cannot overflow into admission");
         model.recordGpuDurationNanos(EngineGpuStageCostModel.PREPARED_RECONSTRUCTION, 0L, true);
         d = scheduler.planPreparedMeasured(NOW, NOW+30_000_000L, SOURCE, MAX_AGE,
-                model.estimate(), 1L, 1L);
+                model.estimate(), 1L, 1L, 0L);
         check(!d.syntheticAllowed(), "disjoint invalidates prepared readiness");
         for (int i=0;i<EngineGpuStageCostModel.MIN_SAMPLES;i++)
             model.recordAggregatePipelineDurationNanos(2_000_000L);
         d = scheduler.planPreparedMeasured(NOW, NOW+30_000_000L, SOURCE, MAX_AGE,
-                model.estimate(), 1L, 1L);
+                model.estimate(), 1L, 1L, 0L);
         check(!d.syntheticAllowed(), "aggregate fallback cannot guess prepared reconstruction cost");
     }
 
