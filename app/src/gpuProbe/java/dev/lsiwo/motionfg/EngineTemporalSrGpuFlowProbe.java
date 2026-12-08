@@ -111,10 +111,13 @@ final class EngineTemporalSrGpuFlowProbe {
         int retainedBuilds=0,rebuilds=0,comparisons=0,pairs=0;
         ByteBuffer retained=ByteBuffer.allocateDirect(n*4),rebuilt=ByteBuffer.allocateDirect(n*4);
         float[] low=new float[w*h*3];
-        EngineTemporalHistoryPolicy gate=new EngineTemporalHistoryPolicy();
+        EngineSpatialHistorySlots slots=new EngineSpatialHistorySlots();
         float peak=(float)Math.hypot(range*scale,range*scale);
         for(int frame=0;frame<4;frame++){
-            int current=frame%2,previous=1-current;
+            EngineSpatialHistorySlots.Ticket ticket=slots.begin(1,1,frame+1,true,ow,oh,0,0,
+                    1_000_000_000L+16_000_000L*frame,peak,0);
+            int current=ticket.writeSlot,previous=ticket.historySlot;
+            require(current==frame%2&&previous==(frame==0?-1:1-current),"Rolling ownership");
             for(int y=0;y<h;y++)for(int x=0;x<w;x++){
                 int k=y*w+Math.max(0,x-frame);
                 for(int c=0;c<3;c++)
@@ -123,8 +126,8 @@ final class EngineTemporalSrGpuFlowProbe {
             uploadColor(tex[current],w,h,low);
             spatial(fbo,tex[current],tex[3+current],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
             retainedBuilds++;
-            float weight=gate.evaluate(1,ow,oh,0,0,1_000_000_000L+16_000_000L*frame,peak,0).maxHistoryWeight();
-            if(frame==0){require(weight==0,"First rolling frame must reset");continue;}
+            float weight=ticket.maxHistoryWeight;
+            if(frame==0){require(weight==0,"First rolling frame must reset");slots.commit(ticket);continue;}
             require(weight>0,"Adjacent rolling frame must be eligible");
             ts.invalidateAll();fs.invalidateAll();ps.invalidateAll();
             pair.buildFromColor(tex[previous],tex[current],4,4,2,range);
@@ -161,8 +164,9 @@ final class EngineTemporalSrGpuFlowProbe {
                     comparisons++;
                 }
             }
-            pairs++;
+            slots.commit(ticket);pairs++;
         }
+        slots.reset();
         require(retainedBuilds==4&&rebuilds==6&&pairs==3,"Rolling count");
         return new int[]{pairs,comparisons,retainedBuilds,rebuilds};
     }

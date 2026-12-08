@@ -393,3 +393,7 @@ c3a7f4d full GPU 147704783427 and automated 147707409466 success; 50112 estimate
 ## Rolling spatial history diagnostic
 
 592ebeae Android 48130624188 aggregate 147712121515 success; c8cdcf2 Linux/Windows and full GPU 147714095534 success, Native Cost 48131881939 success, aggregate pending. Integrated 200448 RGB comparisons CPU max 1, hybrid max 0; GPU moving trusted 21096, FP16 actual mode only. Added rolling four-frame sequences for all scales, independent rebuild targets, 9 pairs / 200448 planned RGB exact checks, 12 retained vs 18 rebuilt spatial builds, schema 12 evidence. No new test execution locally. No live integration, real latency or memory claim. Ledger unchanged 20 V/3 I/13 O, formal 1/9, main/release unchanged.
+
+## Transactional spatial history slots
+
+6386f81 Android 48134017733 21 executed jobs success and Native Cost 48134017780 success; full GPU 147719229725 exact rolling parity 200448 RGB8 comparisons, 12 vs 18 spatial builds. Added two-slot logical history ownership guard and integrated in rolling diagnostic. 10000 planned model transitions and failure/metadata fixtures registered for host CI. No local execution, new CI pending; caller must enforce EGL ownership and actual texture lifetime. Ledger unchanged 20 V/3 I/13 O, formal 1/9; stable main/release unchanged.
