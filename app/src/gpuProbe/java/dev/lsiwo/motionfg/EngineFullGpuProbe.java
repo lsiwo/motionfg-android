@@ -61,6 +61,141 @@ final class EngineFullGpuProbe {
         java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
         digest.update(view);return digest.digest();
     }
+    private static int hexDigit(int value) {
+        if(value>='0'&&value<='9')return value-'0';
+        if(value>='a'&&value<='f')return value-'a'+10;
+        throw new IllegalArgumentException("Invalid MFM1 hex");
+    }
+
+    private static byte[] learnedModel(AssetManager testAssets) throws java.io.IOException {
+        byte[] payload=new byte[EngineNeuralFgFrameReference.LearnedMotion.BYTES];
+        try(java.io.InputStream stream=testAssets.open("research/learned_motion.mfm.hex")){
+            for(int i=0;i<payload.length;i++)
+                payload[i]=(byte)((hexDigit(stream.read())<<4)|hexDigit(stream.read()));
+            require(stream.read()==-1,"Trailing learned model data");
+        }
+        return payload;
+    }
+
+    private static byte[] learnedDigest() {
+        String pin="c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f";
+        byte[] out=new byte[32];
+        for(int i=0;i<out.length;i++)out[i]=(byte)((hexDigit(pin.charAt(2*i))<<4)|hexDigit(pin.charAt(2*i+1)));
+        return out;
+    }
+
+    private static double decodeCode(int value) {
+        double x=value/255.0;
+        return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);
+    }
+
+    private static int expectedCode(int x,int y,int c,float phase) {
+        double p=x-4.0*phase;
+        int left=(int)Math.floor(p);
+        double f=p-left;
+        double linear=decodeCode(channel(left,y,c))*(1-f)+decodeCode(channel(left+1,y,c))*f;
+        double encoded=linear<=.0031308?12.92*linear:1.055*Math.pow(linear,1.0/2.4)-.055;
+        return (int)Math.round(255*encoded);
+    }
+
+    /** Explicit offscreen learned mode, not a live-device or latency qualification.
+     * Same factory, model loader, timing admission, pair reuse and reconstruction as
+     * the research renderer. No fallback is accepted as learned output.
+     */
+    static String runLearned(AssetManager assets,AssetManager testAssets,Consumer<String> stage) throws Exception {
+        final int w=64,h=64;
+        final long relaxed=2_000_000_000L;
+        byte[] model=learnedModel(testAssets),digest=learnedDigest();
+        StringBuilder report=new StringBuilder();
+        try(GlContext context=new GlContext(GlContext.SDR,false)){
+            int[] limit=new int[1],units=new int[1];
+            glGetIntegerv(GL_MAX_TEXTURE_SIZE,limit,0);
+            glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,units,0);
+            check("Learned GPU caps");
+            // Refine radius covers the whole +/-4 displacement domain even if
+            // the coarse luma prior is inaccurate; only this tiny diagnostic uses it.
+            EngineQualityPolicy.Settings quality=new EngineQualityPolicy.Settings(
+                    "learned-probe",1,8,4,4,8,1,1.5f,.04f,.22f);
+            EngineGpuFrameMemoryPlan plan=EngineGpuFrameMemoryPlan.create(w,h,
+                    quality.pyramidLevels,quality.preferredTileSize,limit[0],w*h,
+                    BUDGET-12L*w*h);
+            require(plan.tileSize==8,"Learned probe geometry changed");
+            int[] textures=new int[3];glGenTextures(3,textures,0);
+            for(int tex:textures)require(tex!=0,"Learned texture allocation");
+            ByteBuffer bytes=ByteBuffer.allocateDirect(w*h*4);
+            source(textures[0],w,h,0,bytes);source(textures[1],w,h,4,bytes);
+            GlTextureState ts=new GlTextureState(units[0]);
+            GlProgramState ps=new GlProgramState();
+            GlFramebufferState fs=new GlFramebufferState();
+            GlUniformState.Counters counters=new GlUniformState.Counters();
+            stage.accept("learned_shader_compile");
+            int vertex=GlProgram.compile(GL_VERTEX_SHADER,GlProgram.load(assets,"triangle.vert"),"triangle.vert");
+            String color=GlProgram.load(assets,"color.glsl");
+            String[] names={"luma.frag","engine_pyramid.frag","engine_flow.frag","engine_consistency.frag","engine_reconstruct.frag"};
+            GlProgram[] programs=new GlProgram[names.length];
+            for(int i=0;i<names.length;i++)
+                programs[i]=new GlProgram(assets,vertex,color,names[i],ts,ps,counters,i==2);
+            int fragment=GlProgram.compile(GL_FRAGMENT_SHADER,
+                    "#version 300 es\nprecision highp float;\nuniform sampler2D image;\nout vec4 color;\nvoid main(){color=texelFetch(image,ivec2(gl_FragCoord.xy),0);}",
+                    "Learned validation copy");
+            int copy=glCreateProgram();glAttachShader(copy,vertex);glAttachShader(copy,fragment);glLinkProgram(copy);
+            int[] linked=new int[1];glGetProgramiv(copy,GL_LINK_STATUS,linked,0);
+            require(linked[0]!=0,"Learned validation copy link");
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,textures[2]);
+            glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,w,h);
+            int[] fbo=new int[1];glGenFramebuffers(1,fbo,0);require(fbo[0]!=0,"Learned validation FBO");
+            glBindFramebuffer(GL_FRAMEBUFFER,fbo[0]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,textures[2],0);
+            require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"Learned validation framebuffer");
+            ts.invalidateAll();fs.invalidateAll();ps.invalidateAll();
+            try(EngineGpuFramePipeline pipeline=EngineGpuFramePipelineFactory.create(context,plan,
+                    programs[0],programs[1],programs[2],programs[3],programs[4],ts,fs,limit[0],1L)){
+                pipeline.configureLearnedMotionResearch(model,digest);
+                int warm=0;
+                while(warm<16&&!pipeline.timingReady()){
+                    stage.accept("learned_calibration");
+                    pipeline.calibratePairAndDiscardSynthetic(textures[0],textures[1],quality,.5f);
+                    completed(context);warm++;
+                }
+                require(pipeline.timingReady(),"Learned timing not ready");
+                float[] phases={.25f,1f/3f,.5f,2f/3f,.75f};
+                for(int i=0;i<phases.length;i++){
+                    float phase=phases[i];
+                    stage.accept("learned_phase_"+i);
+                    long now=System.nanoTime();
+                    EngineGpuFramePipeline.Result result=pipeline.buildRealtime(now,now+relaxed,now,relaxed,
+                            1_000_000L,1_000_000L,textures[0],textures[1],1L,2L,quality,phase);
+                    require(result.syntheticOutputReady(),"Learned phase refused: "+result.reason());
+                    require(result.pairAnalysisReused()==(i>0),"Learned pair reuse mismatch");
+                    int generated=result.outputTexture();
+                    require(completed(context)<=now+relaxed,"Learned phase completion exceeded diagnostic budget");
+                    copyHash(generated,fbo[0],copy,w,h,bytes);
+                    long error=0,nearest=0,count=0;
+                    int maxError=0;
+                    for(int y=16;y<h-16;y++)for(int x=16;x<w-16;x++){
+                        int index=4*(y*w+x);require((bytes.get(index+3)&255)==255,"Learned invalid alpha");
+                        for(int c=0;c<3;c++){
+                            int expected=expectedCode(x,y,c,phase);
+                            int e=Math.abs((bytes.get(index+c)&255)-expected);
+                            error+=e;maxError=Math.max(maxError,e);
+                            nearest+=Math.abs(channel(x-(phase<.5f?0:4),y,c)-expected);count++;
+                        }
+                    }
+                    // Distinguish real synthesis from simply copying a source.
+                    require(count>0&&nearest>0&&error<nearest,"Learned output did not improve on nearest source");
+                    report.append("MOTIONFG_LEARNED_PHASE: phase=").append(phase)
+                            .append(" mae=").append((double)error/count).append(" max_code_error=").append(maxError)
+                            .append(" nearest_mae=").append((double)nearest/count)
+                            .append(" reused=").append(i>0).append('\n');
+                    ts.invalidateAll();fs.invalidateAll();ps.invalidateAll();
+                }
+            }
+            report.append("MOTIONFG_LEARNED_GPU: PASS phases=5 scope=offscreen-only renderer=")
+                    .append(glGetString(GL_RENDERER)).append('\n');
+        }
+        return report.toString();
+    }
+
     static String run(AssetManager assets,boolean nativeQuality,Consumer<String> progress) throws Exception {
         StringBuilder report=new StringBuilder();int complete=0;
         for(int[] size:new int[][]{{640,360},{1280,720},{1920,1080}}) {

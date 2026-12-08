@@ -61,6 +61,8 @@ android {
         sourceSets.getByName("debug").manifest.srcFile("src/gpuProbe/AndroidManifest.xml")
         // Only the opt-in instrumentation APK includes existing test sources.
         sourceSets.getByName("androidTest").java.directories.add("src/gpuProbe/java")
+        // The model belongs only to the instrumentation APK in this mode.
+        sourceSets.getByName("androidTest").assets.directories.add("src/learnedPreview/assets")
         sourceSets.getByName("androidTest").java.directories.add("src/test/java")
         sourceSets.getByName("androidTest").java.directories.add(rootProject.file("tests/research").absolutePath)
     }
