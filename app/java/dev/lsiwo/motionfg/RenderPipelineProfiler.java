@@ -55,6 +55,18 @@ final class RenderPipelineProfiler {
     private long missedDeadlines;
     private long replacedSourceFrames;
     private int maxPendingFences;
+    static final int FRAME_SOURCE = 0, FRAME_EXPERIMENTAL = 1, FRAME_LEGACY = 2, FRAME_FALLBACK = 3;
+    private final long[] frameSubmissions = new long[4], frameSwaps = new long[4];
+    private long stageReplacements, stageDiscards, failedSwaps;
+
+    void recordFrameSubmission(int kind) { incrementFrameKind(frameSubmissions, kind); }
+    void recordFrameSwap(int kind) { incrementFrameKind(frameSwaps, kind); }
+    void recordStageReplacement() { stageReplacements = saturatingAdd(stageReplacements, 1L); }
+    void recordStageDiscard() { stageDiscards = saturatingAdd(stageDiscards, 1L); }
+    void recordSwapFailure() { failedSwaps = saturatingAdd(failedSwaps, 1L); }
+    private static void incrementFrameKind(long[] counts, int kind) {
+        if (kind >= 0 && kind < counts.length) counts[kind] = saturatingAdd(counts[kind], 1L);
+    }
 
     /** Zero is an absent/invalid timestamp. Only positive monotonic deltas count.
      * Never treat an empty set of tracked fences as proof that the GPU is idle. */
@@ -108,8 +120,30 @@ final class RenderPipelineProfiler {
                     .append(",fencesMax=").append(maxPendingFences).append('}');
             hasStage = true;
         }
+        boolean hasFrames = stageReplacements != 0L || stageDiscards != 0L || failedSwaps != 0L;
+        for (int i = 0; i < frameSubmissions.length; i++) {
+            hasFrames |= frameSubmissions[i] != 0L || frameSwaps[i] != 0L;
+        }
+        if (hasFrames) {
+            if (hasStage) out.append(' ');
+            out.append("framePaths{sub=");
+            appendFrameCounts(out, frameSubmissions);
+            out.append(",swap=");
+            appendFrameCounts(out, frameSwaps);
+            out.append(",stageReplaced=").append(stageReplacements)
+                    .append(",stageDiscarded=").append(stageDiscards)
+                    .append(",swapFailed=").append(failedSwaps).append('}');
+            hasStage = true;
+        }
         reset();
         return hasStage ? out.toString() : null;
+    }
+
+    private static void appendFrameCounts(StringBuilder out, long[] values) {
+        for (int i = 0; i < values.length; i++) {
+            if (i != 0) out.append(':');
+            out.append(values[i]);
+        }
     }
 
     private void appendStage(StringBuilder out, int stage) {
@@ -152,6 +186,8 @@ final class RenderPipelineProfiler {
         }
         missedDeadlines = replacedSourceFrames = 0L;
         maxPendingFences = 0;
+        for (int i = 0; i < frameSubmissions.length; i++) frameSubmissions[i] = frameSwaps[i] = 0L;
+        stageReplacements = stageDiscards = failedSwaps = 0L;
     }
 
     private static long saturatingAdd(long a, long b) {

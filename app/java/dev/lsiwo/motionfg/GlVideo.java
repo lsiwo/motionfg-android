@@ -1119,8 +1119,13 @@ final class GlVideo implements AutoCloseable {
         motionUnavailable = true;
     }
 
+    // Classification of the last successful output path, not unique pixel content.
+    private int lastOutputKind = RenderPipelineProfiler.FRAME_SOURCE;
+    int lastOutputKind() { return lastOutputKind; }
+
     /** Draw the newest genuine captured frame if an interpolation shader/pass fails. */
     void outputSourceOnly(int slot, int w, int h, boolean staged) {
+        lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;
         clearGlErrors();
         if (staged) {
             if (stage[0] == 0) throw new IllegalStateException("Presentation stage is unavailable");
@@ -1168,13 +1173,18 @@ final class GlVideo implements AutoCloseable {
             bindDefaultFramebuffer(w, h);
         }
 
+        lastOutputKind = RenderPipelineProfiler.FRAME_SOURCE;
         boolean generated = phase < 1f && prior >= 0 && prior < colors.length;
         boolean legacyEstimateSubmitted = false;
         if (generated && experimentalEngineRequested && experimentalPipeline != null) {
             int engineResult = drawExperimentalSafely(prior, slot, phase, w, h, staged,
                     presentationDeadlineNs, maxSourceAgeNs);
-            if (engineResult == 1) return;
+            if (engineResult == 1) {
+                lastOutputKind = RenderPipelineProfiler.FRAME_EXPERIMENTAL;
+                return;
+            }
             if (engineResult == 0) {
+                lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;
                 // A late submission can leave the private reconstruction FBO
                 // bound even though the generated result was withheld.
                 if (staged) target(stage[0], w, h);
@@ -1202,7 +1212,10 @@ final class GlVideo implements AutoCloseable {
             else bindDefaultFramebuffer(w, h);
         }
         if (generated) {
+            lastOutputKind = motionUnavailable ? RenderPipelineProfiler.FRAME_FALLBACK
+                    : RenderPipelineProfiler.FRAME_LEGACY;
             if (!drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)) {
+                lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;
                 // A failed warp never poisons the session: show the latest real
                 // capture with the fixed-function linear sampler instead.
                 prepareImage(colors[slot], egl.mode);

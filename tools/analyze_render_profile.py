@@ -27,6 +27,8 @@ PRESSURE_RE = re.compile(
     r"pressure\{missed=(?P<missed>\d+),replaced=(?P<replaced>\d+),"
     r"fencesMax=(?P<fences>\d+)\}"
 )
+FRAME_PATH_RE = re.compile(r"framePaths\{sub=(\d+:\d+:\d+:\d+),swap=(\d+:\d+:\d+:\d+),stageReplaced=(\d+),stageDiscarded=(\d+),swapFailed=(\d+)\}")
+FRAME_KINDS = ("source", "experimental_pass", "legacy_warp_pass", "fallback")
 P95_ORDER = {"<=0.25": 0, "<=0.5": 1, "<=1": 2, "<=2": 3,
              "<=4": 4, "<=8": 5, "<=16": 6, ">16": 7}
 
@@ -62,6 +64,8 @@ def parse_log(path: Path) -> dict[str, Any]:
     windows = 0
     missed = replaced = 0
     fences_max = 0
+    frame_paths = {"submission": dict.fromkeys(FRAME_KINDS, 0), "swap": dict.fromkeys(FRAME_KINDS, 0),
+                   "stage_replaced": 0, "stage_discarded": 0, "swap_failed": 0, "reported_windows": 0}
     for line_number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         profile = PROFILE_RE.search(line)
         if not profile:
@@ -105,13 +109,23 @@ def parse_log(path: Path) -> dict[str, Any]:
             entry["windows"] += 1
         # Never silently drop a malformed stage in an otherwise valid window.
         pressure = PRESSURE_RE.search(payload)
-        if parsed_stages != len(re.findall(r"[A-Za-z][A-Za-z0-9]*\{n=", payload)) or (parsed_stages == 0 and not pressure):
+        frames = FRAME_PATH_RE.search(payload)
+        if payload.count("framePaths{") != int(frames is not None):
+            raise ProfileError(f"Malformed or duplicate frame path accounting at {path}:{line_number}")
+        if frames:
+            frame_paths["reported_windows"] += 1
+            for key, raw in (("submission", frames.group(1)), ("swap", frames.group(2))):
+                for kind, count in zip(FRAME_KINDS, raw.split(":")):
+                    frame_paths[key][kind] += int(count)
+            for i, key in enumerate(("stage_replaced", "stage_discarded", "swap_failed"), 3):
+                frame_paths[key] += int(frames.group(i))
+        if parsed_stages != len(re.findall(r"[A-Za-z][A-Za-z0-9]*\{n=", payload)) or (parsed_stages == 0 and not pressure and not frames):
             raise ProfileError(f"Malformed profiler line at {path}:{line_number}")
         if pressure:
             missed += int(pressure.group("missed"))
             replaced += int(pressure.group("replaced"))
             fences_max = max(fences_max, int(pressure.group("fences")))
-    if windows == 0 or not stage_totals:
+    if windows == 0 or (not stage_totals and not frame_paths["reported_windows"]):
         raise ProfileError(f"No MotionFG five-second profiler windows found in {path}")
     for entry in stage_totals.values():
         entry["avg_ms"] = entry["weighted_avg_ms"] / entry["samples"]
@@ -122,6 +136,7 @@ def parse_log(path: Path) -> dict[str, Any]:
             if entry["histogram_samples"] == entry["samples"] else None)
     return {
         "file": str(path), "windows": windows, "stages": stage_totals,
+        "frame_paths": frame_paths if frame_paths["reported_windows"] else None,
         "pressure": {"missed": missed, "replaced": replaced, "fences_max": fences_max},
     }
 
@@ -164,6 +179,7 @@ def compare(baseline: dict[str, Any], candidate: dict[str, Any]) -> dict[str, An
         "baseline": {"file": baseline["file"], "windows": baseline["windows"]},
         "candidate": {"file": candidate["file"], "windows": candidate["windows"]},
         "stages": stages, "pressure": pressure,
+        "frame_paths": {"baseline": baseline.get("frame_paths"), "candidate": candidate.get("frame_paths")},
     }
 
 
@@ -189,6 +205,9 @@ def render_text(result: dict[str, Any]) -> str:
     lines.append("Pressure (summed counters except max fences):")
     for key, value in result["pressure"].items():
         lines.append(f"  {key}: {value['baseline']} -> {value['candidate']} ({value['delta']:+d})")
+    frames = result["frame_paths"]
+    if frames["baseline"] is not None or frames["candidate"] is not None:
+        lines.append(f"Frame output paths (submission/successful swap, not physical scanout): {frames}")
     lines.append("NOTE: CPU stage values are wall-time around calls/submissions, not isolated GPU execution.")
     lines.append("NOTE: gpuComplete is submit-to-fence completion latency, including queueing and polling.")
     lines.append("NOTE: averages use rounded per-window averages; p95 is the worst window bucket, not a global p95.")

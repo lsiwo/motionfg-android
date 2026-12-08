@@ -112,3 +112,15 @@ for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync(", "pollRenderF
     assert forbidden not in age_body
 shared_poll = ENGINE.split("private void pollGpuCompletion(boolean resumeWhenReady)", 1)[1].split("private boolean present(", 1)[0]
 assert shared_poll.index("gpu.pollCompletedRenderFrames();") < shared_poll.index("gpu.oldestPendingRenderFenceAgeNs(System.nanoTime())")
+
+assert "pipelineProfiler.recordFrameSubmission(outputKind);" in present
+assert present.index("if (!swapped)") < present.index("pipelineProfiler.recordFrameSwap(outputKind);")
+assert "if (stageDirty) pipelineProfiler.recordStageReplacement();" in present
+assert "stagedOutputKind = outputKind;" in present
+latest = ENGINE.split("private void presentLatest()", 1)[1].split("private void recordPresentedInterval()", 1)[0]
+assert latest.index("int outputKind = stagedOutputKind;") < latest.index("gpu.copyStage();")
+assert latest.index("if (swapped)") < latest.index("pipelineProfiler.recordFrameSwap(outputKind);")
+assert "if (stageDirty) pipelineProfiler.recordStageDiscard();" in ENGINE
+assert "lastOutputKind = RenderPipelineProfiler.FRAME_EXPERIMENTAL;" in VIDEO
+assert "lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;" in VIDEO
+assert "RenderPipelineProfiler.FRAME_LEGACY" in VIDEO

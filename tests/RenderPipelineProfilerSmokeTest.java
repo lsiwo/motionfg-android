@@ -62,6 +62,7 @@ public final class RenderPipelineProfilerSmokeTest {
         tail=profiler.drainSummary();
         check(tail.contains("p95=>16ms") && tail.contains("hist=0:0:0:0:0:0:0:1:0:0:0:0:0"), "extended boundary");
         verifyPendingFenceAge(profiler);
+        verifyFramePaths(profiler);
         System.out.println("Render pipeline profiler smoke test passed: bounded stage metrics, approximate p95 buckets, pressure counters, and clean interval reset.");
     }
 
@@ -85,6 +86,25 @@ public final class RenderPipelineProfilerSmokeTest {
                 && report.contains("hist=0:0:0:0:0:1:0:0:0:0:0:0:1"),
                 "pending age includes uncensored long-tail observation");
         check(profiler.drainSummary()==null,"pending-age interval reset");
+    }
+
+    private static void verifyFramePaths(RenderPipelineProfiler profiler) {
+        profiler.recordFrameSubmission(RenderPipelineProfiler.FRAME_SOURCE);
+        profiler.recordFrameSubmission(RenderPipelineProfiler.FRAME_EXPERIMENTAL);
+        profiler.recordFrameSubmission(RenderPipelineProfiler.FRAME_LEGACY);
+        profiler.recordFrameSubmission(RenderPipelineProfiler.FRAME_FALLBACK);
+        profiler.recordFrameSubmission(-1);
+        profiler.recordFrameSwap(RenderPipelineProfiler.FRAME_SOURCE);
+        profiler.recordFrameSwap(RenderPipelineProfiler.FRAME_FALLBACK);
+        profiler.recordStageReplacement();
+        profiler.recordStageDiscard();
+        profiler.recordSwapFailure();
+        check(profiler.drainSummary().contains("framePaths{sub=1:1:1:1,swap=1:0:0:1,stageReplaced=1,stageDiscarded=1,swapFailed=1}"),
+                "submission and successful swap are separate; rejected kind ignored");
+        check(profiler.drainSummary()==null, "frame counts reset");
+        profiler.recordFrameSwap(RenderPipelineProfiler.FRAME_EXPERIMENTAL);
+        check(profiler.drainSummary().contains("sub=0:0:0:0,swap=0:1:0:0"),
+                "staged submission and swap can span reporting windows");
     }
 
     private static void check(boolean condition, String message) {

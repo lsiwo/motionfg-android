@@ -96,6 +96,7 @@ final class MotionEngine {
     private long demoStart, demoNext, lastLatched;
     private long timerDue;
     private long lastAdaptiveVsyncNs, lastPresentedSwapNs;
+    private int stagedOutputKind = RenderPipelineProfiler.FRAME_SOURCE;
     private float capacity;
     private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
     private boolean reportFps, panelMetrics;
@@ -675,6 +676,7 @@ final class MotionEngine {
 
     private void cancelDisplayFrame() {
         if (displayQueued && choreographer != null) choreographer.removeFrameCallback(displayFrame);
+        if (stageDirty) pipelineProfiler.recordStageDiscard();
         displayQueued = stageDirty = false;
     }
 
@@ -1140,6 +1142,8 @@ final class MotionEngine {
         pipelineProfiler.recordNs(RenderPipelineProfiler.WARP_SUBMIT, gpu.takeWarpSubmitNs());
         pipelineProfiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT,
                 System.nanoTime() - renderStartedNs);
+        int outputKind = gpu.lastOutputKind();
+        pipelineProfiler.recordFrameSubmission(outputKind);
         if (!staged) {
             // Put the fence after eglSwapBuffers so a blocking vsync wait is not
             // misclassified as GPU completion latency.
@@ -1147,13 +1151,16 @@ final class MotionEngine {
             boolean swapped = swapWindow();
             long swapDurationNs = System.nanoTime() - swapStartedNs;
             pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
-            if (!swapped) return false;
+            if (!swapped) { pipelineProfiler.recordSwapFailure(); return false; }
+            pipelineProfiler.recordFrameSwap(outputKind);
             recordPresentedInterval();
             gpu.frameDrawn();
             scheduleGpuFencePoll();
             observeSwapBackpressure(swapDurationNs);
             return true;
         }
+        if (stageDirty) pipelineProfiler.recordStageReplacement();
+        stagedOutputKind = outputKind;
         stageDirty = true;
         if (!displayQueued) {
             displayQueued = true;
@@ -1165,6 +1172,7 @@ final class MotionEngine {
     private void presentLatest() {
         displayQueued = false;
         if (closed || !surfaceActive || suspended || window == null || !stageDirty) return;
+        int outputKind = stagedOutputKind;
         stageDirty = false;
         markGpuBusy();
         try {
@@ -1177,12 +1185,15 @@ final class MotionEngine {
             long swapDurationNs = System.nanoTime() - swapStartedNs;
             pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (swapped) {
+                pipelineProfiler.recordFrameSwap(outputKind);
                 recordPresentedInterval();
                 // Include the staged presentation copy, but exclude eglSwapBuffers'
                 // possible vsync wait from the completion-latency signal.
                 gpu.frameDrawn();
                 scheduleGpuFencePoll();
                 observeSwapBackpressure(swapDurationNs);
+            } else {
+                pipelineProfiler.recordSwapFailure();
             }
         } catch (RuntimeException e) {
             handleFailure(e);

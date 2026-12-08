@@ -6,7 +6,7 @@
 |---|---:|---:|---:|
 | 0 Baseline | 4 | 0 | 0 |
 | 0A Исследование | 3 | 0 | 1 |
-| 1 Benchmark | 3 | 0 | 1 |
+| 1 Benchmark | 3 | 1 | 0 |
 | 2 GLES | 2 | 1 | 1 |
 | 3 ML | 2 | 0 | 2 |
 | 4 FG/MFG | 2 | 0 | 2 |
@@ -14,7 +14,7 @@
 | 6 Vulkan (optional) | 1 | 0 | 3 |
 | 7 Release candidate | 0 | 1 | 3 |
 
-Итого: V=19, I=2, O=15, всего 36. Покрытие разработки по этой рубрике: (V+I)/36 = 58.3%; подтверждённые промежуточные пункты: V/36 = 52.8%; формальный release gate: 1/9 = 11.1%. Не складывать с CI 21/21; CI — отдельная метрика конкретного SHA.
+Итого: V=19, I=3, O=14, всего 36. Покрытие разработки по этой рубрике: (V+I)/36 = 61.1%; подтверждённые промежуточные пункты: V/36 = 52.8%; формальный release gate: 1/9 = 11.1%. Не складывать с CI 21/21; CI — отдельная метрика конкретного SHA.
 
 | ID | Статус | Промежуточный критерий | Доказательство или blocker |
 |---|---|---|---|
@@ -29,7 +29,7 @@
 | 1.1 | V | Воспроизводимые golden scenes и хеши | ec72cfe job 147524905571: 17 scenes / 45 phases |
 | 1.2 | V | Метрики HUD, occlusion, temporal-delta и flow | ec72cfe job 147524905571 benchmark self-test |
 | 1.3 | V | Изолированный GPU capture и parity | ec72cfe full/sequence/prepared jobs 147526601815/147526601788/147526601761 |
-| 1.4 | O | Полный live accounting и физические capture-to-display метрики | real device and integrated accounting required |
+| 1.4 | I | Полный live accounting и физические capture-to-display метрики | Added output path submission/swap and stage replacement counters; CI and physical capture-to-display/GPU-completion identity still required |
 | 2.1 | V | Политики ограничений, pacing, fault и lifecycle host checks | ec72cfe job 147524905571 |
 | 2.2 | V | Переиспользование анализа пары с RGBA8 parity | ec72cfe full GPU job 147526601815 |
 | 2.3 | I | Расширенная диагностика и восстановление позднего framebuffer | 5f0d8a2; Android CI 48082921570 pending at snapshot |
