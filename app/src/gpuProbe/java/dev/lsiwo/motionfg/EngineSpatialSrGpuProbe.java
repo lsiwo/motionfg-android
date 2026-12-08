@@ -69,6 +69,25 @@ final class EngineSpatialSrGpuProbe {
                 + "vec3 initialAt(ivec2 p){return uintBitsToFloat(texelFetch(initialImage,p,0).rgb);}\n"
                 + FRAGMENT.substring(end);
     }
+    private static String blockFragment() {
+        String source=projectionFragment();
+        int tail=source.indexOf("    ivec2 offset=p-parent*scale;");
+        return source.substring(0,tail)
+                .replace("out vec4 color;","out highp uvec4 color;")
+                .replace("ivec2 p=ivec2(gl_FragCoord.xy), parent=p/scale;",
+                         "ivec2 parent=ivec2(gl_FragCoord.xy);")
+                + "color=uvec4(floatBitsToUint((left+right)*0.5),0u);}";
+    }
+    private static String resolveFragment() {
+        String source=projectionFragment();
+        int begin=source.indexOf("    vec3 block[16]"), end=source.indexOf("    bvec3 extreme=");
+        return source.substring(0,begin)
+                .replace("uniform highp usampler2D initialImage;",
+                         "uniform highp usampler2D initialImage;\nuniform highp usampler2D blockShift;")
+                + "vec3 shift=uintBitsToFloat(texelFetch(blockShift,parent,0).rgb);\n"
+                + "vec3 projected=clamp(initialAt(p)+shift,lo,hi);\n"
+                + source.substring(end);
+    }
     private static int link(int vertex,String fragmentSource,String label) {
         int fragment=GlProgram.compile(GL_FRAGMENT_SHADER,fragmentSource,label);
         int program=glCreateProgram();glAttachShader(program,vertex);glAttachShader(program,fragment);glLinkProgram(program);
@@ -83,11 +102,14 @@ final class EngineSpatialSrGpuProbe {
     private static void check(String op) { GlContext.checkGlError(glGetError(),op); }
     static String run(AssetManager assets) throws Exception {
         int cases=0, channels=0, maxError=0, splitMaxError=0, splitDelta=0;
+        int blockMaxError=0, blockDelta=0, blockVsSplit=0;
         try(GlContext context=new GlContext(GlContext.SDR,false)) {
             int vertex=GlProgram.compile(GL_VERTEX_SHADER,GlProgram.load(assets,"triangle.vert"),"SR vertex");
             int program=link(vertex,FRAGMENT,"SR bounded projection");
             int initialProgram=link(vertex,initialFragment(),"SR initial integer target");
             int projectionProgram=link(vertex,projectionFragment(),"SR cached projection");
+            int blockProgram=link(vertex,blockFragment(),"SR low-resolution block projection");
+            int resolveProgram=link(vertex,resolveFragment(),"SR final resolve");
             glUseProgram(program);glUniform1i(glGetUniformLocation(program,"image"),0);
             int scaleLocation=glGetUniformLocation(program,"scale");
             glUseProgram(initialProgram);glUniform1i(glGetUniformLocation(initialProgram,"image"),0);
@@ -95,8 +117,15 @@ final class EngineSpatialSrGpuProbe {
             glUseProgram(projectionProgram);glUniform1i(glGetUniformLocation(projectionProgram,"image"),0);
             glUniform1i(glGetUniformLocation(projectionProgram,"initialImage"),1);
             int projectionScale=glGetUniformLocation(projectionProgram,"scale");
+            glUseProgram(blockProgram);glUniform1i(glGetUniformLocation(blockProgram,"image"),0);
+            glUniform1i(glGetUniformLocation(blockProgram,"initialImage"),1);
+            int blockScale=glGetUniformLocation(blockProgram,"scale");
+            glUseProgram(resolveProgram);glUniform1i(glGetUniformLocation(resolveProgram,"image"),0);
+            glUniform1i(glGetUniformLocation(resolveProgram,"initialImage"),1);
+            glUniform1i(glGetUniformLocation(resolveProgram,"blockShift"),2);
+            int resolveScale=glGetUniformLocation(resolveProgram,"scale");
             glDisable(GL_DITHER);glDisable(GL_BLEND);glDisable(GL_SCISSOR_TEST);
-            int[] fbo=new int[1], tex=new int[3];glGenFramebuffers(1,fbo,0);
+            int[] fbo=new int[1], tex=new int[4];glGenFramebuffers(1,fbo,0);
             glBindFramebuffer(GL_FRAMEBUFFER,fbo[0]);
             glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
             glPixelStorei(GL_PACK_ALIGNMENT,1);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
@@ -113,10 +142,11 @@ final class EngineSpatialSrGpuProbe {
                     source.put((byte)255);
                 }
                 source.flip();cpu.reconstruct(input,expected);
-                glGenTextures(3,tex,0);
-                for(int j=0;j<3;j++) {
+                glGenTextures(4,tex,0);
+                for(int j=0;j<4;j++) {
                     glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[j]);
-                    glTexStorage2D(GL_TEXTURE_2D,1,j==2?GL_RGBA32UI:GL_RGBA8,j==0?w:ow,j==0?h:oh);
+                    glTexStorage2D(GL_TEXTURE_2D,1,j>=2?GL_RGBA32UI:GL_RGBA8,
+                            j==0||j==3?w:ow,j==0||j==3?h:oh);
                     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
                     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
                 }
@@ -156,13 +186,41 @@ final class EngineSpatialSrGpuProbe {
                         require(delta<=1&&originalDelta<=1,"SR split parity exceeds one code value");
                     }
                 }
+                byte[] split=new byte[ow*oh*4];
+                for(int i=0;i<split.length;i++)split[i]=out.get(i);
+                // One projection solve for each source pixel, not each output pixel.
+                glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex[3],0);
+                require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"SR block target incomplete");
+                glUseProgram(blockProgram);glUniform1i(blockScale,scale);glViewport(0,0,w,h);
+                glDrawArrays(GL_TRIANGLES,0,3);check("SR block projection pass");
+                // Restore full-resolution viewport; resolve uses both cached textures.
+                glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex[1],0);
+                require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"SR resolve target incomplete");
+                glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,tex[3]);
+                glUseProgram(resolveProgram);glUniform1i(resolveScale,scale);glViewport(0,0,ow,oh);
+                glDrawArrays(GL_TRIANGLES,0,3);
+                out.clear();glReadPixels(0,0,ow,oh,GL_RGBA,GL_UNSIGNED_BYTE,out);check("SR block parity readback");
+                for(int i=0;i<ow*oh;i++) {
+                    require((out.get(i*4+3)&255)==255,"SR block alpha");
+                    for(int c=0;c<3;c++) {
+                        int actual=out.get(i*4+c)&255;
+                        int delta=Math.abs(actual-Math.round(expected[i*3+c]*255f));
+                        int originalDelta=Math.abs(actual-(baseline[i*4+c]&255));
+                        int splitDifference=Math.abs(actual-(split[i*4+c]&255));
+                        blockMaxError=Math.max(blockMaxError,delta);blockDelta=Math.max(blockDelta,originalDelta);
+                        blockVsSplit=Math.max(blockVsSplit,splitDifference);
+                        require(delta<=1&&originalDelta<=1&&splitDifference<=1,"SR block parity exceeds one code value");
+                    }
+                }
+                glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,0);
                 glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,0);glActiveTexture(GL_TEXTURE0);
                 glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
-                glDeleteTextures(3,tex,0);cases++;
+                glDeleteTextures(4,tex,0);cases++;
             }
             check("SR parity complete");
         }
         return "MOTIONFG_SPATIAL_GPU: cases="+cases+" rgb_channels="+channels+" max_code_error="+maxError+" split_max_code_error="+splitMaxError
-                +" split_vs_original="+splitDelta+" scope=offscreen-only";
+                +" split_vs_original="+splitDelta+" block_max_code_error="+blockMaxError
+                +" block_vs_original="+blockDelta+" block_vs_split="+blockVsSplit+" scope=offscreen-only";
     }
 }

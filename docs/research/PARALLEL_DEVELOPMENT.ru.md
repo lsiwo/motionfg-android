@@ -353,3 +353,7 @@ Parent ded767d Android CI 48118220055 and Native Cost 48118219998 queued at insp
 ## SR split-pass diagnostic
 
 Parent ded767d Android 48118220055 and Native Cost 48118219998 completed success. 7328e73 Native Cost 48118653436 success; Android 48118653403 queued at inspection. Added second offscreen shader path with integer exact-bit initialization cache, avoiding theoretical 4/9/16-fold repeated Lanczos sample-fetch work at scale 2/3/4; nine arithmetic geometry checks, not measured speed. Mandatory schema-4 CPU/split/baseline parity maxima; new evidence fixtures. GPU execution not yet verified. No runtime, progress rubric, formal gate or main/release change. Next optimize low-resolution block projection and validate device cost.
+
+## SR source-resolution projection diagnostic
+
+341f76c Native Cost 48119893104 success, Android 48119894017 pending; previous 7328e73 Android 48118653403 still in progress at check. Added low-resolution block shift pass and full-resolution resolve, keeping previous candidates for parity. Nine geometry operation-count checks confirm theoretical 4/9/16 reduction in repeated bisection work; new schema-5 mandatory parity and negative fixtures. Three-way GPU/CPU comparison not executed locally. Extra source-resolution integer texture increases memory use; hardware performance unmeasured. No change to live runtime, ledger (20 V/3 I/13 O), gates or stable main.
