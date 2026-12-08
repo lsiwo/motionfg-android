@@ -10,11 +10,11 @@
 | 2 GLES | 3 | 0 | 1 |
 | 3 ML | 2 | 0 | 2 |
 | 4 FG/MFG | 2 | 0 | 2 |
-| 5 SR/Temporal | 2 | 0 | 2 |
+| 5 SR/Temporal | 2 | 1 | 1 |
 | 6 Vulkan (optional) | 1 | 0 | 3 |
 | 7 Release candidate | 0 | 1 | 3 |
 
-Итого: V=20, I=2, O=14, всего 36. Покрытие разработки по этой рубрике: (V+I)/36 = 61.1%; подтверждённые промежуточные пункты: V/36 = 55.6%; формальный release gate: 1/9 = 11.1%. Не складывать с CI 21/21; CI — отдельная метрика конкретного SHA.
+Итого: V=20, I=3, O=13, всего 36. Покрытие разработки по этой рубрике: (V+I)/36 = 63.9%; подтверждённые промежуточные пункты: V/36 = 55.6%; формальный release gate: 1/9 = 11.1%. Не складывать с CI 21/21; CI — отдельная метрика конкретного SHA.
 
 | ID | Статус | Промежуточный критерий | Доказательство или blocker |
 |---|---|---|---|
@@ -44,7 +44,7 @@
 | 4.4 | O | 2x/3x/4x аппаратная квалификация и fallback | device test required |
 | 5.1 | V | Пространственный эталон 2x/3x/4x | ec72cfe job 147524905571 and research-reconstruction |
 | 5.2 | V | Временные RGB/SDR/PQ эталоны и reset | ec72cfe job 147524905571 and research-reconstruction |
-| 5.3 | O | Интеграция проверенного пространственного/временного кандидата | reference only |
+| 5.3 | I | Интеграция проверенного пространственного/временного кандидата | Android-compatible linear RGB spatial reference implemented and locally tested; live renderer and temporal integration remain open |
 | 5.4 | O | Измеренные HUD/edge/reset и sustained device результаты | device and integration required |
 | 6.1 | V | Документированная архитектура interop и критерии принятия | docs/VULKAN_MIGRATION_NOTES.ru.md |
 | 6.2 | O | Рабочий native acquisition/import POC | no qualified Vulkan POC |
@@ -58,3 +58,5 @@
 Текущая регрессия инфраструктуры: cf0c093, run 48082105466, sequence job 147534657539 остановлен до instrumentation: SDK Android Emulator download Premature EOF. Linux/Windows и full/prepared GPU jobs success; launcher был running. Новый HEAD 5f0d8a2 Native Cost 48082921559 success; Android 48082921570 pending на момент проверки. Не считать инфраструктурный сбой успехом GPU теста. Следующий доступный шаг: устойчивость CI setup, затем live accounting/queue qualification; физические gates не закрываются эмулятором.
 
 Update: 5f0d8a2 exact Android CI 48082921570 all 21 executed jobs success, publication skipped. 2.3 promoted to V in automated scope only. f1a5103 Native Cost 48084445980 success, Android 48084446311 in progress at inspection. 1.4 remains I: per-kind signalled/uncertain fence evidence added, device capture-to-display measurement remains open. No change to rubric IDs or formal gates.
+
+Update: bfc01dc Android CI 48114298497 all 21 executed jobs success, reduced budget explicitly UNSUPPORTED on emulator. Added initial bounded Android-compatible spatial SR component, local Java verification; 5.3 O->I only. Coverage 23/36, verified 20/36, formal 1/9. No device performance or live integration claim.
