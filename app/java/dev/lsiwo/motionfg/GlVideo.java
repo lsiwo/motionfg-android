@@ -84,6 +84,10 @@ final class GlVideo implements AutoCloseable {
     private long experimentalCalibratedA, experimentalCalibratedB;
     private long experimentalContextGeneration;
     private boolean experimentalEngineRequested;
+    private boolean spatialSrRequested,spatialSrFailed;
+    private GlProgram spatialBlock,spatialResolve;
+    private final int[] spatialTargets=new int[2];
+    private long spatialFrameId;
     private EngineGpuFramePipeline experimentalPipeline;
     private GlProgram enginePyramidProgram, engineFlowProgram;
     private GlProgram engineConsistencyProgram, engineReconstructionProgram;
@@ -650,6 +654,7 @@ final class GlVideo implements AutoCloseable {
     }
 
     private void releaseSizeResources() {
+        releaseSpatialSr();spatialSrFailed=false;
         releaseExperimentalPipeline();
         deleteTextures(colors);
         deleteTextures(fineLuma);
@@ -1078,6 +1083,7 @@ final class GlVideo implements AutoCloseable {
         invalidateUniformState(engineFlowProgram);
         invalidateUniformState(engineConsistencyProgram);
         invalidateUniformState(engineReconstructionProgram);
+        invalidateUniformState(spatialBlock);invalidateUniformState(spatialResolve);
     }
 
     private static void invalidateUniformState(GlProgram program) {
@@ -1224,8 +1230,73 @@ final class GlVideo implements AutoCloseable {
                 draw();
             }
         } else {
-            prepareImage(colors[slot], egl.mode);
+            int source=spatialSource(slot,w,h,presentationDeadlineNs,maxSourceAgeNs);
+            if(staged)target(stage[0],w,h);else bindDefaultFramebuffer(w,h);
+            prepareImage(source, egl.mode);
             draw();
+        }
+    }
+
+    void setSpatialSrEnabled(boolean enabled) {
+        if(spatialSrRequested==enabled)return;
+        spatialSrRequested=enabled;spatialSrFailed=false;
+        if(!enabled)releaseSpatialSr();
+    }
+
+    private void releaseSpatialSr() {
+        if(!egl.isContextLost())deleteTextures(spatialTargets);
+        spatialTargets[0]=spatialTargets[1]=0;spatialFrameId=0;
+    }
+
+    /** Explicit alpha path: independent linear-light Lanczos/box projection.
+     * Same-context ordered commands; no readback or wait. Not latency qualified.
+     * Fallback never replaces a genuine input or feeds SR pixels into FG.
+     */
+    private int spatialSource(int slot,int outputWidth,int outputHeight,long deadline,long maxAge) {
+        int source=colors[slot];
+        long now=System.nanoTime();
+        if(!spatialSrRequested||spatialSrFailed||hdr||width<=0||height<=0
+                ||width>textureLimit/2||height>textureLimit/2
+                ||outputWidth/2<width||outputHeight/2<height
+                ||frameIds[slot]<=0||frameArrivalNs[slot]<=0||now<frameArrivalNs[slot]
+                ||maxAge<=0||now-frameArrivalNs[slot]>=maxAge||deadline<=now)return source;
+        if(spatialFrameId==frameIds[slot]&&spatialTargets[1]!=0)return spatialTargets[1];
+        // 16 bytes/LR shift + 4 bytes/HR output = 32 bytes/LR at 2x.
+        // Separate conservative alpha allocation cap; no real residency claim.
+        if((long)width*height>16L*1024*1024/32L)return source;
+        try {
+            if(spatialBlock==null)spatialBlock=program("engine_sr_block.frag");
+            if(spatialResolve==null)spatialResolve=program("engine_sr_resolve.frag");
+            if(spatialTargets[0]==0||spatialTargets[1]==0){
+                releaseSpatialSr();
+                spatialTargets[0]=texture(GL_RGBA32UI,width,height);
+                spatialTargets[1]=texture(GL_RGBA8,width*2,height*2);
+                if(spatialTargets[0]==0||spatialTargets[1]==0||!noGlError())throw new IllegalStateException("SR texture allocation");
+                // Integer textures cannot use linear sampling.
+                glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,spatialTargets[0]);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+                textureState.invalidateAll();
+            }
+            target(spatialTargets[0],width,height);
+            if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR shift framebuffer");
+            spatialBlock.use();spatialBlock.texture("image",0,GL_TEXTURE_2D,source);
+            spatialBlock.integer("scale",2);draw();
+            if(!noGlError())throw new IllegalStateException("SR block pass");
+            target(spatialTargets[1],width*2,height*2);
+            if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR output framebuffer");
+            spatialResolve.use();spatialResolve.texture("image",0,GL_TEXTURE_2D,source);
+            spatialResolve.texture("blockShift",1,GL_TEXTURE_2D,spatialTargets[0]);
+            spatialResolve.integer("scale",2);draw();
+            if(!noGlError())throw new IllegalStateException("SR resolve pass");
+            spatialFrameId=frameIds[slot];
+            long submitted=System.nanoTime();
+            return submitted>=deadline||submitted-frameArrivalNs[slot]>=maxAge?source:spatialTargets[1];
+        } catch(IOException|RuntimeException failure){
+            if(egl.isContextLost())throw new IllegalStateException("SR context lost",failure);
+            spatialSrFailed=true;releaseSpatialSr();clearGlErrorsAndInvalidateState();
+            android.util.Log.w("MotionFG","Spatial SR alpha unavailable; genuine source fallback",failure);
+            return source;
         }
     }
 
@@ -1467,6 +1538,7 @@ final class GlVideo implements AutoCloseable {
             case GL_RGBA8:
             case GL_RGB10_A2: return 4;
             case GL_RGBA16F: return 8;
+            case GL_RGBA32UI: return 16;
             default: return 0;
         }
     }
@@ -1517,6 +1589,7 @@ final class GlVideo implements AutoCloseable {
                 egl.markContextLostFromGl();
             }
             releaseExperimentalPipeline();
+            releaseSpatialSr();
             if (egl.isContextLost()) {
                 // EGL_CONTEXT_LOST invalidates all GL objects owned by this context.
                 // Release Java/native Surface wrappers, but do not issue more GL commands.

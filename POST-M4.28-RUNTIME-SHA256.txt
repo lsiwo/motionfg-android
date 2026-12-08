@@ -8,32 +8,32 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 78d5542c6bb6da41be98c78d26aa742b4c007201c827113479134459315bc8d6  app/java/dev/lsiwo/motionfg/FramePacer.java
-539ca38b9a1d9d0202b8fe50064fccf9083ba93708769f23badcfe56036873ac  app/java/dev/lsiwo/motionfg/GlVideo.java
+a17b9469a9b65596cc5663acc03d420fdd95462503104417b58585007b82fc5e  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
 e12dc09b97cc204af8010ded8e96674ca1bf16674a9372844a318590e108c332  app/assets/shaders/present.frag
-12e0ed9e1988e63a8e92a2485ddae46d64dbbbe7f14bac80816b345ac580741f  app/java/dev/lsiwo/motionfg/RenderSettings.java
+82db214f91c4016b2a3521996fb022a9af6b27fb13d28efd81cd544cc4dcd678  app/java/dev/lsiwo/motionfg/RenderSettings.java
 f0dcb19eaa045723557309b82af616d726c1a04bb260353928596aa3d4ded67d  app/java/dev/lsiwo/motionfg/AdaptiveBudgetPolicy.java
 f14af560128d091a5bcd4c3528dc1a1303711541adcf6a4e1bfe871fe0f35038  app/java/dev/lsiwo/motionfg/GpuBudgetController.java
 f2a2c98b34b1e007112c6108d4d661c16085e10463486f7f2afc8b8d5a64cc6a  app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java
 e589c180939ac3dc00a4efa85a22ec0700a419e2c4bdec965e25319b1836d2a7  app/kotlin/dev/lsiwo/motionfg/VideoActivity.kt
 fc8a887c1a6490f0244af4ec21597b91f2e6217a01fd13ff80ae29e74cf185e2  app/kotlin/dev/lsiwo/motionfg/DemoActivity.kt
 
-882f21aa8d52e603ed1c73a3b87bdf23b464ef4bfbee824eb6a076824156f57e  app/java/dev/lsiwo/motionfg/CaptureService.java
+6ac21382ff2738a0593553091878df85f369de3861b8a6cbdc18db7cb821c5d8  app/java/dev/lsiwo/motionfg/CaptureService.java
 # Motion FG 1.4.7: redesigned Compose screens and in-game quick settings; rendering/capture pipeline remains unchanged.
 # Motion FG 1.4.9: resume the frame scheduler from shared GPU fence completion instead of a duplicate 1–2 ms retry loop.
 # Motion FG 1.5.0: pin the redesigned in-game control panel and its non-modal live-settings UI.
 # Motion FG 1.5.1: persist the in-game counter choice, keep panel diagnostics independent of the
 # floating counter, re-assert the comparison hold after service suspension changes, restore the
 # configured VSync interval after EGL context recovery, and keep switch rollback protection.
-36346ef38f45d262f88f033d5e4a38671b73b1b37183df2782f2c424e9463881  app/java/dev/lsiwo/motionfg/MotionOverlay.java
-890ac92254b1c9a83ed1901a144fa3209c62e462dac3d4cd09bd359f015a574e  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
+19c52b5e7bb3023c0396562275baf7d5107e0665e65a3d66f30abf184431e90a  app/java/dev/lsiwo/motionfg/MotionOverlay.java
+7030995fa13fcfe05b308394e8c32b4e51032b2e11a5a545897d88faa39b071c  app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt
 8025e05ea074c741530d96e4bf7889d00479eed3ce94c0d1bf5f765ed4ea0325  app/java/dev/lsiwo/motionfg/CaptureScope.java
-8804421e7ae90f87988a2f4f093c9d3377f9c55c2745880c44df910ae5852e70  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
+c841c56d355614a77e969121157445370b7d0489453fdb01ee8f52786806097e  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 804f1a775052ad9151a4ee8844558e7d45fd31779de66dad5da6265d5014c25a  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
 429699293175791719a6b39dd7c4da0765b07f11575b427f91620a84bfcef6ff  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
-5d44ab0f07f293885fe7447952e5d377a80113f898c04a6111854f301ca13e0e  app/java/dev/lsiwo/motionfg/MotionEngine.java
+e489fc26ae88502041b3f95329fe0cb3c9e17ca25312912a330b135b38d6d657  app/java/dev/lsiwo/motionfg/MotionEngine.java
 f759c6394af3344553671398638b71596bc5353f7989a424f2ae62eb5afb9983  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
 
 # Motion FG Engine 1.4.0: isolated work planner and CPU reference motion solver.
@@ -143,3 +143,5 @@ bd1c1e2f1efe907f3130320654c75ad7f7ba7feef1078b01c509a74939ae8495  app/java/dev/l
 8799af882648449ef5fa0f139b6b71d177b7903f0d3945f6da15b82ab5cde8f7  app/java/dev/lsiwo/motionfg/EngineTemporalSrMotionBridge.java
 1e0b3b527cc0df6bc417b2cdf8002c17fdf5c46f41d26f69cc5ab664e49cda08  app/java/dev/lsiwo/motionfg/EngineSpatialHistorySlots.java
 d01535aced935b5536818203ef8567b8960c1a309eaec48d1f19c2c1e50019c1  app/java/dev/lsiwo/motionfg/EngineSrGpuMemoryPlan.java
+81a102b00036a09d3765013679300f8774b8adde5a0b83dc247e4cbab031b89e  app/assets/shaders/engine_sr_block.frag
+15e8d1122f8e594a250f458a02a7e4a77249db8918d5885937427c2b50f2b47c  app/assets/shaders/engine_sr_resolve.frag

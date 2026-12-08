@@ -417,7 +417,8 @@ public final class MotionOverlay extends AccessibilityService {
                 && left.adaptive == right.adaptive
                 && left.targetFps == right.targetFps
                 && left.vsync == right.vsync
-                && left.experimentalEngine == right.experimentalEngine;
+                && left.experimentalEngine == right.experimentalEngine
+                && left.spatialSr == right.spatialSr;
     }
 
     void updateCaptureSize(CaptureGeometry geometry) {
@@ -441,7 +442,7 @@ public final class MotionOverlay extends AccessibilityService {
         profile = new RenderSettings(profile.fps, profile.factor, profile.motion,
                 profile.hdr, enabled, profile.profile, profile.canvasWidth,
                 profile.canvasHeight, profile.lowLatency, profile.sdrWhite,
-                profile.adaptive, profile.targetFps, profile.vsync, profile.experimentalEngine);
+                profile.adaptive, profile.targetFps, profile.vsync, profile.experimentalEngine, profile.spatialSr);
         if (screen != null) applyOutputVisibility();
         updateMeter();
         // An external counter change must also reconcile an already-open panel.
@@ -804,7 +805,7 @@ public final class MotionOverlay extends AccessibilityService {
         RenderSettings requested = new RenderSettings(profile.fps, profile.factor, profile.motion,
                 profile.hdr, profile.counter, profile.profile, profile.canvasWidth, profile.canvasHeight,
                 profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps,
-                enabled, profile.experimentalEngine);
+                enabled, profile.experimentalEngine, profile.spatialSr);
         commitSettings(previous, requested);
     }
 
@@ -813,7 +814,7 @@ public final class MotionOverlay extends AccessibilityService {
         RenderSettings requested = new RenderSettings(profile.fps, profile.factor, profile.motion,
                 profile.hdr, enabled, profile.profile, profile.canvasWidth, profile.canvasHeight,
                 profile.lowLatency, profile.sdrWhite, profile.adaptive, profile.targetFps,
-                profile.vsync, profile.experimentalEngine);
+                profile.vsync, profile.experimentalEngine, profile.spatialSr);
         commitSettings(previous, requested);
         applyOutputVisibility();
     }
@@ -849,7 +850,7 @@ public final class MotionOverlay extends AccessibilityService {
         RenderSettings previous = profile;
         RenderSettings requested = new RenderSettings(fps, factor, profile.motion, profile.hdr, profile.counter, preset, profile.canvasWidth,
                 profile.canvasHeight, lowLatency, white, adaptive, target, profile.vsync,
-                profile.experimentalEngine);
+                profile.experimentalEngine, profile.spatialSr);
         commitSettings(previous, requested);
     }
 

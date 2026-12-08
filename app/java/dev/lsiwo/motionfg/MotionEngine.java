@@ -66,7 +66,7 @@ final class MotionEngine {
     private int appliedAdaptiveTier;
     private int pendingAdaptiveTier = -1;
     private final boolean demo;
-    private boolean showFps, adaptive, experimentalEngineEnabled;
+    private boolean showFps, adaptive, experimentalEngineEnabled, spatialSrEnabled;
     private int targetFps;
     private final Choreographer.FrameCallback displayFrame = ignored -> presentLatest();
     // Adaptive output is clocked from the display's vsync callbacks rather than
@@ -143,6 +143,7 @@ final class MotionEngine {
         lowLatency = settings.lowLatency;
         vsyncEnabled = settings.vsync;
         experimentalEngineEnabled = settings.experimentalEngine && !demo;
+        spatialSrEnabled = settings.spatialSr && !demo;
         pacer = new FramePacer(demo ? 30 : settings.fps);
         pacer.setLowLatency(lowLatency);
         pacer.setAdaptive(adaptive, targetFps);
@@ -367,6 +368,8 @@ final class MotionEngine {
                 if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
             }
         }
+        spatialSrEnabled=changed.spatialSr&&!demo;
+        if(gpu!=null)gpu.setSpatialSrEnabled(spatialSrEnabled);
         if (vsyncChanged && gpu != null && window != null) {
             updateSwapMode();
             updatePresentationMode(Math.max(1, pacer.factor()));
@@ -569,6 +572,7 @@ final class MotionEngine {
                         Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                 gpu.setDeviceBudget(deviceBudget);
                 gpu.setProcessingMode(motionQuality, profile);
+                gpu.setSpatialSrEnabled(spatialSrEnabled);
                 if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
                     experimentalEngineEnabled = false;
                     Log.w(TAG, "Motion FG 1.4 could not be enabled; retaining the stable renderer");
@@ -1338,6 +1342,7 @@ final class MotionEngine {
                             Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                     gpu.setDeviceBudget(deviceBudget);
                     gpu.setProcessingMode(motionQuality, profile);
+                gpu.setSpatialSrEnabled(spatialSrEnabled);
                     if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
                         experimentalEngineEnabled = false;
                         Log.w(TAG, "Motion FG 1.4 could not be enabled; retaining the stable renderer");

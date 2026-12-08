@@ -15,6 +15,7 @@ final class RenderSettings {
     static final String ADAPTIVE = "adaptive_generation";
     static final String TARGET_FPS = "target_output_fps";
     static final String VSYNC = "force_vsync";
+    static final String SPATIAL_SR = "spatial_sr_preview";
     // Retained preference key keeps RC opt-outs compatible with the stable release.
     static final String EXPERIMENTAL_ENGINE = "experimental_motionfg_engine_14";
     static final boolean DEFAULT_ENGINE_ENABLED = true;
@@ -29,7 +30,7 @@ final class RenderSettings {
     static final int SDR = 0, HDR10 = 1;
 
     final int fps, factor, motion, hdr, sdrWhite, canvasWidth, canvasHeight, targetFps;
-    final boolean counter, lowLatency, adaptive, vsync, experimentalEngine;
+    final boolean counter, lowLatency, adaptive, vsync, experimentalEngine, spatialSr;
     final CaptureProfile profile;
 
     RenderSettings(int fps, int factor, int motion, int hdr,
@@ -50,6 +51,15 @@ final class RenderSettings {
             boolean counter, CaptureProfile profile, int canvasWidth, int canvasHeight,
             boolean lowLatency, int sdrWhite, boolean adaptive, int targetFps,
             boolean vsync, boolean experimentalEngine) {
+        this(fps,factor,motion,hdr,counter,profile,canvasWidth,canvasHeight,lowLatency,sdrWhite,adaptive,targetFps,
+                vsync,experimentalEngine,false);
+    }
+
+    RenderSettings(int fps, int factor, int motion, int hdr,
+            boolean counter, CaptureProfile profile, int canvasWidth, int canvasHeight,
+            boolean lowLatency, int sdrWhite, boolean adaptive, int targetFps,
+            boolean vsync, boolean experimentalEngine, boolean spatialSr) {
+        this.spatialSr=spatialSr;
         this.fps = fps == 0 || fps == 24 || fps == 30 || fps == 45
                 || fps == 60 || fps == 90 || fps == 120 ? fps : 30;
         this.factor = Math.max(1, Math.min(MAX_FACTOR, factor));
@@ -87,7 +97,7 @@ final class RenderSettings {
                 p.getInt(CANVAS_HEIGHT, 0), p.getBoolean(LOW_LATENCY, true),
                 p.getInt(SDR_WHITE, DEFAULT_WHITE), p.getBoolean(ADAPTIVE, true),
                 p.getInt(TARGET_FPS, DEFAULT_TARGET_FPS), p.getBoolean(VSYNC, false),
-                p.getBoolean(EXPERIMENTAL_ENGINE, DEFAULT_ENGINE_ENABLED));
+                p.getBoolean(EXPERIMENTAL_ENGINE, DEFAULT_ENGINE_ENABLED), p.getBoolean(SPATIAL_SR,false));
     }
 
     static RenderSettings fromIntent(Intent i) {
@@ -98,7 +108,7 @@ final class RenderSettings {
                 i.getIntExtra(CANVAS_WIDTH, 0), i.getIntExtra(CANVAS_HEIGHT, 0),
                 i.getBooleanExtra(LOW_LATENCY, true), i.getIntExtra(SDR_WHITE, DEFAULT_WHITE),
                 i.getBooleanExtra(ADAPTIVE, true), i.getIntExtra(TARGET_FPS, DEFAULT_TARGET_FPS),
-                i.getBooleanExtra(VSYNC, false), i.getBooleanExtra(EXPERIMENTAL_ENGINE, DEFAULT_ENGINE_ENABLED));
+                i.getBooleanExtra(VSYNC, false), i.getBooleanExtra(EXPERIMENTAL_ENGINE, DEFAULT_ENGINE_ENABLED), i.getBooleanExtra(SPATIAL_SR,false));
     }
 
     Intent put(Intent i) {
@@ -107,7 +117,7 @@ final class RenderSettings {
                 .putExtra(PROFILE, profile.persistedId()).putExtra(CANVAS_WIDTH, canvasWidth)
                 .putExtra(CANVAS_HEIGHT, canvasHeight).putExtra(LOW_LATENCY, lowLatency)
                 .putExtra(SDR_WHITE, sdrWhite).putExtra(ADAPTIVE, adaptive).putExtra(TARGET_FPS, targetFps)
-                .putExtra(VSYNC, vsync).putExtra(EXPERIMENTAL_ENGINE, experimentalEngine);
+                .putExtra(VSYNC, vsync).putExtra(EXPERIMENTAL_ENGINE, experimentalEngine).putExtra(SPATIAL_SR,spatialSr);
     }
 
     static String meter(int game, int output) {

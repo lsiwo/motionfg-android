@@ -779,6 +779,12 @@ internal fun MainScreen(
                         state.experimentalEngine
                     ) { onBooleanSetting(RenderSettings.EXPERIMENTAL_ENGINE, it) }
 
+                    SwitchRow(
+                        stringResource(R.string.spatial_sr_preview),
+                        stringResource(R.string.spatial_sr_preview_hint),
+                        state.spatialSr
+                    ) { onBooleanSetting(RenderSettings.SPATIAL_SR, it) }
+
                     OutlinedButton(
                         onClick = onOpenDemo,
                         modifier = Modifier.fillMaxWidth()
