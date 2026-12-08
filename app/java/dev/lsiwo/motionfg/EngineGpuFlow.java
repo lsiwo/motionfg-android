@@ -90,11 +90,24 @@ final class EngineGpuFlow implements AutoCloseable {
     /** Arrays are source-first; dispatch walks from the coarsest level to level zero. */
     void build(int[] previousLuma, int[] currentLuma, int coarseSearchRadius,
             int refineSearchRadius, int patchRadius, int maxBaseDisplacement) {
+        build(previousLuma,currentLuma,coarseSearchRadius,refineSearchRadius,
+                patchRadius,maxBaseDisplacement,0,0);
+    }
+
+    void build(int[] previousLuma, int[] currentLuma, int coarseSearchRadius,
+            int refineSearchRadius, int patchRadius, int maxBaseDisplacement,
+            int previousColor,int currentColor) {
         ensureOpen();
         if (plan == null || flowTextures.length == 0) {
             throw new IllegalStateException("Configure flow targets before building");
         }
         validateInputs(previousLuma, currentLuma);
+        if(learnedResearchWeights!=null){
+            if(previousColor<=0||currentColor<=0)
+                throw new IllegalArgumentException("Learned RGB motion requires original color textures");
+            for(int output:flowTextures)if(previousColor==output||currentColor==output)
+                throw new IllegalArgumentException("Color inputs must not alias flow outputs");
+        }
         if (coarseSearchRadius < 1 || coarseSearchRadius > 8
                 || refineSearchRadius < 1 || refineSearchRadius > 8) {
             throw new IllegalArgumentException("Search radii must be in [1, 8]");
@@ -113,8 +126,13 @@ final class EngineGpuFlow implements AutoCloseable {
                         GL_TEXTURE_2D, flowTextures[i], 0);
                 glViewport(0, 0, level.gridWidth, level.gridHeight);
                 flowProgram.use();
-                flowProgram.texture("previousLuma", PREVIOUS_UNIT, GL_TEXTURE_2D, previousLuma[i]);
-                flowProgram.texture("currentLuma", CURRENT_UNIT, GL_TEXTURE_2D, currentLuma[i]);
+                boolean learned=i==0 && learnedResearchWeights!=null
+                        && level.imageWidth>=3 && level.imageHeight>=3;
+                // Same sampler units, same dimensions, no extra intermediate textures.
+                flowProgram.texture("previousLuma", PREVIOUS_UNIT, GL_TEXTURE_2D,
+                        learned?previousColor:previousLuma[i]);
+                flowProgram.texture("currentLuma", CURRENT_UNIT, GL_TEXTURE_2D,
+                        learned?currentColor:currentLuma[i]);
                 boolean hasPrior = i < flowTextures.length - 1;
                 int priorTexture = hasPrior ? flowTextures[i + 1] : previousLuma[i];
                 flowProgram.texture("coarseFlow", COARSE_UNIT, GL_TEXTURE_2D, priorTexture);
@@ -130,7 +148,7 @@ final class EngineGpuFlow implements AutoCloseable {
                 // because a full correlation footprint cannot be formed reliably.
                 flowProgram.integer("matchingMode",
                         patchRadius == 2 && level.imageWidth >= 8 && level.imageHeight >= 8 ? 1 : 0);
-                if(i==0 && learnedResearchWeights!=null && level.imageWidth>=3 && level.imageHeight>=3){
+                if(learned){
                     flowProgram.learnedMotionWeights(learnedResearchWeights);
                     flowProgram.integer("matchingMode",2);
                     flowProgram.integer("patchRadius",1);

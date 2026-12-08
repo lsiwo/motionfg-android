@@ -76,14 +76,14 @@ final class EngineGpuBidirectionalFlow implements AutoCloseable {
         try {
             lumaPair.build(frameA, frameB);
             buildFromLuma(lumaPair.textureA(), lumaPair.textureB(), coarseSearchRadius,
-                    refineSearchRadius, patchRadius, maxBaseDisplacement);
+                    refineSearchRadius, patchRadius, maxBaseDisplacement,frameA,frameB);
         } finally {
             if (measured) timerQueries.end();
         }
     }
 
     private void buildFromLuma(int sourceLumaA, int sourceLumaB, int coarseSearchRadius,
-            int refineSearchRadius, int patchRadius, int maxBaseDisplacement) {
+            int refineSearchRadius, int patchRadius, int maxBaseDisplacement,int frameA,int frameB) {
         if (sourceLumaA <= 0 || sourceLumaB <= 0) {
             throw new IllegalArgumentException("Both source luma textures must be valid");
         }
@@ -93,9 +93,9 @@ final class EngineGpuBidirectionalFlow implements AutoCloseable {
         fillLumaLevels(sourceLumaA, pyramidA, lumaA);
         fillLumaLevels(sourceLumaB, pyramidB, lumaB);
         forwardFlow.build(lumaA, lumaB, coarseSearchRadius,
-                refineSearchRadius, patchRadius, maxBaseDisplacement);
+                refineSearchRadius, patchRadius, maxBaseDisplacement,frameA,frameB);
         backwardFlow.build(lumaB, lumaA, coarseSearchRadius,
-                refineSearchRadius, patchRadius, maxBaseDisplacement);
+                refineSearchRadius, patchRadius, maxBaseDisplacement,frameB,frameA);
         refreshFlowTextures();
     }
 

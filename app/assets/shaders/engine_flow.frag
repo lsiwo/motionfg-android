@@ -89,36 +89,10 @@ float patchCorrelation(ivec2 center, ivec2 offset, ivec2 previousSize,
     return 0.5 * (1.0 - correlation);
 }
 
-// MFM1 six-feature scorer. Finest-level luma only, full 3x3 support.
-// This is a bounded hybrid ranking cost, not a calibrated probability.
-float patchLearned(ivec2 center, ivec2 offset, ivec2 size, float cutoff) {
-    ivec2 target = center + offset;
-    if (any(lessThan(target, ivec2(0))) || any(greaterThanEqual(target, size))) return 1.0e6;
-    if (any(lessThan(center, ivec2(1))) || any(greaterThanEqual(center, size-ivec2(1)))) {
-        return patchSad(center, offset, size, size, 1, cutoff);
-    }
-    if (any(lessThan(target, ivec2(1))) || any(greaterThanEqual(target, size-ivec2(1)))) return 1.0e6;
-    float a[9]; float b[9];
-    float ma=0.0, mb=0.0, raw=0.0;
-    int k=0;
-    for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x) {
-        a[k]=texelFetch(previousLuma,center+ivec2(x,y),0).r;
-        b[k]=texelFetch(currentLuma,target+ivec2(x,y),0).r;
-        ma+=a[k]; mb+=b[k]; raw+=abs(a[k]-b[k]); ++k;
-    }
-    ma/=9.0; mb/=9.0; raw/=9.0;
-    float va=0.0,vb=0.0;
-    for(int i=0;i<9;++i){float da=a[i]-ma,db=b[i]-mb;va+=da*da;vb+=db*db;}
-    float sa=sqrt(va/9.0),sb=sqrt(vb/9.0);
-    if(sa<0.025)return raw;
-    float sum=0.0, peak=0.0;
-    for(int i=0;i<9;++i){
-        float d=abs((a[i]-ma)/max(sa,0.04)-(b[i]-mb)/max(sb,0.04));
-        sum+=d;peak=max(peak,d);
-    }
-    float features[6];
-    features[0]=sum/36.0;features[1]=peak/8.0;features[2]=raw;
-    features[3]=abs(ma-mb);features[4]=abs(sa-sb);features[5]=min(sa,sb);
+// In learned mode only, the two image samplers contain original SDR RGB.
+// Coarse levels and established modes still use R8 luma. Full-channel SAD
+// anchors the shared grayscale MFM1 score applied per textured channel.
+float learnedPenalty(float features[6]) {
     float score=0.0;
     for(int j=0;j<12;++j){
         float dotValue=0.0;
@@ -126,13 +100,64 @@ float patchLearned(ivec2 center, ivec2 offset, ivec2 size, float cutoff) {
         score+=motionWeights[84+j]*tanh(dotValue+motionWeights[72+j]);
     }
     score+=motionWeights[96];
-    float penalty=1.0/(1.0+exp(clamp(score,-30.0,30.0)));
-    return 0.875*raw+0.125*penalty;
+    return 1.0/(1.0+exp(clamp(score,-30.0,30.0)));
+}
+
+float patchLearned(ivec2 center, ivec2 offset, ivec2 size) {
+    ivec2 lo=max(ivec2(-1),-center);
+    ivec2 hi=min(ivec2(1),size-ivec2(1)-center);
+    ivec2 target=center+offset;
+    if(any(lessThan(target+lo,ivec2(0)))||any(greaterThanEqual(target+hi,size)))return 1.0e6;
+    vec3 a[9]; vec3 b[9];
+    vec3 ma=vec3(0.0),mb=vec3(0.0),raw=vec3(0.0);
+    int count=0;
+    for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x){
+        if(x<lo.x||x>hi.x||y<lo.y||y>hi.y)continue;
+        a[count]=texelFetch(previousLuma,center+ivec2(x,y),0).rgb;
+        b[count]=texelFetch(currentLuma,target+ivec2(x,y),0).rgb;
+        ma+=a[count];mb+=b[count];raw+=abs(a[count]-b[count]);++count;
+    }
+    raw/=float(count);
+    float base=dot(raw,vec3(1.0/3.0));
+    // At image edges, compare exactly the same valid support in both inputs.
+    if(count!=9)return base;
+    ma/=9.0;mb/=9.0;
+    vec3 va=vec3(0.0),vb=vec3(0.0);
+    for(int i=0;i<9;++i){vec3 da=a[i]-ma,db=b[i]-mb;va+=da*da;vb+=db*db;}
+    vec3 sa=sqrt(va/9.0),sb=sqrt(vb/9.0);
+    vec3 sum=vec3(0.0),peak=vec3(0.0);
+    for(int i=0;i<9;++i){
+        vec3 d=abs((a[i]-ma)/max(sa,vec3(0.04))-(b[i]-mb)/max(sb,vec3(0.04)));
+        sum+=d;peak=max(peak,d);
+    }
+    float evidence=0.0,weight=0.0;
+    for(int c=0;c<3;++c){
+        if(sa[c]<0.025)continue;
+        float features[6];
+        features[0]=sum[c]/36.0;features[1]=peak[c]/8.0;features[2]=raw[c];
+        features[3]=abs(ma[c]-mb[c]);features[4]=abs(sa[c]-sb[c]);features[5]=min(sa[c],sb[c]);
+        evidence+=sa[c]*learnedPenalty(features);weight+=sa[c];
+    }
+    return base+(weight>0.0?0.125*evidence/weight:0.0);
+}
+
+float patchRgbVariance(ivec2 center,ivec2 size){
+    ivec2 lo=max(ivec2(-1),-center);
+    ivec2 hi=min(ivec2(1),size-ivec2(1)-center);
+    vec3 sum=vec3(0.0),sumSquared=vec3(0.0);
+    float count=0.0;
+    for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x){
+        if(x<lo.x||x>hi.x||y<lo.y||y>hi.y)continue;
+        vec3 v=texelFetch(previousLuma,center+ivec2(x,y),0).rgb;
+        sum+=v;sumSquared+=v*v;count+=1.0;
+    }
+    vec3 avg=sum/count,v=max(vec3(0.0),sumSquared/count-avg*avg);
+    return max(v.r,max(v.g,v.b));
 }
 
 float matchingCost(ivec2 center, ivec2 offset, ivec2 previousSize,
         ivec2 currentSize, int radius, float cutoff) {
-    if (matchingMode == 2) return patchLearned(center, offset, previousSize, cutoff);
+    if (matchingMode == 2) return patchLearned(center, offset, previousSize);
     if (matchingMode == 1) {
         // SAD's partial-sum cutoff is not valid for correlation.
         return patchCorrelation(center, offset, previousSize, currentSize, radius);
@@ -195,7 +220,8 @@ void main() {
                 / max(flowGridSize, vec2(1.0));
         ivec2 coarseTile = clamp(ivec2(normalizedTile * vec2(coarseSize)),
                 ivec2(0), coarseSize - ivec2(1));
-        vec2 coarseVector = texelFetch(coarseFlow, coarseTile, 0).rg;
+        vec4 coarseSample = texelFetch(coarseFlow, coarseTile, 0);
+        vec2 coarseVector = coarseSample.rg;
         if (flowEncoding != 0) {
             int safeBaseDisplacement = clamp(maxBaseDisplacement, 0, 64);
             int coarseScale = clamp(safeScale * 2, 1, 128);
@@ -204,7 +230,9 @@ void main() {
             coarseVector = ((coarseVector * 255.0 - 128.0) / 127.0)
                     * float(coarseRange);
         }
-        predicted = ivec2(round(coarseVector * 2.0));
+        // A flat luma pyramid cannot provide a reliable chromatic prior.
+        predicted = matchingMode == 2 && coarseSample.b <= 0.0
+                ? ivec2(0) : ivec2(round(coarseVector * 2.0));
     }
     predicted = clamp(predicted, ivec2(-displacementLimit),
             ivec2(displacementLimit));
@@ -242,7 +270,8 @@ void main() {
         return;
     }
 
-    float variance = patchVariance(center, previousSize, safePatchRadius);
+    float variance = matchingMode == 2 ? patchRgbVariance(center, previousSize)
+            : patchVariance(center, previousSize, safePatchRadius);
     float textureConfidence = smoothstep(0.0002, 0.008, variance);
     float uniqueness = secondCost < 1.0e5
             ? clamp((secondCost - bestCost) / max(secondCost, 0.02), 0.0, 1.0)
