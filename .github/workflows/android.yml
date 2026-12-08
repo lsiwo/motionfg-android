@@ -519,7 +519,7 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64"
+          bash tools/install-emulator-sdk.sh out/launcher-sdk-install
           echo no | avdmanager create avd --name motionfg-ci --package "system-images;android-34;google_apis;x86_64"
       - name: Launch Android and collect real UI screenshots
         shell: bash
@@ -549,6 +549,7 @@ jobs:
           path: |
             out/launcher-ui
             out/launcher-emulator.log
+            out/launcher-sdk-install
           if-no-files-found: warn
           retention-days: 14
 
@@ -582,7 +583,7 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64"
+          bash tools/install-emulator-sdk.sh out/gpu-emulator-evidence/sdk-install
           echo no | avdmanager create avd --name motionfg-gpu-ci --package "system-images;android-34;google_apis;x86_64"
       - name: Execute isolated Android GPU diagnostic
         shell: bash

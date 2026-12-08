@@ -1,0 +1,58 @@
+# MotionFG 2.0 — фиксированный реестр промежуточного прогресса
+
+Срез 2026-12-08, HEAD `5f0d8a2b097bdf9c5b761e2c5c63f5f1d55e8236`; последний полностью успешный Android CI: `ec72cfe9fe3ece45d21c42e8fa598c1e8d63cedc`, run 48079933106 (21/21, publication skipped). Это новый инженерный учёт, не исходное процентное взвешивание ТЗ. Четыре фиксированных промежуточных пункта на каждый из девяти gates; одинаковый вес пункта — условная метрика покрытия, а не объём работы или срок релиза. V = подтверждено указанным доказательством в обозначенной области; I = реализовано/подготовлено, но не закрыто; O = открыто. Документы и host reference учитываются только за конкретные промежуточные пункты. Исторический результат не равен сертификации текущего HEAD. Сохранять ID при следующих обновлениях; не удалять сложные пункты и не менять знаменатель без явного пересмотра рубрики. Gate 6 optional сохранён в исходном перечне девяти до решения владельца. Формальная готовность остаётся 1/9, без изменений критериев.
+
+| Gate | V | I | O |
+|---|---:|---:|---:|
+| 0 Baseline | 4 | 0 | 0 |
+| 0A Исследование | 3 | 0 | 1 |
+| 1 Benchmark | 3 | 0 | 1 |
+| 2 GLES | 2 | 1 | 1 |
+| 3 ML | 2 | 0 | 2 |
+| 4 FG/MFG | 2 | 0 | 2 |
+| 5 SR/Temporal | 2 | 0 | 2 |
+| 6 Vulkan (optional) | 1 | 0 | 3 |
+| 7 Release candidate | 0 | 1 | 3 |
+
+Итого: V=19, I=2, O=15, всего 36. Покрытие разработки по этой рубрике: (V+I)/36 = 58.3%; подтверждённые промежуточные пункты: V/36 = 52.8%; формальный release gate: 1/9 = 11.1%. Не складывать с CI 21/21; CI — отдельная метрика конкретного SHA.
+
+| ID | Статус | Промежуточный критерий | Доказательство или blocker |
+|---|---|---|---|
+| 0.1 | V | Инвентаризация baseline и версия 1.5.2 | main 55c41be; audit and roadmap |
+| 0.2 | V | Linux/Windows baseline build, lint и parity | baseline CI 47519994594; ec72cfe 48079933106 |
+| 0.3 | V | Воспроизводимая проверка APK и исходников | ec72cfe 48079933106 verify-and-build, verify-windows |
+| 0.4 | V | Общий автоматический барьер и лаунчер | ec72cfe 48079933106 research-automated-complete, launcher-emulator-smoke |
+| 0A.1 | V | Dossier, I/O matrix и behavior atlas | docs/research/dlss and roadmap |
+| 0A.2 | V | Knowledge pack и структурная проверка | ec72cfe 48079933106 research-automated-complete |
+| 0A.3 | V | Контракты Streamline и границы лицензий | docs/research/dlss/STREAMLINE_CONTRACT_DELTA.md |
+| 0A.4 | O | Независимый reviewer и контролируемое RTX-сравнение | external evidence required |
+| 1.1 | V | Воспроизводимые golden scenes и хеши | ec72cfe job 147524905571: 17 scenes / 45 phases |
+| 1.2 | V | Метрики HUD, occlusion, temporal-delta и flow | ec72cfe job 147524905571 benchmark self-test |
+| 1.3 | V | Изолированный GPU capture и parity | ec72cfe full/sequence/prepared jobs 147526601815/147526601788/147526601761 |
+| 1.4 | O | Полный live accounting и физические capture-to-display метрики | real device and integrated accounting required |
+| 2.1 | V | Политики ограничений, pacing, fault и lifecycle host checks | ec72cfe job 147524905571 |
+| 2.2 | V | Переиспользование анализа пары с RGBA8 parity | ec72cfe full GPU job 147526601815 |
+| 2.3 | I | Расширенная диагностика и восстановление позднего framebuffer | 5f0d8a2; Android CI 48082921570 pending at snapshot |
+| 2.4 | O | Измеримый no-regression выигрыш и стабильный live GPU pacing | physical matched benchmarks required |
+| 3.1 | V | Независимые neural FG/SR модели и экспорт/Java parity | ec72cfe research-neural-fg/sr and job 147524905571 |
+| 3.2 | V | Worker, freshness, cancellation и fallback host checks | ec72cfe job 147524905571 INFERENCE_GATE/WORKER |
+| 3.3 | O | Утверждённая модель и проверенный hardware provider в runtime | no approved provider |
+| 3.4 | O | Измеренная end-to-end польза на устройстве | physical benchmark required |
+| 4.1 | V | Политики фаз и множителей на host | ec72cfe job 147524905571 NATIVE_MFG_POLICY |
+| 4.2 | V | Независимый joint MFG reference и тесты траекторий | ec72cfe job 147524905571 / research-neural-fg |
+| 4.3 | O | Реальные deadlines и freshness каждой фазы | ec72cfe full: 0/9 realtime trials within budget |
+| 4.4 | O | 2x/3x/4x аппаратная квалификация и fallback | device test required |
+| 5.1 | V | Пространственный эталон 2x/3x/4x | ec72cfe job 147524905571 and research-reconstruction |
+| 5.2 | V | Временные RGB/SDR/PQ эталоны и reset | ec72cfe job 147524905571 and research-reconstruction |
+| 5.3 | O | Интеграция проверенного пространственного/временного кандидата | reference only |
+| 5.4 | O | Измеренные HUD/edge/reset и sustained device результаты | device and integration required |
+| 6.1 | V | Документированная архитектура interop и критерии принятия | docs/VULKAN_MIGRATION_NOTES.ru.md |
+| 6.2 | O | Рабочий native acquisition/import POC | no qualified Vulkan POC |
+| 6.3 | O | Проверенный lifecycle и validation layers | native testing required |
+| 6.4 | O | Matched Adreno/Mali benefit или согласованное решение об исключении optional gate | owner/device evidence required |
+| 7.1 | I | Документированный план rollback и критерии RC | roadmap Gate 7; release package not prepared |
+| 7.2 | O | Две физические GPU семьи и Android 14+ | device evidence required |
+| 7.3 | O | 30 минут sustained + latency/quality/thermal/memory | device evidence required |
+| 7.4 | O | Подписанный RC, signer continuity и owner approval | release authorization required |
+
+Текущая регрессия инфраструктуры: cf0c093, run 48082105466, sequence job 147534657539 остановлен до instrumentation: SDK Android Emulator download Premature EOF. Linux/Windows и full/prepared GPU jobs success; launcher был running. Новый HEAD 5f0d8a2 Native Cost 48082921559 success; Android 48082921570 pending на момент проверки. Не считать инфраструктурный сбой успехом GPU теста. Следующий доступный шаг: устойчивость CI setup, затем live accounting/queue qualification; физические gates не закрываются эмулятором.
