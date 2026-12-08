@@ -101,3 +101,14 @@ if "reportPipelineHeartbeat" in ENGINE[draw_start:draw_end]:
     raise SystemExit("Profiler heartbeat must not be invoked per rendered frame")
 
 print("Render pipeline profiler source guard passed: four motion passes measured separately as CPU submission times, swap split, GPU completion separation, fixed-cadence heartbeat and bounded summaries.")
+
+assert "RenderPipelineProfiler.GPU_PENDING_AGE" in ENGINE
+assert "static final int GPU_PENDING_AGE = 20" in PROFILER
+assert '"gpuPendingAge"' in PROFILER
+age_body = VIDEO.split("long oldestPendingRenderFenceAgeNs(long nowNs)", 1)[1].split("private void rebuildMotionAnalysis()", 1)[0]
+for token in ("renderFences[0] != 0L ? renderFenceSubmittedNs[0] : 0L", "renderFences[1] != 0L ? renderFenceSubmittedNs[1] : 0L"):
+    assert token in age_body
+for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync(", "pollRenderFence("):
+    assert forbidden not in age_body
+shared_poll = ENGINE.split("private void pollGpuCompletion(boolean resumeWhenReady)", 1)[1].split("private boolean present(", 1)[0]
+assert shared_poll.index("gpu.pollCompletedRenderFrames();") < shared_poll.index("gpu.oldestPendingRenderFenceAgeNs(System.nanoTime())")

@@ -107,3 +107,9 @@ require(VIDEO, 'luma.integer("engineHdr", 0)', "legacy luma state reset")
 require(FACTORY, "context.mode == GlContext.PQ", "PQ transfer selection")
 
 print("Motion FG 1.4 production-engine source checks passed: default-on persistence, startup/live/recovery wiring, deadline gate, non-blocking hot path, automatic legacy fallback and PQ luminance.")
+
+# Deadline fallback after submitted GPU work must restore the real output target.
+source_fallback = dispatch.split("if (engineResult == 0) {", 1)[1].split("return;", 1)[0]
+ordered_fallback = ("if (staged) target(stage[0], w, h);", "else bindDefaultFramebuffer(w, h);", "prepareImage(colors[slot], egl.mode);", "draw();")
+positions = [source_fallback.index(token) for token in ordered_fallback]
+assert positions == sorted(positions), "Late generated output fallback must draw the real source into the actual presentation target"

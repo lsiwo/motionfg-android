@@ -61,7 +61,30 @@ public final class RenderPipelineProfilerSmokeTest {
         profiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL,16_000_001L);
         tail=profiler.drainSummary();
         check(tail.contains("p95=>16ms") && tail.contains("hist=0:0:0:0:0:0:0:1:0:0:0:0:0"), "extended boundary");
+        verifyPendingFenceAge(profiler);
         System.out.println("Render pipeline profiler smoke test passed: bounded stage metrics, approximate p95 buckets, pressure counters, and clean interval reset.");
+    }
+
+    private static void verifyPendingFenceAge(RenderPipelineProfiler profiler) {
+        long now = 2_000_000_000L;
+        check(RenderPipelineProfiler.oldestPendingAgeNs(now,0,0)==0,"no tracked work");
+        check(RenderPipelineProfiler.oldestPendingAgeNs(now,now+1,0)==0,"future timestamp ignored");
+        check(RenderPipelineProfiler.oldestPendingAgeNs(now,now,0)==0,"same instant ignored");
+        check(RenderPipelineProfiler.oldestPendingAgeNs(-1,1,2)==0,"invalid clock ignored");
+        check(RenderPipelineProfiler.oldestPendingAgeNs(now,now-8_000_000L,now-32_000_000L)==32_000_000L,
+                "oldest of both slots, independent of slot order");
+        check(RenderPipelineProfiler.oldestPendingAgeNs(now,now-32_000_000L,now-8_000_000L)==32_000_000L,
+                "reversed slot order");
+        check(RenderPipelineProfiler.oldestPendingAgeNs(Long.MAX_VALUE,1,0)==Long.MAX_VALUE-1,
+                "positive timestamp subtraction remains bounded");
+        profiler.recordNs(RenderPipelineProfiler.GPU_PENDING_AGE,0);
+        profiler.recordNs(RenderPipelineProfiler.GPU_PENDING_AGE,8_000_000L);
+        profiler.recordNs(RenderPipelineProfiler.GPU_PENDING_AGE,513_000_000L);
+        String report=profiler.drainSummary();
+        check(report.contains("gpuPendingAge{n=2") && report.contains("max=513.0ms")
+                && report.contains("hist=0:0:0:0:0:1:0:0:0:0:0:0:1"),
+                "pending age includes uncensored long-tail observation");
+        check(profiler.drainSummary()==null,"pending-age interval reset");
     }
 
     private static void check(boolean condition, String message) {

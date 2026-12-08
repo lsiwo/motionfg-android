@@ -5,7 +5,8 @@ package dev.lsiwo.motionfg;
  *
  * All methods are called from MotionEngine's GPU HandlerThread. Durations are
  * CPU wall-time around a call/submission unless the stage is GPU_COMPLETION,
- * which is the existing submit-to-fence interval. This class never waits for
+ * which is the existing submit-to-fence interval, and GPU_PENDING_AGE, the
+ * observed age of the oldest outstanding render fence. This class never waits for
  * GL and never changes scheduling or quality policy.
  */
 final class RenderPipelineProfiler {
@@ -29,7 +30,8 @@ final class RenderPipelineProfiler {
     static final int VSYNC_DISPATCH = 17;
     static final int VSYNC_PERIOD = 18;
     static final int PRESENT_INTERVAL = 19;
-    private static final int STAGE_COUNT = 20;
+    static final int GPU_PENDING_AGE = 20;
+    private static final int STAGE_COUNT = 21;
 
     private static final long[] BUCKET_LIMITS_NS = {
             250_000L, 500_000L, 1_000_000L, 2_000_000L,
@@ -40,7 +42,7 @@ final class RenderPipelineProfiler {
             "latch", "probe", "capture", "lumaPrefetch", "flowEstimate", "render",
             "stageCopy", "swap", "fencePoll", "tick", "late", "gpuComplete",
             "flowCoarse", "sceneCut", "flowFine", "motionValidate", "warpSubmit",
-            "vsyncDispatch", "vsyncPeriod", "presentInterval"
+            "vsyncDispatch", "vsyncPeriod", "presentInterval", "gpuPendingAge"
     };
     private static final String[] P95_LIMITS = {
             "<=0.25", "<=0.5", "<=1", "<=2", "<=4", "<=8", "<=16", ">16"
@@ -54,7 +56,16 @@ final class RenderPipelineProfiler {
     private long replacedSourceFrames;
     private int maxPendingFences;
 
-    /** Records a CPU-side wall-time sample; invalid or zero values are ignored. */
+    /** Zero is an absent/invalid timestamp. Only positive monotonic deltas count.
+     * Never treat an empty set of tracked fences as proof that the GPU is idle. */
+    static long oldestPendingAgeNs(long nowNs, long firstNs, long secondNs) {
+        if (nowNs <= 0L) return 0L;
+        long first = firstNs > 0L && firstNs < nowNs ? nowNs - firstNs : 0L;
+        long second = secondNs > 0L && secondNs < nowNs ? nowNs - secondNs : 0L;
+        return Math.max(first, second);
+    }
+
+    /** Records a positive duration or observed age; invalid or zero values are ignored. */
     void recordNs(int stage, long durationNs) {
         if (stage < 0 || stage >= STAGE_COUNT || durationNs <= 0L) return;
         counts[stage] = saturatingAdd(counts[stage], 1L);

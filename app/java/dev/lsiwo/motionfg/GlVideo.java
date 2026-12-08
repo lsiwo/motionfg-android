@@ -421,6 +421,14 @@ final class GlVideo implements AutoCloseable {
         return (renderFences[0] != 0L ? 1 : 0) + (renderFences[1] != 0L ? 1 : 0);
     }
 
+    /** Age of the oldest still-owned render fence, after the shared poll.
+     * This observes pending submissions only, not the whole driver queue. */
+    long oldestPendingRenderFenceAgeNs(long nowNs) {
+        return RenderPipelineProfiler.oldestPendingAgeNs(nowNs,
+                renderFences[0] != 0L ? renderFenceSubmittedNs[0] : 0L,
+                renderFences[1] != 0L ? renderFenceSubmittedNs[1] : 0L);
+    }
+
     private void rebuildMotionAnalysis() {
         if (width <= 0 || height <= 0) return;
         motionAnalysisDirty = false;
@@ -1167,6 +1175,10 @@ final class GlVideo implements AutoCloseable {
                     presentationDeadlineNs, maxSourceAgeNs);
             if (engineResult == 1) return;
             if (engineResult == 0) {
+                // A late submission can leave the private reconstruction FBO
+                // bound even though the generated result was withheld.
+                if (staged) target(stage[0], w, h);
+                else bindDefaultFramebuffer(w, h);
                 prepareImage(colors[slot], egl.mode);
                 draw();
                 return;

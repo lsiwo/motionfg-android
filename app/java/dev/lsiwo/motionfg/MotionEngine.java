@@ -1094,6 +1094,8 @@ final class MotionEngine {
             float completionLatencyMs = gpu.takeRenderCompletionLatencyMs();
             pipelineProfiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, completionLatencyMs);
             pipelineProfiler.recordPendingFences(gpu.pendingRenderFenceCount());
+            pipelineProfiler.recordNs(RenderPipelineProfiler.GPU_PENDING_AGE,
+                    gpu.oldestPendingRenderFenceAgeNs(System.nanoTime()));
             long missedDeadlines = pacer.takeMissedOutputDeadlines();
             long replacedSourceFrames = pacer.takeReplacedPendingSourceFrames();
             pipelineProfiler.recordPressure(missedDeadlines, replacedSourceFrames);
