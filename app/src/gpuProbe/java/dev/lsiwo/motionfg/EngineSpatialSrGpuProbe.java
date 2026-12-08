@@ -111,10 +111,115 @@ final class EngineSpatialSrGpuProbe {
         if(!ok) throw new AssertionError(message);
     }
     private static void check(String op) { GlContext.checkGlError(glGetError(),op); }
+    private static void timedPass(int program,int scaleLocation,int scale,int target,
+            int w,int h,int source,int initial,int shift) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);
+        require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"SR timing target");
+        glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,source);
+        glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,initial);
+        glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,shift);
+        glUseProgram(program);glUniform1i(scaleLocation,scale);glViewport(0,0,w,h);
+        glDrawArrays(GL_TRIANGLES,0,3);check("SR timing pass");
+    }
+
+    private static void timedCandidate(int mode,int[] programs,int[] locations,int[] tex,int w,int h,int scale) {
+        int ow=w*scale,oh=h*scale;
+        if(mode==0) {
+            timedPass(programs[0],locations[0],scale,tex[1],ow,oh,tex[0],0,0);
+        } else if(mode==1 || mode==2) {
+            timedPass(programs[1],locations[1],scale,tex[2],ow,oh,tex[0],0,0);
+            if(mode==1) {
+                timedPass(programs[2],locations[2],scale,tex[1],ow,oh,tex[0],tex[2],0);
+            } else {
+                timedPass(programs[3],locations[3],scale,tex[3],w,h,tex[0],tex[2],0);
+                timedPass(programs[4],locations[4],scale,tex[1],ow,oh,tex[0],tex[2],tex[3]);
+            }
+        } else {
+            timedPass(programs[5],locations[5],scale,tex[3],w,h,tex[0],0,0);
+            timedPass(programs[6],locations[6],scale,tex[1],ow,oh,tex[0],0,tex[3]);
+        }
+    }
+
+    // Matched small offscreen comparison, not a live-device throughput estimate.
+    private static String timing(GlContext context,int[] programs,int[] locations) throws Exception {
+        final int w=32,h=24,repeats=3;
+        String[] names={"direct","split","block","compact"};
+        StringBuilder report=new StringBuilder();
+        for(int scale=2;scale<=4;scale++) {
+            int ow=w*scale,oh=h*scale;
+            int[] tex=new int[4];glGenTextures(4,tex,0);
+            for(int i=0;i<4;i++) {
+                glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[i]);
+                glTexStorage2D(GL_TEXTURE_2D,1,i>=2?GL_RGBA32UI:GL_RGBA8,
+                        i==0||i==3?w:ow,i==0||i==3?h:oh);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+            }
+            ByteBuffer source=ByteBuffer.allocateDirect(w*h*4);
+            float[] rgb=new float[w*h*3];
+            EngineSpatialSrReference cpu=new EngineSpatialSrReference(w,h,scale);
+            float[] expected=new float[cpu.outputLength()];
+            for(int i=0;i<w*h;i++) {
+                for(int c=0;c<3;c++) {
+                    int v=(i*73+i*i*19+c*67+scale*11)%256;
+                    source.put((byte)v);rgb[i*3+c]=v/255f;
+                }
+                source.put((byte)255);
+            }
+            source.flip();cpu.reconstruct(rgb,expected);
+            glBindTexture(GL_TEXTURE_2D,tex[0]);
+            glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,source);
+            check("SR timing setup");
+            long[][] submit=new long[4][repeats],observed=new long[4][repeats];
+            int[] error=new int[4];
+            ByteBuffer pixels=ByteBuffer.allocateDirect(ow*oh*4);
+            // Warm and validate each exact timed code path before measuring.
+            for(int mode=0;mode<4;mode++) {
+                timedCandidate(mode,programs,locations,tex,w,h,scale);
+                EngineFullGpuProbe.completed(context);
+                pixels.clear();glReadPixels(0,0,ow,oh,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+                check("SR timing parity");
+                for(int i=0;i<ow*oh;i++) {
+                    require((pixels.get(i*4+3)&255)==255,"SR timing alpha");
+                    for(int c=0;c<3;c++) {
+                        int delta=Math.abs((pixels.get(i*4+c)&255)-Math.round(expected[i*3+c]*255f));
+                        error[mode]=Math.max(error[mode],delta);
+                        require(delta<=1,"SR timing geometry parity");
+                    }
+                }
+            }
+            // Rotate the order; each sample starts after all earlier GL work.
+            for(int trial=0;trial<repeats;trial++) for(int step=0;step<4;step++) {
+                int mode=(step+trial+scale)%4;
+                EngineFullGpuProbe.completed(context);
+                long start=System.nanoTime();
+                timedCandidate(mode,programs,locations,tex,w,h,scale);
+                long submitted=System.nanoTime();
+                long done=EngineFullGpuProbe.completed(context);
+                submit[mode][trial]=submitted-start;observed[mode][trial]=done-start;
+                require(submit[mode][trial]>0&&observed[mode][trial]>=submit[mode][trial],"SR timing interval");
+            }
+            for(int mode=0;mode<4;mode++) {
+                report.append("MOTIONFG_SPATIAL_COST: scale=").append(scale).append(" mode=").append(names[mode])
+                      .append(" source=32x24 samples=3 max_code_error=").append(error[mode]).append(" submit_ns=");
+                for(int k=0;k<repeats;k++) { if(k>0)report.append(':');report.append(submit[mode][k]); }
+                report.append(" observed_ns=");
+                for(int k=0;k<repeats;k++) { if(k>0)report.append(':');report.append(observed[mode][k]); }
+                report.append(" scope=offscreen-only\n");
+            }
+            for(int unit=0;unit<3;unit++){glActiveTexture(GL_TEXTURE0+unit);glBindTexture(GL_TEXTURE_2D,0);}
+            glActiveTexture(GL_TEXTURE0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
+            glDeleteTextures(4,tex,0);
+        }
+        return report.toString();
+    }
+
     static String run(AssetManager assets) throws Exception {
         int cases=0, channels=0, maxError=0, splitMaxError=0, splitDelta=0;
         int blockMaxError=0, blockDelta=0, blockVsSplit=0;
         int compactMaxError=0, compactVsBlock=0;
+        String cost;
         try(GlContext context=new GlContext(GlContext.SDR,false)) {
             int vertex=GlProgram.compile(GL_VERTEX_SHADER,GlProgram.load(assets,"triangle.vert"),"SR vertex");
             int program=link(vertex,FRAGMENT,"SR bounded projection");
@@ -264,10 +369,12 @@ final class EngineSpatialSrGpuProbe {
                 glDeleteTextures(4,tex,0);cases++;
             }
             check("SR parity complete");
+            cost=timing(context,new int[]{program,initialProgram,projectionProgram,blockProgram,resolveProgram,compactBlock,compactResolve},
+                    new int[]{scaleLocation,initialScale,projectionScale,blockScale,resolveScale,compactBlockScale,compactResolveScale});
         }
         return "MOTIONFG_SPATIAL_GPU: cases="+cases+" rgb_channels="+channels+" max_code_error="+maxError+" split_max_code_error="+splitMaxError
                 +" split_vs_original="+splitDelta+" block_max_code_error="+blockMaxError
                 +" block_vs_original="+blockDelta+" block_vs_split="+blockVsSplit
-                +" compact_max_code_error="+compactMaxError+" compact_vs_block="+compactVsBlock+" scope=offscreen-only";
+                +" compact_max_code_error="+compactMaxError+" compact_vs_block="+compactVsBlock+" scope=offscreen-only\n"+cost.trim();
     }
 }

@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 import re
+from statistics import median
 
 SIZES = ('640x360', '1280x720', '1920x1080')
 BUDGETS = (8333333, 16666667, 33333333)
@@ -37,6 +38,41 @@ def prepared_budget_evidence(tail, size):
 
 
 REASONS = {'READY', 'COST_MODEL_WARMING_UP', 'DEADLINE_EXPIRED', 'INVALID_SOURCE_TIMESTAMP', 'SOURCE_TOO_OLD', 'MANDATORY_WORK_EXCEEDS_BUDGET'}
+
+
+SPATIAL_MODES = ('direct', 'split', 'block', 'compact')
+SPATIAL_COST = re.compile(r'MOTIONFG_SPATIAL_COST: scale=([234]) mode=(direct|split|block|compact) source=32x24 samples=3 max_code_error=([01]) submit_ns=(\d+:\d+:\d+) observed_ns=(\d+:\d+:\d+) scope=offscreen-only')
+
+
+def spatial_cost_evidence(lines):
+    rows = {}
+    for line in lines:
+        if not line.startswith('MOTIONFG_SPATIAL_COST:'):
+            continue
+        m = SPATIAL_COST.fullmatch(line)
+        if not m:
+            raise ValueError('Malformed spatial cost evidence')
+        scale, mode, error, submit, observed = m.groups()
+        key = (int(scale), mode)
+        if key in rows:
+            raise ValueError('Duplicate spatial cost evidence')
+        submit = list(map(int, submit.split(':')))
+        observed = list(map(int, observed.split(':')))
+        if any(s <= 0 or o < s for s, o in zip(submit, observed)):
+            raise ValueError('Invalid spatial cost interval')
+        rows[key] = dict(scale=key[0], mode=mode, max_code_error=int(error),
+                         submit_ns=submit, observed_ns=observed,
+                         median_submit_ns=median(submit), median_observed_ns=median(observed))
+    expected = [(s, m) for s in (2, 3, 4) for m in SPATIAL_MODES]
+    if set(rows) != set(expected):
+        raise ValueError('Missing spatial cost evidence')
+    return dict(source=[32,24], samples_per_mode=3, rows=[rows[k] for k in expected],
+                scope='offscreen-only', realtime_qualified=False)
+
+
+def spatial_cost_fixture():
+    return [f'MOTIONFG_SPATIAL_COST: scale={s} mode={m} source=32x24 samples=3 max_code_error=0 submit_ns=100:200:300 observed_ns=200:400:600 scope=offscreen-only'
+            for s in (2,3,4) for m in SPATIAL_MODES]
 
 
 def evaluate(output, profile):
@@ -98,7 +134,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=6, spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=7, spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -108,7 +144,7 @@ def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
     rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
-    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1'])
+    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture())
     result=evaluate(good,'performance')
     assert result['quality_improves_nearest_all'] and result['observed_budget_fit_counts']=={str(b):3 for b in BUDGETS} and not result['release_qualified']
     assert not evaluate(good.replace('midpoint_mae=2.0','midpoint_mae=12.0',1),'performance')['quality_improves_nearest_all']
@@ -144,7 +180,18 @@ def self_test():
         try: evaluate(bad,'performance')
         except ValueError: pass
         else: raise AssertionError('Invalid spatial GPU evidence accepted')
-    print('FULL_GPU_REPORT: base, prepared budget and spatial GPU evidence fixtures passed')
+    cost = spatial_cost_fixture()
+    assert len(result['spatial_cost']['rows'])==12
+    assert result['spatial_cost']['rows'][0]['median_observed_ns']==400
+    for bad in (good.replace(cost[0],''),good+'\n'+cost[0],
+                good.replace('submit_ns=100:200:300','submit_ns=0:200:300',1),
+                good.replace('observed_ns=200:400:600','observed_ns=99:400:600',1),
+                good.replace('source=32x24','source=640x360',1),
+                good.replace('samples=3 max_code_error=0','samples=3 max_code_error=2',1)):
+        try: evaluate(bad,'performance')
+        except ValueError: pass
+        else: raise AssertionError('Invalid spatial cost evidence accepted')
+    print('FULL_GPU_REPORT: base, prepared budget, spatial parity and timing evidence fixtures passed')
 
 
 if __name__ == '__main__':

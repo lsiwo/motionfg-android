@@ -361,3 +361,7 @@ Parent ded767d Android 48118220055 and Native Cost 48118219998 completed success
 ## Compact spatial SR diagnostic
 
 7328e73 full GPU job 147667660769 succeeded, schema 3 reports 9 cases / 4437 RGB channels / max_code_error 0; aggregate 147670859961 success. Full FG quality improves nearest at all geometries, one of nine realtime budget trials fit (360p 33.333ms); reduced prepared admission remains unsupported on emulator. Current 6945f56 Native Cost 48120383167 success; Android 48120383172 running. 341f76c Android job list not yet available at inspection. Added compact variant with no HR initial texture, explicit disposal before diagnostic; 9 arithmetic memory checks, mandatory schema-6 parity fixtures, GPU execution pending. Compute/memory tradeoff, no measured speed/VRAM claim. No runtime, ledger (20 V/3 I/13 O), formal gate or main/release change.
+
+## SR matched cost evidence
+
+6c78ee7 Native Cost 48121331510 success, Android 48121331834 pending; 6945f56 Android 48120383172 running and full GPU job 147672365975 not complete at inspection. 341f76c run job list not available. Added matched small four-candidate SR benchmark with CPU parity at timing geometry, fence-drained trials, rotated order and separate submit/observed times. 36 planned measurements and schema-7 strict parser, nine independent order checks. New Java/GL/CI not executed locally. This is diagnostic only; no ledger change (20 V/3 I/13 O), stable runtime/main or release change.
