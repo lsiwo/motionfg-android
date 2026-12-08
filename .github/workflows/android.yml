@@ -1117,6 +1117,22 @@ jobs:
           print("All independent research jobs completed successfully (not release approval).")
           PY
 
+  research-automated-complete:
+    # Separate branch-only aggregate includes the GPU matrix and launcher.
+    # This is not a physical-device or publication gate.
+    if: always() && (github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06')
+    needs: [research-quality-complete, gpu-emulator-sequence, launcher-emulator-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require all automated research and emulator lanes
+        env:
+          RESEARCH_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 tools/motionfg_ci_barrier.py --self-test
+          python3 tools/motionfg_ci_barrier.py
+
   verify-windows:
     runs-on: windows-latest
     timeout-minutes: 40
