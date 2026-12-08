@@ -51,3 +51,10 @@ assert "pipelineProfiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL, inter
 assert "intervalNs <=" not in interval and "500_000_000" not in interval
 assert "presentedAtNs > lastPresentedSwapNs" in interval
 assert "lastPresentedSwapNs = presentedAtNs;" in interval
+
+# Source-only sessions must not submit unused optical flow or luma work.
+assert "if (!sourceOnlyFallback && pacer.needsMotionAnalysis(factor))" in ENGINE
+assert "int motionTarget = pacer.motionPairTarget();" in ENGINE
+assert "if (draw && !sourceOnlyFallback && motionTarget != FramePacer.NONE)" in ENGINE
+assert "gpu.estimate(pacer.front, motionTarget);" in ENGINE
+assert "gpu.estimate(pacer.front, pacer.target);" not in ENGINE

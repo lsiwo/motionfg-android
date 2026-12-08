@@ -219,6 +219,12 @@ final class FramePacer {
     /** True while an input pair is being used for interpolation. */
     boolean hasActivePair() { return pair != NONE; }
 
+    /** Motion analysis owns the active source pair, not the current output target.
+     * An adaptive pair can begin by holding the front frame at phase zero. */
+    int motionPairTarget() {
+        return startPair && front != NONE && pair != NONE && front != pair ? pair : NONE;
+    }
+
     /**
      * Selects the source slot that will be the reference endpoint for the next pair.
      * The active pair becomes the next front endpoint once its interval is committed.

@@ -7,7 +7,7 @@
 cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/lsiwo/motionfg/GlContext.java
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
-3e2040858210c1005b6935a50ff626b7abd6184d3199aaff9aa412282047419b  app/java/dev/lsiwo/motionfg/FramePacer.java
+78d5542c6bb6da41be98c78d26aa742b4c007201c827113479134459315bc8d6  app/java/dev/lsiwo/motionfg/FramePacer.java
 747a7c038eec9258aa3c722c4b2c1c71d8fa78dbca751761b6ec1ab4b23785e9  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
@@ -33,7 +33,7 @@ fc8a887c1a6490f0244af4ec21597b91f2e6217a01fd13ff80ae29e74cf185e2  app/kotlin/dev
 8804421e7ae90f87988a2f4f093c9d3377f9c55c2745880c44df910ae5852e70  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 804f1a775052ad9151a4ee8844558e7d45fd31779de66dad5da6265d5014c25a  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
 429699293175791719a6b39dd7c4da0765b07f11575b427f91620a84bfcef6ff  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
-329ee7f7c673ef0ba64206364f3c28cf0ecdfce231ff6b2daa0682ddba22be6c  app/java/dev/lsiwo/motionfg/MotionEngine.java
+f8e9fad4dc0a1388dc967cd064bc7d6f1729ae6ce3c528c4d18e9899f8b5ee11  app/java/dev/lsiwo/motionfg/MotionEngine.java
 38e17aa7489ec52227a452775f037333ecc10621e2933c220a2091a950cee002  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
 
 # Motion FG Engine 1.4.0: isolated work planner and CPU reference motion solver.

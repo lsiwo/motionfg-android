@@ -750,7 +750,7 @@ final class MotionEngine {
                     // Build luma only when this pending interval will actually need
                     // interpolation. On 1x playback or a source already meeting the
                     // adaptive target, two downsample passes per frame are pure waste.
-                    if (pacer.needsMotionAnalysis(factor)) {
+                    if (!sourceOnlyFallback && pacer.needsMotionAnalysis(factor)) {
                         long motionStartedNs = System.nanoTime();
                         int reference = pacer.motionReferenceSlot();
                         if (reference != FramePacer.NONE && reference != slot) {
@@ -902,9 +902,10 @@ final class MotionEngine {
                 int pacingFactor = Math.max(1, pacer.factor());
                 updatePresentationMode(pacingFactor);
                 boolean staged = stageFree && gpu.ensureStage(outputWidth, outputHeight);
-                if (pacer.startPair) {
+                int motionTarget = pacer.motionPairTarget();
+                if (draw && !sourceOnlyFallback && motionTarget != FramePacer.NONE) {
                     long motionStartedNs = System.nanoTime();
-                    gpu.estimate(pacer.front, pacer.target);
+                    gpu.estimate(pacer.front, motionTarget);
                     pipelineProfiler.recordNs(RenderPipelineProfiler.FLOW_ESTIMATE,
                             System.nanoTime() - motionStartedNs);
                     pipelineProfiler.recordNs(RenderPipelineProfiler.FLOW_COARSE_SUBMIT,

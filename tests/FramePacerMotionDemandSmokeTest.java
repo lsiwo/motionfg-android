@@ -9,6 +9,8 @@ public final class FramePacerMotionDemandSmokeTest {
         matchedCadenceDoesNotNeedMotion();
         oneTimesPlaybackDoesNotNeedMotion();
         discontinuityDoesNotPrefetchMotion();
+        heldFrontUsesActualPairForMotion();
+        fixedPairUsesActualTargetForMotion();
         System.out.println("Frame pacer motion-demand smoke test passed: only interpolated source pairs build luma.");
     }
 
@@ -65,6 +67,48 @@ public final class FramePacerMotionDemandSmokeTest {
         pacer.submit(2, second + SECOND / 5); // one isolated 200 ms hitch
         check(!pacer.needsMotionAnalysis(1),
                 "one long capture gap must not retrain cadence or trigger motion prefetch");
+    }
+
+    private static void heldFrontUsesActualPairForMotion() {
+        FramePacer pacer = new FramePacer(30);
+        pacer.setAdaptive(true, 60);
+        long first = SECOND;
+        long period = SECOND / 60;
+        pacer.submit(0, first);
+        check(pacer.advanceFree(first, 4), "initial frame");
+        check(pacer.motionPairTarget() == FramePacer.NONE, "initial genuine frame has no motion pair");
+        pacer.presented();
+        check(pacer.advanceFree(first + period, 4), "held source before next capture");
+        pacer.presented();
+
+        long second = first + 2 * period;
+        pacer.submit(1, second);
+        check(pacer.advanceFree(second, 4), "new adaptive pair");
+        check(pacer.startPair && pacer.holdFrame && pacer.target == pacer.front,
+                "phase-zero output is the front capture");
+        check(pacer.motionPairTarget() == 1 && pacer.motionPairTarget() != pacer.front,
+                "motion uses the actual second endpoint even while output holds the first");
+        pacer.presented();
+        check(pacer.motionPairTarget() == FramePacer.NONE, "no duplicate pair preparation after commit");
+        check(pacer.advanceFree(second + period, 4) && !pacer.holdFrame && pacer.target == 1,
+                "next phase reconstructs against the prepared second endpoint");
+        pacer.presented();
+        pacer.reset();
+        check(pacer.motionPairTarget() == FramePacer.NONE, "reset invalidates the pair target");
+    }
+
+    private static void fixedPairUsesActualTargetForMotion() {
+        FramePacer pacer = new FramePacer(30);
+        long first = SECOND;
+        pacer.submit(0, first);
+        check(pacer.advanceFree(first, 2), "initial fixed frame");
+        check(pacer.motionPairTarget() == FramePacer.NONE, "no motion for initial fixed frame");
+        pacer.presented();
+        long second = first + SECOND / 30;
+        pacer.submit(1, second);
+        check(pacer.advanceFree(second, 2), "fixed pair");
+        check(pacer.motionPairTarget() == pacer.target && pacer.target == 1,
+                "fixed phase uses the unchanged second endpoint");
     }
 
     private static void check(boolean value, String message) {
