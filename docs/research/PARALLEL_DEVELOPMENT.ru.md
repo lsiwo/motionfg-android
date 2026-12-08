@@ -389,3 +389,7 @@ c89622e full job 147699650184 and automated aggregate 147702543675 success. c3a7
 ## Integrated spatial/temporal GPU diagnostic
 
 c3a7f4d full GPU 147704783427 and automated 147707409466 success; 50112 estimated-motion comparisons max error 0, 8772 trusted, 3204 moving, 900 accepted blocks. 592ebeae Native Cost 48130624225 success, Android 48130624188 in progress at inspection. Added GPU-generated exact-bit spatial inputs and low observation to existing GPU flow-to-temporal diagnostic, preserving hybrid comparator. Nine cases and 200448 additional channel checks planned; schema 11 mandatory. No local execution, new CI pending. No live runtime change or device performance claim; ledger 20 V/3 I/13 O, formal 1/9, main/release unchanged.
+
+## Rolling spatial history diagnostic
+
+592ebeae Android 48130624188 aggregate 147712121515 success; c8cdcf2 Linux/Windows and full GPU 147714095534 success, Native Cost 48131881939 success, aggregate pending. Integrated 200448 RGB comparisons CPU max 1, hybrid max 0; GPU moving trusted 21096, FP16 actual mode only. Added rolling four-frame sequences for all scales, independent rebuild targets, 9 pairs / 200448 planned RGB exact checks, 12 retained vs 18 rebuilt spatial builds, schema 12 evidence. No new test execution locally. No live integration, real latency or memory claim. Ledger unchanged 20 V/3 I/13 O, formal 1/9, main/release unchanged.

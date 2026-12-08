@@ -86,11 +86,92 @@ final class EngineTemporalSrGpuFlowProbe {
         spatialPass(fbo,shift,w,h,blockProgram,source,initial,0,scale);
         spatialPass(fbo,output,ow,oh,resolveProgram,source,initial,shift,scale);
     }
+    private static void temporalPass(int fbo,int target,int w,int h,int program,
+            int low,int current,int previous,int motion,int scale,float weight) {
+        target(fbo,target,w,h);glUseProgram(program);
+        bind(0,low);bind(1,current);bind(2,previous);bind(3,motion);
+        glUniform1i(glGetUniformLocation(program,"lowImage"),0);
+        glUniform1i(glGetUniformLocation(program,"currentImage"),1);
+        glUniform1i(glGetUniformLocation(program,"historyImage"),2);
+        glUniform1i(glGetUniformLocation(program,"motionImage"),3);
+        glUniform1i(glGetUniformLocation(program,"scale"),scale);
+        glUniform1f(glGetUniformLocation(program,"weight"),weight);
+        glDrawArrays(GL_TRIANGLES,0,3);check("Rolling temporal pass");
+    }
+
+    /** Four genuine frames, three adjacent pairs. Retained and rebuilt spatial
+     * images occupy distinct targets. Neither consumes its own temporal output.
+     * Raw GL state is invalidated before every existing flow-owner dispatch.
+     */
+    private static int[] rollingSequence(int fbo,int[] tex,int w,int h,int scale,int range,
+            int initialProgram,int blockProgram,int resolveProgram,int packLow,int adapter,int temporal,
+            EngineGpuFrameMemoryPlan plan,EngineGpuBidirectionalFlow pair,EngineGpuConsistency consistency,
+            GlTextureState ts,GlFramebufferState fs,GlProgramState ps) {
+        int ow=w*scale,oh=h*scale,n=ow*oh;
+        int retainedBuilds=0,rebuilds=0,comparisons=0,pairs=0;
+        ByteBuffer retained=ByteBuffer.allocateDirect(n*4),rebuilt=ByteBuffer.allocateDirect(n*4);
+        float[] low=new float[w*h*3];
+        EngineTemporalHistoryPolicy gate=new EngineTemporalHistoryPolicy();
+        float peak=(float)Math.hypot(range*scale,range*scale);
+        for(int frame=0;frame<4;frame++){
+            int current=frame%2,previous=1-current;
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+                int k=y*w+Math.max(0,x-frame);
+                for(int c=0;c<3;c++)
+                    low[(y*w+x)*3+c]=(32+(int)((k*73L+k*(long)k*19L+c*31L)%192))/255f;
+            }
+            uploadColor(tex[current],w,h,low);
+            spatial(fbo,tex[current],tex[3+current],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
+            retainedBuilds++;
+            float weight=gate.evaluate(1,ow,oh,0,0,1_000_000_000L+16_000_000L*frame,peak,0).maxHistoryWeight();
+            if(frame==0){require(weight==0,"First rolling frame must reset");continue;}
+            require(weight>0,"Adjacent rolling frame must be eligible");
+            ts.invalidateAll();fs.invalidateAll();ps.invalidateAll();
+            pair.buildFromColor(tex[previous],tex[current],4,4,2,range);
+            consistency.build(pair.forwardFlowTextures(),pair.backwardFlowTextures(),
+                    pair.forwardFlowEncoding(),pair.backwardFlowEncoding(),range,1.5f,0.04f,0.22f);
+            target(fbo,tex[5],ow,oh);glUseProgram(adapter);
+            bind(0,pair.backwardFlowTextures()[0]);bind(1,consistency.reverseTextureAt(0));
+            glUniform1i(glGetUniformLocation(adapter,"reverseFlow"),0);
+            glUniform1i(glGetUniformLocation(adapter,"reverseMask"),1);
+            glUniform1i(glGetUniformLocation(adapter,"scale"),scale);
+            glUniform1i(glGetUniformLocation(adapter,"tileSize"),plan.tileSize);
+            glUniform1i(glGetUniformLocation(adapter,"encoding"),pair.backwardFlowEncoding());
+            glUniform1f(glGetUniformLocation(adapter,"flowRange"),range);
+            glUniform2i(glGetUniformLocation(adapter,"sourceSize"),w,h);glDrawArrays(GL_TRIANGLES,0,3);
+            check("Rolling motion adapter");
+            target(fbo,tex[2],w,h);glUseProgram(packLow);bind(0,tex[current]);
+            glUniform1i(glGetUniformLocation(packLow,"image"),0);glDrawArrays(GL_TRIANGLES,0,3);
+            check("Rolling low observation");
+            temporalPass(fbo,tex[9],ow,oh,temporal,tex[2],tex[3+current],tex[3+previous],tex[5],scale,weight);
+            // Independent, fresh spatial reconstruction of both genuine inputs.
+            spatial(fbo,tex[previous],tex[10],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
+            rebuilds++;
+            spatial(fbo,tex[current],tex[11],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
+            rebuilds++;
+            temporalPass(fbo,tex[6],ow,oh,temporal,tex[2],tex[11],tex[10],tex[5],scale,weight);
+            // Neither comparator rewrites the two retained spatial textures.
+            rebuilt.clear();glReadPixels(0,0,ow,oh,GL_RGBA,GL_UNSIGNED_BYTE,rebuilt);
+            target(fbo,tex[9],ow,oh);retained.clear();
+            glReadPixels(0,0,ow,oh,GL_RGBA,GL_UNSIGNED_BYTE,retained);check("Rolling pair parity readback");
+            for(int i=0;i<n;i++){
+                require((retained.get(4*i+3)&255)==255&&(rebuilt.get(4*i+3)&255)==255,"Rolling alpha");
+                for(int c=0;c<3;c++){
+                    require(retained.get(4*i+c)==rebuilt.get(4*i+c),"Rolling GPU history mismatch");
+                    comparisons++;
+                }
+            }
+            pairs++;
+        }
+        require(retainedBuilds==4&&rebuilds==6&&pairs==3,"Rolling count");
+        return new int[]{pairs,comparisons,retainedBuilds,rebuilds};
+    }
     static String run(AssetManager assets) throws Exception {
         final int w=32,h=24,range=4;
         int cases=0,channels=0,maxError=0,staticTrusted=0,movingTrusted=0,flatFallbacks=0;
         int encodedCases=0,floatCases=0;
         int integratedChannels=0,integratedError=0,integratedVsHybrid=0;
+        int rollingPairs=0,rollingChannels=0,rollingBuilds=0,fullBuilds=0;
         try(GlContext context=new GlContext(GlContext.SDR,false)){
             int[] cap=new int[1];glGetIntegerv(GL_MAX_TEXTURE_SIZE,cap,0);int maxTexture=cap[0];
             glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,cap,0);
@@ -124,7 +205,7 @@ final class EngineTemporalSrGpuFlowProbe {
                 glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
                 glPixelStorei(GL_PACK_ALIGNMENT,1);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
                 int[] fbo=new int[1];glGenFramebuffers(1,fbo,0);
-                int[] tex=new int[10];
+                int[] tex=new int[12];
                 for(int scale=2;scale<=4;scale++){
                     int ow=w*scale,oh=h*scale,n=ow*oh;
                     glGenTextures(tex.length,tex,0);
@@ -133,6 +214,7 @@ final class EngineTemporalSrGpuFlowProbe {
                     alloc(tex[7],GL_RGBA32UI,ow,oh);
                     alloc(tex[8],GL_RGBA32UI,w,h);
                     alloc(tex[9],GL_RGBA8,ow,oh);
+                    alloc(tex[10],GL_RGBA32UI,ow,oh);alloc(tex[11],GL_RGBA32UI,ow,oh);
                     EngineSpatialSrReference spatial=new EngineSpatialSrReference(w,h,scale);
                     float[] oldLow=new float[w*h*3],low=new float[oldLow.length];
                     float[] oldHigh=new float[n*3],high=new float[n*3],expected=new float[n*3];
@@ -229,6 +311,9 @@ final class EngineTemporalSrGpuFlowProbe {
                         if(pair.backwardFlowEncoding()==1)encodedCases++;else floatCases++;
                         cases++;
                     }
+                    int[] rolling=rollingSequence(fbo[0],tex,w,h,scale,range,initialProgram,blockProgram,resolveProgram,
+                            packLow,adapter,temporal,plan,pair,consistency,ts,fs,ps);
+                    rollingPairs+=rolling[0];rollingChannels+=rolling[1];rollingBuilds+=rolling[2];fullBuilds+=rolling[3];
                     for(int unit=0;unit<4;unit++)bind(unit,0);
                     glBindFramebuffer(GL_FRAMEBUFFER,fbo[0]);
                     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
@@ -242,6 +327,8 @@ final class EngineTemporalSrGpuFlowProbe {
                 +" static_trusted="+staticTrusted+" moving_trusted="+movingTrusted+" flat_fallbacks="+flatFallbacks
                 +" encoded_cases="+encodedCases+" float_cases="+floatCases+" scope=offscreen-only\n"
                 +"MOTIONFG_INTEGRATED_SR_GPU: cases="+cases+" rgb_channels="+integratedChannels
-                +" max_code_error="+integratedError+" vs_hybrid="+integratedVsHybrid+" scope=offscreen-only";
+                +" max_code_error="+integratedError+" vs_hybrid="+integratedVsHybrid+" scope=offscreen-only\n"
+                +"MOTIONFG_ROLLING_SR_GPU: pairs="+rollingPairs+" rgb_channels="+rollingChannels
+                +" retained_builds="+rollingBuilds+" rebuilt_builds="+fullBuilds+" max_code_error=0 scope=offscreen-only";
     }
 }
