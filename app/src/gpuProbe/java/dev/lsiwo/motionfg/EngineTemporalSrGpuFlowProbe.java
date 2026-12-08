@@ -194,7 +194,11 @@ final class EngineTemporalSrGpuFlowProbe {
             int resolveProgram=link(vertex,EngineSpatialSrGpuProbe.exactResolveFragment(),"Integrated exact spatial resolve");
             int packLow=link(vertex,"#version 300 es\nprecision highp float;\nprecision highp int;\nuniform highp sampler2D image;\nout highp uvec4 color;\nvoid main(){color=uvec4(floatBitsToUint(texelFetch(image,ivec2(gl_FragCoord.xy),0).rgb),0u);}",
                     "Integrated low observation");
-            EngineGpuFrameMemoryPlan plan=EngineGpuFrameMemoryPlan.create(w,h,1,8,maxTexture,w*h,4L*1024*1024);
+            final long textureBudget=4L*1024*1024;
+            EngineGpuFrameMemoryPlan plan=EngineGpuFrameMemoryPlan.create(w,h,1,8,maxTexture,w*h,textureBudget);
+            EngineSrGpuMemoryPlan[] srPlans=new EngineSrGpuMemoryPlan[3];
+            for(int scale=2;scale<=4;scale++)
+                srPlans[scale-2]=EngineSrGpuMemoryPlan.create(plan,scale,maxTexture,32L*24*16,textureBudget,true);
             try(EngineGpuLumaPair l=new EngineGpuLumaPair(luma,ts,fs,maxTexture,false);
                 EngineGpuPyramid pa=new EngineGpuPyramid(pyramid,ts,fs,maxTexture);
                 EngineGpuPyramid pb=new EngineGpuPyramid(pyramid,ts,fs,maxTexture);
@@ -211,7 +215,11 @@ final class EngineTemporalSrGpuFlowProbe {
                 int[] fbo=new int[1];glGenFramebuffers(1,fbo,0);
                 int[] tex=new int[12];
                 for(int scale=2;scale<=4;scale++){
-                    int ow=w*scale,oh=h*scale,n=ow*oh;
+                    EngineSrGpuMemoryPlan srPlan=srPlans[scale-2];
+                    int ow=srPlan.outputWidth,oh=srPlan.outputHeight,n=ow*oh;
+                    // Independent inventory of this diagnostic's twelve textures.
+                    require(srPlan.workingBytes+srPlan.comparatorBytes==
+                            40L*w*h+104L*ow*oh,"SR memory inventory drift");
                     glGenTextures(tex.length,tex,0);
                     alloc(tex[0],GL_RGBA8,w,h);alloc(tex[1],GL_RGBA8,w,h);alloc(tex[2],GL_RGBA32UI,w,h);
                     for(int i=3;i<7;i++)alloc(tex[i],i==6?GL_RGBA8:GL_RGBA32UI,ow,oh);

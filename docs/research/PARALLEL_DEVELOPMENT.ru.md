@@ -397,3 +397,7 @@ c3a7f4d full GPU 147704783427 and automated 147707409466 success; 50112 estimate
 ## Transactional spatial history slots
 
 6386f81 Android 48134017733 21 executed jobs success and Native Cost 48134017780 success; full GPU 147719229725 exact rolling parity 200448 RGB8 comparisons, 12 vs 18 spatial builds. Added two-slot logical history ownership guard and integrated in rolling diagnostic. 10000 planned model transitions and failure/metadata fixtures registered for host CI. No local execution, new CI pending; caller must enforce EGL ownership and actual texture lifetime. Ledger unchanged 20 V/3 I/13 O, formal 1/9; stable main/release unchanged.
+
+## Integrated SR budget preflight
+
+0de1b30 Android 48135785789 all 21 executed jobs and Native Cost 48135785949 success; full GPU 147725623533 success. Added logical SR texture budget including rolling history, initial, motion, low/shift and output, diagnostic-only comparators, existing flow/FG reservation. Preflight used in GPU probe before allocations; 1275 planned host cases plus limit fixtures. No new local execution; CI pending. Logical storage remains too large for many full-resolution mobile budgets; next remove HR motion materialization and consider compact spatial scratch. Ledger 20 V/3 I/13 O, formal 1/9, main/release unchanged.
