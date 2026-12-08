@@ -428,3 +428,22 @@ Owner priority: functional completion before optimization. Added default-off lau
 ## Live temporal SR alpha on genuine prepared FG pairs
 
 18c43ee Android CI 48146553492 still running at inspection, Native Cost 48146552175 success. Added runtime temporal shader using exact adjacent genuine prepared FG pair handles, per-sample backward flow/reliability/bounds and linear-light residual guard, sparse 32-sample scene discontinuity candidate, bounded 0.08 history weight and box projection. Reconstructs previous genuine capture in distinct spatial texture; no synthesized history; current/previous spatial inputs are SDR RGBA8, not the diagnostic FP32 history. Temporal requires matching already-admitted FG motion and a tighter extra 16 MiB logical SR budget (64 bytes/LR plus 1-byte scene target); otherwise spatial. History invalidation on capture geometry, dataspace changes, stream reset, preference and size/context lifetime. No additional FG dispatch, no waits/readbacks; CPU submit deadline checks only, no GPU-time qualification. Existing launcher opt-in now labels Spatial + Temporal SR and limitations. No new diagnostic suite, no local/device execution; CI pending. FG disabled or no prepared pair yields spatial-only, HDR and generated outputs unchanged. Functional feature is partial; no release or quality claim. Stable main unchanged.
+
+## 2026-12-08 — обязательное согласование с ТЗ перед Alpha
+
+Последнее распоряжение владельца: сначала функциональная полнота по ТЗ, затем оптимизация. Каждая наработка перед допуском в Alpha должна иметь проверяемое соответствие исходному пункту ТЗ. Если есть хотя бы одно расхождение, ограничение, неполная реализация или неясность требований, сообщить владельцу: точный пункт/источник, фактическое состояние, последствия, варианты (исправить сейчас или явно отложить). Не считать молчание или прошлое разрешение продолжать разработку согласием на исключение. Отложить конкретное требование можно только после явного решения владельца; сохранить его открытым в реестре, не менять знаменатель и не маркировать выполненным. Независимые согласованные задачи можно продолжать в research branch. Research debug/CI artifacts не являются допущенной Alpha. Не продвигать спорный функционал в Alpha, не публиковать Alpha как согласованную сборку, не менять main/tag, не ослаблять защитные и лицензионные требования. Минимальные проверки сборки и безопасности обязательны, полная оптимизация после функциональной полноты.
+
+### Открытые вопросы допуска (HEAD 6cad196cce01517fe68d2164dbc679cf1befdff1)
+
+Исходный полный утверждённый текст ТЗ v1.2 не обнаружен в доступном дереве репозитория и доступных источниках; roadmap/audit — производные, не заменяют ТЗ. Поэтому полное соответствие не подтверждено и допуск Alpha заблокирован до получения исходного ТЗ и проверки. В research-ветке уже имеются opt-in SR-изменения, но допуск не выдан.
+
+| ID | Фактическое ограничение | Статус |
+|---|---|---|
+| A-01 | SR runtime только SDR и ×2, выход не меньше 2× захвата; 3×/4× существуют в исследованиях, HDR SR не интегрирован. Точные исходные требования к SR-масштабам и HDR необходимо сверить. | Решение владельца требуется |
+| A-02 | Temporal SR зависит от уже подготовленной совпадающей соседней пары FG; при отсутствии пары — spatial/source; работает только на genuine output, не на generated output. | Решение владельца требуется |
+| A-03 | SR дополнительные текстуры ограничены 16 MiB, temporal LR примерно до 262143 пикселей (примерно 640×360 проходит, 1280×720 не проходит), выходная поддержка на физических GPU не подтверждена. | Решение владельца требуется |
+| A-04 | Новый нейросетевой провайдер и модель в рабочем runtime не завершены; FG/MFG и физическая квалификация остаются открыты. | Не выполнено; не отложено |
+| A-05 | Runtime SR CI и исполнение на устройстве ещё не подтверждены на текущем HEAD; нет доказательства deadline completion. | Не подтверждено |
+
+Никаких исключений по A-01–A-05 пока не согласовано. Это предварительный список ограничений по доступным производным документам и исходникам, не исчерпывающий аудит оригинального ТЗ.
+
