@@ -141,6 +141,32 @@ float patchLearned(ivec2 center, ivec2 offset, ivec2 size) {
     return base+(weight>0.0?0.125*evidence/weight:0.0);
 }
 
+// The learned rank is not a continuous photometric objective. Refine its
+// integer winner only using a separate RGB squared-residual surface.
+// The complete 3x3 footprint must remain valid at both endpoints.
+float patchRgbSquared(ivec2 center,ivec2 offset,ivec2 size){
+    ivec2 target=center+offset;
+    if(any(lessThan(center,ivec2(1)))||any(greaterThanEqual(center,size-ivec2(1)))
+       ||any(lessThan(target,ivec2(1)))||any(greaterThanEqual(target,size-ivec2(1))))return 1.0e6;
+    float error=0.0;
+    for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x){
+        ivec2 d=ivec2(x,y);
+        vec3 delta=texelFetch(previousLuma,center+d,0).rgb
+                  -texelFetch(currentLuma,target+d,0).rgb;
+        error+=dot(delta,delta);
+    }
+    return error/27.0;
+}
+
+float rgbFraction(float minusCost,float centerCost,float plusCost){
+    // Preserve exact integer matches, invalid edges and nonlocal minima.
+    if(centerCost<=1.0e-8||centerCost>=1.0e5||minusCost>=1.0e5||plusCost>=1.0e5
+       ||minusCost<centerCost||plusCost<centerCost)return 0.0;
+    float curvature=minusCost-2.0*centerCost+plusCost;
+    if(curvature<=1.0e-5)return 0.0;
+    return clamp(0.5*(minusCost-plusCost)/curvature,-0.5,0.5);
+}
+
 float patchRgbVariance(ivec2 center,ivec2 size){
     ivec2 lo=max(ivec2(-1),-center);
     ivec2 hi=min(ivec2(1),size-ivec2(1)-center);
@@ -306,6 +332,27 @@ void main() {
             float plusCostY = matchingCost(center, bestOffset + ivec2(0, 1),
                     previousSize, currentSize, safePatchRadius, 1.0e6);
             refinedOffset.y += parabolicSubpixel(minusCostY, bestCost, plusCostY);
+        }
+    }
+
+    // Learned integer selection remains unchanged; the analytic refinement
+    // stays inside the same search/displacement window and valid footprint.
+    if(confidence>=0.15 && matchingMode==2){
+        float centerCost=patchRgbSquared(center,bestOffset,previousSize);
+        ivec2 local=bestOffset-predicted;
+        if(centerCost>1.0e-8&&centerCost<1.0e5){
+            if(local.x>-safeSearchRadius&&local.x<safeSearchRadius
+               &&bestOffset.x>-displacementLimit&&bestOffset.x<displacementLimit){
+                refinedOffset.x+=rgbFraction(
+                    patchRgbSquared(center,bestOffset-ivec2(1,0),previousSize),centerCost,
+                    patchRgbSquared(center,bestOffset+ivec2(1,0),previousSize));
+            }
+            if(local.y>-safeSearchRadius&&local.y<safeSearchRadius
+               &&bestOffset.y>-displacementLimit&&bestOffset.y<displacementLimit){
+                refinedOffset.y+=rgbFraction(
+                    patchRgbSquared(center,bestOffset-ivec2(0,1),previousSize),centerCost,
+                    patchRgbSquared(center,bestOffset+ivec2(0,1),previousSize));
+            }
         }
     }
 
