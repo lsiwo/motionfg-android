@@ -9,7 +9,7 @@ import java.util.Arrays;
 
 /** Existing GLES flow/consistency -> GPU motion adapter -> temporal reference.
  * Only final diagnostic readbacks occur, after both GPU consumers are submitted.
- * Spatial inputs still come from the independent CPU reference.
+ * Compares CPU spatial initialization with a fully GPU-generated spatial path.
  */
 final class EngineTemporalSrGpuFlowProbe {
     private static final String ADAPTER =
@@ -69,10 +69,28 @@ final class EngineTemporalSrGpuFlowProbe {
         require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"Temporal GPU flow target");
         glViewport(0,0,w,h);
     }
+    private static void spatialPass(int fbo,int target,int w,int h,int program,
+            int source,int initial,int shift,int scale) {
+        target(fbo,target,w,h);glUseProgram(program);
+        bind(0,source);bind(1,initial);bind(2,shift);
+        glUniform1i(glGetUniformLocation(program,"image"),0);
+        glUniform1i(glGetUniformLocation(program,"initialImage"),1);
+        glUniform1i(glGetUniformLocation(program,"blockShift"),2);
+        glUniform1i(glGetUniformLocation(program,"scale"),scale);
+        glDrawArrays(GL_TRIANGLES,0,3);check("Integrated spatial pass");
+    }
+    private static void spatial(int fbo,int source,int output,int initial,int shift,
+            int w,int h,int scale,int initialProgram,int blockProgram,int resolveProgram) {
+        int ow=w*scale,oh=h*scale;
+        spatialPass(fbo,initial,ow,oh,initialProgram,source,0,0,scale);
+        spatialPass(fbo,shift,w,h,blockProgram,source,initial,0,scale);
+        spatialPass(fbo,output,ow,oh,resolveProgram,source,initial,shift,scale);
+    }
     static String run(AssetManager assets) throws Exception {
         final int w=32,h=24,range=4;
         int cases=0,channels=0,maxError=0,staticTrusted=0,movingTrusted=0,flatFallbacks=0;
         int encodedCases=0,floatCases=0;
+        int integratedChannels=0,integratedError=0,integratedVsHybrid=0;
         try(GlContext context=new GlContext(GlContext.SDR,false)){
             int[] cap=new int[1];glGetIntegerv(GL_MAX_TEXTURE_SIZE,cap,0);int maxTexture=cap[0];
             glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,cap,0);
@@ -86,6 +104,11 @@ final class EngineTemporalSrGpuFlowProbe {
             GlProgram masks=new GlProgram(assets,vertex,color,"engine_consistency.frag",ts,ps,counters);
             int adapter=link(vertex,ADAPTER,"Temporal GPU reverse flow adapter");
             int temporal=link(vertex,EngineTemporalSrGpuProbe.FRAGMENT,"Temporal GPU flow consumer");
+            int initialProgram=link(vertex,EngineSpatialSrGpuProbe.initialFragment(),"Integrated spatial initial");
+            int blockProgram=link(vertex,EngineSpatialSrGpuProbe.blockFragment(),"Integrated spatial block");
+            int resolveProgram=link(vertex,EngineSpatialSrGpuProbe.exactResolveFragment(),"Integrated exact spatial resolve");
+            int packLow=link(vertex,"#version 300 es\nprecision highp float;\nprecision highp int;\nuniform highp sampler2D image;\nout highp uvec4 color;\nvoid main(){color=uvec4(floatBitsToUint(texelFetch(image,ivec2(gl_FragCoord.xy),0).rgb),0u);}",
+                    "Integrated low observation");
             EngineGpuFrameMemoryPlan plan=EngineGpuFrameMemoryPlan.create(w,h,1,8,maxTexture,w*h,4L*1024*1024);
             try(EngineGpuLumaPair l=new EngineGpuLumaPair(luma,ts,fs,maxTexture,false);
                 EngineGpuPyramid pa=new EngineGpuPyramid(pyramid,ts,fs,maxTexture);
@@ -101,17 +124,20 @@ final class EngineTemporalSrGpuFlowProbe {
                 glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
                 glPixelStorei(GL_PACK_ALIGNMENT,1);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
                 int[] fbo=new int[1];glGenFramebuffers(1,fbo,0);
-                int[] tex=new int[7];
+                int[] tex=new int[10];
                 for(int scale=2;scale<=4;scale++){
                     int ow=w*scale,oh=h*scale,n=ow*oh;
                     glGenTextures(tex.length,tex,0);
                     alloc(tex[0],GL_RGBA8,w,h);alloc(tex[1],GL_RGBA8,w,h);alloc(tex[2],GL_RGBA32UI,w,h);
                     for(int i=3;i<7;i++)alloc(tex[i],i==6?GL_RGBA8:GL_RGBA32UI,ow,oh);
+                    alloc(tex[7],GL_RGBA32UI,ow,oh);
+                    alloc(tex[8],GL_RGBA32UI,w,h);
+                    alloc(tex[9],GL_RGBA8,ow,oh);
                     EngineSpatialSrReference spatial=new EngineSpatialSrReference(w,h,scale);
                     float[] oldLow=new float[w*h*3],low=new float[oldLow.length];
                     float[] oldHigh=new float[n*3],high=new float[n*3],expected=new float[n*3];
                     float[] dx=new float[n],dy=new float[n],confidence=new float[n],zero=new float[n];
-                    ByteBuffer result=ByteBuffer.allocateDirect(n*4);
+                    ByteBuffer result=ByteBuffer.allocateDirect(n*4),integrated=ByteBuffer.allocateDirect(n*4);
                     IntBuffer motion=ByteBuffer.allocateDirect(n*16).order(ByteOrder.nativeOrder()).asIntBuffer();
                     for(int mode=0;mode<3;mode++){
                         for(int i=0;i<w*h;i++){
@@ -151,7 +177,21 @@ final class EngineTemporalSrGpuFlowProbe {
                         glUniform1i(glGetUniformLocation(temporal,"scale"),scale);
                         glUniform1f(glGetUniformLocation(temporal,"weight"),weight);glDrawArrays(GL_TRIANGLES,0,3);
                         check("Temporal GPU flow consumer");
-                        // Readback only after both passes; no CPU synchronization between them.
+                        // Keep hybrid output intact. Produce both exact spatial inputs from
+                        // the original color textures; share scratch only in ordered GL work.
+                        spatial(fbo[0],tex[0],tex[4],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
+                        spatial(fbo[0],tex[1],tex[3],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
+                        target(fbo[0],tex[2],w,h);glUseProgram(packLow);bind(0,tex[1]);
+                        glUniform1i(glGetUniformLocation(packLow,"image"),0);glDrawArrays(GL_TRIANGLES,0,3);
+                        check("Integrated low observation");
+                        target(fbo[0],tex[9],ow,oh);glUseProgram(temporal);
+                        for(int i=0;i<4;i++)bind(i,tex[i+2]);
+                        glUniform1i(glGetUniformLocation(temporal,"scale"),scale);
+                        glUniform1f(glGetUniformLocation(temporal,"weight"),weight);glDrawArrays(GL_TRIANGLES,0,3);
+                        check("Integrated GPU temporal output");
+                        // Both consumers are submitted before the first diagnostic readback.
+                        integrated.clear();glReadPixels(0,0,ow,oh,GL_RGBA,GL_UNSIGNED_BYTE,integrated);
+                        target(fbo[0],tex[6],ow,oh);
                         result.clear();glReadPixels(0,0,ow,oh,GL_RGBA,GL_UNSIGNED_BYTE,result);
                         target(fbo[0],tex[5],ow,oh);motion.clear();
                         glReadPixels(0,0,ow,oh,GL_RGBA_INTEGER,GL_UNSIGNED_INT,motion);check("Temporal flow evidence");
@@ -174,10 +214,16 @@ final class EngineTemporalSrGpuFlowProbe {
                         if(mode==1)movingTrusted+=moving;
                         if(mode==2){require(trusted==0&&Arrays.equals(expected,high),"Flat flow must reject");flatFallbacks++;}
                         for(int i=0;i<n;i++){
-                            require((result.get(4*i+3)&255)==255,"Temporal flow alpha");
+                            require((result.get(4*i+3)&255)==255&&(integrated.get(4*i+3)&255)==255,"Temporal flow alpha");
                             for(int c=0;c<3;c++){
                                 int delta=Math.abs((result.get(4*i+c)&255)-Math.round(expected[3*i+c]*255f));
                                 require(delta<=1,"Temporal GPU flow/CPU consumer parity");maxError=Math.max(maxError,delta);channels++;
+                                int actual=integrated.get(4*i+c)&255;
+                                int cpuDelta=Math.abs(actual-Math.round(expected[3*i+c]*255f));
+                                int hybridDelta=Math.abs(actual-(result.get(4*i+c)&255));
+                                require(cpuDelta<=1&&hybridDelta<=1,"Integrated GPU SR parity");
+                                integratedError=Math.max(integratedError,cpuDelta);
+                                integratedVsHybrid=Math.max(integratedVsHybrid,hybridDelta);integratedChannels++;
                             }
                         }
                         if(pair.backwardFlowEncoding()==1)encodedCases++;else floatCases++;
@@ -194,6 +240,8 @@ final class EngineTemporalSrGpuFlowProbe {
         require(staticTrusted>0,"No trusted GPU static motion samples");
         return "MOTIONFG_GPU_FLOW_TEMPORAL: cases="+cases+" rgb_channels="+channels+" max_code_error="+maxError
                 +" static_trusted="+staticTrusted+" moving_trusted="+movingTrusted+" flat_fallbacks="+flatFallbacks
-                +" encoded_cases="+encodedCases+" float_cases="+floatCases+" scope=offscreen-only";
+                +" encoded_cases="+encodedCases+" float_cases="+floatCases+" scope=offscreen-only\n"
+                +"MOTIONFG_INTEGRATED_SR_GPU: cases="+cases+" rgb_channels="+integratedChannels
+                +" max_code_error="+integratedError+" vs_hybrid="+integratedVsHybrid+" scope=offscreen-only";
     }
 }

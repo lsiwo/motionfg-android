@@ -57,7 +57,7 @@ final class EngineSpatialSrGpuProbe {
             "}\n";
     // The integer intermediate preserves signed/out-of-range Lanczos values
     // without requiring a floating-point color-buffer extension.
-    private static String initialFragment() {
+    static String initialFragment() {
         return FRAGMENT.substring(0,FRAGMENT.indexOf("void main()"))
                 .replace("out vec4 color;","out highp uvec4 color;")
                 + "void main(){color=uvec4(floatBitsToUint(initialAt(ivec2(gl_FragCoord.xy))),0u);}";
@@ -69,7 +69,7 @@ final class EngineSpatialSrGpuProbe {
                 + "vec3 initialAt(ivec2 p){return uintBitsToFloat(texelFetch(initialImage,p,0).rgb);}\n"
                 + FRAGMENT.substring(end);
     }
-    private static String blockFragment() {
+    static String blockFragment() {
         String source=projectionFragment();
         int tail=source.indexOf("    ivec2 offset=p-parent*scale;");
         return source.substring(0,tail)
@@ -78,7 +78,7 @@ final class EngineSpatialSrGpuProbe {
                          "ivec2 parent=ivec2(gl_FragCoord.xy);")
                 + "color=uvec4(floatBitsToUint((left+right)*0.5),0u);}";
     }
-    private static String resolveFragment() {
+    static String resolveFragment() {
         String source=projectionFragment();
         int begin=source.indexOf("    vec3 block[16]"), end=source.indexOf("    bvec3 extreme=");
         return source.substring(0,begin)
@@ -87,6 +87,12 @@ final class EngineSpatialSrGpuProbe {
                 + "vec3 shift=uintBitsToFloat(texelFetch(blockShift,parent,0).rgb);\n"
                 + "vec3 projected=clamp(initialAt(p)+shift,lo,hi);\n"
                 + source.substring(end);
+    }
+    // Preserve the normalized spatial result for an integer-texture temporal consumer.
+    static String exactResolveFragment() {
+        return resolveFragment().replace("out vec4 color;","out highp uvec4 color;")
+                .replace("color=vec4(mix(projected,target,extreme),1.0);",
+                         "color=uvec4(floatBitsToUint(mix(projected,target,extreme)),0u);");
     }
     // Memory-bounded alternative: recompute initial values in the block and
     // resolve passes, retaining only the source-resolution shift texture.

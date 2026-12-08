@@ -385,3 +385,7 @@ c89622e Native Cost 48128443239 success, Linux build 147697755407 and native And
 ## GLES motion-to-temporal diagnostic
 
 c89622e full job 147699650184 and automated aggregate 147702543675 success. c3a7f4d Native Cost 48129718934 success; Android 48129718778 still running. Added existing GPU flow and reverse consistency producer -> exact-bit HR motion adapter -> temporal fragment with no intermediate readback. CPU spatial inputs retained, diagnostic readback only afterward, nine fixtures and 200448 planned RGB channel comparisons, actual storage mode and trusted motion counts reported. No local execution, new schema-10 CI pending. Ledger unchanged 20 V/3 I/13 O, formal 1/9. Main/release unchanged.
+
+## Integrated spatial/temporal GPU diagnostic
+
+c3a7f4d full GPU 147704783427 and automated 147707409466 success; 50112 estimated-motion comparisons max error 0, 8772 trusted, 3204 moving, 900 accepted blocks. 592ebeae Native Cost 48130624225 success, Android 48130624188 in progress at inspection. Added GPU-generated exact-bit spatial inputs and low observation to existing GPU flow-to-temporal diagnostic, preserving hybrid comparator. Nine cases and 200448 additional channel checks planned; schema 11 mandatory. No local execution, new CI pending. No live runtime change or device performance claim; ledger 20 V/3 I/13 O, formal 1/9, main/release unchanged.
