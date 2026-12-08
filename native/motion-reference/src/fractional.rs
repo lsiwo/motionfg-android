@@ -28,55 +28,71 @@ fn sample64(p:&[[u16;3]],w:usize,h:usize,x8:i32,y8:i32)->[i32;3] {
     result
 }
 
-fn cost(a:&[[u16;3]],b:&[[u16;3]],w:usize,h:usize,x:i32,y:i32,dx8:i32,dy8:i32)->Option<i32> {
-    let (wi,hi)=(w as i32,h as i32);
-    let (left,right)=((-1).max(-x),1.min(wi-1-x));
-    let (top,bottom)=((-1).max(-y),1.min(hi-1-y));
-    if dx8.abs()>RADIUS*GRID || dy8.abs()>RADIUS*GRID
-        || (x+left)*GRID+dx8<0 || (x+right)*GRID+dx8>(wi-1)*GRID
-        || (y+top)*GRID+dy8<0 || (y+bottom)*GRID+dy8>(hi-1)*GRID {return None;}
-    let mut total=0;
+// A candidate can replace the incumbent only when its exact SAD is strictly smaller.
+fn cost_below(a: &[[u16; 3]], b: &[[u16; 3]], w: usize, h: usize, x: i32, y: i32,
+              dx8: i32, dy8: i32, limit: i32) -> Option<i32> {
+    let (wi, hi) = (w as i32, h as i32);
+    let (left, right) = ((-1).max(-x), 1.min(wi - 1 - x));
+    let (top, bottom) = ((-1).max(-y), 1.min(hi - 1 - y));
+    if dx8.abs() > RADIUS * GRID || dy8.abs() > RADIUS * GRID
+        || (x + left) * GRID + dx8 < 0 || (x + right) * GRID + dx8 > (wi - 1) * GRID
+        || (y + top) * GRID + dy8 < 0 || (y + bottom) * GRID + dy8 > (hi - 1) * GRID {
+        return None;
+    }
+    let mut total = 0;
     for j in top..=bottom {
         for i in left..=right {
-            let from=a[(y+j) as usize*w+(x+i) as usize];
-            let to=sample64(b,w,h,(x+i)*GRID+dx8,(y+j)*GRID+dy8);
-            for c in 0..3 {total+=(64*i32::from(from[c])-to[c]).abs();}
+            let from = a[(y + j) as usize * w + (x + i) as usize];
+            let to = sample64(b, w, h, (x + i) * GRID + dx8, (y + j) * GRID + dy8);
+            for c in 0..3 {
+                total += (64 * i32::from(from[c]) - to[c]).abs();
+            }
+            if total >= limit {
+                return None;
+            }
         }
     }
     Some(total)
 }
 
-fn refine(a:&[[u16;3]],b:&[[u16;3]],w:usize,h:usize,base:&[Motion])->Vec<FractionalMotion> {
-    base.iter().enumerate().map(|(i,m)| {
-        let (x,y)=((i%w) as i32,(i/w) as i32);
-        let (sx,sy)=(m.dx*GRID,m.dy*GRID);
-        let mut best=(sx,sy);
-        // Integer solver guarantees valid support. If confidence is zero,
-        // preserve the ambiguous displacement rather than invent detail.
-        if m.confidence>0. {
-            let mut score=cost(a,b,w,h,x,y,sx,sy).expect("valid integer seed");
-            // Evaluate in fixed order; only strictly lower cost may replace
-            // incumbent. A tie always preserves the earlier candidate.
-            for j in -4..=4 {
-                for k in -4..=4 {
-                    let (dx,dy)=(sx+k*2,sy+j*2);
-                    if let Some(v)=cost(a,b,w,h,x,y,dx,dy) {
-                        if v<score {score=v;best=(dx,dy);}
-                    }
+fn best_offset(a: &[[u16; 3]], b: &[[u16; 3]], w: usize, h: usize, index: usize,
+               seed: &Motion) -> (i32, i32) {
+    let (x, y) = ((index % w) as i32, (index / w) as i32);
+    let origin = (seed.dx * GRID, seed.dy * GRID);
+    if seed.confidence == 0.0 {
+        return origin;
+    }
+    let mut best = origin;
+    let mut score = cost_below(a, b, w, h, x, y, best.0, best.1, i32::MAX)
+        .expect("valid integer seed");
+    if score == 0 {
+        return best;
+    }
+    for (radius, step) in [(4, 2), (1, 1)] {
+        let center = best;
+        for j in -radius..=radius {
+            for i in -radius..=radius {
+                let (dx, dy) = (center.0 + i * step, center.1 + j * step);
+                if (dx - origin.0).abs() > GRID || (dy - origin.1).abs() > GRID {
+                    continue;
                 }
-            }
-            let center=best;
-            for j in -1..=1 {
-                for k in -1..=1 {
-                    let (dx,dy)=(center.0+k,center.1+j);
-                    if (dx-sx).abs()>GRID || (dy-sy).abs()>GRID {continue;}
-                    if let Some(v)=cost(a,b,w,h,x,y,dx,dy) {
-                        if v<score {score=v;best=(dx,dy);}
+                if let Some(lower) = cost_below(a, b, w, h, x, y, dx, dy, score) {
+                    best = (dx, dy);
+                    if lower == 0 {
+                        return best;
                     }
+                    score = lower;
                 }
             }
         }
-        FractionalMotion{dx8:best.0,dy8:best.1,confidence:m.confidence,reliability:0.}
+    }
+    best
+}
+
+fn refine(a: &[[u16; 3]], b: &[[u16; 3]], w: usize, h: usize, base: &[Motion]) -> Vec<FractionalMotion> {
+    base.iter().enumerate().map(|(index, seed)| {
+        let (dx8, dy8) = best_offset(a, b, w, h, index, seed);
+        FractionalMotion { dx8, dy8, confidence: seed.confidence, reliability: 0.0 }
     }).collect()
 }
 
@@ -140,7 +156,10 @@ mod tests {
         assert_eq!((center.dx8,center.dy8),(3,2));
         for (i,m) in field.iter().enumerate() {
             let (x,y)=((i%w) as i32,(i/w) as i32);
-            assert!(cost(&a,&b,w,h,x,y,m.dx8,m.dy8).unwrap()<=cost(&a,&b,w,h,x,y,0,0).unwrap());
+            let exact = cost_below(&a, &b, w, h, x, y, m.dx8, m.dy8, i32::MAX).unwrap();
+            assert!(exact <= cost_below(&a, &b, w, h, x, y, 0, 0, i32::MAX).unwrap());
+            assert_eq!(cost_below(&a, &b, w, h, x, y, m.dx8, m.dy8, exact), None);
+            assert_eq!(cost_below(&a, &b, w, h, x, y, m.dx8, m.dy8, exact + 1), Some(exact));
         }
         let (f,r)=prepare_rgb_fractional(&a,&b,w,h,1023).unwrap();
         let (rr,ff)=prepare_rgb_fractional(&b,&a,w,h,1023).unwrap();

@@ -30,16 +30,33 @@ def sample64(p,w,h,x8,y8):
     weights=((8-u)*(8-v),u*(8-v),(8-u)*v,u*v)
     return tuple(sum(q*p[i][c] for i,q in zip(ids,weights)) for c in range(3))
 
-def cost(a,b,w,h,i,dx,dy):
-    y,x=divmod(i,w)
-    if abs(dx)>32 or abs(dy)>32: return None
-    total=0
-    for yy in range(max(0,y-1),min(h,y+2)):
-        for xx in range(max(0,x-1),min(w,x+2)):
-            tx,ty=8*xx+dx,8*yy+dy
-            if not (0<=tx<=8*(w-1) and 0<=ty<=8*(h-1)): return None
-            p=sample64(b,w,h,tx,ty)
-            total+=sum(abs(64*v-q) for v,q in zip(a[yy*w+xx],p))
+def cost(a, b, w, h, i, dx, dy):
+    y, x = divmod(i, w)
+    left, right = max(0, x - 1), min(w - 1, x + 1)
+    top, bottom = max(0, y - 1), min(h - 1, y + 1)
+    if (abs(dx) > 32 or abs(dy) > 32
+            or 8 * left + dx < 0 or 8 * right + dx > 8 * (w - 1)
+            or 8 * top + dy < 0 or 8 * bottom + dy > 8 * (h - 1)):
+        return None
+
+    # An integer translation samples one texel. Keep the same /64 numerator
+    # as the fractional branch so the independent oracle compares exact costs.
+    if dx % 8 == 0 and dy % 8 == 0:
+        offset = (dy // 8) * w + dx // 8
+        total = 0
+        for yy in range(top, bottom + 1):
+            for index in range(yy * w + left, yy * w + right + 1):
+                r, g, blue = a[index]
+                tr, tg, tb = b[index + offset]
+                total += abs(r - tr) + abs(g - tg) + abs(blue - tb)
+        return 64 * total
+
+    total = 0
+    for yy in range(top, bottom + 1):
+        for xx in range(left, right + 1):
+            r, g, blue = a[yy * w + xx]
+            tr, tg, tb = sample64(b, w, h, 8 * xx + dx, 8 * yy + dy)
+            total += abs(64 * r - tr) + abs(64 * g - tg) + abs(64 * blue - tb)
     return total
 
 def oracle(a,b,w,h,i,seed):
