@@ -76,7 +76,8 @@ final class EngineTemporalSrGpuProbe {
     }
     static String run(AssetManager assets) throws Exception {
         int cases=0,channels=0,maxError=0,rejected=0,mixed=0;
-        final int w=7,h=5;
+        int estimatedCases=0,estimatedChannels=0,estimatedError=0,estimatedTrusted=0,estimatedMoving=0,estimatedAccepted=0;
+        int estimatedFlatFallbacks=0;
         try(GlContext context=new GlContext(GlContext.SDR,false)){
             int vertex=GlProgram.compile(GL_VERTEX_SHADER,GlProgram.load(assets,"triangle.vert"),"Temporal SR vertex");
             int fragment=GlProgram.compile(GL_FRAGMENT_SHADER,FRAGMENT,"Temporal SR reference");
@@ -91,14 +92,16 @@ final class EngineTemporalSrGpuProbe {
             int[] fbo=new int[1],tex=new int[5];glGenFramebuffers(1,fbo,0);glBindFramebuffer(GL_FRAMEBUFFER,fbo[0]);
             glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
             glPixelStorei(GL_PACK_ALIGNMENT,1);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
-            for(int scale=2;scale<=4;scale++){
+            for(int geometry=0;geometry<2;geometry++)for(int scale=2;scale<=4;scale++){
+                int w=geometry==0?7:16,h=geometry==0?5:12;
                 int ow=w*scale,oh=h*scale,n=ow*oh;
                 EngineSpatialSrReference spatial=new EngineSpatialSrReference(w,h,scale);
                 float[] oldLow=new float[w*h*3],low=new float[oldLow.length];
                 float[] previous=new float[n*3],current=new float[n*3],expected=new float[n*3];
                 float[] dx=new float[n],dy=new float[n],confidence=new float[n],motion=new float[n*3];
                 ByteBuffer output=ByteBuffer.allocateDirect(n*4);
-                for(int i=0;i<oldLow.length;i++)oldLow[i]=0.2f+(i%17)*0.02f;
+                for(int i=0;i<oldLow.length;i++)oldLow[i]=geometry==0?0.2f+(i%17)*0.02f:
+                        0.2f+0.6f*((i/3*73L+(long)(i/3)*(i/3)*19L)%251)/250f;
                 spatial.reconstruct(oldLow,previous);
                 glGenTextures(5,tex,0);
                 for(int i=0;i<5;i++){
@@ -111,22 +114,52 @@ final class EngineTemporalSrGpuProbe {
                 require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"Temporal SR target");
                 glViewport(0,0,ow,oh);glUniform1i(scaleLoc,scale);
                 upload(tex[2],2,ow,oh,previous);
-                for(int mode=0;mode<5;mode++){
+                for(int mode=geometry==0?0:5;mode<(geometry==0?5:8);mode++){
+                    if(mode==7){
+                        Arrays.fill(oldLow,0.5f);spatial.reconstruct(oldLow,previous);
+                        upload(tex[2],2,ow,oh,previous);
+                    }
                     System.arraycopy(oldLow,0,low,0,low.length);
                     Arrays.fill(dx,mode==1?0.125f:0f);Arrays.fill(dy,0f);
-                    Arrays.fill(confidence,mode==2?0f:1f);
+                    Arrays.fill(confidence,mode==2||mode>=5?0f:1f);
                     if(mode==3)Arrays.fill(low,0.95f);
+                    float estimatedPeak=0;
+                    if(mode>=5){
+                        if(mode==6)for(int i=0;i<w*h;i++)
+                            System.arraycopy(oldLow,3*(i/w*w+Math.max(0,i%w-1)),low,3*i,3);
+                        byte[] a=new byte[w*h],b=new byte[w*h];
+                        for(int i=0;i<w*h;i++){
+                            // These fixtures are achromatic; use the bridge's luma coefficients.
+                            a[i]=(byte)Math.round(255f*(0.2126f*oldLow[3*i]+0.7152f*oldLow[3*i+1]+0.0722f*oldLow[3*i+2]));
+                            b[i]=(byte)Math.round(255f*(0.2126f*low[3*i]+0.7152f*low[3*i+1]+0.0722f*low[3*i+2]));
+                        }
+                        ReferenceMotionSolver.FlowField back=ReferenceMotionSolver.solve(b,a,w,h,w,4,2,4);
+                        ReferenceMotionSolver.FlowField forward=ReferenceMotionSolver.solve(a,b,w,h,w,4,2,4);
+                        estimatedPeak=EngineTemporalSrMotionBridge.expand(back,forward,w,h,scale,dx,dy,confidence);
+                        int trusted=0,moving=0;
+                        for(int i=0;i<n;i++)if(confidence[i]>=0.75f){
+                            trusted++;if(Math.hypot(dx[i],dy[i])>=0.5f*scale)moving++;
+                        }
+                        if(mode==5)require(trusted>0,"Estimated static correspondence absent");
+                        if(mode==6)require(moving>0,"Estimated moving correspondence absent");
+                        if(mode==7)require(trusted==0,"Ambiguous flat motion trusted");
+                        estimatedTrusted+=trusted;estimatedMoving+=moving;
+                    }
                     spatial.reconstruct(low,current);
                     EngineTemporalSrReference reference=new EngineTemporalSrReference(w,h,scale);
                     float[] zero=new float[n];
                     reference.reconstruct(oldLow,zero,zero,confidence,expected,1,0,0,1_000_000_000L,0,0);
                     long session=mode==4?2:1;
-                    float peak=mode==1?0.125f:0f;
+                    float peak=mode>=5?estimatedPeak:mode==1?0.125f:0f;
                     reference.reconstruct(low,dx,dy,confidence,expected,session,0,0,1_016_000_000L,peak,0);
                     EngineTemporalHistoryPolicy gate=new EngineTemporalHistoryPolicy();
                     gate.evaluate(1,ow,oh,0,0,1_000_000_000L,0,0);
                     float weight=gate.evaluate(session,ow,oh,0,0,1_016_000_000L,peak,0).maxHistoryWeight();
-                    if(mode>=2){
+                    if(mode>=5){
+                        estimatedAccepted+=reference.acceptedBlocks();
+                        if(mode==7){require(reference.acceptedBlocks()==0&&Arrays.equals(expected,current),"Estimated flat fallback");estimatedFlatFallbacks++;}
+                        if(mode==5)require(reference.acceptedBlocks()>0,"Estimated static history not used");
+                    }else if(mode>=2){
                         require(reference.acceptedBlocks()==0&&Arrays.equals(expected,current),"Temporal fallback fixture");
                         rejected++;
                     }else if(mode==1){
@@ -141,10 +174,12 @@ final class EngineTemporalSrGpuProbe {
                         require((output.get(i*4+3)&255)==255,"Temporal alpha");
                         for(int c=0;c<3;c++){
                             int error=Math.abs((output.get(i*4+c)&255)-Math.round(expected[i*3+c]*255f));
-                            require(error<=1,"Temporal CPU/GPU parity");maxError=Math.max(maxError,error);channels++;
+                            require(error<=1,"Temporal CPU/GPU parity");
+                            if(mode>=5){estimatedError=Math.max(estimatedError,error);estimatedChannels++;}
+                            else{maxError=Math.max(maxError,error);channels++;}
                         }
                     }
-                    cases++;
+                    if(mode>=5)estimatedCases++;else cases++;
                 }
                 for(int i=0;i<4;i++){glActiveTexture(GL_TEXTURE0+i);glBindTexture(GL_TEXTURE_2D,0);}
                 glActiveTexture(GL_TEXTURE0);
@@ -154,6 +189,9 @@ final class EngineTemporalSrGpuProbe {
             check("Temporal SR complete");
         }
         return "MOTIONFG_TEMPORAL_GPU: cases="+cases+" rgb_channels="+channels+" max_code_error="+maxError
-                +" cpu_rejected_cases="+rejected+" cpu_mixed_cases="+mixed+" scope=offscreen-only";
+                +" cpu_rejected_cases="+rejected+" cpu_mixed_cases="+mixed+" scope=offscreen-only\n"
+                +"MOTIONFG_ESTIMATED_TEMPORAL_GPU: cases="+estimatedCases+" rgb_channels="+estimatedChannels
+                +" max_code_error="+estimatedError+" cpu_trusted_samples="+estimatedTrusted+" cpu_moving_samples="+estimatedMoving
+                +" cpu_accepted_blocks="+estimatedAccepted+" cpu_flat_fallbacks="+estimatedFlatFallbacks+" scope=offscreen-only";
     }
 }

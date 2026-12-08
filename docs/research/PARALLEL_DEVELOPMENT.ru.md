@@ -377,3 +377,7 @@ Parent ded767d Android 48118220055 and Native Cost 48118219998 completed success
 ## Temporal estimated-motion bridge
 
 389cd1e exact Android 48125439826 21 executed jobs success and Native Cost 48125439836 success; temporal GPU evidence 147690658901 confirms 15 cases / 15225 RGB8 comparisons / max error 1. Added bounded CPU-only bridge connecting spatial/temporal reference to existing bidirectional solver; host tests registered, not executed here. External scene evidence still required, no live use or measured benefit. Ledger unchanged 20 V/3 I/13 O, formal 1/9; main/release unchanged.
+
+## Estimated-motion SR diagnostic and debug handoff
+
+c89622e Native Cost 48128443239 success, Linux build 147697755407 and native Android 147697755664 success; Android run 48128443240 still running. Native preview artifact 16197828037 available, retrieved APK manifest SHA256 matched. Added estimated bidirectional CPU flow -> GLES temporal diagnostic with nine cases and 50112 planned RGB comparisons, mandatory positive moving/static evidence and flat fallback. Schema-9 validator and fixtures registered; no local Java/GL or Python execution. Ledger unchanged 20 V/3 I/13 O, formal 1/9; stable main/release unchanged.

@@ -7,7 +7,7 @@ import re
 import subprocess
 
 from motionfg_run_gpu_probe import APKS, PACKAGES, RUNNER, verify
-from motionfg_full_gpu_report import BUDGETS, PREFIX, SIZES, evaluate, spatial_cost_fixture, TEMPORAL_FIXTURE
+from motionfg_full_gpu_report import BUDGETS, PREFIX, SIZES, evaluate, spatial_cost_fixture, TEMPORAL_FIXTURE, ESTIMATED_TEMPORAL_FIXTURE
 from motionfg_prepared_gpu_report import evaluate as evaluate_prepared, fixture as prepared_fixture
 
 
@@ -112,7 +112,7 @@ def self_test(probe="full"):
         samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
         rows = [f'{PREFIX} size={s} profile={profile} estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
         rows[0] += ' prepared_budget=UNSUPPORTED,estimate_ns=0,observed_fence_ns=0'
-        return '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+[TEMPORAL_FIXTURE])
+        return '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE])
 
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -183,6 +183,7 @@ def self_test(probe="full"):
                     assert report['evidence']['spatial_gpu']['compact_vs_block'] == 1
                     assert len(report['evidence']['spatial_cost']['rows']) == 12
                     assert report['evidence']['temporal_gpu']['rgb_channels'] == 15225
+                    assert report['evidence']['estimated_temporal_gpu']['rgb_channels'] == 50112
             else:
                 assert report['status'] == 'FAIL' and 'evidence' not in report
             if mode in ('before_mismatch', 'split', 'unreadable'):
