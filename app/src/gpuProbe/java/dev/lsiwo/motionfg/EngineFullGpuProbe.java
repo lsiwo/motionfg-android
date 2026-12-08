@@ -3,6 +3,7 @@ package dev.lsiwo.motionfg;
 import android.content.res.AssetManager;
 import static android.opengl.GLES30.*;
 import java.nio.ByteBuffer;
+import java.util.function.Consumer;
 import java.util.Arrays;
 
 /** Dedicated offscreen device diagnostic for the existing full-resolution GLES pipeline.
@@ -49,21 +50,27 @@ final class EngineFullGpuProbe {
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
         check("Full GPU source");
     }
-    static String run(AssetManager assets,boolean nativeQuality) throws Exception {
+    static String run(AssetManager assets,boolean nativeQuality,Consumer<String> progress) throws Exception {
         StringBuilder report=new StringBuilder();int complete=0;
         for(int[] size:new int[][]{{640,360},{1280,720},{1920,1080}}) {
+            String geometry="full "+size[0]+"x"+size[1]+" ";
+            Consumer<String> stage=name->progress.accept(geometry+name);
+            stage.accept("context_begin");
             // New context per geometry: no stale timing, texture, program or query state.
             try(GlContext context=new GlContext(GlContext.SDR,false)) {
-                String row=one(context,assets,size[0],size[1],nativeQuality);
+                String row=one(context,assets,size[0],size[1],nativeQuality,stage);
                 report.append(row).append('\n');
                 if(row.contains(" status=OUTPUT_VERIFIED "))complete++;
+                stage.accept("context_close_begin");
             }
+            stage.accept("geometry_complete");
         }
         return report.append("MOTIONFG_FULL_GPU: groups=3 verified_outputs=").append(complete)
                 .append(" scope=offscreen-only\n").toString();
     }
-    private static String one(GlContext context,AssetManager assets,int w,int h,boolean nativeQuality) throws Exception {
+    private static String one(GlContext context,AssetManager assets,int w,int h,boolean nativeQuality,Consumer<String> stage) throws Exception {
         String prefix="MOTIONFG_FULL_GPU: size="+w+"x"+h+" profile="+(nativeQuality?"native":"performance");
+        stage.accept("caps_begin");
         int[] limit=new int[1],units=new int[1];
         glGetIntegerv(GL_MAX_TEXTURE_SIZE,limit,0);glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,units,0);
         check("Full GPU caps");
@@ -76,6 +83,7 @@ final class EngineFullGpuProbe {
         } catch(IllegalArgumentException incompatible) {return prefix+" status=MEMORY_OR_TEXTURE_LIMIT";}
         String memory=" estimated_texture_bytes="+(plan.totalBytes+sourceAndReadbackBytes)
                 +" tile="+plan.tileSize+" levels="+plan.pyramidPlan.levelCount();
+        stage.accept("source_begin");
         int[] textures=new int[3];glGenTextures(3,textures,0);
         for(int texture:textures)require(texture!=0,"Texture allocation");
         ByteBuffer bytes=ByteBuffer.allocateDirect(w*h*4);
@@ -84,23 +92,30 @@ final class EngineFullGpuProbe {
         GlProgramState programState=new GlProgramState();
         GlFramebufferState framebufferState=new GlFramebufferState();framebufferState.invalidateAll();
         GlUniformState.Counters counters=new GlUniformState.Counters();
+        stage.accept("shader_compile_begin");
         int vertex=GlProgram.compile(GL_VERTEX_SHADER,GlProgram.load(assets,"triangle.vert"),"triangle.vert");
         String color=GlProgram.load(assets,"color.glsl");
         GlProgram[] programs=new GlProgram[5];
         String[] names={"luma.frag","engine_pyramid.frag","engine_flow.frag","engine_consistency.frag","engine_reconstruct.frag"};
         for(int i=0;i<names.length;i++)programs[i]=new GlProgram(assets,vertex,color,names[i],textureState,programState,counters);
+        stage.accept("pipeline_create_begin");
         try(EngineGpuFramePipeline pipeline=EngineGpuFramePipelineFactory.create(context,plan,
                 programs[0],programs[1],programs[2],programs[3],programs[4],
                 textureState,framebufferState,limit[0],1L)) {
+            stage.accept("calibration_begin");
             int warm=0;
             while(warm<16&&!pipeline.timingReady()) {
+                stage.accept("calibration_submit");
                 pipeline.calibratePairAndDiscardSynthetic(textures[0],textures[1],quality,.5f);
+                stage.accept("calibration_fence");
                 completed(context);warm++;
             }
             if(!pipeline.timingReady())return prefix+memory+" warmups="+warm+" status=TIMING_NOT_READY";
+            stage.accept("budget_trials_begin");
             long[] budgets={8_333_333L,16_666_667L,33_333_333L};
             StringBuilder timing=new StringBuilder();
             for(long budget:budgets) {
+                stage.accept("budget_trial_begin");
                 long start=System.nanoTime();
                 EngineGpuFramePipeline.Result result=pipeline.buildRealtime(start,start+budget,start,100_000_000L,
                         1_000_000L,1_000_000L,textures[0],textures[1],quality,.5f);
@@ -114,6 +129,7 @@ final class EngineFullGpuProbe {
                         .append(",within_budget=").append(admitted&&done<=start+budget);
             }
             // Relaxed diagnostic deadline, not a real-time claim.
+            stage.accept("relaxed_output_begin");
             long now=System.nanoTime();
             EngineGpuFramePipeline.Result output=pipeline.buildRealtime(now,now+2_000_000_000L,now,2_000_000_000L,
                     1_000_000L,1_000_000L,textures[0],textures[1],quality,.5f);
@@ -123,6 +139,7 @@ final class EngineFullGpuProbe {
                 return prefix+memory+" warmups="+warm+" status=NO_RELAXED_OUTPUT "+timing;
             // Convert even RGBA16F output through an explicit RGBA8 color target, rather
             // than assuming a driver-specific half-float framebuffer read format.
+            stage.accept("validation_copy_begin");
             int fragment=GlProgram.compile(GL_FRAGMENT_SHADER,
                     "#version 300 es\nprecision highp float;\nuniform sampler2D image;\nout vec4 color;\nvoid main(){color=texelFetch(image,ivec2(gl_FragCoord.xy),0);}",
                     "full GPU validation copy");
@@ -139,7 +156,9 @@ final class EngineFullGpuProbe {
             glUniform1i(glGetUniformLocation(copy,"image"),0);glDrawArrays(GL_TRIANGLES,0,3);
             glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,1);
             glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+            stage.accept("validation_readback_begin");
             bytes.clear();glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);check("Full GPU validation readback");
+            stage.accept("validation_scan_begin");
             long error=0,nearest=0,count=0,nonzero=0;
             for(int y=0;y<h;y++)for(int x=16;x<w-16;x++) {
                 int i=4*(y*w+x);require((bytes.get(i+3)&255)==255,"Invalid alpha");

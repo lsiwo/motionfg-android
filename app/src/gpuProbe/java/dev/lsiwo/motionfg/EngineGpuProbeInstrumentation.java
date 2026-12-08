@@ -28,6 +28,13 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
         preparedGpu=arguments!=null&&"true".equals(arguments.getString("preparedGpu"));
         arrayControl=arguments!=null&&"true".equals(arguments.getString("arrayControl"));start();
     }
+    // Raw am instrument -r status output is separate from final report rows.
+    // Diagnostic-only checkpoints, never used as evidence of test success.
+    private void gpuProgress(String stage) {
+        Bundle checkpoint=new Bundle();
+        checkpoint.putString("motionfg_gpu_stage",stage);
+        sendStatus(2,checkpoint);
+    }
     @Override public void onStart() {
         Bundle result=new Bundle();
         if(arrayControl) {
@@ -46,7 +53,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
             try {
                 require(!preparedSequence&&!fullGpu&&!costOnly,"Choose one diagnostic mode");
                 require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),"Wrong target");
-                String report=EnginePreparedGpuProbe.run(getTargetContext().getAssets(),nativeQuality);
+                String report=EnginePreparedGpuProbe.run(getTargetContext().getAssets(),nativeQuality,this::gpuProgress);
                 result.putString("stream","\n"+report);
                 finish(Activity.RESULT_OK,result);
             } catch(Exception|AssertionError|LinkageError failure) {
@@ -63,7 +70,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
             try {
                 require(!costOnly,"Choose one diagnostic mode");
                 require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),"Wrong target");
-                String report=EngineFullGpuProbe.run(getTargetContext().getAssets(),nativeQuality);
+                String report=EngineFullGpuProbe.run(getTargetContext().getAssets(),nativeQuality,this::gpuProgress);
                 result.putString("stream","\n"+report);
                 finish(report.contains("groups=3 verified_outputs=3 scope=offscreen-only")?Activity.RESULT_OK:Activity.RESULT_CANCELED,result);
             } catch(Exception|AssertionError|LinkageError failure) {

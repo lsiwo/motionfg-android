@@ -75,10 +75,17 @@ def run(bundle, out, adb, serial, profile, runner=subprocess.run, probe="full"):
         if isinstance(failure, subprocess.TimeoutExpired):
             # Do not stop or uninstall the package automatically after a timeout.
             report['error'] = 'ADB timed out; device instrumentation may still be running'
-            raw = (failure.stdout or b'')
-            if isinstance(raw, bytes):
-                raw = raw.decode('utf-8', errors='replace')
+
+            def decode_partial(raw):
+                return raw.decode('utf-8', errors='replace') if isinstance(raw, bytes) else (raw or '')
+            raw = decode_partial(failure.stdout)
+            err = decode_partial(failure.stderr)
             (out / 'instrumentation.partial.txt').write_text(raw, encoding='utf-8')
+            (out / 'instrumentation.partial.stderr.txt').write_text(err, encoding='utf-8')
+            # Only complete raw status lines; ignore a possibly truncated final line.
+            checkpoints = re.findall(r'^INSTRUMENTATION_STATUS: motionfg_gpu_stage=((?:full|prepared) (?:640x360|1280x720|1920x1080) [a-z_]+)\r?\n', raw, re.MULTILINE)
+            report['last_observed_checkpoint'] = checkpoints[-1] if checkpoints else None
+            report['observed_checkpoint_count'] = len(checkpoints)
         elif isinstance(failure, (RuntimeError, ValueError)):
             report['error'] = str(failure)
     finally:
@@ -132,8 +139,14 @@ def self_test(probe="full"):
                     assert args[-1] == RUNNER and args[-2] == ('true' if profile == 'native' else 'false')
                     assert '-r' in args and ('preparedGpu' if probe == 'prepared' else 'fullGpu') in args
                     if mode == 'timeout':
-                        raise subprocess.TimeoutExpired(args, 240, output=b'partial')
-                    stdout = fixture('native' if mode == 'wrong_profile' else profile)
+                        raise subprocess.TimeoutExpired(args, 240, output=(
+                            f'INSTRUMENTATION_STATUS: motionfg_gpu_stage={probe} 640x360 geometry_complete\n'
+                            f'INSTRUMENTATION_STATUS: motionfg_gpu_stage={probe} 1280x720 shader_compile_begin\r\n'
+                            f'INSTRUMENTATION_STATUS: motionfg_gpu_stage={probe} 1920x1080 truncated'
+                        ).encode(), stderr=b'partial stderr')
+                    stdout = (f'INSTRUMENTATION_STATUS: motionfg_gpu_stage={probe} 640x360 geometry_complete\n'
+                              'INSTRUMENTATION_STATUS_CODE: 2\n' +
+                              fixture('native' if mode == 'wrong_profile' else profile))
                     rc = 1 if mode == 'nonzero' else 0
                 else:
                     raise AssertionError('Unexpected command')
@@ -155,7 +168,10 @@ def self_test(probe="full"):
             if mode in ('before_mismatch', 'split', 'unreadable'):
                 assert not any('instrument' in c for c in calls)
             if mode == 'timeout':
-                assert (out/'instrumentation.partial.txt').read_text() == 'partial'
+                assert (out/'instrumentation.partial.txt').read_text().endswith('1920x1080 truncated')
+                assert (out/'instrumentation.partial.stderr.txt').read_text() == 'partial stderr'
+                assert report['last_observed_checkpoint'] == f'{probe} 1280x720 shader_compile_begin'
+                assert report['observed_checkpoint_count'] == 2
         try:
             run(folder, folder/'performance', 'adb', None, 'performance', mock, probe)
         except FileExistsError:

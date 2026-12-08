@@ -3,6 +3,7 @@ package dev.lsiwo.motionfg;
 import android.content.res.AssetManager;
 import static android.opengl.GLES30.*;
 import java.nio.ByteBuffer;
+import java.util.function.Consumer;
 import java.security.MessageDigest;
 import java.util.Arrays;
 
@@ -21,21 +22,27 @@ final class EnginePreparedGpuProbe {
         if(!valid)throw new AssertionError(message);
     }
     private static void check(String op) {GlContext.checkGlError(glGetError(),op);}
-    static String run(AssetManager assets,boolean nativeQuality) throws Exception {
+    static String run(AssetManager assets,boolean nativeQuality,Consumer<String> progress) throws Exception {
         StringBuilder report=new StringBuilder();int phases=0;
         for(int[] size:new int[][]{{640,360},{1280,720},{1920,1080}}) {
+            String geometry="prepared "+size[0]+"x"+size[1]+" ";
+            Consumer<String> stage=name->progress.accept(geometry+name);
+            stage.accept("context_begin");
             // All GL resources, including partially allocated names on failure,
             // are reclaimed by destruction of this dedicated non-shared context.
             try(GlContext context=new GlContext(GlContext.SDR,false)) {
-                Group group=one(context,assets,size[0],size[1],nativeQuality);
+                Group group=one(context,assets,size[0],size[1],nativeQuality,stage);
                 report.append(group.row).append('\n');phases+=group.phases;
+                stage.accept("context_close_begin");
             }
+            stage.accept("geometry_complete");
         }
         require(phases>=3&&phases<=9,"Incomplete GPU comparison");
         return report.append("MOTIONFG_PREPARED_GPU: groups=3 retained_hash_matched_phases=").append(phases)
                 .append(" scope=offscreen-only\n").toString();
     }
-    private static Group one(GlContext context,AssetManager assets,int w,int h,boolean nativeQuality) throws Exception {
+    private static Group one(GlContext context,AssetManager assets,int w,int h,boolean nativeQuality,Consumer<String> stage) throws Exception {
+        stage.accept("caps_begin");
         int[] limit=new int[1],units=new int[1];
         glGetIntegerv(GL_MAX_TEXTURE_SIZE,limit,0);
         glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,units,0);check("Prepared GPU caps");
@@ -49,6 +56,7 @@ final class EnginePreparedGpuProbe {
         long total=EnginePreparedGpuCapacity.total(w,h,base,BUDGET,count);
         float[] phases=new float[count];
         for(int i=0;i<count;i++)phases[i]=(float)(i+1)/(count+1);
+        stage.accept("source_begin");
         int[] tex=new int[3];glGenTextures(3,tex,0);
         for(int t:tex)require(t!=0,"Prepared texture allocation");
         ByteBuffer bytes=ByteBuffer.allocateDirect(w*h*4);
@@ -59,10 +67,12 @@ final class EnginePreparedGpuProbe {
         GlProgramState ps=new GlProgramState();
         GlFramebufferState fs=new GlFramebufferState();fs.invalidateAll();
         GlUniformState.Counters counters=new GlUniformState.Counters();
+        stage.accept("shader_compile_begin");
         int vertex=GlProgram.compile(GL_VERTEX_SHADER,GlProgram.load(assets,"triangle.vert"),"triangle.vert");
         String color=GlProgram.load(assets,"color.glsl");
         GlProgram[] p=new GlProgram[5];String[] names={"luma.frag","engine_pyramid.frag","engine_flow.frag","engine_consistency.frag","engine_reconstruct.frag"};
         for(int i=0;i<p.length;i++)p[i]=new GlProgram(assets,vertex,color,names[i],ts,ps,counters);
+        stage.accept("pipeline_create_begin");
         EngineGpuLumaPair luma=new EngineGpuLumaPair(p[0],ts,fs,limit[0],false);luma.configure(plan);
         EngineGpuPyramid pa=new EngineGpuPyramid(p[1],ts,fs,limit[0]);pa.configure(plan.pyramidPlan);
         EngineGpuPyramid pb=new EngineGpuPyramid(p[1],ts,fs,limit[0]);pb.configure(plan.pyramidPlan);
@@ -98,12 +108,15 @@ final class EnginePreparedGpuProbe {
         ts.invalidateAll();fs.invalidateAll();ps.invalidateAll();
         // Compare only after ALL phase writes are complete, including the earliest
         // output. Distinct expected phase hashes make overwrite detection meaningful.
+        stage.accept("reference_batch_begin");
         byte[][] expected=new byte[count][];
+        stage.accept("reference_submit");
         graph.batch(false);EngineFullGpuProbe.completed(context);
         for(int i=0;i<count;i++) {
             expected[i]=digest(outputs[i].outputTexture(),w,h,copy,fbo[0],bytes,ts,fs,ps);
             for(int j=0;j<i;j++)require(!Arrays.equals(expected[i],expected[j]),"Indistinguishable reference phases");
         }
+        stage.accept("reference_hashes_complete");
         // Exercise the new single-owner lease around real producer/consumer
         // fences. Logical timestamps below are synthetic, not device deadlines.
         EngineRetainedGpuFenceController leases=new EngineRetainedGpuFenceController(count,
@@ -132,10 +145,13 @@ final class EnginePreparedGpuProbe {
         for(int i=0;i<count;i++){targets[i]=100+100*(i+1)/(count+1);deadlines[i]=300+20*i;}
         EngineRetainedGpuBatch.Ticket ticket=leases.begin(1,1,100,200,210,300,10,targets,deadlines);
         require(ticket!=null&&leases.claim(ticket,210)==-1,"Lease before generation");
+        stage.accept("retained_batch_begin");
         graph.batch(true);leases.submitted(ticket,true);
         require(leases.claim(ticket,215)==-1,"Lease before GPU completion");
+        stage.accept("producer_fence_begin");
         waitForTransition(leases,ticket,EngineRetainedGpuBatch.State.PENDING,220);
         require(leases.state(ticket)==EngineRetainedGpuBatch.State.READY,"Prepared producer fence");
+        stage.accept("retained_hashes_begin");
         for(int i=0;i<count;i++) {
             int phase=leases.claim(ticket,221+i*2);
             require(phase==i&&leases.valid(ticket,phase,222+i*2),"Retained phase lease");
@@ -145,23 +161,28 @@ final class EnginePreparedGpuProbe {
         require(leases.claim(ticket,230)==-1,"Duplicate phase");
         leases.retire(ticket);leases.advance(1,2);
         require(leases.begin(1,2,100,200,230,300,10,targets,deadlines)==null,"Reuse before consumer fence");
+        stage.accept("consumer_fence_begin");
         waitForTransition(leases,ticket,EngineRetainedGpuBatch.State.RETIRING,231);
         require(leases.state(ticket)==null&&!leases.valid(ticket,0,231),"Retired lease survived");
         require(graph.preparations==count+1&&graph.reconstructions==2*count,"Unexpected parity stage count");
         // Warm both paths without synchronous readback. Timed runs include only
         // submission and observed completion fence, not parity hashing/readback.
+        stage.accept("warmup_begin");
         for(int k=0;k<2;k++)for(int variant=0;variant<2;variant++) {
             graph.batch(variant==1);EngineFullGpuProbe.completed(context);
         }
+        stage.accept("timed_trials_begin");
         long[][] times=new long[2][3];
         for(int r=0;r<3;r++)for(int k=0;k<2;k++) {
             int variant=(r+k)%2;
             int prepBefore=graph.preparations,renderBefore=graph.reconstructions;
+            stage.accept("timed_trial_begin");
             long start=System.nanoTime();graph.batch(variant==1);
             times[variant][r]=EngineFullGpuProbe.completed(context)-start;
             require(graph.preparations-prepBefore==(variant==1?1:count)
                     &&graph.reconstructions-renderBefore==count,"Unexpected timed stage count");
         }
+        stage.accept("final_hashes_begin");
         // Check the final timed prepared batch too, outside its timed interval.
         for(int i=0;i<count;i++)
             require(Arrays.equals(expected[i],digest(outputs[i].outputTexture(),w,h,copy,fbo[0],bytes,ts,fs,ps)),
