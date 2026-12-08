@@ -14,6 +14,8 @@ SERIAL = 'emulator-5554'
 AVD = 'motionfg-ci'
 NAV = ('Home', 'Engine', 'Video', 'Settings')
 LAUNCH = 'Enable overlay'
+RU_NAV = ('Главная', 'Движок', 'Видео', 'Настройки')
+RU_LAUNCH = 'Разрешить вывод'
 
 
 def bounds(node):
@@ -119,10 +121,13 @@ class Probe:
         x, y, r, b = target(root, label, True)
         self.shell('input', 'tap', str((x+r)//2), str((y+b)//2))
 
-    def capture(self, name, labels=(), orientation='portrait', page='Home', min_launch_height=0):
-        if page not in ('Home', 'Engine', 'Settings'):
+    def capture(self, name, labels=(), orientation='portrait', page='Home', min_launch_height=0,
+                nav=NAV, launch=LAUNCH):
+        if page not in (nav[0], nav[1], nav[3]):
             raise ValueError('Unknown launcher page')
-        root, raw = self.wait(labels, tuple(n for n in NAV if n != page)+(LAUNCH,), orientation, selected=page, min_launch_height=min_launch_height)
+        if min_launch_height and launch != LAUNCH:
+            raise ValueError('Large-text comparison requires the original English label')
+        root, raw = self.wait(labels, tuple(n for n in nav if n != page)+(launch,), orientation, selected=page, min_launch_height=min_launch_height)
         png = self.adb('exec-out', 'screencap', '-p')
         w, h = png_size(png)
         if not orientation_matches(root, (w, h), orientation):
@@ -176,6 +181,20 @@ class Probe:
         self.capture('08-landscape-engine', orientation='landscape', page='Engine')
         self.tap('Home')
         self.capture('09-landscape-home', orientation='landscape')
+        # LocaleManager shell command is restricted here to the disposable API34 AVD.
+        # Assert visible localized nodes rather than trusting the command exit status.
+        self.shell('wm', 'user-rotation', 'lock', '0')
+        self.shell('settings', 'put', 'system', 'font_scale', '1.0')
+        self.shell('cmd', 'locale', 'set-app-locales', PACKAGE, '--user', '0', '--locales', 'ru')
+        self.shell('am', 'force-stop', PACKAGE)
+        self.shell('am', 'start', '-W', '-n', PACKAGE+'/.MainActivity')
+        self.capture('10-home-russian', ('ЦЕЛЕВАЯ ЧАСТОТА',), page=RU_NAV[0], nav=RU_NAV, launch=RU_LAUNCH)
+        self.tap(RU_NAV[1])
+        self.capture('11-engine-russian', ('Генерация кадров',), page=RU_NAV[1], nav=RU_NAV, launch=RU_LAUNCH)
+        self.tap(RU_NAV[3])
+        self.capture('12-settings-russian', ('Режим доступа',), page=RU_NAV[3], nav=RU_NAV, launch=RU_LAUNCH)
+        self.shell('input', 'keyevent', 'KEYCODE_BACK')
+        self.capture('13-back-russian', ('ЦЕЛЕВАЯ ЧАСТОТА',), page=RU_NAV[0], nav=RU_NAV, launch=RU_LAUNCH)
 
 
 def self_test():
@@ -208,7 +227,11 @@ def self_test():
             ('1', (720,1280), 'landscape', False), ('2', (720,1280), 'portrait', True),
             ('0', (720,720), 'portrait', False), ('', (1280,720), 'landscape', False)):
         assert orientation_matches(ET.Element('hierarchy', rotation=rotation), dimensions, orientation) == expected
-    print('LAUNCHER_SMOKE: 21 offline helper checks passed')
+    # Unicode text and content descriptions must work without English fallbacks.
+    localized = ET.fromstring(f'<hierarchy><node package="{PACKAGE}" content-desc="{RU_NAV[1]}" enabled="true" clickable="true" bounds="[0,0][100,100]"/></hierarchy>')
+    assert target(localized, RU_NAV[1], True) == (0,0,100,100)
+    assert target(localized, NAV[1], True) is None
+    print('LAUNCHER_SMOKE: 23 offline helper checks passed')
 
 
 if __name__ == '__main__':

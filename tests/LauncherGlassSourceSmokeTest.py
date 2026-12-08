@@ -55,3 +55,36 @@ assert 'sessionPrefs = getSharedPreferences("session", MODE_PRIVATE)' in activit
 assert "postDelayed(::refreshUi, 180L)" not in activity
 assert hashlib.sha256((ROOT / activity_path).read_bytes()).hexdigest() == pins[activity_path]
 print("Launcher glass source contract: PASS (settings, navigation, localization, lifecycle, exact pins)")
+
+
+# All current supported locales must cover the same strings and formatting
+# contract. Non-translatable entries retained in both files must agree.
+def string_table(folder):
+    root = ET.parse(ROOT / "app/res" / folder / "strings.xml").getroot()
+    entries = root.findall("string")
+    table = {element.attrib["name"]: element for element in entries}
+    assert len(table) == len(entries), f"Duplicate resources: {folder}"
+    assert all("".join(e.itertext()).strip() for e in entries), folder
+    return table
+
+
+english, russian = string_table("values"), string_table("values-ru")
+assert set(english) == set(russian), (sorted(set(english)-set(russian)),
+                                    sorted(set(russian)-set(english)))
+format_token = re.compile(r"%(?:(\d+)\$)?([sdif])")
+for name, original in english.items():
+    translated = russian[name]
+    assert original.get("formatted", "true") == translated.get("formatted", "true"), name
+    assert original.get("translatable", "true") == translated.get("translatable", "true"), name
+    a, b = "".join(original.itertext()), "".join(translated.itertext())
+    if original.get("translatable") == "false":
+        assert a == b, name
+    if original.get("formatted") != "false":
+        assert sorted(format_token.findall(a)) == sorted(format_token.findall(b)), name
+locale_config = ET.parse(ROOT / "app/res/xml/app_languages.xml").getroot()
+locales = [e.get("{http://schemas.android.com/apk/res/android}name")
+           for e in locale_config.findall("locale")]
+assert sorted(locales) == ["en", "ru"], locales
+for source in (ui, activity):
+    assert set(re.findall(r"(?<!android\.)\bR\.string\.(\w+)", source)) <= set(english)
+print(f"Launcher localization: {len(english)} matched resources, format tokens and locale configuration passed.")
