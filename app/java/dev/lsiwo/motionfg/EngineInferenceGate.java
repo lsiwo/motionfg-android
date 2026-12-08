@@ -19,10 +19,14 @@ final class EngineInferenceGate {
             return Reason.STALE;
         if (deadline <= now) return Reason.DEADLINE;
         long left = deadline-now;
-        for (long cost : new long[]{preprocess, inference, postprocess, reserve}) {
-            if (cost > left) return Reason.BUDGET;
-            left -= cost;
-        }
+        // Subtract only checked positive costs; no temporary array and no sum overflow.
+        if (preprocess > left) return Reason.BUDGET;
+        left -= preprocess;
+        if (inference > left) return Reason.BUDGET;
+        left -= inference;
+        if (postprocess > left) return Reason.BUDGET;
+        left -= postprocess;
+        if (reserve > left) return Reason.BUDGET;
         return Reason.READY;
     }
 

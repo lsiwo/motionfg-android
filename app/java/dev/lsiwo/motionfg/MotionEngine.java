@@ -1198,9 +1198,9 @@ final class MotionEngine {
         long presentedAtNs = System.nanoTime();
         if (lastPresentedSwapNs > 0L && presentedAtNs > lastPresentedSwapNs) {
             long intervalNs = presentedAtNs - lastPresentedSwapNs;
-            if (intervalNs <= 500_000_000L) {
-                pipelineProfiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL, intervalNs);
-            }
+            // Keep long gaps too. This is a successful-swap interval, not physical
+            // scanout cadence: a long gap can also mean the source was idle.
+            pipelineProfiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL, intervalNs);
         }
         lastPresentedSwapNs = presentedAtNs;
     }

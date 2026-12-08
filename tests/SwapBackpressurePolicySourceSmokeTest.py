@@ -44,3 +44,10 @@ for token in (
         raise SystemExit(f"Swap backpressure test coverage missing: {token!r}")
 
 print("Swap backpressure source guard passed: hysteretic staging, direct-mode recovery, and regression coverage.")
+
+# Preserve long successful-swap gaps instead of censoring the measured tail.
+interval = ENGINE.split("private void recordPresentedInterval()", 1)[1].split("private void observeSwapBackpressure", 1)[0]
+assert "pipelineProfiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL, intervalNs);" in interval
+assert "intervalNs <=" not in interval and "500_000_000" not in interval
+assert "presentedAtNs > lastPresentedSwapNs" in interval
+assert "lastPresentedSwapNs = presentedAtNs;" in interval
