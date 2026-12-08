@@ -48,10 +48,10 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 3a4c32e0661750799a63a2eb7529afeb7d6a0587598dce895d435f6cd5120ad3  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
 
 # MotionFG Engine 1.4.0: bounded coarse-to-fine tile motion shader.
-783cbd95c46858b92a009157978472f769f6b115c026ae299e0ed1027e52aac7  app/assets/shaders/engine_flow.frag
+b7aa70e7ed36371a7cc55e321719024d038772d9b22e9214ab3c6eaf8c73f2e5  app/assets/shaders/engine_flow.frag
 
 7313e639b04e36a3781375038c94c5b8bc839fe520c216c2fcde79d965861c24  app/java/dev/lsiwo/motionfg/EngineFlowPlan.java
-40d811bb8b0fb83c243b4e72eebe49223f9745cf9d8897be221ec0e9a3246b2b  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
+6402be31038481899ebf79b02e66e078983c5c7ac5842247fbb2019f827cc712  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java
 
 # MotionFG Engine 1.4.0: CPU reference for forward/backward flow consistency.
 52170db9946d50dbd8b3ff1296816eec6567b56768a277e92e3819a119bb64ae  app/java/dev/lsiwo/motionfg/EngineFlowConsistency.java
@@ -83,10 +83,10 @@ df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/l
 1b72cdf01f429dbda9439547e9253a9d3c3e23e5ac24973f1cf0ffe667813681  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
 
 # MotionFG Engine 1.4.0: measured bidirectional flow stage coordinator.
-edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
+7c9b523f1ee581507de07a8baa3a68c6d052175d360e7fbe705f3c00daa57a25  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.5.2: deadline-gated top-level GPU frame coordinator that consumes the validated quality policy.
-19ace68a048dda0d3f2ceadd0d772e8667df86bce86fed5ce5d272913d07fb33  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+ac164903fd6ed3468dc8a195bdfa387d180d41a205a0b38aade316a51b247426  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.5.2: single validated Native-max/Performance-bounded quality policy.
 e00c15d97d9a1ca87ead355bc29d4d91ed1265f7deb79d53f5c0a6d874eb5a76  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java
@@ -147,4 +147,4 @@ d01535aced935b5536818203ef8567b8960c1a309eaec48d1f19c2c1e50019c1  app/java/dev/l
 15e8d1122f8e594a250f458a02a7e4a77249db8918d5885937427c2b50f2b47c  app/assets/shaders/engine_sr_resolve.frag
 0a7c3c5b4326ce2f8f4c756321b21ae9432acc5c65a6c5eaae5f03e9832f38f2  app/assets/shaders/engine_sr_temporal.frag
 4eed3215d901b7d04f64289071cd0ddad081acd23d6e98d1702516496db6c136  app/assets/shaders/engine_sr_scene.frag
-648b90f1c3878c5c570abd82b751b247e4b357f6f521d2a18d64765a11527dc2  app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java
+214dabb2829e891c5c84d8132563527a1711bee716cae7633fcd9f5604b1c1fd  app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java

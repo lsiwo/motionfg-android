@@ -85,6 +85,14 @@ final class EngineNeuralFgFrameReference {
                 weights[i]=v;
             }
         }
+        static LearnedMotion loadResearch(byte[] raw,byte[] expected){
+            return new LearnedMotion(raw,expected);
+        }
+        float[] gpuCoefficients(){
+            float[] out=new float[weights.length];
+            for(int i=0;i<out.length;i++)out[i]=(float)weights[i];
+            return out;
+        }
         private double score(double[] x){
             double z=0;
             for(int j=0;j<12;j++){

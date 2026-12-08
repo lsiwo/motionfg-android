@@ -73,6 +73,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     private final EngineDeadlineScheduler scheduler;
     private final Result result = new Result();
     private boolean closed;
+    private boolean stagesSubmitted,learnedResearch;
     private long aggregateWarmupFence;
     private long aggregateWarmupStartedNs;
     // Single context-local entry; texture names alone do not identify captured content.
@@ -100,6 +101,22 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     }
 
     void resetSpatialHistoryMotion() {ensureOpen();clearPreparedPair();}
+
+    /** Explicit pre-warmup research configuration; never reads an arbitrary
+     * model from app storage and never alters an already calibrated session.
+     * No production model or live UI caller is admitted here.
+     */
+    void configureLearnedMotionResearch(byte[] payload,byte[] expectedSha256) {
+        ensureOpen();
+        if(stagesSubmitted||learnedResearch||context.mode!=GlContext.SDR)
+            throw new IllegalStateException("Fresh SDR research pipeline required");
+        EngineNeuralFgFrameReference.LearnedMotion model=
+                EngineNeuralFgFrameReference.LearnedMotion.loadResearch(payload,expectedSha256);
+        bidirectionalFlow.configureLearnedResearch(model);
+        clearPreparedPair();
+        costModel.invalidate();
+        learnedResearch=true;
+    }
 
     private void clearPreparedPair() {
         preparedQuality = null;
@@ -314,6 +331,9 @@ final class EngineGpuFramePipeline implements AutoCloseable {
 
     private int runMeasuredStages(int frameA, int frameB,
             EngineQualityPolicy.Settings quality, float phase, long frameIdA, long frameIdB) {
+        if(learnedResearch&&context.mode!=GlContext.SDR)
+            throw new IllegalStateException("Learned motion requires SDR research context");
+        stagesSubmitted=true;
         boolean tagged = frameIdA > 0L && frameIdB > 0L
                 && frameIdA != frameIdB && frameA != frameB;
         boolean reuse = tagged && preparedQuality == quality && preparedMode == context.mode

@@ -58,6 +58,12 @@ final class EngineGpuBidirectionalFlow implements AutoCloseable {
         refreshFlowTextures();
     }
 
+    void configureLearnedResearch(EngineNeuralFgFrameReference.LearnedMotion model) {
+        ensureOpen();
+        forwardFlow.configureLearnedResearch(model);
+        backwardFlow.configureLearnedResearch(model);
+    }
+
     /** Extract R8 luma, build both pyramids and solve both directions as one measured stage. */
     void buildFromColor(int frameA, int frameB, int coarseSearchRadius,
             int refineSearchRadius, int patchRadius, int maxBaseDisplacement) {

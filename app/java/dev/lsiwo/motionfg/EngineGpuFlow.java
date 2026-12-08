@@ -24,6 +24,7 @@ final class EngineGpuFlow implements AutoCloseable {
     private int flowEncoding;
     private EngineFlowPlan plan;
     private boolean closed;
+    private float[] learnedResearchWeights;
 
     EngineGpuFlow(GlProgram flowProgram, GlTextureState textureState,
             GlFramebufferState framebufferState, int maxTextureSize) {
@@ -79,6 +80,13 @@ final class EngineGpuFlow implements AutoCloseable {
         }
     }
 
+    /** Set only on a fresh research pipeline, before timing calibration. */
+    void configureLearnedResearch(EngineNeuralFgFrameReference.LearnedMotion model) {
+        ensureOpen();
+        if(model==null)throw new IllegalArgumentException("Research model required");
+        learnedResearchWeights=model.gpuCoefficients();
+    }
+
     /** Arrays are source-first; dispatch walks from the coarsest level to level zero. */
     void build(int[] previousLuma, int[] currentLuma, int coarseSearchRadius,
             int refineSearchRadius, int patchRadius, int maxBaseDisplacement) {
@@ -122,6 +130,15 @@ final class EngineGpuFlow implements AutoCloseable {
                 // because a full correlation footprint cannot be formed reliably.
                 flowProgram.integer("matchingMode",
                         patchRadius == 2 && level.imageWidth >= 8 && level.imageHeight >= 8 ? 1 : 0);
+                if(i==0 && learnedResearchWeights!=null && level.imageWidth>=3 && level.imageHeight>=3){
+                    int location=flowProgram.location("motionWeights[0]");
+                    if(location<0)throw new IllegalStateException("Learned flow shader unavailable");
+                    // Array uniform is deliberately uncached; shared program can
+                    // serve both directions or a different flow owner.
+                    glUniform1fv(location,learnedResearchWeights.length,learnedResearchWeights,0);
+                    flowProgram.integer("matchingMode",2);
+                    flowProgram.integer("patchRadius",1);
+                }
                 flowProgram.integer("levelScale", level.levelScale);
                 flowProgram.integer("maxBaseDisplacement", maxBaseDisplacement);
                 GlVideo.draw();

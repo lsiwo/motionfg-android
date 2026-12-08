@@ -10,8 +10,9 @@ uniform int flowEncoding;
 uniform int tileSize;
 uniform int searchRadius;
 uniform int patchRadius;
-// 0 = established SAD, 1 = experimental normalized correlation.
+// 0 = SAD, 1 = normalized correlation, 2 = research learned SDR ranking.
 uniform int matchingMode;
+uniform float motionWeights[97];
 uniform int levelScale;
 uniform int maxBaseDisplacement;
 uniform vec2 flowGridSize;
@@ -88,8 +89,50 @@ float patchCorrelation(ivec2 center, ivec2 offset, ivec2 previousSize,
     return 0.5 * (1.0 - correlation);
 }
 
+// MFM1 six-feature scorer. Finest-level luma only, full 3x3 support.
+// This is a bounded hybrid ranking cost, not a calibrated probability.
+float patchLearned(ivec2 center, ivec2 offset, ivec2 size, float cutoff) {
+    ivec2 target = center + offset;
+    if (any(lessThan(target, ivec2(0))) || any(greaterThanEqual(target, size))) return 1.0e6;
+    if (any(lessThan(center, ivec2(1))) || any(greaterThanEqual(center, size-ivec2(1)))) {
+        return patchSad(center, offset, size, size, 1, cutoff);
+    }
+    if (any(lessThan(target, ivec2(1))) || any(greaterThanEqual(target, size-ivec2(1)))) return 1.0e6;
+    float a[9]; float b[9];
+    float ma=0.0, mb=0.0, raw=0.0;
+    int k=0;
+    for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x) {
+        a[k]=texelFetch(previousLuma,center+ivec2(x,y),0).r;
+        b[k]=texelFetch(currentLuma,target+ivec2(x,y),0).r;
+        ma+=a[k]; mb+=b[k]; raw+=abs(a[k]-b[k]); ++k;
+    }
+    ma/=9.0; mb/=9.0; raw/=9.0;
+    float va=0.0,vb=0.0;
+    for(int i=0;i<9;++i){float da=a[i]-ma,db=b[i]-mb;va+=da*da;vb+=db*db;}
+    float sa=sqrt(va/9.0),sb=sqrt(vb/9.0);
+    if(sa<0.025)return raw;
+    float sum=0.0, peak=0.0;
+    for(int i=0;i<9;++i){
+        float d=abs((a[i]-ma)/max(sa,0.04)-(b[i]-mb)/max(sb,0.04));
+        sum+=d;peak=max(peak,d);
+    }
+    float features[6];
+    features[0]=sum/36.0;features[1]=peak/8.0;features[2]=raw;
+    features[3]=abs(ma-mb);features[4]=abs(sa-sb);features[5]=min(sa,sb);
+    float score=0.0;
+    for(int j=0;j<12;++j){
+        float dotValue=0.0;
+        for(int i=0;i<6;++i)dotValue+=motionWeights[j*6+i]*features[i];
+        score+=motionWeights[84+j]*tanh(dotValue+motionWeights[72+j]);
+    }
+    score+=motionWeights[96];
+    float penalty=1.0/(1.0+exp(clamp(score,-30.0,30.0)));
+    return 0.875*raw+0.125*penalty;
+}
+
 float matchingCost(ivec2 center, ivec2 offset, ivec2 previousSize,
         ivec2 currentSize, int radius, float cutoff) {
+    if (matchingMode == 2) return patchLearned(center, offset, previousSize, cutoff);
     if (matchingMode == 1) {
         // SAD's partial-sum cutoff is not valid for correlation.
         return patchCorrelation(center, offset, previousSize, currentSize, radius);
@@ -181,7 +224,7 @@ void main() {
             ivec2 candidate = predicted + ivec2(candidateX, candidateY);
             float cost = matchingCost(center, candidate, previousSize,
                     currentSize, safePatchRadius, secondCost);
-            if (cost < bestCost || (matchingMode == 1 && found && cost == bestCost
+            if (cost < bestCost || (matchingMode != 0 && found && cost == bestCost
                     && dot(vec2(candidate), vec2(candidate)) < dot(vec2(bestOffset), vec2(bestOffset)))) {
                 secondCost = bestCost;
                 bestCost = cost;
@@ -214,7 +257,7 @@ void main() {
     // is reliable and both neighboring candidates remain inside the bounded
     // search window and displacement range. Flat/ambiguous costs return zero.
     vec2 refinedOffset = vec2(bestOffset);
-    if (confidence >= 0.15) {
+    if (confidence >= 0.15 && matchingMode != 2) {
         int localX = bestOffset.x - predicted.x;
         if (localX > -safeSearchRadius && localX < safeSearchRadius
                 && bestOffset.x > -displacementLimit
