@@ -8,7 +8,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 78d5542c6bb6da41be98c78d26aa742b4c007201c827113479134459315bc8d6  app/java/dev/lsiwo/motionfg/FramePacer.java
-278cdc0c38f143bebc0abf5a51658371fe9232a3724f686a48c117a384bae1aa  app/java/dev/lsiwo/motionfg/GlVideo.java
+b557e79a937848b4ff7be1fd0f908c053dfa2122438397305a646cd2122a455c  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
@@ -48,7 +48,7 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 3a4c32e0661750799a63a2eb7529afeb7d6a0587598dce895d435f6cd5120ad3  app/java/dev/lsiwo/motionfg/EngineGpuPyramid.java
 
 # MotionFG Engine 1.4.0: bounded coarse-to-fine tile motion shader.
-48d4c3a0398b18c82d57665ca27eb13646634e5868d37758025da9db590a5410  app/assets/shaders/engine_flow.frag
+289fe3778b0fe70245e8f8c3fed131135d6ff933ef8abde7829b3663ff906c3c  app/assets/shaders/engine_flow.frag
 
 7313e639b04e36a3781375038c94c5b8bc839fe520c216c2fcde79d965861c24  app/java/dev/lsiwo/motionfg/EngineFlowPlan.java
 873f056fe3c83c3928d63bf7185d579b0ae21f91fbae249579706b68cb250853  app/java/dev/lsiwo/motionfg/EngineGpuFlow.java

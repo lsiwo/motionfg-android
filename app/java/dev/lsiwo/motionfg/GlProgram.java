@@ -27,7 +27,15 @@ final class GlProgram {
         this.textureState = textureState;
         this.programState = programState;
         this.uniformState = new GlUniformState(uniformCounters);
-        String fragment = load(assets, fragmentFile);
+        // Ordinary GLES/diagnostic sessions do not compile learned inference.
+        boolean learnedFlow = "engine_flow_learned.frag".equals(fragmentFile);
+        String fragment = load(assets, learnedFlow ? "engine_flow.frag" : fragmentFile);
+        if (learnedFlow) {
+            String version = "#version 300 es\n";
+            if (!fragment.startsWith(version)) throw new IOException("Unexpected flow shader version");
+            fragment = version + "#define MOTIONFG_LEARNED_RESEARCH 1\n"
+                    + fragment.substring(version.length());
+        }
         if (fragment.contains("/* COLOR_FUNCTIONS */")) {
             fragment = fragment.replace("/* COLOR_FUNCTIONS */", colorFunctions);
         }

@@ -84,6 +84,7 @@ final class GlVideo implements AutoCloseable {
     private long experimentalCalibratedA, experimentalCalibratedB;
     private long experimentalContextGeneration;
     private boolean experimentalEngineRequested;
+    private boolean learnedFlowProgram;
     private boolean spatialSrRequested,spatialSrFailed;
     private GlProgram spatialBlock,spatialResolve;
     private final int[] spatialTargets=new int[2];
@@ -263,7 +264,19 @@ final class GlVideo implements AutoCloseable {
 
     private void ensureExperimentalPrograms() throws IOException {
         if (enginePyramidProgram == null) enginePyramidProgram = program("engine_pyramid.frag");
-        if (engineFlowProgram == null) engineFlowProgram = program("engine_flow.frag");
+        if (engineFlowProgram == null) {
+            if (egl.mode == GlContext.SDR && learnedResearchAssetPresent()) {
+                try {
+                    engineFlowProgram = program("engine_flow_learned.frag");
+                    learnedFlowProgram = true;
+                } catch (IOException | RuntimeException failure) {
+                    if (failure instanceof RuntimeException) rethrowIfContextLost((RuntimeException) failure);
+                    clearGlErrorsAndInvalidateState();
+                    android.util.Log.w("MotionFG", "Learned shader unavailable; using analytic flow", failure);
+                }
+            }
+            if (engineFlowProgram == null) engineFlowProgram = program("engine_flow.frag");
+        }
         if (engineConsistencyProgram == null) engineConsistencyProgram = program("engine_consistency.frag");
         if (engineReconstructionProgram == null) engineReconstructionProgram = program("engine_reconstruct.frag");
     }
@@ -279,8 +292,14 @@ final class GlVideo implements AutoCloseable {
         throw new IOException("Invalid learned motion hex");
     }
 
+    private boolean learnedResearchAssetPresent() {
+        try(java.io.InputStream raw=assets.open(LEARNED_RESEARCH_ASSET)){
+            return raw.read()=='4'; // Full pinned validation follows before use.
+        }catch(IOException absent){return false;}
+    }
+
     private boolean attachLearnedMotionResearch(EngineGpuFramePipeline pipeline) {
-        if(egl.mode!=GlContext.SDR)return false;
+        if(!learnedFlowProgram||egl.mode!=GlContext.SDR)return false;
         try(java.io.InputStream raw=assets.open(LEARNED_RESEARCH_ASSET)){
             byte[] model=new byte[EngineNeuralFgFrameReference.LearnedMotion.BYTES];
             for(int i=0;i<model.length;i++)

@@ -12,7 +12,9 @@ uniform int searchRadius;
 uniform int patchRadius;
 // 0 = SAD, 1 = normalized correlation, 2 = research learned SDR ranking.
 uniform int matchingMode;
+#ifdef MOTIONFG_LEARNED_RESEARCH
 uniform float motionWeights[97];
+#endif
 uniform int levelScale;
 uniform int maxBaseDisplacement;
 uniform vec2 flowGridSize;
@@ -89,6 +91,7 @@ float patchCorrelation(ivec2 center, ivec2 offset, ivec2 previousSize,
     return 0.5 * (1.0 - correlation);
 }
 
+#ifdef MOTIONFG_LEARNED_RESEARCH
 // In learned mode only, the two image samplers contain original SDR RGB.
 // Coarse levels and established modes still use R8 luma. Full-channel SAD
 // anchors the shared grayscale MFM1 score applied per textured channel.
@@ -181,9 +184,13 @@ float patchRgbVariance(ivec2 center,ivec2 size){
     return max(v.r,max(v.g,v.b));
 }
 
+#endif
+
 float matchingCost(ivec2 center, ivec2 offset, ivec2 previousSize,
         ivec2 currentSize, int radius, float cutoff) {
+#ifdef MOTIONFG_LEARNED_RESEARCH
     if (matchingMode == 2) return patchLearned(center, offset, previousSize);
+#endif
     if (matchingMode == 1) {
         // SAD's partial-sum cutoff is not valid for correlation.
         return patchCorrelation(center, offset, previousSize, currentSize, radius);
@@ -256,9 +263,13 @@ void main() {
             coarseVector = ((coarseVector * 255.0 - 128.0) / 127.0)
                     * float(coarseRange);
         }
+#ifdef MOTIONFG_LEARNED_RESEARCH
         // A flat luma pyramid cannot provide a reliable chromatic prior.
         predicted = matchingMode == 2 && coarseSample.b <= 0.0
                 ? ivec2(0) : ivec2(round(coarseVector * 2.0));
+#else
+        predicted = ivec2(round(coarseVector * 2.0));
+#endif
     }
     predicted = clamp(predicted, ivec2(-displacementLimit),
             ivec2(displacementLimit));
@@ -296,8 +307,12 @@ void main() {
         return;
     }
 
+#ifdef MOTIONFG_LEARNED_RESEARCH
     float variance = matchingMode == 2 ? patchRgbVariance(center, previousSize)
             : patchVariance(center, previousSize, safePatchRadius);
+#else
+    float variance = patchVariance(center, previousSize, safePatchRadius);
+#endif
     float textureConfidence = smoothstep(0.0002, 0.008, variance);
     float uniqueness = secondCost < 1.0e5
             ? clamp((secondCost - bestCost) / max(secondCost, 0.02), 0.0, 1.0)
@@ -335,6 +350,7 @@ void main() {
         }
     }
 
+#ifdef MOTIONFG_LEARNED_RESEARCH
     // Learned integer selection remains unchanged; the analytic refinement
     // stays inside the same search/displacement window and valid footprint.
     if(confidence>=0.15 && matchingMode==2){
@@ -356,6 +372,7 @@ void main() {
         }
     }
 
+#endif
     vec2 outputMotion = refinedOffset;
     if (flowEncoding != 0) {
         float encodeRange = float(max(displacementLimit, 1));
