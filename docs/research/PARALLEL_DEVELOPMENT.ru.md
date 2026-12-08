@@ -349,3 +349,7 @@ Exact bfc01dc Android CI 48114298497 all 21 executed jobs success and Native Cos
 ## Spatial SR GPU reference diagnostic
 
 Parent ded767d Android CI 48118220055 and Native Cost 48118219998 queued at inspection. Added isolated GLES spatial projection candidate and nine small CPU/GPU parity cases (4437 channel comparisons required, not yet executed). Full probe now mandates schema-3 spatial parity row; missing/duplicate/out-of-range/wrong-count evidence rejected. Test-only shader, no runtime changes, no FPS claim; 5.3 remains I and 20 V/3 I/13 O, formal 1/9. Main/release unchanged.
+
+## SR split-pass diagnostic
+
+Parent ded767d Android 48118220055 and Native Cost 48118219998 completed success. 7328e73 Native Cost 48118653436 success; Android 48118653403 queued at inspection. Added second offscreen shader path with integer exact-bit initialization cache, avoiding theoretical 4/9/16-fold repeated Lanczos sample-fetch work at scale 2/3/4; nine arithmetic geometry checks, not measured speed. Mandatory schema-4 CPU/split/baseline parity maxima; new evidence fixtures. GPU execution not yet verified. No runtime, progress rubric, formal gate or main/release change. Next optimize low-resolution block projection and validate device cost.

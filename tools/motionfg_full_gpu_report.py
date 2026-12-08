@@ -53,7 +53,7 @@ def evaluate(output, profile):
     spatial = [line for line in lines if line.startswith('MOTIONFG_SPATIAL_GPU:')]
     if len(spatial) != 1:
         raise ValueError('Missing or duplicate spatial GPU evidence')
-    sm = re.fullmatch(r'MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=([01]) scope=offscreen-only', spatial[0])
+    sm = re.fullmatch(r'MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=([01]) split_max_code_error=([01]) split_vs_original=([01]) scope=offscreen-only', spatial[0])
     if not sm:
         raise ValueError('Invalid spatial GPU parity evidence')
     rows = {}
@@ -98,7 +98,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=3, spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=4, spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -108,7 +108,7 @@ def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
     rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
-    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1'])
+    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1'])
     result=evaluate(good,'performance')
     assert result['quality_improves_nearest_all'] and result['observed_budget_fit_counts']=={str(b):3 for b in BUDGETS} and not result['release_qualified']
     assert not evaluate(good.replace('midpoint_mae=2.0','midpoint_mae=12.0',1),'performance')['quality_improves_nearest_all']
@@ -133,9 +133,11 @@ def self_test():
     except ValueError: pass
     else: raise AssertionError('Wrong-resolution prepared evidence accepted')
     assert result['spatial_gpu']['rgb_channels']==4437 and not result['spatial_gpu']['realtime_qualified']
-    spatial_line = 'MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 scope=offscreen-only'
+    spatial_line = 'MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 scope=offscreen-only'
     for bad in (good.replace(spatial_line,''),good.replace(spatial_line,spatial_line+'\n'+spatial_line),
-                good.replace('max_code_error=1','max_code_error=2'),good.replace('rgb_channels=4437','rgb_channels=0')):
+                good.replace(' max_code_error=1',' max_code_error=2'),good.replace('rgb_channels=4437','rgb_channels=0'),
+                good.replace('split_max_code_error=1','split_max_code_error=2'),good.replace('split_vs_original=1','split_vs_original=2'),
+                good.replace(' split_max_code_error=1','')):
         try: evaluate(bad,'performance')
         except ValueError: pass
         else: raise AssertionError('Invalid spatial GPU evidence accepted')
