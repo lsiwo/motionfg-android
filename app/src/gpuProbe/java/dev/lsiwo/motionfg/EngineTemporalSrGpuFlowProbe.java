@@ -1,0 +1,199 @@
+package dev.lsiwo.motionfg;
+
+import static android.opengl.GLES30.*;
+import android.content.res.AssetManager;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
+import java.util.Arrays;
+
+/** Existing GLES flow/consistency -> GPU motion adapter -> temporal reference.
+ * Only final diagnostic readbacks occur, after both GPU consumers are submitted.
+ * Spatial inputs still come from the independent CPU reference.
+ */
+final class EngineTemporalSrGpuFlowProbe {
+    private static final String ADAPTER =
+            "#version 300 es\n" +
+            "precision highp float;\n" +
+            "precision highp int;\n" +
+            "uniform highp sampler2D reverseFlow,reverseMask;\n" +
+            "uniform int scale,tileSize,encoding;\n" +
+            "uniform float flowRange;\n" +
+            "uniform ivec2 sourceSize;\n" +
+            "out highp uvec4 motion;\n" +
+            "void main(){\n" +
+            "    motion=uvec4(0u);\n" +
+            "    ivec2 p=ivec2(gl_FragCoord.xy),tile=p/scale/tileSize;\n" +
+            "    ivec2 grid=(sourceSize+tileSize-1)/tileSize;\n" +
+            "    if(any(notEqual(grid,textureSize(reverseFlow,0)))||any(notEqual(grid,textureSize(reverseMask,0))))return;\n" +
+            "    if(any(greaterThanEqual(tile,grid)))return;\n" +
+            "    vec4 f=texelFetch(reverseFlow,tile,0),m=texelFetch(reverseMask,tile,0);\n" +
+            "    vec2 v=encoding==0?f.rg:((f.rg*255.0-128.0)/127.0)*max(flowRange,1.0);\n" +
+            "    float confidence=min(f.b,m.r);\n" +
+            "    if(any(isnan(v))||any(isinf(v))||!(confidence>=0.75&&confidence<=1.0)\n" +
+            "       ||!(f.a>=0.0&&f.a<=0.08)||!(m.g<0.5))return;\n" +
+            "    vec2 hr=v*float(scale),endpoint=vec2(p)+hr;\n" +
+            "    if(length(hr)>32.0||any(lessThan(endpoint,vec2(0)))||any(greaterThan(endpoint,vec2(sourceSize*scale-1))))return;\n" +
+            "    motion=uvec4(floatBitsToUint(vec3(hr,confidence)),0u);\n" +
+            "}\n";
+    private static void require(boolean ok,String message){if(!ok)throw new AssertionError(message);}
+    private static void check(String op){GlContext.checkGlError(glGetError(),op);}
+    private static int link(int vertex,String source,String label){
+        int frag=GlProgram.compile(GL_FRAGMENT_SHADER,source,label),program=glCreateProgram();
+        glAttachShader(program,vertex);glAttachShader(program,frag);glLinkProgram(program);
+        int[] status=new int[1];glGetProgramiv(program,GL_LINK_STATUS,status,0);
+        require(status[0]!=0,label+": "+glGetProgramInfoLog(program));
+        glDetachShader(program,frag);glDeleteShader(frag);return program;
+    }
+    private static void bind(int unit,int texture){
+        glActiveTexture(GL_TEXTURE0+unit);glBindTexture(GL_TEXTURE_2D,texture);
+    }
+    private static void alloc(int texture,int format,int w,int h){
+        bind(0,texture);glTexStorage2D(GL_TEXTURE_2D,1,format,w,h);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    }
+    private static void uploadColor(int texture,int w,int h,float[] values){
+        ByteBuffer data=ByteBuffer.allocateDirect(w*h*4);
+        for(int i=0;i<w*h;i++){
+            for(int c=0;c<3;c++)data.put((byte)Math.round(values[3*i+c]*255f));
+            data.put((byte)255);
+        }
+        data.flip();bind(0,texture);
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,data);
+    }
+    private static void target(int fbo,int tex,int w,int h){
+        glBindFramebuffer(GL_FRAMEBUFFER,fbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
+        require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"Temporal GPU flow target");
+        glViewport(0,0,w,h);
+    }
+    static String run(AssetManager assets) throws Exception {
+        final int w=32,h=24,range=4;
+        int cases=0,channels=0,maxError=0,staticTrusted=0,movingTrusted=0,flatFallbacks=0;
+        int encodedCases=0,floatCases=0;
+        try(GlContext context=new GlContext(GlContext.SDR,false)){
+            int[] cap=new int[1];glGetIntegerv(GL_MAX_TEXTURE_SIZE,cap,0);int maxTexture=cap[0];
+            glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,cap,0);
+            GlTextureState ts=new GlTextureState(cap[0]);GlFramebufferState fs=new GlFramebufferState();
+            GlProgramState ps=new GlProgramState();GlUniformState.Counters counters=new GlUniformState.Counters();
+            int vertex=GlProgram.compile(GL_VERTEX_SHADER,GlProgram.load(assets,"triangle.vert"),"Temporal flow vertex");
+            String color=GlProgram.load(assets,"color.glsl");
+            GlProgram luma=new GlProgram(assets,vertex,color,"luma.frag",ts,ps,counters);
+            GlProgram pyramid=new GlProgram(assets,vertex,color,"engine_pyramid.frag",ts,ps,counters);
+            GlProgram flow=new GlProgram(assets,vertex,color,"engine_flow.frag",ts,ps,counters);
+            GlProgram masks=new GlProgram(assets,vertex,color,"engine_consistency.frag",ts,ps,counters);
+            int adapter=link(vertex,ADAPTER,"Temporal GPU reverse flow adapter");
+            int temporal=link(vertex,EngineTemporalSrGpuProbe.FRAGMENT,"Temporal GPU flow consumer");
+            EngineGpuFrameMemoryPlan plan=EngineGpuFrameMemoryPlan.create(w,h,1,8,maxTexture,w*h,4L*1024*1024);
+            try(EngineGpuLumaPair l=new EngineGpuLumaPair(luma,ts,fs,maxTexture,false);
+                EngineGpuPyramid pa=new EngineGpuPyramid(pyramid,ts,fs,maxTexture);
+                EngineGpuPyramid pb=new EngineGpuPyramid(pyramid,ts,fs,maxTexture);
+                EngineGpuFlow fw=new EngineGpuFlow(flow,ts,fs,maxTexture);
+                EngineGpuFlow bw=new EngineGpuFlow(flow,ts,fs,maxTexture);
+                EngineGpuConsistency consistency=new EngineGpuConsistency(masks,ts,fs,maxTexture)){
+                l.configure(plan);pa.configure(plan.pyramidPlan);pb.configure(plan.pyramidPlan);
+                fw.configure(plan.flowPlan);bw.configure(plan.flowPlan);consistency.configure(plan.consistencyPlan);
+                // Borrow the owner graph for this context; resources remain owned by the try block.
+                EngineGpuBidirectionalFlow pair=new EngineGpuBidirectionalFlow(plan,l,pa,pb,fw,bw,null);
+                glDisable(GL_DITHER);glDisable(GL_BLEND);glDisable(GL_SCISSOR_TEST);
+                glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
+                glPixelStorei(GL_PACK_ALIGNMENT,1);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+                int[] fbo=new int[1];glGenFramebuffers(1,fbo,0);
+                int[] tex=new int[7];
+                for(int scale=2;scale<=4;scale++){
+                    int ow=w*scale,oh=h*scale,n=ow*oh;
+                    glGenTextures(tex.length,tex,0);
+                    alloc(tex[0],GL_RGBA8,w,h);alloc(tex[1],GL_RGBA8,w,h);alloc(tex[2],GL_RGBA32UI,w,h);
+                    for(int i=3;i<7;i++)alloc(tex[i],i==6?GL_RGBA8:GL_RGBA32UI,ow,oh);
+                    EngineSpatialSrReference spatial=new EngineSpatialSrReference(w,h,scale);
+                    float[] oldLow=new float[w*h*3],low=new float[oldLow.length];
+                    float[] oldHigh=new float[n*3],high=new float[n*3],expected=new float[n*3];
+                    float[] dx=new float[n],dy=new float[n],confidence=new float[n],zero=new float[n];
+                    ByteBuffer result=ByteBuffer.allocateDirect(n*4);
+                    IntBuffer motion=ByteBuffer.allocateDirect(n*16).order(ByteOrder.nativeOrder()).asIntBuffer();
+                    for(int mode=0;mode<3;mode++){
+                        for(int i=0;i<w*h;i++){
+                            int v=mode==2?128:32+(int)((i*73L+i*(long)i*19L)%192);
+                            for(int c=0;c<3;c++)oldLow[3*i+c]=v/255f;
+                        }
+                        for(int i=0;i<w*h;i++)System.arraycopy(oldLow,3*(i/w*w+Math.max(0,i%w-(mode==1?1:0))),low,3*i,3);
+                        uploadColor(tex[0],w,h,oldLow);uploadColor(tex[1],w,h,low);
+                        spatial.reconstruct(oldLow,oldHigh);spatial.reconstruct(low,high);
+                        EngineTemporalSrGpuProbe.upload(tex[2],0,w,h,low);
+                        EngineTemporalSrGpuProbe.upload(tex[3],1,ow,oh,high);
+                        EngineTemporalSrGpuProbe.upload(tex[4],2,ow,oh,oldHigh);
+                        // Raw diagnostic GL calls invalidate caches before the real producers.
+                        ts.invalidateAll();fs.invalidateAll();ps.invalidateAll();
+                        pair.buildFromColor(tex[0],tex[1],4,4,2,range);
+                        consistency.build(pair.forwardFlowTextures(),pair.backwardFlowTextures(),
+                                pair.forwardFlowEncoding(),pair.backwardFlowEncoding(),range,1.5f,0.04f,0.22f);
+                        target(fbo[0],tex[5],ow,oh);
+                        glUseProgram(adapter);bind(0,pair.backwardFlowTextures()[0]);bind(1,consistency.reverseTextureAt(0));
+                        glUniform1i(glGetUniformLocation(adapter,"reverseFlow"),0);
+                        glUniform1i(glGetUniformLocation(adapter,"reverseMask"),1);
+                        glUniform1i(glGetUniformLocation(adapter,"scale"),scale);
+                        glUniform1i(glGetUniformLocation(adapter,"tileSize"),plan.tileSize);
+                        glUniform1i(glGetUniformLocation(adapter,"encoding"),pair.backwardFlowEncoding());
+                        glUniform1f(glGetUniformLocation(adapter,"flowRange"),range);
+                        glUniform2i(glGetUniformLocation(adapter,"sourceSize"),w,h);glDrawArrays(GL_TRIANGLES,0,3);
+                        check("Temporal GPU flow adapter");
+                        // Conservative bound known before the GPU dispatch; same policy on CPU.
+                        float peak=(float)Math.hypot(range*scale,range*scale);
+                        EngineTemporalHistoryPolicy gate=new EngineTemporalHistoryPolicy();
+                        gate.evaluate(1,ow,oh,0,0,1_000_000_000L,0,0);
+                        float weight=gate.evaluate(1,ow,oh,0,0,1_016_000_000L,peak,0).maxHistoryWeight();
+                        target(fbo[0],tex[6],ow,oh);glUseProgram(temporal);
+                        for(int i=0;i<4;i++)bind(i,tex[i+2]);
+                        String[] names={"lowImage","currentImage","historyImage","motionImage"};
+                        for(int i=0;i<4;i++)glUniform1i(glGetUniformLocation(temporal,names[i]),i);
+                        glUniform1i(glGetUniformLocation(temporal,"scale"),scale);
+                        glUniform1f(glGetUniformLocation(temporal,"weight"),weight);glDrawArrays(GL_TRIANGLES,0,3);
+                        check("Temporal GPU flow consumer");
+                        // Readback only after both passes; no CPU synchronization between them.
+                        result.clear();glReadPixels(0,0,ow,oh,GL_RGBA,GL_UNSIGNED_BYTE,result);
+                        target(fbo[0],tex[5],ow,oh);motion.clear();
+                        glReadPixels(0,0,ow,oh,GL_RGBA_INTEGER,GL_UNSIGNED_INT,motion);check("Temporal flow evidence");
+                        int trusted=0,moving=0;
+                        for(int i=0;i<n;i++){
+                            dx[i]=Float.intBitsToFloat(motion.get(4*i));dy[i]=Float.intBitsToFloat(motion.get(4*i+1));
+                            confidence[i]=Float.intBitsToFloat(motion.get(4*i+2));
+                            require(Float.isFinite(dx[i])&&Float.isFinite(dy[i])&&Float.isFinite(confidence[i])
+                                    &&confidence[i]>=0&&confidence[i]<=1,"Temporal flow finite");
+                            if(confidence[i]>0){
+                                require(confidence[i]>=.75f&&Math.hypot(dx[i],dy[i])<=32.00001
+                                        &&i%ow+dx[i]>=0&&i%ow+dx[i]<=ow-1&&i/ow+dy[i]>=0&&i/ow+dy[i]<=oh-1,"Temporal flow bounds");
+                                trusted++;if(Math.hypot(dx[i],dy[i])>=.5f*scale)moving++;
+                            }else require(dx[i]==0&&dy[i]==0,"Rejected flow not neutral");
+                        }
+                        EngineTemporalSrReference cpu=new EngineTemporalSrReference(w,h,scale);
+                        cpu.reconstruct(oldLow,zero,zero,zero,expected,1,0,0,1_000_000_000L,0,0);
+                        cpu.reconstruct(low,dx,dy,confidence,expected,1,0,0,1_016_000_000L,peak,0);
+                        if(mode==0)staticTrusted+=trusted;
+                        if(mode==1)movingTrusted+=moving;
+                        if(mode==2){require(trusted==0&&Arrays.equals(expected,high),"Flat flow must reject");flatFallbacks++;}
+                        for(int i=0;i<n;i++){
+                            require((result.get(4*i+3)&255)==255,"Temporal flow alpha");
+                            for(int c=0;c<3;c++){
+                                int delta=Math.abs((result.get(4*i+c)&255)-Math.round(expected[3*i+c]*255f));
+                                require(delta<=1,"Temporal GPU flow/CPU consumer parity");maxError=Math.max(maxError,delta);channels++;
+                            }
+                        }
+                        if(pair.backwardFlowEncoding()==1)encodedCases++;else floatCases++;
+                        cases++;
+                    }
+                    for(int unit=0;unit<4;unit++)bind(unit,0);
+                    glBindFramebuffer(GL_FRAMEBUFFER,fbo[0]);
+                    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
+                    glDeleteTextures(tex.length,tex,0);
+                }
+                check("Temporal GPU flow completed");
+            }
+        }
+        require(staticTrusted>0,"No trusted GPU static motion samples");
+        return "MOTIONFG_GPU_FLOW_TEMPORAL: cases="+cases+" rgb_channels="+channels+" max_code_error="+maxError
+                +" static_trusted="+staticTrusted+" moving_trusted="+movingTrusted+" flat_fallbacks="+flatFallbacks
+                +" encoded_cases="+encodedCases+" float_cases="+floatCases+" scope=offscreen-only";
+    }
+}

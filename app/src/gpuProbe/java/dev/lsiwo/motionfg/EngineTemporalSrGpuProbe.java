@@ -9,7 +9,7 @@ import java.util.Arrays;
 
 /** Isolated temporal pixel-algorithm parity; host supplies metadata decision and motion. */
 final class EngineTemporalSrGpuProbe {
-    private static final String FRAGMENT =
+    static final String FRAGMENT =
             "#version 300 es\n" +
             "precision highp float;\n" +
             "precision highp int;\n" +
@@ -64,7 +64,7 @@ final class EngineTemporalSrGpuProbe {
             "}\n";
     private static void require(boolean ok,String message){if(!ok)throw new AssertionError(message);}
     private static void check(String op){GlContext.checkGlError(glGetError(),op);}
-    private static void upload(int texture,int unit,int w,int h,float[] values){
+    static void upload(int texture,int unit,int w,int h,float[] values){
         IntBuffer packed=ByteBuffer.allocateDirect(w*h*16).order(ByteOrder.nativeOrder()).asIntBuffer();
         for(int i=0;i<w*h;i++){
             for(int c=0;c<3;c++)packed.put(Float.floatToRawIntBits(values[i*3+c]));

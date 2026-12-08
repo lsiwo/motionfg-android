@@ -381,3 +381,7 @@ Parent ded767d Android 48118220055 and Native Cost 48118219998 completed success
 ## Estimated-motion SR diagnostic and debug handoff
 
 c89622e Native Cost 48128443239 success, Linux build 147697755407 and native Android 147697755664 success; Android run 48128443240 still running. Native preview artifact 16197828037 available, retrieved APK manifest SHA256 matched. Added estimated bidirectional CPU flow -> GLES temporal diagnostic with nine cases and 50112 planned RGB comparisons, mandatory positive moving/static evidence and flat fallback. Schema-9 validator and fixtures registered; no local Java/GL or Python execution. Ledger unchanged 20 V/3 I/13 O, formal 1/9; stable main/release unchanged.
+
+## GLES motion-to-temporal diagnostic
+
+c89622e full job 147699650184 and automated aggregate 147702543675 success. c3a7f4d Native Cost 48129718934 success; Android 48129718778 still running. Added existing GPU flow and reverse consistency producer -> exact-bit HR motion adapter -> temporal fragment with no intermediate readback. CPU spatial inputs retained, diagnostic readback only afterward, nine fixtures and 200448 planned RGB channel comparisons, actual storage mode and trusted motion counts reported. No local execution, new schema-10 CI pending. Ledger unchanged 20 V/3 I/13 O, formal 1/9. Main/release unchanged.

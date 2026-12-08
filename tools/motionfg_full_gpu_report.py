@@ -105,6 +105,21 @@ def estimated_temporal_evidence(lines):
                 cpu_moving_samples=moving,cpu_accepted_blocks=blocks,cpu_flat_fallbacks=3,
                 scope='offscreen-only',realtime_qualified=False)
 
+GPU_FLOW_TEMPORAL_FIXTURE = 'MOTIONFG_GPU_FLOW_TEMPORAL: cases=9 rgb_channels=200448 max_code_error=1 static_trusted=10 moving_trusted=0 flat_fallbacks=3 encoded_cases=0 float_cases=9 scope=offscreen-only'
+
+def gpu_flow_temporal_evidence(lines):
+    rows = [line for line in lines if line.startswith('MOTIONFG_GPU_FLOW_TEMPORAL:')]
+    if len(rows) != 1:
+        raise ValueError('Missing or duplicate GPU flow temporal evidence')
+    m = re.fullmatch(r'MOTIONFG_GPU_FLOW_TEMPORAL: cases=9 rgb_channels=200448 max_code_error=([01]) static_trusted=(\d+) moving_trusted=(\d+) flat_fallbacks=3 encoded_cases=(\d+) float_cases=(\d+) scope=offscreen-only', rows[0])
+    if not m:
+        raise ValueError('Malformed GPU flow temporal evidence')
+    error, static, moving, encoded, signed = map(int,m.groups())
+    if not (0 < static <= 22272 and 0 <= moving <= 22272 and encoded + signed == 9):
+        raise ValueError('Contradictory GPU flow temporal evidence')
+    return dict(cases=9,rgb_channels=200448,max_code_error=error,static_trusted=static,moving_trusted=moving,
+                flat_fallbacks=3,encoded_cases=encoded,float_cases=signed,scope='offscreen-only',realtime_qualified=False)
+
 def evaluate(output, profile):
     if profile not in ('native', 'performance'):
         raise ValueError('Unknown profile')
@@ -164,7 +179,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=9, estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=10, gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -174,7 +189,7 @@ def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
     rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
-    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE])
+    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE])
     result=evaluate(good,'performance')
     assert result['quality_improves_nearest_all'] and result['observed_budget_fit_counts']=={str(b):3 for b in BUDGETS} and not result['release_qualified']
     assert not evaluate(good.replace('midpoint_mae=2.0','midpoint_mae=12.0',1),'performance')['quality_improves_nearest_all']
@@ -238,7 +253,16 @@ def self_test():
         try: evaluate(bad,'performance')
         except ValueError: pass
         else: raise AssertionError('Invalid estimated temporal GPU evidence accepted')
-    print('FULL_GPU_REPORT: spatial, temporal and estimated-motion GPU evidence fixtures passed')
+    assert result['gpu_flow_temporal']['rgb_channels']==200448
+    for bad in (good.replace(GPU_FLOW_TEMPORAL_FIXTURE,''),good+'\n'+GPU_FLOW_TEMPORAL_FIXTURE,
+                good.replace('static_trusted=10','static_trusted=0'),
+                good.replace('moving_trusted=0','moving_trusted=22273'),
+                good.replace('encoded_cases=0 float_cases=9','encoded_cases=1 float_cases=9'),
+                good.replace(GPU_FLOW_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE.replace('max_code_error=1','max_code_error=2'))):
+        try: evaluate(bad,'performance')
+        except ValueError: pass
+        else: raise AssertionError('Invalid GPU flow temporal evidence accepted')
+    print('FULL_GPU_REPORT: spatial, temporal and native GPU-flow evidence fixtures passed')
 
 
 if __name__ == '__main__':
