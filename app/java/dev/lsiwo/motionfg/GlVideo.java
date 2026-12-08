@@ -75,6 +75,7 @@ final class GlVideo implements AutoCloseable {
     private final long[] renderFences = new long[2];
     private long completedRenderFrames;
     private final long[] renderFenceSubmittedNs = new long[2];
+    private final int[] renderFenceKinds = {-1, -1};
     private float completedFenceLatencyMs = -1f;
     private int completedFenceLatencySamples;
     private final int[] stage = new int[1];
@@ -666,6 +667,7 @@ final class GlVideo implements AutoCloseable {
             if (renderFences[i] != 0L) glDeleteSync(renderFences[i]);
             renderFences[i] = 0L;
             renderFenceSubmittedNs[i] = 0L;
+            renderFenceKinds[i] = -1;
         }
         renderFenceIndex = 0;
         completedRenderFrames = 0L;
@@ -1305,7 +1307,7 @@ final class GlVideo implements AutoCloseable {
         return false;
     }
 
-    private boolean pollRenderFence(int index) {
+    private boolean pollRenderFence(int index, RenderPipelineProfiler profiler) {
         long fence = renderFences[index];
         if (fence == 0L) return true;
 
@@ -1331,6 +1333,8 @@ final class GlVideo implements AutoCloseable {
         glDeleteSync(fence);
         renderFences[index] = 0L;
         completedRenderFrames++;
+        profiler.recordFrameGpuCompletion(renderFenceKinds[index], trustworthyCompletionSample);
+        renderFenceKinds[index] = -1;
         long submittedNs = renderFenceSubmittedNs[index];
         renderFenceSubmittedNs[index] = 0L;
         if (trustworthyCompletionSample && submittedNs > 0L) {
@@ -1361,9 +1365,9 @@ final class GlVideo implements AutoCloseable {
     }
 
     /** Poll both in-flight slots so the FPS meter does not depend on another draw. */
-    void pollCompletedRenderFrames() {
-        pollRenderFence(0);
-        pollRenderFence(1);
+    void pollCompletedRenderFrames(RenderPipelineProfiler profiler) {
+        pollRenderFence(0, profiler);
+        pollRenderFence(1, profiler);
     }
 
     /** Number of render submissions whose GPU work has completed since the last drain. */
@@ -1373,7 +1377,8 @@ final class GlVideo implements AutoCloseable {
         return completed;
     }
 
-    void frameDrawn() {
+    void frameDrawn(int outputKind, RenderPipelineProfiler profiler) {
+        if (!renderAvailable()) throw new IllegalStateException("Render fence slot still owned");
         long fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (fence == 0L) {
             int error = glGetError();
@@ -1382,9 +1387,12 @@ final class GlVideo implements AutoCloseable {
                     + Integer.toHexString(error) + "); using a synchronous fallback");
             glFinish();
             renderFenceSubmittedNs[renderFenceIndex] = 0L;
+            renderFenceKinds[renderFenceIndex] = -1;
             completedRenderFrames++;
+            profiler.recordFrameGpuCompletion(outputKind, false);
         } else {
             renderFences[renderFenceIndex] = fence;
+            renderFenceKinds[renderFenceIndex] = outputKind;
             renderFenceSubmittedNs[renderFenceIndex] = System.nanoTime();
         }
         renderFenceIndex ^= 1;

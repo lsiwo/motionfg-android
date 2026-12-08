@@ -8,7 +8,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 78d5542c6bb6da41be98c78d26aa742b4c007201c827113479134459315bc8d6  app/java/dev/lsiwo/motionfg/FramePacer.java
-ef9b9f7388873fec9050e77da40e513ea7f4262ad59a934ccaffaa108a2a0bf2  app/java/dev/lsiwo/motionfg/GlVideo.java
+539ca38b9a1d9d0202b8fe50064fccf9083ba93708769f23badcfe56036873ac  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
@@ -33,8 +33,8 @@ fc8a887c1a6490f0244af4ec21597b91f2e6217a01fd13ff80ae29e74cf185e2  app/kotlin/dev
 8804421e7ae90f87988a2f4f093c9d3377f9c55c2745880c44df910ae5852e70  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 804f1a775052ad9151a4ee8844558e7d45fd31779de66dad5da6265d5014c25a  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
 429699293175791719a6b39dd7c4da0765b07f11575b427f91620a84bfcef6ff  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
-ad0853fd7326a6d3790c3307a6bb9f834058461adffaa37fdcc065b27ddf9254  app/java/dev/lsiwo/motionfg/MotionEngine.java
-7891dd367ae62900fb197dc3dfc8335606640556f7de0dd57419fee9b19ab103  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
+5d44ab0f07f293885fe7447952e5d377a80113f898c04a6111854f301ca13e0e  app/java/dev/lsiwo/motionfg/MotionEngine.java
+f759c6394af3344553671398638b71596bc5353f7989a424f2ae62eb5afb9983  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
 
 # Motion FG Engine 1.4.0: isolated work planner and CPU reference motion solver.
 e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/lsiwo/motionfg/EngineWorkPlan.java

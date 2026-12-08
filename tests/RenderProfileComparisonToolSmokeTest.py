@@ -70,3 +70,24 @@ with tempfile.TemporaryDirectory() as d:
         else:
             raise AssertionError("Invalid profiler evidence accepted")
 print("Render profile extended histogram: 14 regression checks passed.")
+
+with tempfile.TemporaryDirectory() as d:
+    p = Path(d) / "gpu.log"
+    gpu = "frameGpu{signalled=1:2:3:4,uncertain=0:0:1:0}"
+    paths = "framePaths{sub=1:2:3:4,swap=0:1:2:3,stageReplaced=1,stageDiscarded=2,swapFailed=1}"
+    p.write_text(prefix + paths + "\n" + prefix + gpu + "\n", encoding="utf-8")
+    report = parse_log(p)
+    assert report["frame_paths"]["submission"]["experimental_pass"] == 2
+    assert report["frame_gpu"]["signalled"]["fallback"] == 4
+    assert report["frame_gpu"]["uncertain"]["legacy_warp_pass"] == 1
+    p.write_text(legacy, encoding="utf-8")
+    assert parse_log(p)["frame_gpu"] is None
+    for bad in (gpu + " " + gpu, gpu.replace("1:2:3:4", "1:2:3"), gpu.replace("0:0:1:0", "-1:0:1:0")):
+        p.write_text(prefix + bad + "\n", encoding="utf-8")
+        try:
+            parse_log(p)
+        except ProfileError:
+            pass
+        else:
+            raise AssertionError("Invalid GPU frame accounting accepted")
+print("GPU frame accounting parser fixtures passed.")

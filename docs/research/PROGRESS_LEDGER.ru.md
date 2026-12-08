@@ -7,14 +7,14 @@
 | 0 Baseline | 4 | 0 | 0 |
 | 0A Исследование | 3 | 0 | 1 |
 | 1 Benchmark | 3 | 1 | 0 |
-| 2 GLES | 2 | 1 | 1 |
+| 2 GLES | 3 | 0 | 1 |
 | 3 ML | 2 | 0 | 2 |
 | 4 FG/MFG | 2 | 0 | 2 |
 | 5 SR/Temporal | 2 | 0 | 2 |
 | 6 Vulkan (optional) | 1 | 0 | 3 |
 | 7 Release candidate | 0 | 1 | 3 |
 
-Итого: V=19, I=3, O=14, всего 36. Покрытие разработки по этой рубрике: (V+I)/36 = 61.1%; подтверждённые промежуточные пункты: V/36 = 52.8%; формальный release gate: 1/9 = 11.1%. Не складывать с CI 21/21; CI — отдельная метрика конкретного SHA.
+Итого: V=20, I=2, O=14, всего 36. Покрытие разработки по этой рубрике: (V+I)/36 = 61.1%; подтверждённые промежуточные пункты: V/36 = 55.6%; формальный release gate: 1/9 = 11.1%. Не складывать с CI 21/21; CI — отдельная метрика конкретного SHA.
 
 | ID | Статус | Промежуточный критерий | Доказательство или blocker |
 |---|---|---|---|
@@ -32,7 +32,7 @@
 | 1.4 | I | Полный live accounting и физические capture-to-display метрики | Added output path submission/swap and stage replacement counters; CI and physical capture-to-display/GPU-completion identity still required |
 | 2.1 | V | Политики ограничений, pacing, fault и lifecycle host checks | ec72cfe job 147524905571 |
 | 2.2 | V | Переиспользование анализа пары с RGBA8 parity | ec72cfe full GPU job 147526601815 |
-| 2.3 | I | Расширенная диагностика и восстановление позднего framebuffer | 5f0d8a2; Android CI 48082921570 pending at snapshot |
+| 2.3 | V | Расширенная диагностика и восстановление позднего framebuffer | 5f0d8a2 Android CI 48082921570: all 21 executed jobs success; automated scope only |
 | 2.4 | O | Измеримый no-regression выигрыш и стабильный live GPU pacing | physical matched benchmarks required |
 | 3.1 | V | Независимые neural FG/SR модели и экспорт/Java parity | ec72cfe research-neural-fg/sr and job 147524905571 |
 | 3.2 | V | Worker, freshness, cancellation и fallback host checks | ec72cfe job 147524905571 INFERENCE_GATE/WORKER |
@@ -56,3 +56,5 @@
 | 7.4 | O | Подписанный RC, signer continuity и owner approval | release authorization required |
 
 Текущая регрессия инфраструктуры: cf0c093, run 48082105466, sequence job 147534657539 остановлен до instrumentation: SDK Android Emulator download Premature EOF. Linux/Windows и full/prepared GPU jobs success; launcher был running. Новый HEAD 5f0d8a2 Native Cost 48082921559 success; Android 48082921570 pending на момент проверки. Не считать инфраструктурный сбой успехом GPU теста. Следующий доступный шаг: устойчивость CI setup, затем live accounting/queue qualification; физические gates не закрываются эмулятором.
+
+Update: 5f0d8a2 exact Android CI 48082921570 all 21 executed jobs success, publication skipped. 2.3 promoted to V in automated scope only. f1a5103 Native Cost 48084445980 success, Android 48084446311 in progress at inspection. 1.4 remains I: per-kind signalled/uncertain fence evidence added, device capture-to-display measurement remains open. No change to rubric IDs or formal gates.

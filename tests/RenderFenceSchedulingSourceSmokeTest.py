@@ -19,7 +19,7 @@ tick_end = ENGINE.index("private void reportPipelineHeartbeat", tick_start)
 tick = ENGINE[tick_start:tick_end]
 if "pollGpuCompletionNow(false);" not in tick:
     raise SystemExit("drawTick must use the shared GPU poll without scheduling a duplicate draw")
-if "gpu.pollCompletedRenderFrames();" in tick:
+if "gpu.pollCompletedRenderFrames(pipelineProfiler);" in tick:
     raise SystemExit("drawTick must not duplicate the shared fence poll")
 if "gpu.renderAvailable()" not in tick:
     raise SystemExit("drawTick must check slot readiness after polling")
@@ -35,7 +35,7 @@ rate_end = ENGINE.index("private void drawTick(long now)", rate_start)
 rates = ENGINE[rate_start:rate_end]
 if "pollGpuCompletionNow(true);" not in rates:
     raise SystemExit("FPS reporting must use the shared GPU poll and resume a newly available slot")
-if "gpu.pollCompletedRenderFrames();" in rates:
+if "gpu.pollCompletedRenderFrames(pipelineProfiler);" in rates:
     raise SystemExit("FPS reporting must not poll the same fences independently")
 
 if "private final Runnable fencePoll = () -> pollGpuCompletion(true);" not in ENGINE:
@@ -45,7 +45,7 @@ shared_end = ENGINE.index("private boolean present(", shared_start)
 shared = ENGINE[shared_start:shared_end]
 if shared.index("handler.removeCallbacks(fencePoll)") > shared.index("pollGpuCompletion(resumeWhenReady)"):
     raise SystemExit("An already scheduled fence poll must be cancelled before the shared poll")
-if shared.count("gpu.pollCompletedRenderFrames();") != 1:
+if shared.count("gpu.pollCompletedRenderFrames(pipelineProfiler);") != 1:
     raise SystemExit("Only the shared GPU completion method may poll render fences")
 poll_start = shared.index("private void pollGpuCompletion(boolean resumeWhenReady)")
 poll = shared[poll_start:]
@@ -60,3 +60,9 @@ for token in (
         raise SystemExit(f"Completion-driven scheduler resumption is missing {token!r}")
 
 print("Render-fence scheduling guard passed: one shared non-blocking poll path resumes blocked rendering without a duplicate 1–2 ms retry loop.")
+
+latest = ENGINE.split("private void presentLatest()", 1)[1].split("private void recordPresentedInterval()", 1)[0]
+blocked = latest.split("if (!gpu.renderAvailable()) {", 1)[1].split("return;", 1)[0]
+assert "scheduleGpuFencePoll();" in blocked and "choreographer.postFrameCallback(displayFrame);" in blocked
+assert "stageDirty = false" not in blocked and "gpu.copyStage()" not in blocked
+assert "if (!renderAvailable()) throw new IllegalStateException" in VIDEO

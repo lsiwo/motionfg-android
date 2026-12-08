@@ -1089,7 +1089,7 @@ final class MotionEngine {
         try {
             boolean renderWasBlocked = !gpu.renderAvailable();
             long fencePollStartedNs = System.nanoTime();
-            gpu.pollCompletedRenderFrames();
+            gpu.pollCompletedRenderFrames(pipelineProfiler);
             pipelineProfiler.recordNs(RenderPipelineProfiler.FENCE_POLL,
                     System.nanoTime() - fencePollStartedNs);
             boolean renderAvailable = gpu.renderAvailable();
@@ -1154,7 +1154,7 @@ final class MotionEngine {
             if (!swapped) { pipelineProfiler.recordSwapFailure(); return false; }
             pipelineProfiler.recordFrameSwap(outputKind);
             recordPresentedInterval();
-            gpu.frameDrawn();
+            gpu.frameDrawn(outputKind, pipelineProfiler);
             scheduleGpuFencePoll();
             observeSwapBackpressure(swapDurationNs);
             return true;
@@ -1172,6 +1172,14 @@ final class MotionEngine {
     private void presentLatest() {
         displayQueued = false;
         if (closed || !surfaceActive || suspended || window == null || !stageDirty) return;
+        // A staged callback runs independently of drawTick. Do not overwrite an
+        // outstanding fence; keep the latest stage and retry on the next display tick.
+        if (!gpu.renderAvailable()) {
+            scheduleGpuFencePoll();
+            displayQueued = true;
+            choreographer.postFrameCallback(displayFrame);
+            return;
+        }
         int outputKind = stagedOutputKind;
         stageDirty = false;
         markGpuBusy();
@@ -1189,7 +1197,7 @@ final class MotionEngine {
                 recordPresentedInterval();
                 // Include the staged presentation copy, but exclude eglSwapBuffers'
                 // possible vsync wait from the completion-latency signal.
-                gpu.frameDrawn();
+                gpu.frameDrawn(outputKind, pipelineProfiler);
                 scheduleGpuFencePoll();
                 observeSwapBackpressure(swapDurationNs);
             } else {

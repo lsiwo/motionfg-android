@@ -63,6 +63,7 @@ public final class RenderPipelineProfilerSmokeTest {
         check(tail.contains("p95=>16ms") && tail.contains("hist=0:0:0:0:0:0:0:1:0:0:0:0:0"), "extended boundary");
         verifyPendingFenceAge(profiler);
         verifyFramePaths(profiler);
+        verifyGpuFramePaths(profiler);
         System.out.println("Render pipeline profiler smoke test passed: bounded stage metrics, approximate p95 buckets, pressure counters, and clean interval reset.");
     }
 
@@ -105,6 +106,19 @@ public final class RenderPipelineProfilerSmokeTest {
         profiler.recordFrameSwap(RenderPipelineProfiler.FRAME_EXPERIMENTAL);
         check(profiler.drainSummary().contains("sub=0:0:0:0,swap=0:1:0:0"),
                 "staged submission and swap can span reporting windows");
+    }
+
+    private static void verifyGpuFramePaths(RenderPipelineProfiler profiler) {
+        profiler.recordFrameGpuCompletion(RenderPipelineProfiler.FRAME_EXPERIMENTAL, true);
+        profiler.recordFrameGpuCompletion(RenderPipelineProfiler.FRAME_FALLBACK, true);
+        profiler.recordFrameGpuCompletion(RenderPipelineProfiler.FRAME_LEGACY, false);
+        profiler.recordFrameGpuCompletion(-1, true);
+        check(profiler.drainSummary().contains("frameGpu{signalled=0:1:0:1,uncertain=0:0:1:0}"),
+                "trustworthy fences and exceptional completions remain distinct");
+        check(profiler.drainSummary()==null, "GPU accounting resets per window");
+        profiler.recordFrameGpuCompletion(RenderPipelineProfiler.FRAME_SOURCE, true);
+        check(profiler.drainSummary().equals("frameGpu{signalled=1:0:0:0,uncertain=0:0:0:0}"),
+                "fence completion may occur in a later reporting window");
     }
 
     private static void check(boolean condition, String message) {

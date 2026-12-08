@@ -58,6 +58,12 @@ final class RenderPipelineProfiler {
     static final int FRAME_SOURCE = 0, FRAME_EXPERIMENTAL = 1, FRAME_LEGACY = 2, FRAME_FALLBACK = 3;
     private final long[] frameSubmissions = new long[4], frameSwaps = new long[4];
     private long stageReplacements, stageDiscards, failedSwaps;
+    private final long[] frameGpuSignalled = new long[4], frameGpuUncertain = new long[4];
+
+    /** Exceptional finish fallback is deliberately not a trustworthy fence sample. */
+    void recordFrameGpuCompletion(int kind, boolean signalled) {
+        incrementFrameKind(signalled ? frameGpuSignalled : frameGpuUncertain, kind);
+    }
 
     void recordFrameSubmission(int kind) { incrementFrameKind(frameSubmissions, kind); }
     void recordFrameSwap(int kind) { incrementFrameKind(frameSwaps, kind); }
@@ -135,6 +141,19 @@ final class RenderPipelineProfiler {
                     .append(",swapFailed=").append(failedSwaps).append('}');
             hasStage = true;
         }
+        boolean hasGpu = false;
+        for (int i = 0; i < frameGpuSignalled.length; i++) {
+            hasGpu |= frameGpuSignalled[i] != 0L || frameGpuUncertain[i] != 0L;
+        }
+        if (hasGpu) {
+            if (hasStage) out.append(' ');
+            out.append("frameGpu{signalled=");
+            appendFrameCounts(out, frameGpuSignalled);
+            out.append(",uncertain=");
+            appendFrameCounts(out, frameGpuUncertain);
+            out.append('}');
+            hasStage = true;
+        }
         reset();
         return hasStage ? out.toString() : null;
     }
@@ -188,6 +207,7 @@ final class RenderPipelineProfiler {
         maxPendingFences = 0;
         for (int i = 0; i < frameSubmissions.length; i++) frameSubmissions[i] = frameSwaps[i] = 0L;
         stageReplacements = stageDiscards = failedSwaps = 0L;
+        for (int i = 0; i < frameGpuSignalled.length; i++) frameGpuSignalled[i] = frameGpuUncertain[i] = 0L;
     }
 
     private static long saturatingAdd(long a, long b) {

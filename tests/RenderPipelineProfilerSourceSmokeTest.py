@@ -83,7 +83,7 @@ present_end = ENGINE.index("private void presentLatest()", present_start)
 present = ENGINE[present_start:present_end]
 if present.index("pipelineProfiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT") > present.index("long swapStartedNs"):
     raise SystemExit("Render submission timing must exclude the separate swap call")
-if present.index("pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL") > present.index("gpu.frameDrawn()"):
+if present.index("pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL") > present.index("gpu.frameDrawn(outputKind, pipelineProfiler)"):
     raise SystemExit("Swap call timing must be recorded before GPU fence insertion")
 
 report_start = ENGINE.index("private void reportPipelineHeartbeat()")
@@ -111,7 +111,7 @@ for token in ("renderFences[0] != 0L ? renderFenceSubmittedNs[0] : 0L", "renderF
 for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync(", "pollRenderFence("):
     assert forbidden not in age_body
 shared_poll = ENGINE.split("private void pollGpuCompletion(boolean resumeWhenReady)", 1)[1].split("private boolean present(", 1)[0]
-assert shared_poll.index("gpu.pollCompletedRenderFrames();") < shared_poll.index("gpu.oldestPendingRenderFenceAgeNs(System.nanoTime())")
+assert shared_poll.index("gpu.pollCompletedRenderFrames(pipelineProfiler);") < shared_poll.index("gpu.oldestPendingRenderFenceAgeNs(System.nanoTime())")
 
 assert "pipelineProfiler.recordFrameSubmission(outputKind);" in present
 assert present.index("if (!swapped)") < present.index("pipelineProfiler.recordFrameSwap(outputKind);")
@@ -124,3 +124,10 @@ assert "if (stageDirty) pipelineProfiler.recordStageDiscard();" in ENGINE
 assert "lastOutputKind = RenderPipelineProfiler.FRAME_EXPERIMENTAL;" in VIDEO
 assert "lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;" in VIDEO
 assert "RenderPipelineProfiler.FRAME_LEGACY" in VIDEO
+
+assert present.index("pipelineProfiler.recordFrameSwap(outputKind);") < present.index("gpu.frameDrawn(outputKind, pipelineProfiler);")
+assert latest.index("if (!gpu.renderAvailable())") < latest.index("stageDirty = false;") < latest.index("gpu.copyStage();")
+assert "renderFenceKinds[renderFenceIndex] = outputKind;" in VIDEO
+assert "profiler.recordFrameGpuCompletion(renderFenceKinds[index], trustworthyCompletionSample);" in VIDEO
+assert "profiler.recordFrameGpuCompletion(outputKind, false);" in VIDEO
+assert "renderFenceKinds[i] = -1;" in VIDEO
