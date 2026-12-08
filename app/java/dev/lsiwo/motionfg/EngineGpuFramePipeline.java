@@ -81,6 +81,26 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     private EngineQualityPolicy.Settings preparedQuality;
     private boolean lastPairAnalysisReused;
 
+    /** Borrowed same-context texture handles valid only for immediate ordered
+     * submission, never retained across another FG build or pipeline close. */
+    static final class SrMotion {
+        final int reverse,mask,encoding,tile,range;
+        SrMotion(int reverse,int mask,int encoding,int tile,int range) {
+            this.reverse=reverse;this.mask=mask;this.encoding=encoding;this.tile=tile;this.range=range;
+        }
+    }
+
+    SrMotion spatialHistoryMotion(int a,int b,long idA,long idB) {
+        ensureOpen();
+        if(context.mode!=GlContext.SDR||preparedQuality==null||preparedMode!=context.mode
+                ||idA<=0||idB<=idA||idB-idA!=1||a==b||preparedTextureA!=a||preparedTextureB!=b
+                ||preparedFrameA!=idA||preparedFrameB!=idB)return null;
+        return new SrMotion(bidirectionalFlow.backwardFlow().textureAt(0),consistency.reverseTextureAt(0),
+                bidirectionalFlow.backwardFlowEncoding(),memoryPlan.tileSize,Math.max(1,preparedQuality.maxBaseDisplacement));
+    }
+
+    void resetSpatialHistoryMotion() {ensureOpen();clearPreparedPair();}
+
     private void clearPreparedPair() {
         preparedQuality = null;
         preparedFrameA = preparedFrameB = 0L;

@@ -87,7 +87,11 @@ final class GlVideo implements AutoCloseable {
     private boolean spatialSrRequested,spatialSrFailed;
     private GlProgram spatialBlock,spatialResolve;
     private final int[] spatialTargets=new int[2];
-    private long spatialFrameId;
+    private long spatialFrameId,srFirstFrameId=1;
+    private int spatialPresentedTexture;
+    private boolean temporalSrFailed;
+    private GlProgram spatialTemporal,spatialScene;
+    private final int[] temporalTargets=new int[3]; // genuine previous spatial, temporal output, scene gate
     private EngineGpuFramePipeline experimentalPipeline;
     private GlProgram enginePyramidProgram, engineFlowProgram;
     private GlProgram engineConsistencyProgram, engineReconstructionProgram;
@@ -579,6 +583,7 @@ final class GlVideo implements AutoCloseable {
             openInput();
         }
         size(next.width, next.height);
+        resetSpatialHistory();
         geometry = next;
         if (stream != null) stream.setDefaultBufferSize(next.bufferWidth, next.bufferHeight);
         return true;
@@ -654,7 +659,7 @@ final class GlVideo implements AutoCloseable {
     }
 
     private void releaseSizeResources() {
-        releaseSpatialSr();spatialSrFailed=false;
+        releaseSpatialSr();spatialSrFailed=false;temporalSrFailed=false;
         releaseExperimentalPipeline();
         deleteTextures(colors);
         deleteTextures(fineLuma);
@@ -681,7 +686,7 @@ final class GlVideo implements AutoCloseable {
         motionA = motionB = 0;
         motionWidth = motionHeight = 0;
         fineW = fineH = coarseW = coarseH = fineGridW = fineGridH = coarseGridW = coarseGridH = 0;
-        sequence = 0;
+        sequence = 0;srFirstFrameId=1;
     }
 
     private void clearGlErrors() {
@@ -716,6 +721,7 @@ final class GlVideo implements AutoCloseable {
     int capture(int slot, ColorSignal supplied, boolean decoder) {
         int space = Build.VERSION.SDK_INT >= 33 ? Api33.getDataSpace(stream) : 0;
         if (space != lastDataspace) {
+            resetSpatialHistory();
             lastDataspace = space;
             lastSignal = ColorSignal.capture(space);
         }
@@ -1084,6 +1090,7 @@ final class GlVideo implements AutoCloseable {
         invalidateUniformState(engineConsistencyProgram);
         invalidateUniformState(engineReconstructionProgram);
         invalidateUniformState(spatialBlock);invalidateUniformState(spatialResolve);
+        invalidateUniformState(spatialTemporal);invalidateUniformState(spatialScene);
     }
 
     private static void invalidateUniformState(GlProgram program) {
@@ -1239,13 +1246,99 @@ final class GlVideo implements AutoCloseable {
 
     void setSpatialSrEnabled(boolean enabled) {
         if(spatialSrRequested==enabled)return;
-        spatialSrRequested=enabled;spatialSrFailed=false;
+        spatialSrRequested=enabled;spatialSrFailed=false;temporalSrFailed=false;
+        resetSpatialHistory();
         if(!enabled)releaseSpatialSr();
     }
 
     private void releaseSpatialSr() {
         if(!egl.isContextLost())deleteTextures(spatialTargets);
-        spatialTargets[0]=spatialTargets[1]=0;spatialFrameId=0;
+        spatialTargets[0]=spatialTargets[1]=0;spatialFrameId=0;spatialPresentedTexture=0;
+        releaseTemporalSr();
+    }
+
+    private void releaseTemporalSr() {
+        if(!egl.isContextLost())deleteTextures(temporalTargets);
+        java.util.Arrays.fill(temporalTargets,0);
+    }
+
+    void resetSpatialHistory() {
+        spatialFrameId=0;spatialPresentedTexture=0;srFirstFrameId=sequence+1;
+        if(experimentalPipeline!=null&&!egl.isContextLost())experimentalPipeline.resetSpatialHistoryMotion();
+    }
+
+    private void buildSpatial(int source,int output) {
+        target(spatialTargets[0],width,height);
+        if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR shift framebuffer");
+        spatialBlock.use();spatialBlock.texture("image",0,GL_TEXTURE_2D,source);
+        spatialBlock.integer("scale",2);draw();
+        if(!noGlError())throw new IllegalStateException("SR block pass");
+        target(output,width*2,height*2);
+        if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR output framebuffer");
+        spatialResolve.use();spatialResolve.texture("image",0,GL_TEXTURE_2D,source);
+        spatialResolve.texture("blockShift",1,GL_TEXTURE_2D,spatialTargets[0]);
+        spatialResolve.integer("scale",2);draw();
+        if(!noGlError())throw new IllegalStateException("SR resolve pass");
+    }
+
+    /** Alpha temporal pass: only a previously admitted exact genuine pair.
+     * Spatial fallback is independent of temporal allocation/analysis failure.
+     * No generated pixels are used as history; previous spatial image is
+     * rebuilt from the retained original capture.
+     */
+    private int temporalSource(int slot,long deadline,long maxAge) {
+        final int fallback=spatialTargets[1];
+        long id=frameIds[slot],now=System.nanoTime();
+        if(temporalSrFailed||experimentalPipeline==null||id<=srFirstFrameId
+                ||deadline<=now||(long)width*height>(16L*1024*1024-1)/64L)return fallback;
+        int previous=-1;
+        for(int i=0;i<frameIds.length;i++)if(i!=slot&&frameIds[i]==id-1){previous=i;break;}
+        if(previous<0||frameArrivalNs[previous]<=0||frameArrivalNs[slot]<=frameArrivalNs[previous]
+                ||frameArrivalNs[slot]-frameArrivalNs[previous]>EngineTemporalHistoryPolicy.MAX_HISTORY_GAP_NANOS
+                ||now<frameArrivalNs[previous]||now-frameArrivalNs[previous]>=maxAge)return fallback;
+        EngineGpuFramePipeline.SrMotion motion=experimentalPipeline.spatialHistoryMotion(
+                colors[previous],colors[slot],frameIds[previous],id);
+        if(motion==null)return fallback;
+        try {
+            if(spatialTemporal==null)spatialTemporal=program("engine_sr_temporal.frag");
+            if(spatialScene==null)spatialScene=program("engine_sr_scene.frag");
+            if(temporalTargets[0]==0||temporalTargets[1]==0||temporalTargets[2]==0){
+                releaseTemporalSr();
+                temporalTargets[0]=texture(GL_RGBA8,width*2,height*2);
+                temporalTargets[1]=texture(GL_RGBA8,width*2,height*2);
+                temporalTargets[2]=texture(GL_R8,1,1);
+                if(temporalTargets[0]==0||temporalTargets[1]==0||temporalTargets[2]==0||!noGlError())
+                    throw new IllegalStateException("Temporal SR allocation");
+            }
+            buildSpatial(colors[previous],temporalTargets[0]);
+            target(temporalTargets[2],1,1);
+            if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR scene framebuffer");
+            spatialScene.use();spatialScene.texture("previousImage",0,GL_TEXTURE_2D,colors[previous]);
+            spatialScene.texture("currentImage",1,GL_TEXTURE_2D,colors[slot]);draw();
+            if(!noGlError())throw new IllegalStateException("SR scene pass");
+            if(System.nanoTime()>=deadline)return fallback;
+            target(temporalTargets[1],width*2,height*2);
+            if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("Temporal SR framebuffer");
+            spatialTemporal.use();
+            spatialTemporal.texture("lowImage",0,GL_TEXTURE_2D,colors[slot]);
+            spatialTemporal.texture("currentImage",1,GL_TEXTURE_2D,fallback);
+            spatialTemporal.texture("historyImage",2,GL_TEXTURE_2D,temporalTargets[0]);
+            spatialTemporal.texture("reverseFlow",3,GL_TEXTURE_2D,motion.reverse);
+            spatialTemporal.texture("reverseMask",4,GL_TEXTURE_2D,motion.mask);
+            spatialTemporal.texture("sceneGate",5,GL_TEXTURE_2D,temporalTargets[2]);
+            spatialTemporal.integer("scale",2);spatialTemporal.integer("tileSize",motion.tile);
+            spatialTemporal.integer("encoding",motion.encoding);spatialTemporal.scalar("flowRange",motion.range);
+            // Per-sample motion/residual guard in shader; small fixed upper weight.
+            spatialTemporal.scalar("weight",0.08f);draw();
+            if(!noGlError())throw new IllegalStateException("Temporal SR pass");
+            long submitted=System.nanoTime();
+            return submitted>=deadline||submitted-frameArrivalNs[previous]>=maxAge?fallback:temporalTargets[1];
+        } catch(IOException|RuntimeException failure){
+            if(egl.isContextLost())throw new IllegalStateException("Temporal SR context lost",failure);
+            temporalSrFailed=true;releaseTemporalSr();clearGlErrorsAndInvalidateState();
+            android.util.Log.w("MotionFG","Temporal SR unavailable; spatial fallback",failure);
+            return fallback;
+        }
     }
 
     /** Explicit alpha path: independent linear-light Lanczos/box projection.
@@ -1260,7 +1353,7 @@ final class GlVideo implements AutoCloseable {
                 ||outputWidth/2<width||outputHeight/2<height
                 ||frameIds[slot]<=0||frameArrivalNs[slot]<=0||now<frameArrivalNs[slot]
                 ||maxAge<=0||now-frameArrivalNs[slot]>=maxAge||deadline<=now)return source;
-        if(spatialFrameId==frameIds[slot]&&spatialTargets[1]!=0)return spatialTargets[1];
+        if(spatialFrameId==frameIds[slot]&&spatialPresentedTexture!=0)return spatialPresentedTexture;
         // 16 bytes/LR shift + 4 bytes/HR output = 32 bytes/LR at 2x.
         // Separate conservative alpha allocation cap; no real residency claim.
         if((long)width*height>16L*1024*1024/32L)return source;
@@ -1278,20 +1371,11 @@ final class GlVideo implements AutoCloseable {
                 glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
                 textureState.invalidateAll();
             }
-            target(spatialTargets[0],width,height);
-            if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR shift framebuffer");
-            spatialBlock.use();spatialBlock.texture("image",0,GL_TEXTURE_2D,source);
-            spatialBlock.integer("scale",2);draw();
-            if(!noGlError())throw new IllegalStateException("SR block pass");
-            target(spatialTargets[1],width*2,height*2);
-            if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR output framebuffer");
-            spatialResolve.use();spatialResolve.texture("image",0,GL_TEXTURE_2D,source);
-            spatialResolve.texture("blockShift",1,GL_TEXTURE_2D,spatialTargets[0]);
-            spatialResolve.integer("scale",2);draw();
-            if(!noGlError())throw new IllegalStateException("SR resolve pass");
+            buildSpatial(source,spatialTargets[1]);
+            spatialPresentedTexture=temporalSource(slot,deadline,maxAge);
             spatialFrameId=frameIds[slot];
             long submitted=System.nanoTime();
-            return submitted>=deadline||submitted-frameArrivalNs[slot]>=maxAge?source:spatialTargets[1];
+            return submitted>=deadline||submitted-frameArrivalNs[slot]>=maxAge?source:spatialPresentedTexture;
         } catch(IOException|RuntimeException failure){
             if(egl.isContextLost())throw new IllegalStateException("SR context lost",failure);
             spatialSrFailed=true;releaseSpatialSr();clearGlErrorsAndInvalidateState();

@@ -1454,6 +1454,7 @@ final class MotionEngine {
         lastColor = null;
         if (gpu != null) {
             gpu.discardProbe();
+            gpu.resetSpatialHistory();
         }
         handler.removeCallbacks(meter);
         handler.removeCallbacks(probePoll);

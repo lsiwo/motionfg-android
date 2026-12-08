@@ -248,6 +248,6 @@
     <string name="launcher_settings">Settings</string>
     <string name="launcher_display">Display limit</string>
     <string name="launcher_session">Session setup</string>
-    <string name="spatial_sr_preview">Spatial SR ×2 (alpha)</string>
-    <string name="spatial_sr_preview_hint">SDR genuine frames only, when output is at least twice the capture size. May reduce performance; falls back to original on unsupported resources.</string>
+    <string name="spatial_sr_preview">Spatial + Temporal SR ×2 (alpha)</string>
+    <string name="spatial_sr_preview_hint">SDR genuine frames only, at least 2× output. Temporal SR requires a matching FG motion pair; otherwise spatial SR or original output. Experimental, may reduce FPS.</string>
 </resources>

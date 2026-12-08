@@ -64,6 +64,8 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/assets/shaders/engine_reconstruct.frag",
     "app/assets/shaders/engine_sr_block.frag",
     "app/assets/shaders/engine_sr_resolve.frag",
+    "app/assets/shaders/engine_sr_temporal.frag",
+    "app/assets/shaders/engine_sr_scene.frag",
 }
 REMOVED_RUNTIME_PATHS = {
     "app/assets/shaders/fsr_easu.frag",

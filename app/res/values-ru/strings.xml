@@ -248,6 +248,6 @@
     <string name="launcher_settings">Настройки</string>
     <string name="launcher_display">Частота экрана</string>
     <string name="launcher_session">Подготовка сеанса</string>
-    <string name="spatial_sr_preview">Spatial SR ×2 (альфа)</string>
-    <string name="spatial_sr_preview_hint">Только исходные SDR-кадры, если выходное разрешение минимум вдвое больше захвата. Может снизить FPS; при недоступности ресурсов используется исходный кадр.</string>
+    <string name="spatial_sr_preview">Spatial + Temporal SR ×2 (альфа)</string>
+    <string name="spatial_sr_preview_hint">Только исходные SDR-кадры при выходном разрешении от 2×. Temporal SR использует совпадающую пару движения FG, иначе — Spatial SR или исходный кадр. Возможна потеря FPS.</string>
 </resources>
