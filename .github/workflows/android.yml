@@ -8,6 +8,12 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full_gpu_backend:
+        description: Software driver for full and prepared GLES probes
+        type: choice
+        default: lavapipe
+        options: [lavapipe, swiftshader]
 
 permissions:
   contents: read
@@ -582,10 +588,14 @@ jobs:
         shell: bash
         env:
           PROBE_MODE: ${{ matrix.probe }}
+          GPU_BACKEND: ${{ matrix.probe == 'sequence' && 'swiftshader' || inputs.full_gpu_backend || 'lavapipe' }}
         run: |
           set -euo pipefail
           mkdir -p out
-          "$ANDROID_HOME/emulator/emulator" -avd motionfg-gpu-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/gpu-emulator.log 2>&1 &
+          echo "Starting $PROBE_MODE probe with $GPU_BACKEND"
+          mkdir -p out/gpu-emulator-evidence
+          echo "$GPU_BACKEND" >out/gpu-emulator-evidence/requested-backend.txt
+          "$ANDROID_HOME/emulator/emulator" -avd motionfg-gpu-ci -port 5554 -accel on -gpu "$GPU_BACKEND" -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/gpu-emulator.log 2>&1 &
           emulator_pid=$!
           trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
           timeout 240s adb -s emulator-5554 wait-for-device

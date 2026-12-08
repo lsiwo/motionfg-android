@@ -51,6 +51,14 @@ def run(bundle, out, adb, serial, profile, runner=subprocess.run, probe="full"):
             if digest != [hashes[name], remote]:
                 raise RuntimeError('Installed APK does not match bundle: ' + package)
 
+    def record_checkpoints(raw):
+        # Only complete raw status lines from the selected diagnostic.
+        checkpoints = re.findall(
+            rf'^INSTRUMENTATION_STATUS: motionfg_gpu_stage=({probe} (?:640x360|1280x720|1920x1080) [a-z_]+)\r?\n',
+            raw, re.MULTILINE)
+        report['last_observed_checkpoint'] = checkpoints[-1] if checkpoints else None
+        report['observed_checkpoint_count'] = len(checkpoints)
+
     out.mkdir(parents=True, exist_ok=False)
     report = dict(schema=2, api=api, profile=profile, probe=probe, apk_sha256=hashes,
                   installed_before_verified=False, installed_after_verified=False,
@@ -63,6 +71,7 @@ def run(bundle, out, adb, serial, profile, runner=subprocess.run, probe="full"):
         output = result.stdout + '\n' + result.stderr
         (out / 'instrumentation.txt').write_text(output, encoding='utf-8')
         report['adb_returncode'] = result.returncode
+        record_checkpoints(result.stdout)
         verify_installed()
         report['installed_after_verified'] = True
         if result.returncode:
@@ -73,19 +82,19 @@ def run(bundle, out, adb, serial, profile, runner=subprocess.run, probe="full"):
         report['status'] = 'FAIL'
         report['error_type'] = type(failure).__name__
         if isinstance(failure, subprocess.TimeoutExpired):
-            # Do not stop or uninstall the package automatically after a timeout.
-            report['error'] = 'ADB timed out; device instrumentation may still be running'
-
             def decode_partial(raw):
                 return raw.decode('utf-8', errors='replace') if isinstance(raw, bytes) else (raw or '')
+
             raw = decode_partial(failure.stdout)
-            err = decode_partial(failure.stderr)
-            (out / 'instrumentation.partial.txt').write_text(raw, encoding='utf-8')
-            (out / 'instrumentation.partial.stderr.txt').write_text(err, encoding='utf-8')
-            # Only complete raw status lines; ignore a possibly truncated final line.
-            checkpoints = re.findall(r'^INSTRUMENTATION_STATUS: motionfg_gpu_stage=((?:full|prepared) (?:640x360|1280x720|1920x1080) [a-z_]+)\r?\n', raw, re.MULTILINE)
-            report['last_observed_checkpoint'] = checkpoints[-1] if checkpoints else None
-            report['observed_checkpoint_count'] = len(checkpoints)
+            if 'instrument' in failure.cmd:
+                report['error'] = 'ADB timed out; device instrumentation may still be running'
+                record_checkpoints(raw)
+                log_name = 'instrumentation'
+            else:
+                report['error'] = 'ADB timed out while verifying installed APKs'
+                log_name = 'apk-verification'
+            (out / f'{log_name}.partial.txt').write_text(raw, encoding='utf-8')
+            (out / f'{log_name}.partial.stderr.txt').write_text(decode_partial(failure.stderr), encoding='utf-8')
         elif isinstance(failure, (RuntimeError, ValueError)):
             report['error'] = str(failure)
     finally:
@@ -109,7 +118,7 @@ def self_test(probe="full"):
         for name in APKS:
             (folder / name).write_bytes(name.encode())
         (folder / 'APK-SHA256.txt').write_text(''.join(hashlib.sha256(n.encode()).hexdigest()+'  '+n+'\n' for n in APKS), encoding='ascii')
-        for mode in ('performance', 'native', 'before_mismatch', 'after_mismatch', 'split', 'nonzero', 'wrong_profile', 'timeout', 'unreadable'):
+        for mode in ('performance', 'native', 'before_mismatch', 'after_mismatch', 'split', 'nonzero', 'wrong_profile', 'timeout', 'unreadable', 'before_timeout', 'after_timeout'):
             calls = []
             profile = 'native' if mode == 'native' else 'performance'
 
@@ -128,6 +137,8 @@ def self_test(probe="full"):
                     if mode == 'split':
                         stdout += '\npackage:/data/app/~~abc/extra/split.apk'
                 elif 'sha256sum' in args:
+                    if mode == 'before_timeout' or (mode == 'after_timeout' and any('instrument' in c for c in calls)):
+                        raise subprocess.TimeoutExpired(args, 30, output=b'incomplete digest')
                     index = next(i for i,p in enumerate(PACKAGES) if '/'+p+'-abc/' in args[-1])
                     digest = hashlib.sha256(APKS[index].encode()).hexdigest()
                     if mode == 'before_mismatch' or (mode == 'after_mismatch' and any('instrument' in c for c in calls)):
@@ -167,6 +178,12 @@ def self_test(probe="full"):
                 assert report['status'] == 'FAIL' and 'evidence' not in report
             if mode in ('before_mismatch', 'split', 'unreadable'):
                 assert not any('instrument' in c for c in calls)
+            if mode in ('nonzero', 'after_mismatch', 'after_timeout'):
+                assert report['observed_checkpoint_count'] == 1
+                assert report['last_observed_checkpoint'] == f'{probe} 640x360 geometry_complete'
+            if mode in ('before_timeout', 'after_timeout'):
+                assert (out/'apk-verification.partial.txt').read_text() == 'incomplete digest'
+                assert not (out/'instrumentation.partial.txt').exists()
             if mode == 'timeout':
                 assert (out/'instrumentation.partial.txt').read_text().endswith('1920x1080 truncated')
                 assert (out/'instrumentation.partial.stderr.txt').read_text() == 'partial stderr'
@@ -178,7 +195,7 @@ def self_test(probe="full"):
             pass
         else:
             raise AssertionError('Existing output was not protected')
-    print(('PREPARED' if probe == 'prepared' else 'FULL') + '_GPU_RUNNER: 10 mock scenarios passed; no device execution')
+    print(('PREPARED' if probe == 'prepared' else 'FULL') + '_GPU_RUNNER: 12 mock scenarios passed; no device execution')
 
 
 if __name__ == '__main__':
