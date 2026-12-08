@@ -373,3 +373,7 @@ Parent ded767d Android 48118220055 and Native Cost 48118219998 completed success
 ## Temporal GPU parity diagnostic
 
 8167428 Native Cost 48124501837 success, Android 48124502136 running at inspection. Added isolated GLES temporal pixel implementation and CPU comparison on 15 cases / 15225 RGB channels, metadata gate host-side, exact-bit integer inputs. New mandatory schema-8 temporal evidence and rejection fixtures. No local execution; GPU parity pending. No runtime, ledger (20 V/3 I/13 O), formal gate or main/release change.
+
+## Temporal estimated-motion bridge
+
+389cd1e exact Android 48125439826 21 executed jobs success and Native Cost 48125439836 success; temporal GPU evidence 147690658901 confirms 15 cases / 15225 RGB8 comparisons / max error 1. Added bounded CPU-only bridge connecting spatial/temporal reference to existing bidirectional solver; host tests registered, not executed here. External scene evidence still required, no live use or measured benefit. Ledger unchanged 20 V/3 I/13 O, formal 1/9; main/release unchanged.
