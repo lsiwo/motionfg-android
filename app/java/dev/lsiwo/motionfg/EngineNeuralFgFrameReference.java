@@ -8,7 +8,8 @@ import java.security.NoSuchAlgorithmException;
 /** Full-frame, bounded research CPU provider for FG_GRAY8_SRGB_V1.
  * Ports the actual training feature producer (dense integer SAD, reciprocal
  * reliability and endpoint splats) rather than adapting unrelated GLES tiles.
- * Synchronous, grayscale SDR only, no approved deployment model or renderer call.
+ * Synchronous research only; grayscale FG plus explicit RGB reconstruction.
+ * No approved deployment model or renderer call.
  */
 final class EngineNeuralFgFrameReference {
     private static final int MAX_PIXELS=4096,RADIUS=4;
@@ -211,6 +212,119 @@ final class EngineNeuralFgFrameReference {
             }
             return out;
         }
+    }
+
+    /** Explicit full-range RGB contracts; no gamut conversion or tone mapping. */
+    enum RgbTransfer {
+        SRGB_REC709(255), PQ_REC2020(1023);
+        final int max;
+        RgbTransfer(int max){this.max=max;}
+    }
+    private static double rgbDecode(short c,RgbTransfer tr){
+        if(tr==RgbTransfer.SRGB_REC709)return LINEAR[c];
+        double p=Math.pow(c/1023.,1./78.84375);
+        return Math.pow(Math.max(p-.8359375,0)/(18.8515625-18.6875*p),1./.1593017578125);
+    }
+    private static short rgbEncode(double v,RgbTransfer tr){
+        v=clamp(v);
+        if(tr==RgbTransfer.SRGB_REC709)return (short)(code(v)&255);
+        double p=Math.pow(v,.1593017578125);
+        return (short)Math.rint(1023*clamp(Math.pow((.8359375+18.8515625*p)/(1+18.6875*p),78.84375)));
+    }
+
+    /** Encoded luma proxy for matching, not physical luminance or scene depth.
+     * Equal-luma chromatic motion may remain invisible to this estimator.
+     */
+    private static byte[] rgbProxy(short[] a,RgbTransfer tr){
+        byte[] out=new byte[a.length/3];
+        double kr=tr==RgbTransfer.SRGB_REC709?.2126:.2627;
+        double kb=tr==RgbTransfer.SRGB_REC709?.0722:.0593;
+        for(int i=0;i<out.length;i++){
+            int p=i*3;
+            out[i]=(byte)(int)Math.rint(255*(kr*a[p]+(1-kr-kb)*a[p+1]+kb*a[p+2])/tr.max);
+        }
+        return out;
+    }
+
+    private static final class RgbSplat {
+        final double[] rgb,weight,quality,coverage;
+        RgbSplat(int n){rgb=new double[3*n];weight=new double[n];quality=new double[n];coverage=new double[n];}
+    }
+    private static RgbSplat rgbSplat(short[] source,Field f,int w,int h,double t,RgbTransfer tr){
+        int n=w*h;
+        RgbSplat s=new RgbSplat(n);
+        for(int k=0;k<n;k++){
+            double u=k%w+t*f.dx[k],v=k/w+t*f.dy[k];
+            int x=(int)Math.floor(u),y=(int)Math.floor(v);
+            double fx=u-x,fy=v-y,r=f.reliability[k];
+            double red=rgbDecode(source[3*k],tr),green=rgbDecode(source[3*k+1],tr),blue=rgbDecode(source[3*k+2],tr);
+            for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+                int xx=x+i,yy=y+j;
+                double g=(i==0?1-fx:fx)*(j==0?1-fy:fy);
+                if(g<=0||xx<0||xx>=w||yy<0||yy>=h)continue;
+                int q=yy*w+xx;double weight=g*(.05+.95*r);
+                s.rgb[3*q]+=weight*red;s.rgb[3*q+1]+=weight*green;s.rgb[3*q+2]+=weight*blue;
+                s.weight[q]+=weight;s.coverage[q]+=g;s.quality[q]+=g*r;
+            }
+        }
+        for(int i=0;i<n;i++)if(s.weight[i]>0){
+            for(int c=0;c<3;c++)s.rgb[3*i+c]/=s.weight[i];
+            s.quality[i]=clamp(s.quality[i]/s.coverage[i]);
+        }
+        return s;
+    }
+
+    /** Reusable RGB pair; learned motion only for SDR, analytic RGB fusion.
+     * PQ uses analytic motion and linear absolute-light reconstruction
+     * normalized to 10000 nits; SDR-trained neural weights are not admitted.
+     */
+    static final class RgbPair {
+        private final short[] a,b;
+        private final int w,h;
+        private final RgbTransfer tr;
+        private final Field f,r;
+        private RgbPair(short[] a,short[] b,int w,int h,RgbTransfer tr,LearnedMotion motion){
+            this.a=a.clone();this.b=b.clone();this.w=w;this.h=h;this.tr=tr;
+            byte[] pa=rgbProxy(this.a,tr),pb=rgbProxy(this.b,tr);
+            f=motion==null?match(pa,pb,w,h):learnedMatch(pa,pb,w,h,motion);
+            r=motion==null?match(pb,pa,w,h):learnedMatch(pb,pa,w,h,motion);
+            consistency(f,r,w,h);consistency(r,f,w,h);
+        }
+        short[] render(double t,long gapNs,boolean reset){
+            if(!Double.isFinite(t)||t<0||t>1)throw new IllegalArgumentException("Invalid RGB phase");
+            if(t==0)return a.clone();
+            if(t==1||reset||gapNs<=0||gapNs>MAX_GAP)return b.clone();
+            if(Arrays.equals(a,b))return a.clone();
+            RgbSplat sa=rgbSplat(a,f,w,h,t,tr),sb=rgbSplat(b,r,w,h,1-t,tr);
+            short[] out=new short[a.length],nearest=t<.5?a:b;
+            for(int i=0;i<w*h;i++){
+                boolean va=sa.weight[i]>0,vb=sb.weight[i]>0;
+                int p=3*i;
+                if(!va&&!vb){System.arraycopy(nearest,p,out,p,3);continue;}
+                double wa=va?(1-t)*(.05+.95*sa.quality[i]):0;
+                double wb=vb?t*(.05+.95*sb.quality[i]):0;
+                double alpha=wb/(wa+wb);
+                for(int c=0;c<3;c++)out[p+c]=rgbEncode(
+                        sa.rgb[p+c]+(sb.rgb[p+c]-sa.rgb[p+c])*alpha,tr);
+            }
+            return out;
+        }
+    }
+
+    private static RgbPair prepareRgb(short[] a,short[] b,int w,int h,RgbTransfer tr,LearnedMotion motion){
+        long n=(long)w*h;
+        if(w<=0||h<=0||n>MAX_PIXELS||tr==null||a==null||b==null||a.length!=3*n||b.length!=3*n
+                ||(motion!=null&&tr!=RgbTransfer.SRGB_REC709))
+            throw new IllegalArgumentException("Invalid research RGB contract");
+        for(short[] image:new short[][]{a,b})for(short v:image)
+            if(v<0||v>tr.max)throw new IllegalArgumentException("Invalid RGB code");
+        return new RgbPair(a,b,w,h,tr,motion);
+    }
+    static RgbPair prepareRgbAnalyticResearch(short[] a,short[] b,int w,int h,RgbTransfer tr){
+        return prepareRgb(a,b,w,h,tr,null);
+    }
+    static RgbPair prepareRgbLearnedResearch(short[] a,short[] b,int w,int h,byte[] weights,byte[] expectedSha256){
+        return prepareRgb(a,b,w,h,RgbTransfer.SRGB_REC709,new LearnedMotion(weights,expectedSha256));
     }
 
     static Pair prepare(byte[] a,byte[] b,int w,int h){

@@ -36,7 +36,27 @@ final class EngineNeuralFusionReferenceTest {
                 max=Math.max(max,Math.abs((expected[i]&255)-(actual[i]&255)));
         }
         if(max>1||in.read()!=-1)throw new AssertionError("Learned motion frame parity max="+max);
-        System.out.println("LEARNED_MOTION_JAVA phases=3 max_code_error="+max);
+        // Same learned pair with distinct RGB channels, using analytic shared fusion.
+        short[] ra=new short[3*a.length],rb=new short[3*b.length];
+        for(int i=0;i<a.length;i++){
+            ra[3*i]=(short)(a[i]&255);ra[3*i+1]=(short)(255-(a[i]&255));ra[3*i+2]=73;
+            rb[3*i]=(short)(b[i]&255);rb[3*i+1]=(short)(255-(b[i]&255));rb[3*i+2]=73;
+        }
+        EngineNeuralFgFrameReference.RgbPair rgb=EngineNeuralFgFrameReference.prepareRgbLearnedResearch(ra,rb,w,h,motion,mh);
+        if(!java.util.Arrays.equals(ra,rgb.render(0,16_000_000L,false))
+                ||!java.util.Arrays.equals(rb,rgb.render(.5,0,false)))
+            throw new AssertionError("RGB endpoint/reset contract");
+        short[] color=rgb.render(.5,16_000_000L,false);
+        for(int i=0;i<a.length;i++)if(color[3*i+2]!=73)
+            throw new AssertionError("Shared RGB fusion changed constant blue");
+        short[] pa={0,256,512},pb={1023,768,512};
+        EngineNeuralFgFrameReference.RgbPair pq=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(
+                pa,pb,1,1,EngineNeuralFgFrameReference.RgbTransfer.PQ_REC2020);
+        short[] mid=pq.render(.5,16_000_000L,false);
+        if(mid[0]<850||mid[0]>=1023||mid[1]<=256||mid[1]>=768||mid[2]!=512
+                ||!java.util.Arrays.equals(pb,pq.render(1,16_000_000L,false)))
+            throw new AssertionError("PQ linear-light reconstruction contract");
+        System.out.println("LEARNED_MOTION_JAVA phases=3 max_code_error="+max+" RGB8 and PQ10 reference executed");
     }
 
     public static void main(String[] args) throws Exception {
