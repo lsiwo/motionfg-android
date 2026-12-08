@@ -232,18 +232,73 @@ final class EngineNeuralFgFrameReference {
         return (short)Math.rint(1023*clamp(Math.pow((.8359375+18.8515625*p)/(1+18.6875*p),78.84375)));
     }
 
-    /** Encoded luma proxy for matching, not physical luminance or scene depth.
-     * Equal-luma chromatic motion may remain invisible to this estimator.
+    /** Full-channel matching in encoded code space. The learned SDR scorer
+     * is applied to individual textured channels, never to PQ or an invented
+     * RGB-trained tensor. Its bounded contribution reranks the RGB residual.
+     * Color fusion below remains in the appropriate linear light space.
      */
-    private static byte[] rgbProxy(short[] a,RgbTransfer tr){
-        byte[] out=new byte[a.length/3];
-        double kr=tr==RgbTransfer.SRGB_REC709?.2126:.2627;
-        double kb=tr==RgbTransfer.SRGB_REC709?.0722:.0593;
-        for(int i=0;i<out.length;i++){
-            int p=i*3;
-            out[i]=(byte)(int)Math.rint(255*(kr*a[p]+(1-kr-kb)*a[p+1]+kb*a[p+2])/tr.max);
+    private static Field rgbMatch(short[] a,short[] b,int w,int h,RgbTransfer tr,LearnedMotion model){
+        Field f=new Field(w*h);
+        double[][] src=new double[3][9],dst=new double[3][9];
+        double[] ma=new double[3],sa=new double[3],features=new double[6];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int xmin=Math.max(-1,-x),xmax=Math.min(1,w-1-x);
+            int ymin=Math.max(-1,-y),ymax=Math.min(1,h-1-y);
+            int count=(xmax-xmin+1)*(ymax-ymin+1);
+            double texture=0;
+            for(int c=0;c<3;c++){
+                double sum=0,var=0;
+                int k=0;
+                for(int j=ymin;j<=ymax;j++)for(int i=xmin;i<=xmax;i++){
+                    double v=a[3*((y+j)*w+x+i)+c]/(double)tr.max;
+                    src[c][k++]=v;sum+=v;
+                }
+                ma[c]=sum/count;
+                for(k=0;k<count;k++){double d=src[c][k]-ma[c];var+=d*d;}
+                sa[c]=Math.sqrt(var/count);texture=Math.max(texture,sa[c]);
+            }
+            int idx=y*w+x;
+            if(texture<.025)continue;
+            double best=Double.POSITIVE_INFINITY,second=Double.POSITIVE_INFINITY,bestRaw=1;
+            int bx=0,by=0,bd=Integer.MAX_VALUE;
+            for(int dy=-RADIUS;dy<=RADIUS;dy++)for(int dx=-RADIUS;dx<=RADIUS;dx++){
+                if(x+dx+xmin<0||x+dx+xmax>=w||y+dy+ymin<0||y+dy+ymax>=h)continue;
+                double raw=0,learned=0,learnedWeight=0;
+                for(int c=0;c<3;c++){
+                    int k=0;
+                    double mb=0,channelRaw=0;
+                    for(int j=ymin;j<=ymax;j++)for(int i=xmin;i<=xmax;i++){
+                        double v=b[3*((y+dy+j)*w+x+dx+i)+c]/(double)tr.max;
+                        dst[c][k]=v;mb+=v;channelRaw+=Math.abs(src[c][k]-v);k++;
+                    }
+                    raw+=channelRaw;
+                    if(model==null||count!=9||sa[c]<.025)continue;
+                    mb/=9;
+                    double sb=contrast(dst[c],mb),sum=0,max=0;
+                    for(k=0;k<9;k++){
+                        double d=Math.abs((src[c][k]-ma[c])/Math.max(sa[c],.04)
+                                -(dst[c][k]-mb)/Math.max(sb,.04));
+                        sum+=d;max=Math.max(max,d);
+                    }
+                    features[0]=sum/36;features[1]=max/8;features[2]=channelRaw/9;
+                    features[3]=Math.abs(ma[c]-mb);features[4]=Math.abs(sa[c]-sb);
+                    features[5]=Math.min(sa[c],sb);
+                    double score=Math.max(-30,Math.min(30,model.score(features)));
+                    learned+=sa[c]/(1+Math.exp(score));learnedWeight+=sa[c];
+                }
+                raw/=3*count;
+                // Fixed research weight, not a quality-tuned or calibrated model.
+                double cost=raw+(learnedWeight>0?.125*learned/learnedWeight:0);
+                int distance=dx*dx+dy*dy;
+                if(cost<best||(cost==best&&(distance<bd||(distance==bd&&(dx<bx||(dx==bx&&dy<by)))))){
+                    second=Math.min(second,best);best=cost;bestRaw=raw;bx=dx;by=dy;bd=distance;
+                }else second=Math.min(second,cost);
+            }
+            double margin=Double.isFinite(second)?Math.max(0,second-best):0;
+            f.dx[idx]=bx;f.dy[idx]=by;
+            f.confidence[idx]=clamp(texture/.12)*clamp(margin/.04)*clamp(1-bestRaw/.20);
         }
-        return out;
+        return f;
     }
 
     private static final class RgbSplat {
@@ -285,9 +340,8 @@ final class EngineNeuralFgFrameReference {
         private final Field f,r;
         private RgbPair(short[] a,short[] b,int w,int h,RgbTransfer tr,LearnedMotion motion){
             this.a=a.clone();this.b=b.clone();this.w=w;this.h=h;this.tr=tr;
-            byte[] pa=rgbProxy(this.a,tr),pb=rgbProxy(this.b,tr);
-            f=motion==null?match(pa,pb,w,h):learnedMatch(pa,pb,w,h,motion);
-            r=motion==null?match(pb,pa,w,h):learnedMatch(pb,pa,w,h,motion);
+            f=rgbMatch(this.a,this.b,w,h,tr,motion);
+            r=rgbMatch(this.b,this.a,w,h,tr,motion);
             consistency(f,r,w,h);consistency(r,f,w,h);
         }
         short[] render(double t,long gapNs,boolean reset){

@@ -49,6 +49,27 @@ final class EngineNeuralFusionReferenceTest {
         short[] color=rgb.render(.5,16_000_000L,false);
         for(int i=0;i<a.length;i++)if(color[3*i+2]!=73)
             throw new AssertionError("Shared RGB fusion changed constant blue");
+        // Distinct colors share the same quantized Rec.709 encoded luma.
+        // Shift a nonrepeating chromatic texture by two pixels; midpoint
+        // must be the one-pixel shift in the interior for the analytic path.
+        short[] ca=new short[3*w*h],cb=new short[3*w*h];
+        java.util.Random colors=new java.util.Random(83491);
+        for(int i=0;i<w*h;i++){
+            int red=colors.nextInt(256);
+            ca[3*i]=(short)red;
+            ca[3*i+1]=(short)Math.round((54-.2126*red)/.7152);
+            if(ca[3*i+1]<0)ca[3*i+1]=0;
+            if(Math.round(.2126*ca[3*i]+.7152*ca[3*i+1])!=54)
+                throw new AssertionError("Invalid equal-luma fixture");
+        }
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+            System.arraycopy(ca,3*(y*w+Math.max(0,x-2)),cb,3*(y*w+x),3);
+        EngineNeuralFgFrameReference.RgbPair chroma=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(
+                ca,cb,w,h,EngineNeuralFgFrameReference.RgbTransfer.SRGB_REC709);
+        short[] chromaMid=chroma.render(.5,16_000_000L,false);
+        for(int y=4;y<h-4;y++)for(int x=5;x<w-5;x++)for(int c=0;c<3;c++)
+            if(Math.abs(chromaMid[3*(y*w+x)+c]-ca[3*(y*w+x-1)+c])>1)
+                throw new AssertionError("Equal-luma motion reconstruction mismatch");
         short[] pa={0,256,512},pb={1023,768,512};
         EngineNeuralFgFrameReference.RgbPair pq=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(
                 pa,pb,1,1,EngineNeuralFgFrameReference.RgbTransfer.PQ_REC2020);
