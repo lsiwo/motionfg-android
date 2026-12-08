@@ -39,6 +39,7 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/java/dev/lsiwo/motionfg/EngineSpatialHistorySlots.java",
     "app/java/dev/lsiwo/motionfg/EngineSrGpuMemoryPlan.java",
     "app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java",
+    "app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java",
     "app/java/dev/lsiwo/motionfg/EngineInferenceGate.java",
     "app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java",
     "app/java/dev/lsiwo/motionfg/EngineModelCatalog.java",

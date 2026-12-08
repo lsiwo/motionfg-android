@@ -1365,11 +1365,6 @@ final class GlVideo implements AutoCloseable {
                 spatialTargets[0]=texture(GL_RGBA32UI,width,height);
                 spatialTargets[1]=texture(GL_RGBA8,width*2,height*2);
                 if(spatialTargets[0]==0||spatialTargets[1]==0||!noGlError())throw new IllegalStateException("SR texture allocation");
-                // Integer textures cannot use linear sampling.
-                glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,spatialTargets[0]);
-                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-                textureState.invalidateAll();
             }
             buildSpatial(source,spatialTargets[1]);
             spatialPresentedTexture=temporalSource(slot,deadline,maxAge);
@@ -1607,7 +1602,7 @@ final class GlVideo implements AutoCloseable {
         glGenTextures(1, scratch, 0);
         int id = scratch[0];
         if (id == 0) return 0;
-        parameters(GL_TEXTURE_2D, id);
+        parameters(GL_TEXTURE_2D, id, format==GL_RGBA32UI);
         glTexStorage2D(GL_TEXTURE_2D, 1, format, w, h);
         int bytesPerPixel = textureBytesPerPixel(format);
         if (bytesPerPixel > 0) textureMemoryStats.allocated2d(id, w, h, bytesPerPixel);
@@ -1627,7 +1622,9 @@ final class GlVideo implements AutoCloseable {
         }
     }
 
-    private void parameters(int type, int id) {
+    private void parameters(int type, int id) {parameters(type,id,false);}
+
+    private void parameters(int type, int id, boolean integerTexture) {
         if (textureState.needsActivate(0)) {
             glActiveTexture(GL_TEXTURE0);
             textureState.markActivated(0);
@@ -1636,8 +1633,13 @@ final class GlVideo implements AutoCloseable {
             glBindTexture(type, id);
             textureState.markBound(0, type, id);
         }
-        glTexParameteri(type, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(type, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        if(integerTexture) {
+            glTexParameteri(type, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(type, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        } else {
+            glTexParameteri(type, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(type, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        }
         glTexParameteri(type, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(type, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }

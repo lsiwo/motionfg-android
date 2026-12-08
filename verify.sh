@@ -37,6 +37,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineSpatialHistorySlots.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineSrGpuMemoryPlan.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineInferenceGate.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineModelCatalog.java" \

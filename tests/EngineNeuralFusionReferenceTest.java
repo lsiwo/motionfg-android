@@ -39,6 +39,22 @@ final class EngineNeuralFusionReferenceTest {
             max = Math.max(max, error);
         }
         if (in.read() != -1) throw new AssertionError("Trailing parity stream");
+        // Exercise the new complete research frame provider with the same
+        // actual checkpoint used by this existing parity stream.
+        if(kind==EngineNeuralFusionReference.Kind.FG_FUSION){
+            EngineModelCatalog.Approval approval=EngineModelCatalog.research(
+                new EngineModelCatalog.Pin(EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1,hash,"existing parity stream"))
+                .open(EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1,raw);
+            byte[] a=new byte[48],b=new byte[48];
+            for(int i=0;i<a.length;i++){a[i]=(byte)(i*73+19);b[i]=(byte)(i*31+71);}
+            EngineNeuralFgFrameReference.Pair pair=EngineNeuralFgFrameReference.prepare(a,b,8,6);
+            if(!java.util.Arrays.equals(a,pair.render(0,16_000_000L,false,approval))
+                    ||!java.util.Arrays.equals(b,pair.render(.5,0,false,approval)))
+                throw new AssertionError("FG frame endpoint/reset mismatch");
+            byte[] mid=pair.render(.5,16_000_000L,false,approval);
+            if(mid.length!=48||!java.util.Arrays.equals(mid,pair.render(.5,16_000_000L,false,approval)))
+                throw new AssertionError("FG frame provider output mismatch");
+        }
         byte[] bad = raw.clone();
         bad[bad.length-1] ^= 1;
         reject(() -> EngineNeuralFusionReference.load(bad, hash, kind));
