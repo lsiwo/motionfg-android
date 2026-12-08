@@ -204,6 +204,56 @@ final class EngineFullGpuProbe {
             require(Arrays.equals(reusedHash,copyHash(rebuiltTexture,fbo[0],copy,w,h,bytes)),
                     "Cached and rebuilt phase RGBA8 hashes differ");
             stage.accept("pair_parity_verified");
+            if (w == 640 && h == 360) {
+                textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+                // This exclusive offscreen context can prove zero preceding queue debt:
+                // fence covers every preceding command, with no rendering before admission.
+                completed(context);
+                long start=System.nanoTime();
+                EngineGpuFramePipeline.Result miss=pipeline.buildPreparedForDiagnostic(
+                        start+2_000_000_000L,start,2_000_000_000L,0L,
+                        textures[0],textures[1],1L,4L,quality,.25f);
+                require(!miss.syntheticOutputReady(),"Wrong capture identity admitted");
+                if (!pipeline.diagnosticPreparedTimersSupported()) {
+                    EngineGpuFramePipeline.Result unsupported=pipeline.buildPreparedForDiagnostic(
+                            start+2_000_000_000L,start,2_000_000_000L,0L,
+                            textures[0],textures[1],1L,3L,quality,.25f);
+                    require(!unsupported.syntheticOutputReady(),"Aggregate-only driver admitted reduced cost");
+                    stage.accept("prepared_budget_unsupported");
+                } else {
+                    // Warm distinct retained reconstruction measurements using the original full gate.
+                    for(int i=0;i<12;i++) {
+                        stage.accept("prepared_budget_warmup");
+                        start=System.nanoTime();
+                        EngineGpuFramePipeline.Result sample=pipeline.buildRealtime(start,start+2_000_000_000L,
+                                start,2_000_000_000L,1_000_000L,1_000_000L,
+                                textures[0],textures[1],1L,3L,quality,.25f);
+                        require(sample.syntheticOutputReady()&&sample.pairAnalysisReused(),"Retained timing warm-up failed");
+                        completed(context);
+                    }
+                    start=System.nanoTime();
+                    EngineGpuFramePipeline.Result unknown=pipeline.buildPreparedForDiagnostic(
+                            start+2_000_000_000L,start,2_000_000_000L,-1L,
+                            textures[0],textures[1],1L,3L,quality,.25f);
+                    require(!unknown.syntheticOutputReady(),"Unknown preceding queue debt admitted");
+                    // Disjoint/stalled/insufficient timer samples must be reported, not bypassed.
+                    start=System.nanoTime();
+                    EngineGpuFramePipeline.Result reduced=pipeline.buildPreparedForDiagnostic(
+                            start+2_000_000_000L,start,2_000_000_000L,0L,
+                            textures[0],textures[1],1L,3L,quality,.25f);
+                    if (reduced.reason()==EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP) {
+                        stage.accept("prepared_budget_timing_not_ready");
+                    } else {
+                        require(reduced.syntheticOutputReady()&&reduced.pairAnalysisReused(),"Reduced diagnostic admission failed");
+                        int reducedTexture=reduced.outputTexture();
+                        long end=completed(context);
+                        require(end<=start+2_000_000_000L,"Reduced diagnostic completion exceeded relaxed deadline");
+                        require(Arrays.equals(reusedHash,copyHash(reducedTexture,fbo[0],copy,w,h,bytes)),
+                                "Reduced admission output differs from full rebuild");
+                        stage.accept("prepared_budget_parity_verified");
+                    }
+                }
+            }
             // No quality threshold: report error relative to known translated midpoint and nearest input.
             textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             return prefix+memory+" warmups="+warm+" status=OUTPUT_VERIFIED midpoint_mae="+(double)error/count

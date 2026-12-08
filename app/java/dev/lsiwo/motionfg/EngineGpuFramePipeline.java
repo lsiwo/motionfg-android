@@ -335,6 +335,54 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     }
 
     /**
+     * Offscreen qualification only. The caller must own the context exclusively,
+     * have observed a signalled fence covering all preceding commands, and issue
+     * no intervening rendering commands. Never called by the live renderer.
+     */
+    Result buildPreparedForDiagnostic(long presentationDeadlineNanos,
+            long sourceTimestampNanos, long maxSourceAgeNanos,
+            long precedingGpuDebtBoundNanos, int frameA, int frameB,
+            long frameIdA, long frameIdB, EngineQualityPolicy.Settings quality, float phase) {
+        ensureOpen();
+        validateFrameInputs(frameA, frameB, quality, phase);
+        result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
+        if (!timerQueries.isSupported() || frameIdA <= 0L || frameIdB <= 0L
+                || frameIdA == frameIdB || frameA == frameB
+                || preparedQuality != quality || preparedMode != context.mode
+                || preparedTextureA != frameA || preparedTextureB != frameB
+                || preparedFrameA != frameIdA || preparedFrameB != frameIdB) return result;
+        int completed = timerQueries.poll();
+        EngineGpuStageCostModel.Estimate estimate = costModel.estimate();
+        long now = System.nanoTime();
+        long reserve = 1_000_000L;
+        EngineDeadlineScheduler.Decision decision = scheduler.planPreparedMeasured(
+                now, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos,
+                estimate, reserve, reserve, precedingGpuDebtBoundNanos);
+        result.clear(completed, decision.reason(), decision.estimatedWorkNanos(), decision.slackNanos());
+        if (!decision.syntheticAllowed()) return result;
+        int output = runMeasuredStages(frameA, frameB, quality, phase, frameIdA, frameIdB);
+        long submitted = System.nanoTime();
+        if (submitted >= presentationDeadlineNanos || presentationDeadlineNanos - submitted < reserve) {
+            clearPreparedPair();
+            result.clear(completed, EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED,
+                    decision.estimatedWorkNanos(), 0L);
+        } else if (sourceTimestampNanos > submitted || submitted - sourceTimestampNanos > maxSourceAgeNanos) {
+            clearPreparedPair();
+            result.clear(completed, EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
+                    decision.estimatedWorkNanos(), 0L);
+        } else {
+            result.ready(output, reconstruction.usesHalfFloatOutput());
+            result.pairAnalysisReused = lastPairAnalysisReused;
+        }
+        return result;
+    }
+
+    boolean diagnosticPreparedTimersSupported() {
+        ensureOpen();
+        return timerQueries.isSupported();
+    }
+
+    /**
      * Abandon all owned GPU resources after EGL_CONTEXT_LOST. No GLES delete,
      * query polling or synchronization calls are allowed on this path.
      */

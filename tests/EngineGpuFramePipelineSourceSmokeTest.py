@@ -231,3 +231,16 @@ assert "presentationDeadlineNanos - completedAtNanos < presentationReserveNanos"
 assert "precedingGpuDebtBoundNanos < 0L" in SCHEDULER
 assert "remaining -= precedingGpuDebtBoundNanos;" in SCHEDULER
 assert "scheduler.planPreparedMeasured(" not in live
+
+# Reduced admission remains limited to the isolated diagnostic.
+assert "buildPreparedForDiagnostic(" not in video
+diagnostic = PIPELINE.split("Result buildPreparedForDiagnostic(", 1)[1].split("boolean diagnosticPreparedTimersSupported()", 1)[0]
+assert "!timerQueries.isSupported()" in diagnostic
+assert "preparedFrameA != frameIdA || preparedFrameB != frameIdB" in diagnostic
+assert "if (!decision.syntheticAllowed()) return result;" in diagnostic
+assert "precedingGpuDebtBoundNanos" in diagnostic
+for forbidden in ("glFinish(", "glClientWaitSync(", "glFenceSync("):
+    assert forbidden not in diagnostic
+probe = (ROOT / "app/src/gpuProbe/java/dev/lsiwo/motionfg/EngineFullGpuProbe.java").read_text(encoding="utf-8")
+for marker in ("prepared_budget_unsupported", "prepared_budget_timing_not_ready", "prepared_budget_parity_verified", "Unknown preceding queue debt admitted", "Wrong capture identity admitted"):
+    assert marker in probe
