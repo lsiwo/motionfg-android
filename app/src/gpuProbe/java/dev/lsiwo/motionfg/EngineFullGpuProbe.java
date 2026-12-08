@@ -50,6 +50,17 @@ final class EngineFullGpuProbe {
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
         check("Full GPU source");
     }
+    private static byte[] copyHash(int generated,int fbo,int copy,int w,int h,ByteBuffer bytes) throws Exception {
+        glBindFramebuffer(GL_FRAMEBUFFER,fbo);glViewport(0,0,w,h);
+        glUseProgram(copy);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,generated);
+        glUniform1i(glGetUniformLocation(copy,"image"),0);glDrawArrays(GL_TRIANGLES,0,3);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,1);
+        glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+        bytes.clear();glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);check("Prepared pair parity readback");
+        ByteBuffer view=bytes.duplicate();view.clear();
+        java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+        digest.update(view);return digest.digest();
+    }
     static String run(AssetManager assets,boolean nativeQuality,Consumer<String> progress) throws Exception {
         StringBuilder report=new StringBuilder();int complete=0;
         for(int[] size:new int[][]{{640,360},{1280,720},{1920,1080}}) {
@@ -132,7 +143,8 @@ final class EngineFullGpuProbe {
             stage.accept("relaxed_output_begin");
             long now=System.nanoTime();
             EngineGpuFramePipeline.Result output=pipeline.buildRealtime(now,now+2_000_000_000L,now,2_000_000_000L,
-                    1_000_000L,1_000_000L,textures[0],textures[1],quality,.5f);
+                    1_000_000L,1_000_000L,textures[0],textures[1],1L,2L,quality,.5f);
+            require(!output.pairAnalysisReused(),"Initial tagged output must build the full pair");
             int generated=output.outputTexture();
             long done=completed(context);
             if(generated==0||done>now+2_000_000_000L)
@@ -169,8 +181,31 @@ final class EngineFullGpuProbe {
                 }
             }
             require(count>0&&nonzero>0,"Empty generated output");
+            // New phase on the same pair must reuse its analysis. Force a full rebuild
+            // of that exact phase by changing the capture ID without changing pixels.
+            // Compare all RGBA8 bytes via SHA-256; no loosened quality tolerance.
+            textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+            stage.accept("pair_reuse_submit");
+            now=System.nanoTime();
+            EngineGpuFramePipeline.Result reused=pipeline.buildRealtime(now,now+2_000_000_000L,now,2_000_000_000L,
+                    1_000_000L,1_000_000L,textures[0],textures[1],1L,2L,quality,.25f);
+            require(reused.syntheticOutputReady()&&reused.pairAnalysisReused(),"Expected same-pair analysis reuse");
+            int reusedTexture=reused.outputTexture();
+            completed(context);
+            byte[] reusedHash=copyHash(reusedTexture,fbo[0],copy,w,h,bytes);
+            textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+            stage.accept("pair_rebuild_submit");
+            now=System.nanoTime();
+            EngineGpuFramePipeline.Result rebuilt=pipeline.buildRealtime(now,now+2_000_000_000L,now,2_000_000_000L,
+                    1_000_000L,1_000_000L,textures[0],textures[1],1L,3L,quality,.25f);
+            require(rebuilt.syntheticOutputReady()&&!rebuilt.pairAnalysisReused(),"Changed frame ID must rebuild analysis");
+            int rebuiltTexture=rebuilt.outputTexture();
+            completed(context);
+            require(Arrays.equals(reusedHash,copyHash(rebuiltTexture,fbo[0],copy,w,h,bytes)),
+                    "Cached and rebuilt phase RGBA8 hashes differ");
+            stage.accept("pair_parity_verified");
             // No quality threshold: report error relative to known translated midpoint and nearest input.
-            textureState.invalidateAll();framebufferState.invalidateAll();
+            textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             return prefix+memory+" warmups="+warm+" status=OUTPUT_VERIFIED midpoint_mae="+(double)error/count
                     +" nearest_mae="+(double)nearest/count+" "+timing;
         }

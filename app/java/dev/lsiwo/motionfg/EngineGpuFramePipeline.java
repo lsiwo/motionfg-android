@@ -27,6 +27,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     static final class Result {
         private boolean syntheticOutputReady;
         private boolean halfFloatOutput;
+        private boolean pairAnalysisReused;
         private int outputTexture;
         private int completedQueries;
         private EngineDeadlineScheduler.Reason reason;
@@ -35,6 +36,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
 
         boolean syntheticOutputReady() { return syntheticOutputReady; }
         boolean usesHalfFloatOutput() { return halfFloatOutput; }
+        boolean pairAnalysisReused() { return syntheticOutputReady && pairAnalysisReused; }
         int outputTexture() { return syntheticOutputReady ? outputTexture : 0; }
         int completedQueries() { return completedQueries; }
         EngineDeadlineScheduler.Reason reason() { return reason; }
@@ -45,6 +47,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                 long estimated, long slack) {
             syntheticOutputReady = false;
             halfFloatOutput = false;
+            pairAnalysisReused = false;
             outputTexture = 0;
             completedQueries = completed;
             reason = nextReason;
@@ -72,6 +75,17 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     private boolean closed;
     private long aggregateWarmupFence;
     private long aggregateWarmupStartedNs;
+    // Single context-local entry; texture names alone do not identify captured content.
+    private int preparedTextureA, preparedTextureB, preparedMode;
+    private long preparedFrameA, preparedFrameB;
+    private EngineQualityPolicy.Settings preparedQuality;
+    private boolean lastPairAnalysisReused;
+
+    private void clearPreparedPair() {
+        preparedQuality = null;
+        preparedFrameA = preparedFrameB = 0L;
+        lastPairAnalysisReused = false;
+    }
 
     EngineGpuFramePipeline(GlContext context, EngineGpuFrameMemoryPlan memoryPlan,
             EngineGpuBidirectionalFlow bidirectionalFlow,
@@ -181,6 +195,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         ensureOpen();
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
         validateFrameInputs(frameA, frameB, quality, phase);
+        clearPreparedPair(); // calibration always measures the complete chain
         timerQueries.poll();
         if (timerQueries.isSupported()) {
             runMeasuredStages(frameA, frameB, quality, phase);
@@ -217,6 +232,19 @@ final class EngineGpuFramePipeline implements AutoCloseable {
             long cpuSubmissionReserveNanos, long presentationReserveNanos,
             int frameA, int frameB,
             EngineQualityPolicy.Settings quality, float phase) {
+        // Untagged callers have no immutable capture identity: never reuse analysis.
+        return buildRealtime(nowNanos, presentationDeadlineNanos, sourceTimestampNanos,
+                maxSourceAgeNanos, cpuSubmissionReserveNanos, presentationReserveNanos,
+                frameA, frameB, 0L, 0L, quality, phase);
+    }
+
+    /** Tagged sources belong to this pipeline's context/lifetime. The caller must
+     * assign new positive distinct IDs whenever either texture is overwritten. */
+    Result buildRealtime(long nowNanos, long presentationDeadlineNanos,
+            long sourceTimestampNanos, long maxSourceAgeNanos,
+            long cpuSubmissionReserveNanos, long presentationReserveNanos,
+            int frameA, int frameB, long frameIdA, long frameIdB,
+            EngineQualityPolicy.Settings quality, float phase) {
         ensureOpen();
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
         validateFrameInputs(frameA, frameB, quality, phase);
@@ -229,47 +257,77 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                 estimate, cpuSubmissionReserveNanos, presentationReserveNanos);
         result.clear(completed, decision.reason(),
                 decision.estimatedWorkNanos(), decision.slackNanos());
-        if (!decision.syntheticAllowed()) return result;
+        // Keep full-chain admission cost even for a cached pair until a separate
+        // reconstruction-only workload has independent timing qualification.
+        if (!decision.syntheticAllowed()) { clearPreparedPair(); return result; }
 
-        int output = runMeasuredStages(frameA, frameB, quality, phase);
+        int output = runMeasuredStages(frameA, frameB, quality, phase, frameIdA, frameIdB);
 
         long completedAtNanos = System.nanoTime();
         if (completedAtNanos >= presentationDeadlineNanos) {
+            clearPreparedPair();
             result.clear(completed, EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED,
                     decision.estimatedWorkNanos(), 0L);
             return result;
         }
         if (sourceTimestampNanos > completedAtNanos
                 || completedAtNanos - sourceTimestampNanos > maxSourceAgeNanos) {
+            clearPreparedPair();
             result.clear(completed, EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
                     decision.estimatedWorkNanos(), 0L);
             return result;
         }
 
         result.ready(output, reconstruction.usesHalfFloatOutput());
+        result.pairAnalysisReused = lastPairAnalysisReused;
         return result;
     }
 
     private int runMeasuredStages(int frameA, int frameB,
             EngineQualityPolicy.Settings quality, float phase) {
-        bidirectionalFlow.buildFromColor(frameA, frameB,
-                quality.coarseSearchRadius, quality.refineSearchRadius,
-                quality.patchRadius, quality.maxBaseDisplacement);
+        return runMeasuredStages(frameA, frameB, quality, phase, 0L, 0L);
+    }
 
-        consistency.buildMeasured(bidirectionalFlow.forwardFlowTextures(),
-                bidirectionalFlow.backwardFlowTextures(),
-                bidirectionalFlow.forwardFlowEncoding(), bidirectionalFlow.backwardFlowEncoding(),
-                quality.maxBaseDisplacement, quality.alpha, quality.beta,
-                quality.minimumConfidence, timerQueries);
+    private int runMeasuredStages(int frameA, int frameB,
+            EngineQualityPolicy.Settings quality, float phase, long frameIdA, long frameIdB) {
+        boolean tagged = frameIdA > 0L && frameIdB > 0L
+                && frameIdA != frameIdB && frameA != frameB;
+        boolean reuse = tagged && preparedQuality == quality && preparedMode == context.mode
+                && preparedTextureA == frameA && preparedTextureB == frameB
+                && preparedFrameA == frameIdA && preparedFrameB == frameIdB;
+        // Invalidate before any pass: exceptions must never leave a partially written
+        // analysis marked valid. Same-context GLES command order protects reuse.
+        clearPreparedPair();
+        if (!reuse) {
+            bidirectionalFlow.buildFromColor(frameA, frameB,
+                    quality.coarseSearchRadius, quality.refineSearchRadius,
+                    quality.patchRadius, quality.maxBaseDisplacement);
+
+            consistency.buildMeasured(bidirectionalFlow.forwardFlowTextures(),
+                    bidirectionalFlow.backwardFlowTextures(),
+                    bidirectionalFlow.forwardFlowEncoding(), bidirectionalFlow.backwardFlowEncoding(),
+                    quality.maxBaseDisplacement, quality.alpha, quality.beta,
+                    quality.minimumConfidence, timerQueries);
+        }
 
         int flowRangeAtFullResolution = Math.max(1, quality.maxBaseDisplacement);
-        return reconstruction.buildMeasured(frameA, frameB,
+        int output = reconstruction.buildMeasured(frameA, frameB,
                 bidirectionalFlow.forwardFlow().textureAt(0),
                 bidirectionalFlow.backwardFlow().textureAt(0),
                 consistency.textureAt(0), consistency.reverseTextureAt(0),
                 bidirectionalFlow.forwardFlowEncoding(), bidirectionalFlow.backwardFlowEncoding(),
                 flowRangeAtFullResolution, flowRangeAtFullResolution, phase,
                 context.mode != GlContext.SDR, timerQueries);
+        if (tagged) {
+            preparedTextureA = frameA;
+            preparedTextureB = frameB;
+            preparedFrameA = frameIdA;
+            preparedFrameB = frameIdB;
+            preparedMode = context.mode;
+            preparedQuality = quality;
+        }
+        lastPairAnalysisReused = reuse;
+        return output;
     }
 
     /**
@@ -278,6 +336,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
      */
     void abandonContext() {
         if (closed) return;
+        clearPreparedPair();
         timerQueries.abandonContext();
         aggregateWarmupFence = 0L;
         aggregateWarmupStartedNs = 0L;
@@ -292,6 +351,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
     /** Release resources in reverse construction order while the GL context is current. */
     @Override public void close() {
         if (closed) return;
+        clearPreparedPair();
         if (context.isContextLost()) {
             abandonContext();
             return;

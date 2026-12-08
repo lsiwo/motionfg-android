@@ -8,7 +8,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 78d5542c6bb6da41be98c78d26aa742b4c007201c827113479134459315bc8d6  app/java/dev/lsiwo/motionfg/FramePacer.java
-747a7c038eec9258aa3c722c4b2c1c71d8fa78dbca751761b6ec1ab4b23785e9  app/java/dev/lsiwo/motionfg/GlVideo.java
+8eb9e554470b0a7b59582de4e5029f77dabc8f3bf9e0e7e09ec0c3325a3a8132  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
@@ -86,7 +86,7 @@ f0f50824a541c25a422a18d5d56dc266166e7fbbdfea8646e1741f4936362c23  app/java/dev/l
 edf006b6ded4549f9123e1ecf3d75e3521c2094dbece80c19a0c1c75db44f58a  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.5.2: deadline-gated top-level GPU frame coordinator that consumes the validated quality policy.
-dd381ff8fbd00aa43c89ca64fcbf849dd44b741a04f4949bc3f1d86b8e1a0a40  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+a4b63fb71c2615dfd5c5381280b528397b817afe3e402c6a7dc8e53fc69bc9dd  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.5.2: single validated Native-max/Performance-bounded quality policy.
 e00c15d97d9a1ca87ead355bc29d4d91ed1265f7deb79d53f5c0a6d874eb5a76  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java

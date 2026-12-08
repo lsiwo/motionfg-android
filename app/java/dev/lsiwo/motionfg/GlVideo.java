@@ -1219,7 +1219,7 @@ final class GlVideo implements AutoCloseable {
             EngineGpuFramePipeline.Result result = pipeline.buildRealtime(
                     startedNs, presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,
                     1_500_000L, 1_500_000L,
-                    colors[prior], colors[slot],
+                    colors[prior], colors[slot], frameIds[prior], frameIds[slot],
                     EngineQualityPolicy.forProfile(processingProfile), phase);
             if (!result.syntheticOutputReady()) {
                 warpSubmitNs = System.nanoTime() - startedNs;

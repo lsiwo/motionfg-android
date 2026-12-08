@@ -64,7 +64,7 @@ for token in (
 
     "Result buildRealtime(",
     "scheduler.planMeasured(",
-    "if (!decision.syntheticAllowed()) return result",
+    "if (!decision.syntheticAllowed()) { clearPreparedPair(); return result; }",
     "runMeasuredStages(",
     "long completedAtNanos = System.nanoTime()",
     "completedAtNanos >= presentationDeadlineNanos",
@@ -136,7 +136,7 @@ ordered = (
     "timerQueries.poll()",
     "costModel.estimate()",
     "scheduler.planMeasured(",
-    "if (!decision.syntheticAllowed()) return result",
+    "if (!decision.syntheticAllowed()) { clearPreparedPair(); return result; }",
     "runMeasuredStages(",
 )
 positions = [live.index(token) for token in ordered]
@@ -201,3 +201,26 @@ for body, name in ((warm, "calibrationPairAndDiscardSynthetic"),
             raise SystemExit(f"Per-frame pipeline method allocates: {name} ({allocation})")
 
 print("GPU frame-pipeline source checks passed: explicit non-presenting warm-up, measured-cost deadline gate before realtime passes, verified owner identity, flow/consistency/reconstruction order and reusable texture/result arrays.")
+
+
+# Cached analysis must never be keyed by reusable texture names alone.
+for token in (
+    "frameIdA > 0L && frameIdB > 0L",
+    "frameIdA != frameIdB && frameA != frameB",
+    "preparedQuality == quality && preparedMode == context.mode",
+    "preparedTextureA == frameA && preparedTextureB == frameB",
+    "preparedFrameA == frameIdA && preparedFrameB == frameIdB",
+    "clearPreparedPair();\n        if (!reuse)",
+    "preparedQuality = quality;",
+):
+    assert token in stages, token
+assert stages.index("clearPreparedPair();") < stages.index("bidirectionalFlow.buildFromColor(")
+assert stages.index("reconstruction.buildMeasured(") < stages.index("preparedQuality = quality;")
+assert "frameA, frameB, 0L, 0L, quality, phase" in live
+assert "clearPreparedPair(); // calibration always measures the complete chain" in warm
+assert "clearPreparedPair();" in close_body
+video = (ROOT / "app/java/dev/lsiwo/motionfg/GlVideo.java").read_text(encoding="utf-8")
+assert "colors[prior], colors[slot], frameIds[prior], frameIds[slot]," in video
+release = video.split("private void releaseSizeResources()", 1)[1].split("private void clearGlErrors()", 1)[0]
+assert release.index("releaseExperimentalPipeline();") < release.index("sequence = 0;")
+print("Prepared pair source guard passed: identity, invalidation, full-cost admission and phase-independent reuse.")
