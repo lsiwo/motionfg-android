@@ -96,6 +96,58 @@ final class EngineTemporalSrGpuFlowProbe {
         spatialPass(fbo,shift,w,h,blockProgram,source,initial,0,scale);
         spatialPass(fbo,output,ow,oh,resolveProgram,source,initial,shift,scale);
     }
+    private static void compactSpatial(int fbo,int source,int output,int shift,
+            int w,int h,int scale,int blockProgram,int resolveProgram) {
+        spatialPass(fbo,shift,w,h,blockProgram,source,0,0,scale);
+        spatialPass(fbo,output,w*scale,h*scale,resolveProgram,source,0,shift,scale);
+    }
+
+    /** Matched exact-output spatial stage, not whole-pipeline timing.
+     * Alternate dispatch order, fence outside each sample, no allocation/readback timed.
+     * All comparator storage still exists in this isolated diagnostic.
+     */
+    private static String spatialCosts(GlContext context,int fbo,int[] tex,int w,int h,int scale,
+            int initialProgram,int blockProgram,int resolveProgram,int compactBlock,int compactResolve)
+            throws Exception {
+        long[][] submit=new long[2][3],observed=new long[2][3];
+        int ow=w*scale,oh=h*scale,n=ow*oh;
+        spatial(fbo,tex[0],tex[10],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
+        compactSpatial(fbo,tex[0],tex[11],tex[8],w,h,scale,compactBlock,compactResolve);
+        EngineFullGpuProbe.completed(context);
+        for(int trial=0;trial<3;trial++)for(int step=0;step<2;step++){
+            int mode=(step+trial+scale)%2;
+            EngineFullGpuProbe.completed(context);
+            long start=System.nanoTime();
+            if(mode==0)spatial(fbo,tex[0],tex[10],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
+            else compactSpatial(fbo,tex[0],tex[11],tex[8],w,h,scale,compactBlock,compactResolve);
+            long sent=System.nanoTime(),done=EngineFullGpuProbe.completed(context);
+            submit[mode][trial]=sent-start;observed[mode][trial]=done-start;
+            require(submit[mode][trial]>0&&observed[mode][trial]>=submit[mode][trial],"Invalid exact spatial timing");
+        }
+        IntBuffer cached=ByteBuffer.allocateDirect(n*16).order(ByteOrder.nativeOrder()).asIntBuffer();
+        IntBuffer compact=ByteBuffer.allocateDirect(n*16).order(ByteOrder.nativeOrder()).asIntBuffer();
+        target(fbo,tex[10],ow,oh);glReadPixels(0,0,ow,oh,GL_RGBA_INTEGER,GL_UNSIGNED_INT,cached);
+        target(fbo,tex[11],ow,oh);glReadPixels(0,0,ow,oh,GL_RGBA_INTEGER,GL_UNSIGNED_INT,compact);check("Exact spatial cost parity");
+        int error=0;
+        for(int i=0;i<n;i++)for(int c=0;c<3;c++){
+            float a=Float.intBitsToFloat(cached.get(4*i+c)),b=Float.intBitsToFloat(compact.get(4*i+c));
+            require(Float.isFinite(a)&&Float.isFinite(b)&&a>=0&&a<=1&&b>=0&&b<=1
+                    &&Math.abs(a-b)<=0.000002f,"Compact spatial FP32 parity");
+            error=Math.max(error,Math.abs(Math.round(a*255)-Math.round(b*255)));
+        }
+        require(error<=1,"Compact spatial RGB8 parity");
+        StringBuilder rows=new StringBuilder();
+        for(int mode=0;mode<2;mode++){
+            rows.append("MOTIONFG_EXACT_SPATIAL_COST: scale=").append(scale)
+                    .append(" mode=").append(mode==0?"cached":"compact")
+                    .append(" samples=3 max_code_error=").append(error)
+                    .append(" submit_ns=").append(submit[mode][0]).append(':').append(submit[mode][1]).append(':').append(submit[mode][2])
+                    .append(" observed_ns=").append(observed[mode][0]).append(':').append(observed[mode][1]).append(':').append(observed[mode][2])
+                    .append(" scope=offscreen-only\n");
+        }
+        return rows.toString();
+    }
+
     private static void temporalPass(int fbo,int target,int w,int h,int program,
             int low,int current,int previous,int motion,int scale,float weight) {
         target(fbo,target,w,h);glUseProgram(program);
@@ -114,11 +166,11 @@ final class EngineTemporalSrGpuFlowProbe {
      * Raw GL state is invalidated before every existing flow-owner dispatch.
      */
     private static int[] rollingSequence(int fbo,int[] tex,int w,int h,int scale,int range,
-            int initialProgram,int blockProgram,int resolveProgram,int packLow,int adapter,int temporal,int fused,
+            int initialProgram,int blockProgram,int resolveProgram,int compactBlock,int compactResolve,int packLow,int adapter,int temporal,int fused,
             EngineGpuFrameMemoryPlan plan,EngineGpuBidirectionalFlow pair,EngineGpuConsistency consistency,
             GlTextureState ts,GlFramebufferState fs,GlProgramState ps) {
         int ow=w*scale,oh=h*scale,n=ow*oh;
-        int retainedBuilds=0,rebuilds=0,comparisons=0,pairs=0;
+        int retainedBuilds=0,rebuilds=0,comparisons=0,pairs=0,maxError=0;
         ByteBuffer retained=ByteBuffer.allocateDirect(n*4),rebuilt=ByteBuffer.allocateDirect(n*4);
         float[] low=new float[w*h*3];
         EngineSpatialHistorySlots slots=new EngineSpatialHistorySlots();
@@ -134,7 +186,7 @@ final class EngineTemporalSrGpuFlowProbe {
                     low[(y*w+x)*3+c]=(32+(int)((k*73L+k*(long)k*19L+c*31L)%192))/255f;
             }
             uploadColor(tex[current],w,h,low);
-            spatial(fbo,tex[current],tex[3+current],tex[7],tex[8],w,h,scale,initialProgram,blockProgram,resolveProgram);
+            compactSpatial(fbo,tex[current],tex[3+current],tex[8],w,h,scale,compactBlock,compactResolve);
             retainedBuilds++;
             float weight=ticket.maxHistoryWeight;
             if(frame==0){require(weight==0,"First rolling frame must reset");slots.commit(ticket);continue;}
@@ -187,7 +239,9 @@ final class EngineTemporalSrGpuFlowProbe {
             for(int i=0;i<n;i++){
                 require((retained.get(4*i+3)&255)==255&&(rebuilt.get(4*i+3)&255)==255,"Rolling alpha");
                 for(int c=0;c<3;c++){
-                    require(retained.get(4*i+c)==rebuilt.get(4*i+c),"Rolling GPU history mismatch");
+                    int error=Math.abs((retained.get(4*i+c)&255)-(rebuilt.get(4*i+c)&255));
+                    require(error<=1,"Compact rolling GPU history mismatch");
+                    maxError=Math.max(maxError,error);
                     comparisons++;
                 }
             }
@@ -195,14 +249,15 @@ final class EngineTemporalSrGpuFlowProbe {
         }
         slots.reset();
         require(retainedBuilds==4&&rebuilds==6&&pairs==3,"Rolling count");
-        return new int[]{pairs,comparisons,retainedBuilds,rebuilds};
+        return new int[]{pairs,comparisons,retainedBuilds,rebuilds,maxError};
     }
     static String run(AssetManager assets) throws Exception {
         final int w=32,h=24,range=4;
         int cases=0,channels=0,maxError=0,staticTrusted=0,movingTrusted=0,flatFallbacks=0;
         int encodedCases=0,floatCases=0;
         int integratedChannels=0,integratedError=0,integratedVsHybrid=0;
-        int rollingPairs=0,rollingChannels=0,rollingBuilds=0,fullBuilds=0;
+        int rollingPairs=0,rollingChannels=0,rollingBuilds=0,fullBuilds=0,rollingError=0;
+        StringBuilder costRows=new StringBuilder();
         try(GlContext context=new GlContext(GlContext.SDR,false)){
             int[] cap=new int[1];glGetIntegerv(GL_MAX_TEXTURE_SIZE,cap,0);int maxTexture=cap[0];
             glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,cap,0);
@@ -220,6 +275,8 @@ final class EngineTemporalSrGpuFlowProbe {
             int initialProgram=link(vertex,EngineSpatialSrGpuProbe.initialFragment(),"Integrated spatial initial");
             int blockProgram=link(vertex,EngineSpatialSrGpuProbe.blockFragment(),"Integrated spatial block");
             int resolveProgram=link(vertex,EngineSpatialSrGpuProbe.exactResolveFragment(),"Integrated exact spatial resolve");
+            int compactBlock=link(vertex,EngineSpatialSrGpuProbe.withoutInitialCache(EngineSpatialSrGpuProbe.blockFragment()),"Compact spatial block");
+            int compactResolve=link(vertex,EngineSpatialSrGpuProbe.withoutInitialCache(EngineSpatialSrGpuProbe.exactResolveFragment()),"Compact exact spatial resolve");
             int packLow=link(vertex,"#version 300 es\nprecision highp float;\nprecision highp int;\nuniform highp sampler2D image;\nout highp uvec4 color;\nvoid main(){color=uvec4(floatBitsToUint(texelFetch(image,ivec2(gl_FragCoord.xy),0).rgb),0u);}",
                     "Integrated low observation");
             final long textureBudget=4L*1024*1024;
@@ -351,9 +408,11 @@ final class EngineTemporalSrGpuFlowProbe {
                         if(pair.backwardFlowEncoding()==1)encodedCases++;else floatCases++;
                         cases++;
                     }
-                    int[] rolling=rollingSequence(fbo[0],tex,w,h,scale,range,initialProgram,blockProgram,resolveProgram,
+                    int[] rolling=rollingSequence(fbo[0],tex,w,h,scale,range,initialProgram,blockProgram,resolveProgram,compactBlock,compactResolve,
                             packLow,adapter,temporal,fused,plan,pair,consistency,ts,fs,ps);
                     rollingPairs+=rolling[0];rollingChannels+=rolling[1];rollingBuilds+=rolling[2];fullBuilds+=rolling[3];
+                    rollingError=Math.max(rollingError,rolling[4]);
+                    costRows.append(spatialCosts(context,fbo[0],tex,w,h,scale,initialProgram,blockProgram,resolveProgram,compactBlock,compactResolve));
                     for(int unit=0;unit<5;unit++)bind(unit,0);
                     glBindFramebuffer(GL_FRAMEBUFFER,fbo[0]);
                     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
@@ -369,6 +428,7 @@ final class EngineTemporalSrGpuFlowProbe {
                 +"MOTIONFG_INTEGRATED_SR_GPU: cases="+cases+" rgb_channels="+integratedChannels
                 +" max_code_error="+integratedError+" vs_hybrid="+integratedVsHybrid+" scope=offscreen-only\n"
                 +"MOTIONFG_ROLLING_SR_GPU: pairs="+rollingPairs+" rgb_channels="+rollingChannels
-                +" retained_builds="+rollingBuilds+" rebuilt_builds="+fullBuilds+" max_code_error=0 motion_path=fused scope=offscreen-only";
+                +" retained_builds="+rollingBuilds+" rebuilt_builds="+fullBuilds+" max_code_error="+rollingError+" motion_path=fused spatial_path=compact scope=offscreen-only\n"
+                +costRows.toString().trim();
     }
 }

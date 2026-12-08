@@ -96,7 +96,7 @@ final class EngineSpatialSrGpuProbe {
     }
     // Memory-bounded alternative: recompute initial values in the block and
     // resolve passes, retaining only the source-resolution shift texture.
-    private static String withoutInitialCache(String source) {
+    static String withoutInitialCache(String source) {
         int begin=source.indexOf("uniform highp usampler2D initialImage;\n");
         int end=source.indexOf("vec3 initialAt(ivec2 p){return uintBitsToFloat(texelFetch(initialImage,p,0).rgb);}\n",begin);
         if(begin<0||end<0)throw new IllegalStateException("SR shader composition");
