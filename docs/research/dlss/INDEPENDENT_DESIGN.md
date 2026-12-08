@@ -51,3 +51,10 @@ No algorithm promotion based on attractive still images alone. Require determini
 ## Quality-first trainable SR reference (2026-12-07)
 
 Public research [S20] describes learning an LR-to-HR mapping using convolutional networks; [S21] describes learned subpixel upscaling from low-resolution features. These are independent precedents, not a reconstruction of NVIDIA DLSS internals. MotionFG now adds an independently written shared patch MLP with four 2x residual output phases, no imported source/model weights, original procedural training data, separate validation seeds, and the fixed spatial benchmark as a third evaluation set. See [NEURAL_SR_REFERENCE.md](../NEURAL_SR_REFERENCE.md). It is an initial trainable baseline, not a production neural temporal model. Full-quality architecture search, training on licensed natural/game footage, temporal features, color/HDR, backend export and integration remain open. No premature mobile optimization.
+
+
+## Neural architecture mapping after primary-source review (2026-12-08)
+
+DLSS 4 report [S22] motivates preserving the existing pair/phase division, but a deterministic motion solver plus learned scalar fusion is not equivalent to learned motion. Keep four separate contracts: immutable original pair, reusable motion/features keyed by stream and pair IDs, per-phase synthesis, and presentation admission. A future neural motion backend must produce confidence/validity alongside correspondence and cannot replace original-frame fallback. Training data must include game-like appearance changes, fine UI, particles, large motion and occlusion; split by source scene rather than adjacent samples. Prefer one shared pair encoder with a phase-conditioned decoder; train original weights, never assume a vendor accelerator. Exact architecture and training remain independent design decisions, not statements about NVIDIA internals.
+
+DLSS-NR [S07,S23] is a distinct product scope, not a sharpening filter or an MFG phase. See DLSS5_NEURAL_RENDERING.md. Do not silently add it to the core release scope or claim its feature completeness from capture-only data. Keep open requirements and Alpha gate unchanged.

@@ -15,3 +15,10 @@ UNKNOWN-NOT-PUBLIC: full network topology, exact model weights, training corpus,
 
 ## MotionFG implication
 MediaProjection does not provide engine motion vectors, renderer-derived scene attributes or authored 3D context described by the research page. Screenshot-only appearance enhancement would be a different research project and must not be called DLSS 5 or a port. No DLSS 5-inspired runtime implementation is authorized by this document; first complete the required evidence base and preserve current production behavior.
+
+
+## Public integration evidence — Omniverse ovrtx 0.6.0 (2026-12-08)
+
+CONFIRMED [S23]: this specific experimental integration uses rendered image, depth, motion and history. It is Windows/Blackwell-only, conditional on NGX capability and real-time path tracing with LDR output. When HDR and LDR are both requested, only LDR receives the effect. The documented control surface includes overall influence, global/local tone, local/skin structure, automatic masking, style and model preset. Preset and image-size changes rebuild the feature and invalidate history. Optional chained evaluations maintain separate histories and consume additional resources. These observations are about ovrtx 0.6.0, not a universal DLSS-NR binary interface.
+
+Independent design implications: keep an appearance-enhancement stage distinct from reconstruction and frame interpolation. If later authorized by the project scope, use explicit strength=0 identity, bounded per-frame controls, independent history per stage, reset on stream/geometry/model/color-contract discontinuities, and original-frame fallback. A flattened capture cannot recover true geometry, artistic intent or physically correct materials. Never silently change appearance in the default FG/SR mode. The report PDF linked by S07 could not be retrieved during this inspection; no assertions from an unread PDF or third-party reverse engineering are accepted. No NR runtime or proprietary weights added.

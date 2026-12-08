@@ -39,3 +39,12 @@ When engine layers exist, a separate HUD-less scene and UI alpha/color can permi
 
 ## MotionFG rule
 First milestone remains one intermediate frame (2×) only when measured deadline/confidence budgets allow. Never queue stale generated frames ahead of a newer real frame. 3×/4× are later gates, not assumptions. No production renderer changes in this research step.
+
+
+## DLSS 4 technical report — neural work partition (2026-12-08)
+
+CONFIRMED [S22], sections 2.1–2.2: NVIDIA describes a pair-dependent neural stage whose result is reused, followed by a smaller stage evaluated separately for each generated phase. The report identifies learned motion estimation, imperfect geometry vectors on reflections/UI/particles, and hardware flip metering as important aspects of the system. The complete tensor graph, weights and exact feature formats remain undisclosed.
+
+Independent design consequence: represent pair analysis as immutable frame-pair state and synthesize at timestamp-derived phases without feeding generated outputs back as original inputs. If a pair cannot meet its deadline, show the original. Use independent per-phase admission. Treat flow confidence, appearance changes and UI ambiguity as distinct evidence; do not pretend screen-derived motion is engine geometry. Android has no equivalent guarantee of Blackwell display scheduling.
+
+MotionFG already has a pair/phase separation in EngineNeuralFgFrameReference.Pair and native batch research. The current grayscale model is a fusion predictor, not a learned replacement for dense matching; do not mark the DLSS 4 neural motion stage implemented. Next functional gap is a learned, independently trained motion representation shared across phases, with a deployment-authorized model and a real RGB renderer consumer. No imported weights or private tensor layout.

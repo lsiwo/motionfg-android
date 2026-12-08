@@ -43,3 +43,10 @@ The release page and pinned tag identify v2.14.16; the exact full commit and the
 
 - S20 — Dong et al., *Learning a Deep Convolutional Network for Image Super-Resolution*, ECCV 2014, authors' project page https://mmlab.ie.cuhk.edu.hk/projects/SRCNN.html . CONFIRMED: learned mapping from LR to HR. Source/weights separately licensed, not downloaded or copied.
 - S21 — Shi et al., *Real-Time Single Image and Video Super-Resolution Using an Efficient Sub-Pixel Convolutional Neural Network*, CVPR 2016, proceedings https://www.cv-foundation.org/openaccess/content_cvpr_2016/html/Shi_Real-Time_Single_Image_CVPR_2016_paper.html ; DOI 10.1109/CVPR.2016.207. CONFIRMED: learned subpixel upscaling from LR feature maps. Paper is conceptual reference, not imported implementation. No inference about DLSS private architecture.
+
+
+## Additional primary architecture and integration evidence (2026-12-08)
+
+- S22 — NVIDIA Corporation, *DLSS 4: Transforming Real-Time Graphics with AI*, technical report (2025), sections 2–5, https://research.nvidia.com/labs/adlr/DLSS4/ . CONFIRMED: neural pair/phase partition, unreliable geometry-motion regions, display-engine pacing, transformer reconstruction and latest-input reprojection. Public report, not a software/model license.
+- S23 — NVIDIA Omniverse, ovrtx 0.6.0, *DLSS 5 3D-Guided Neural Rendering*, https://nvidia-omniverse.github.io/ovrtx/0.6.0/sensors/cameras/render_modes/dlss_nr.html . CONFIRMED: experimental integration capability, image/depth/motion/history, LDR behavior, control and history lifecycle. Documentation version 0.6.0; publication date not specified. No redistribution rights inferred.
+- S07 follow-up: https://research.nvidia.com/labs/adlr/files/DLSS5_Report.pdf linked on primary project page but retrieval failed on 2026-12-08; PDF contents not verified.
