@@ -11,6 +11,31 @@ LIMIT = 64 * 1024 * 1024
 PREFIX = 'MOTIONFG_FULL_GPU:'
 SAMPLE = re.compile(r' budget_ns=(\d+),admitted=(true|false),reason=([A-Z_]+),estimate_ns=(\d+),submit_to_observed_fence_ns=(\d+),within_budget=(true|false)')
 ROW = re.compile(r'MOTIONFG_FULL_GPU: size=(\d+x\d+) profile=(native|performance) estimated_texture_bytes=(\d+) tile=(\d+) levels=(\d+) warmups=(\d+) status=OUTPUT_VERIFIED midpoint_mae=([0-9.eE+-]+) nearest_mae=([0-9.eE+-]+) (.*)')
+PREPARED_BUDGET = re.compile(r' prepared_budget=(UNSUPPORTED|TIMING_NOT_READY|PARITY_VERIFIED),estimate_ns=(\d+),observed_fence_ns=(\d+)')
+RELAXED_DEADLINE_NS = 2_000_000_000
+
+
+def prepared_budget_evidence(tail, size):
+    if size != '640x360':
+        if tail:
+            raise ValueError('Unexpected trailing timing evidence')
+        return None
+    m = PREPARED_BUDGET.fullmatch(tail)
+    if not m:
+        raise ValueError('Missing or malformed prepared budget verdict')
+    status, estimated, elapsed = m.groups()
+    estimated, elapsed = int(estimated), int(elapsed)
+    verified = status == 'PARITY_VERIFIED'
+    if verified:
+        if not (0 < estimated <= RELAXED_DEADLINE_NS - 2_000_000 and 0 < elapsed <= RELAXED_DEADLINE_NS):
+            raise ValueError('Invalid prepared budget timing evidence')
+    elif estimated != 0 or elapsed != 0:
+        raise ValueError('Rejected prepared budget cannot claim execution timing')
+    return dict(status=status, resolution=size, estimated_work_ns=estimated if verified else None,
+                observed_fence_ns=elapsed if verified else None, rgba8_parity_verified=verified,
+                relaxed_deadline_ns=RELAXED_DEADLINE_NS, realtime_qualified=False)
+
+
 REASONS = {'READY', 'COST_MODEL_WARMING_UP', 'DEADLINE_EXPIRED', 'INVALID_SOURCE_TIMESTAMP', 'SOURCE_TOO_OLD', 'MANDATORY_WORK_EXCEEDS_BUDGET'}
 
 
@@ -60,14 +85,14 @@ def evaluate(output, profile):
             samples.append(dict(budget_ns=b, admitted=admitted, reason=reason, estimated_work_ns=estimate,
                                 observed_fence_ns=elapsed, within_budget=within))
             pos = m.end()
-        if pos != len(timing):
-            raise ValueError('Unexpected trailing timing evidence')
+        prepared = prepared_budget_evidence(timing[pos:], size)
         rows[size] = dict(size=size, estimated_texture_bytes=memory, tile=tile, levels=levels, warmups=warm,
-                          midpoint_mae=error, nearest_mae=nearest, improves_nearest=error<nearest, samples=samples)
+                          midpoint_mae=error, nearest_mae=nearest, improves_nearest=error<nearest, samples=samples,
+                          prepared_budget=prepared)
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=1, scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=2, prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -76,6 +101,7 @@ def evaluate(output, profile):
 def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
+    rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
     good = '\n'.join(rows+[PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1'])
     result=evaluate(good,'performance')
     assert result['quality_improves_nearest_all'] and result['observed_budget_fit_counts']=={str(b):3 for b in BUDGETS} and not result['release_qualified']
@@ -86,7 +112,21 @@ def self_test():
         try: evaluate(bad,'performance')
         except ValueError: pass
         else: raise AssertionError('Invalid evidence accepted')
-    print('FULL_GPU_REPORT: 15 evidence fixtures passed')
+    assert result['prepared_budget']['rgba8_parity_verified'] and not result['prepared_budget']['realtime_qualified']
+    suffix = ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
+    for status in ('UNSUPPORTED', 'TIMING_NOT_READY'):
+        rejected = evaluate(good.replace(suffix, ' prepared_budget='+status+',estimate_ns=0,observed_fence_ns=0'),'performance')['prepared_budget']
+        assert rejected['status']==status and rejected['estimated_work_ns'] is None and not rejected['rgba8_parity_verified']
+    for replacement in ('', suffix+suffix, suffix.replace('PARITY_VERIFIED','UNKNOWN'),
+                        suffix.replace('1000000','0'), suffix.replace('2000000','2000000001'),
+                        suffix.replace('1000000','1999000000'), suffix.replace('PARITY_VERIFIED','UNSUPPORTED')):
+        try: evaluate(good.replace(suffix,replacement),'performance')
+        except ValueError: pass
+        else: raise AssertionError('Invalid prepared evidence accepted')
+    try: evaluate(good.replace(rows[1],rows[1]+suffix),'performance')
+    except ValueError: pass
+    else: raise AssertionError('Wrong-resolution prepared evidence accepted')
+    print('FULL_GPU_REPORT: base and prepared budget evidence fixtures passed')
 
 
 if __name__ == '__main__':

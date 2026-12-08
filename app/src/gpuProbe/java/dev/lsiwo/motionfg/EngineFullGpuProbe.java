@@ -204,6 +204,7 @@ final class EngineFullGpuProbe {
             require(Arrays.equals(reusedHash,copyHash(rebuiltTexture,fbo[0],copy,w,h,bytes)),
                     "Cached and rebuilt phase RGBA8 hashes differ");
             stage.accept("pair_parity_verified");
+            String preparedBudget = "";
             if (w == 640 && h == 360) {
                 textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
                 // This exclusive offscreen context can prove zero preceding queue debt:
@@ -219,6 +220,7 @@ final class EngineFullGpuProbe {
                             start+2_000_000_000L,start,2_000_000_000L,0L,
                             textures[0],textures[1],1L,3L,quality,.25f);
                     require(!unsupported.syntheticOutputReady(),"Aggregate-only driver admitted reduced cost");
+                    preparedBudget = " prepared_budget=UNSUPPORTED,estimate_ns=0,observed_fence_ns=0";
                     stage.accept("prepared_budget_unsupported");
                 } else {
                     // Warm distinct retained reconstruction measurements using the original full gate.
@@ -242,14 +244,18 @@ final class EngineFullGpuProbe {
                             start+2_000_000_000L,start,2_000_000_000L,0L,
                             textures[0],textures[1],1L,3L,quality,.25f);
                     if (reduced.reason()==EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP) {
+                        preparedBudget = " prepared_budget=TIMING_NOT_READY,estimate_ns=0,observed_fence_ns=0";
                         stage.accept("prepared_budget_timing_not_ready");
                     } else {
                         require(reduced.syntheticOutputReady()&&reduced.pairAnalysisReused(),"Reduced diagnostic admission failed");
+                        long reducedEstimate=reduced.estimatedWorkNanos();
                         int reducedTexture=reduced.outputTexture();
                         long end=completed(context);
                         require(end<=start+2_000_000_000L,"Reduced diagnostic completion exceeded relaxed deadline");
                         require(Arrays.equals(reusedHash,copyHash(reducedTexture,fbo[0],copy,w,h,bytes)),
                                 "Reduced admission output differs from full rebuild");
+                        preparedBudget = " prepared_budget=PARITY_VERIFIED,estimate_ns="+reducedEstimate
+                                +",observed_fence_ns="+(end-start);
                         stage.accept("prepared_budget_parity_verified");
                     }
                 }
@@ -257,7 +263,7 @@ final class EngineFullGpuProbe {
             // No quality threshold: report error relative to known translated midpoint and nearest input.
             textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             return prefix+memory+" warmups="+warm+" status=OUTPUT_VERIFIED midpoint_mae="+(double)error/count
-                    +" nearest_mae="+(double)nearest/count+" "+timing;
+                    +" nearest_mae="+(double)nearest/count+" "+timing+preparedBudget;
         }
         // All caller-owned GL names/programs are reclaimed with this dedicated context.
     }

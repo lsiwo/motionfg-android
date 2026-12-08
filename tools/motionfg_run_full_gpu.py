@@ -111,6 +111,7 @@ def self_test(probe="full"):
             return prepared_fixture(profile)
         samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
         rows = [f'{PREFIX} size={s} profile={profile} estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
+        rows[0] += ' prepared_budget=UNSUPPORTED,estimate_ns=0,observed_fence_ns=0'
         return '\n'.join(rows+[PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1'])
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -174,6 +175,8 @@ def self_test(probe="full"):
                     assert report['evidence']['hash_matched_rgba8_phases'] == 8
                 else:
                     assert report['evidence']['quality_improves_nearest_all']
+                    assert report['evidence']['prepared_budget']['status'] == 'UNSUPPORTED'
+                    assert not report['evidence']['prepared_budget']['rgba8_parity_verified']
             else:
                 assert report['status'] == 'FAIL' and 'evidence' not in report
             if mode in ('before_mismatch', 'split', 'unreadable'):
