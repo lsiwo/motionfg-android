@@ -148,3 +148,6 @@ d01535aced935b5536818203ef8567b8960c1a309eaec48d1f19c2c1e50019c1  app/java/dev/l
 0a7c3c5b4326ce2f8f4c756321b21ae9432acc5c65a6c5eaae5f03e9832f38f2  app/assets/shaders/engine_sr_temporal.frag
 4eed3215d901b7d04f64289071cd0ddad081acd23d6e98d1702516496db6c136  app/assets/shaders/engine_sr_scene.frag
 214dabb2829e891c5c84d8132563527a1711bee716cae7633fcd9f5604b1c1fd  app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java
+
+# MotionFG 2.0 research branch: centralized MFM1 uniform writer and explicitly selected learned shader compiler variant.
+22db7ec63cae05a1f88bcd57687b56a1cb2571607f2d9d9259bfe04ec9728162  app/java/dev/lsiwo/motionfg/GlProgram.java
