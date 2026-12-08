@@ -16,6 +16,7 @@ final class GlProgram {
     private final GlProgramState programState;
     private final GlUniformState uniformState;
     private final Map<String, Integer> locations = new HashMap<>();
+    private float[] learnedMotionSnapshot;
 
     GlProgram(AssetManager assets, int vertex, String colorFunctions, String fragmentFile,
             GlTextureState textureState, GlProgramState programState,
@@ -84,6 +85,7 @@ final class GlProgram {
     /** Clear cached uniform values after a failed GL pass may have left driver state uncertain. */
     void invalidateUniformState() {
         uniformState.invalidateAll();
+        learnedMotionSnapshot = null;
     }
 
     int location(String name) {
@@ -124,6 +126,26 @@ final class GlProgram {
             glUniform2f(uniformLocation, x, y);
             uniformState.markVec2Written(uniformLocation, x, y);
         }
+    }
+
+    /** Dedicated MFM1 array writer. Snapshot belongs to the linked program,
+     * not either direction's flow owner; reset invalidates it with other uniforms.
+     */
+    void learnedMotionWeights(float[] values) {
+        if (values == null || values.length != 97)
+            throw new IllegalArgumentException("Invalid MFM1 uniform count");
+        if (java.util.Arrays.equals(learnedMotionSnapshot, values)) return;
+        for (float value : values) {
+            if (!Float.isFinite(value) || Math.abs(value) > 100f)
+                throw new IllegalArgumentException("Invalid MFM1 uniform coefficient");
+        }
+        int uniformLocation = location("motionWeights[0]");
+        if (uniformLocation < 0) throw new IllegalStateException("Learned flow shader unavailable");
+        float[] snapshot = values.clone();
+        learnedMotionSnapshot = null;
+        glUniform1fv(uniformLocation, snapshot.length, snapshot, 0);
+        GlContext.checkGlError(glGetError(), "learned motion uniform upload");
+        learnedMotionSnapshot = snapshot;
     }
 
     void matrix4(String name, float[] values, int offset) {

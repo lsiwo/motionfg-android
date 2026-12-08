@@ -131,11 +131,7 @@ final class EngineGpuFlow implements AutoCloseable {
                 flowProgram.integer("matchingMode",
                         patchRadius == 2 && level.imageWidth >= 8 && level.imageHeight >= 8 ? 1 : 0);
                 if(i==0 && learnedResearchWeights!=null && level.imageWidth>=3 && level.imageHeight>=3){
-                    int location=flowProgram.location("motionWeights[0]");
-                    if(location<0)throw new IllegalStateException("Learned flow shader unavailable");
-                    // Array uniform is deliberately uncached; shared program can
-                    // serve both directions or a different flow owner.
-                    glUniform1fv(location,learnedResearchWeights.length,learnedResearchWeights,0);
+                    flowProgram.learnedMotionWeights(learnedResearchWeights);
                     flowProgram.integer("matchingMode",2);
                     flowProgram.integer("patchRadius",1);
                 }
