@@ -12,8 +12,8 @@ on:
       full_gpu_backend:
         description: Software driver for full and prepared GLES probes
         type: choice
-        default: lavapipe
-        options: [lavapipe, swiftshader]
+        default: mesa-host
+        options: [mesa-host, lavapipe, swiftshader]
 
 permissions:
   contents: read
@@ -588,14 +588,21 @@ jobs:
         shell: bash
         env:
           PROBE_MODE: ${{ matrix.probe }}
-          GPU_BACKEND: ${{ matrix.probe == 'sequence' && 'swiftshader' || inputs.full_gpu_backend || 'lavapipe' }}
+          GPU_BACKEND: ${{ matrix.probe == 'sequence' && 'swiftshader' || inputs.full_gpu_backend || 'mesa-host' }}
         run: |
           set -euo pipefail
-          mkdir -p out
-          echo "Starting $PROBE_MODE probe with $GPU_BACKEND"
           mkdir -p out/gpu-emulator-evidence
+          echo "Starting $PROBE_MODE probe with $GPU_BACKEND"
           echo "$GPU_BACKEND" >out/gpu-emulator-evidence/requested-backend.txt
-          "$ANDROID_HOME/emulator/emulator" -avd motionfg-gpu-ci -port 5554 -accel on -gpu "$GPU_BACKEND" -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/gpu-emulator.log 2>&1 &
+          emulator=("$ANDROID_HOME/emulator/emulator")
+          gpu_mode="$GPU_BACKEND"
+          if [[ "$GPU_BACKEND" == mesa-host ]]; then
+            # The emulator's lavapipe option can still select ANGLE/SwiftShader for GLES.
+            # Use host OpenGL through a virtual X display and verify the actual renderer below.
+            emulator=(env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe xvfb-run -a "${emulator[@]}")
+            gpu_mode=host
+          fi
+          "${emulator[@]}" -avd motionfg-gpu-ci -port 5554 -accel on -gpu "$gpu_mode" -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/gpu-emulator.log 2>&1 &
           emulator_pid=$!
           trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
           timeout 240s adb -s emulator-5554 wait-for-device
@@ -612,6 +619,10 @@ jobs:
           test "$(adb -s emulator-5554 emu avd name | head -n 1 | tr -d '\r')" = motionfg-gpu-ci
           test "$(adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" = 1
           test "$(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          grep -E 'Graphics Adapter |Graphics API Version' out/gpu-emulator.log | tee out/gpu-emulator-evidence/renderer.txt
+          if [[ "$GPU_BACKEND" == mesa-host ]]; then
+            grep -Ei 'Graphics Adapter .*llvmpipe' out/gpu-emulator-evidence/renderer.txt
+          fi
           case "$PROBE_MODE" in
             sequence)
               python3 tools/motionfg_run_gpu_probe.py --bundle out/gpu-probe --serial emulator-5554 --install-probe --prepared-sequence --out out/gpu-emulator-evidence/sequence
