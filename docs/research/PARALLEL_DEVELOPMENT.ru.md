@@ -447,3 +447,7 @@ Owner priority: functional completion before optimization. Added default-off lau
 
 Никаких исключений по A-01–A-05 пока не согласовано. Это предварительный список ограничений по доступным производным документам и исходникам, не исчерпывающий аудит оригинального ТЗ.
 
+
+## Source-contract build blocker repair
+
+649194a Android CI 48148791808 Linux 147773719791 and Windows 147773719633 failed at VsyncControlSourceSmokeTest.py due to stale exact declaration expectation. All three GPU jobs succeeded; launcher smoke skipped and aggregate failed. Updated existing guards to require the expanded settings declaration, preservation of both existing FG preference and new SR setting on counter/deferred resource changes, and exact launcher settings key inventory. No gate removed, no new diagnostic suite, no runtime changes, no Alpha approval or waiver. CI rerun required. Original full approved specification still unavailable; A-01–A-05 remain open.

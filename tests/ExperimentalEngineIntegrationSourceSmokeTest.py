@@ -43,8 +43,8 @@ require(ENGINE, "presentStartedNs + frameBudgetNs, maxSourceAgeNs", "absolute ou
 require(VIDEO, "Math.min(frameArrivalNs[prior], frameArrivalNs[slot])", "source-pair age uses the oldest capture timestamp")
 require(VIDEO, "oldestSourceTimestampNs, maxSourceAgeNs", "reject a stale prior frame even when the current slot is fresh")
 require(SERVICE, "changed.experimentalEngine", "persist preview state during live settings updates")
-require(SERVICE, "settings.vsync, settings.experimentalEngine)", "retain preview setting on counter updates")
-require(SERVICE, "changed.vsync,\n                    changed.experimentalEngine)", "retain preview setting when capture resource changes are deferred")
+require(SERVICE, "settings.vsync, settings.experimentalEngine, settings.spatialSr)", "retain preview setting on counter updates")
+require(SERVICE, "changed.vsync,\n                    changed.experimentalEngine, changed.spatialSr)", "retain preview setting when capture resource changes are deferred")
 require(SERVICE, ".putBoolean(RenderSettings.EXPERIMENTAL_ENGINE, changed.experimentalEngine)", "persist engine on/off choice for the next session")
 
 # GlVideo owns all experimental GL resources and keeps the 1.3.0 renderer as rollback.

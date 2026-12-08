@@ -10,7 +10,7 @@ path = "app/kotlin/dev/lsiwo/motionfg/MotionComposeUi.kt"
 ui = (ROOT / path).read_text(encoding="utf-8")
 main = ui.split("internal fun MainScreen(", 1)[1].split("private fun CanvasDialog(", 1)[0]
 frame = ui.split("private fun LauncherFrame(", 1)[1].split("private fun LauncherMetric(", 1)[0]
-expected = ["\"theme_mode\"","CaptureScope.PREFERENCE","CaptureService.COUNTER","CaptureService.FPS","RenderSettings.ADAPTIVE","RenderSettings.EXPERIMENTAL_ENGINE","RenderSettings.FACTOR","RenderSettings.HDR","RenderSettings.LOW_LATENCY","RenderSettings.PROFILE","RenderSettings.SDR_WHITE","RenderSettings.TARGET_FPS","RenderSettings.VSYNC"]
+expected = ["\"theme_mode\"","CaptureScope.PREFERENCE","CaptureService.COUNTER","CaptureService.FPS","RenderSettings.ADAPTIVE","RenderSettings.EXPERIMENTAL_ENGINE","RenderSettings.FACTOR","RenderSettings.HDR","RenderSettings.LOW_LATENCY","RenderSettings.PROFILE","RenderSettings.SDR_WHITE","RenderSettings.SPATIAL_SR","RenderSettings.TARGET_FPS","RenderSettings.VSYNC"]
 actual = sorted(set(re.findall(r"on(?:Int|Boolean)Setting\(([^,\n]+),", main)))
 assert actual == expected, (actual, expected)
 assert "rememberSaveable { mutableStateOf(0) }" in main
