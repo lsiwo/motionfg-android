@@ -2,31 +2,12 @@
 import hashlib
 import threading
 import numpy as np
+from input_contract import validate_input_geometry
 
 
 def _bounded_inputs(features, priors, limit):
     """Check container geometry before materializing float64 copies."""
-    def vector(v, n):
-        if isinstance(v, np.ndarray):
-            return v.shape == (n,) and v.dtype.kind in 'biuf'
-        return (type(v) in (list, tuple) and len(v) == n
-                and all(isinstance(s, (bool, int, float, np.bool_, np.integer, np.floating))
-                        for s in v))
-
-    if not isinstance(priors, np.ndarray) and type(priors) not in (list, tuple):
-        raise ValueError('invalid priors container')
-    if isinstance(priors, np.ndarray) and priors.ndim != 1:
-        raise ValueError('invalid priors geometry')
-    n = len(priors)
-    if not 1 <= n <= min(limit, 4096) or not vector(priors, n):
-        raise ValueError('invalid priors geometry')
-    if isinstance(features, np.ndarray):
-        valid = features.shape == (n, 12) and features.dtype.kind in 'biuf'
-    else:
-        valid = (type(features) in (list, tuple) and len(features) == n
-                 and all(vector(row, 12) for row in features))
-    if not valid:
-        raise ValueError('invalid feature geometry')
+    validate_input_geometry(features, priors, limit)
     return (np.array(features, dtype=np.float64, copy=True),
             np.array(priors, dtype=np.float64, copy=True))
 
