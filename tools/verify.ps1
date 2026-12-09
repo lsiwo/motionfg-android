@@ -89,6 +89,7 @@ try {
         'app/java/dev/lsiwo/motionfg/EngineInferenceBackend.java',
         'app/java/dev/lsiwo/motionfg/EngineModelRuntime.java',
         'app/java/dev/lsiwo/motionfg/EngineResearchBatchBackend.java',
+        'app/java/dev/lsiwo/motionfg/EngineJavaCpuReferenceBackend.java',
         'app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java',
         'app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java',
         'app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java',

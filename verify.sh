@@ -44,6 +44,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineInferenceBackend.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineModelRuntime.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineResearchBatchBackend.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineJavaCpuReferenceBackend.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java" \
