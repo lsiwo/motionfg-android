@@ -174,3 +174,7 @@ Gate: measurable end-to-end benefit; GLES fallback retained.
 ## 2026-12-09 — исходное ТЗ получено, уточнение статуса Alpha
 
 Получены и прочитаны исходные редакции v1.1 и v1.2. См. [TTZ_V1_2_INTAKE.ru.md](TTZ_V1_2_INTAKE.ru.md) для SHA-256, сверки A-01–A-05 с оригинальными разделами, exact-head CI и нового конфликта A-06 (Advanced/Magisk). Историческая запись об отсутствии ТЗ выше больше не актуальна; остальные ограничения и запрет допуска Alpha сохраняются. Никаких исключений или изменений ТЗ не принято. Рубрика и формальные gates без изменений.
+
+## 2026-12-09 — MFM1 model provenance subtask
+
+Completed a bounded P1 documentation/verification task: documented the research MFM1 checkpoint's exact binary contract, source-generated training procedure, feature semantics, score-only role, MIT repository provenance, synthetic-only metrics, opt-in debug/SDR boundary and limitations. A stdlib-only verifier is registered in Linux/Windows source suites; the neural-FG CI job re-trains the model and compares the output checkpoint byte-for-byte with the pinned asset. This does not select MFM1 as the final Optical Flow / Frame Interpolation deployment candidate and does not close Gate 3. The next ML selection still needs comparative candidate quality/latency/energy evidence and a qualified CPU/XNNPACK plus one hardware delegate on physical reference hardware.

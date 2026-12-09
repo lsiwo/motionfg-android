@@ -86,3 +86,11 @@ The first Android CI for the new Java CPU reference adapter, run \`48387588274\`
 ## CI correction note — explicit runtime allow-list
 
 Android CI \`48388156070\` on \`c0beb97\`: Linux compiled and executed \`EngineJavaCpuReferenceBackendTest\` successfully (20 checks), then the source verifier rejected the new runtime path because it was not yet present in \`tools/verify_m4_runtime_freeze.py::APPROVED_ADDED_RUNTIME_PATHS\`. The SHA-256 patch-manifest entry alone is intentionally insufficient; new runtime files require both an explicit allow-list entry and a matching digest. Added the exact path without weakening the freeze guard. Exact-head re-verification is pending.
+
+## Update 2026-12-09 — MFM1 model provenance and reproducibility guard
+
+Exact HEAD \`232fa01ab8f6fa561930dfa306e85e45fe4e90b4\`: Android CI \`48389476532\` completed success. All 21 executed jobs succeeded: verify/build, Linux/Windows reference suites, JNI host/Android, neural FG/SR, Rust references, three GPU emulator lanes, launcher smoke and automated aggregate; publish-release was skipped. Native Cost Research \`48389476601\` succeeded. This validates the Java CPU reference adapter and the previous runtime allow-list/source registration fixes on the exact HEAD; it does not close physical/device gates.
+
+Inspected CI artifact \`MotionFG-learned-motion-v1\` (artifact ID \`16328850879\`): \`motion.mfm\` is 780 bytes, magic MFM1, 97 finite big-endian FP64 coefficients, SHA-256 \`c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f\`. The report records 3,072 procedural training rows, 576 synthetic hold-out rows, 8 epochs, seed 89173, and held-out cross-entropy 0.010751964497813227. This is synthetic-only evidence; it does not establish real-scene quality or on-device benefit.
+
+Added the MFM1 model card and dependency-free verifier, registered on Linux and Windows source suites. The neural-FG CI job now compares freshly generated \`motion.mfm\` byte-for-byte against the pinned opt-in debug asset. Scope is provenance, packaging and source-boundary validation only. MFM1 remains a research-only SDR patch-ranking component, not a full flow/FG network, not XNNPACK/QNN/hardware delegate, not production-approved and not physically qualified. Gate 3 items 3.3/3.4 remain O; formal progress remains 1/9. No main/tag/release/Alpha changes.

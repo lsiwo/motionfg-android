@@ -927,6 +927,8 @@ jobs:
 
       - name: Train independent learned motion and synthesize phases
         run: python3 tools/motionfg_learned_motion.py --fusion-model out/motionfg-neural-fg-v1/model.json --out out/motionfg-learned-motion-v1
+      - name: Verify reproducible MFM1 checkpoint against pinned debug asset
+        run: python3 tests/LearnedMotionModelCardSmokeTest.py --trained out/motionfg-learned-motion-v1/motion.mfm
 
       - name: Upload learned motion checkpoint
         uses: actions/upload-artifact@v7

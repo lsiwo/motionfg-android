@@ -259,6 +259,7 @@ try {
         'CaptureProfileFallbackSourceSmokeTest.py',
         'RenderProfileSetValidationSmokeTest.py',
         'M4_28RuntimeFreezeSmokeTest.py',
+        'LearnedMotionModelCardSmokeTest.py',
         'EnginePyramidShaderSmokeTest.py',
         'EngineGpuPyramidSourceSmokeTest.py',
         'EngineFlowShaderSmokeTest.py',

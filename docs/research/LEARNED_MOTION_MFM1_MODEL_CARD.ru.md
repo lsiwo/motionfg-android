@@ -1,0 +1,68 @@
+# MFM1 — карточка исследовательской модели сопоставления движения
+
+## Идентичность и происхождение
+
+- Имя: **MFM1 / learned correspondence v1**.
+- Источник обучения: **tools/motionfg_learned_motion.py**.
+- Исходники и генератор принадлежат репозиторию MotionFG; сторонние предварительно обученные веса NVIDIA, RIFE, RAFT или иных проектов не используются.
+- Репозиторий содержит лицензию MIT (**LICENSE**). Обучающая выборка генерируется самим скриптом процедурно; внешние наборы данных не используются.
+- Состояние: экспериментальная модель, не утверждённая для production. Включение — только отдельной debug-сборкой и только для SDR.
+- Проверяемый CI источник: Android CI run **48389476532**, artifact **MotionFG-learned-motion-v1** (artifact ID **16328850879**).
+
+## Формат и архитектура
+
+| Поле | Значение |
+|---|---|
+| Контейнер | MFM1 |
+| Размер | 780 байт |
+| Заголовок | 4 ASCII bytes: MFM1 |
+| Параметры | 97 IEEE-754 binary64, big-endian |
+| Сеть | 6 входов → 12 скрытых узлов tanh → 1 скалярный logit |
+| Число параметров | 6×12 + 12 bias + 12 output weights + 1 output bias = 97 |
+| SHA-256 binary | c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f |
+| SHA-256 JSON checkpoint | b1e4be2862f0f501f7e6774349d32a43aa2b6dbf587a438b8297260ffe85eeed |
+
+EngineNeuralFgFrameReference.LearnedMotion проверяет размер, SHA-256, magic и конечность/границы весов. GlProgram переводит 97 double-коэффициентов в float uniform для GLES.
+
+## Входной контракт
+
+Сеть оценивает одну пару соседних 3×3 patches. Для обучающего CPU reference входные патчи — grayscale SDR samples в диапазоне [0, 1]. Обозначим среднее mA/mB, стандартное отклонение sA/sB, а нормализованные отклонения nA=(A-mA)/max(sA,0.04) и аналогично nB. Вектор:
+
+1. sum(abs(nA-nB))/36 — суммарное нормализованное расхождение.
+2. max(abs(nA-nB))/8 — максимальное нормализованное расхождение.
+3. mean(abs(A-B)) — сырое среднее абсолютное расхождение.
+4. abs(mA-mB) — разница средних.
+5. abs(sA-sB) — разница контрастов.
+6. min(sA,sB) — общий нижний уровень контраста.
+
+В GLES-эксперименте тот же шестимерный scoring применяется отдельно к каждому достаточно текстурному RGB-каналу; канальные оценки взвешиваются контрастом. Это не обученная RGB/HDR-модель: исходное обучение и CPU reference — grayscale SDR.
+
+## Выход и роль в алгоритме
+
+Выход — **скалярный logit для ранжирования одного displacement candidate**, не вектор движения и не RGB-кадр. Python reference выбирает кандидата с наибольшим logit; GLES переводит его в sigmoid-подобный penalty и добавляет ограниченную поправку к базовому RGB patch cost. Поиск остаётся ограниченным целочисленным окном радиуса 4 пикселя. Субпиксельное уточнение выполняется отдельной аналитической RGB-ошибкой.
+
+Следовательно, MFM1 — небольшой learned patch-ranking компонент внутри гибридного optical-flow matcher, а не end-to-end optical-flow network, не полная модель Frame Generation и не модель с depth/motion-vector inputs.
+
+## Обучение и результаты
+
+- Детерминированный seed: 89173.
+- Процедурная сцена: 20×16; случайная текстура, сдвиг по каждой оси от −3 до +3, gain, offset и ограниченный шум.
+- 64 обучающие сцены; 24 positive и 24 hard-negative примера на сцену: 3 072 записи.
+- 12 независимых hold-out сцен: 576 записей.
+- 8 эпох; 12 скрытых tanh-узлов; бинарная упаковка — struct.pack(">97d", ...).
+- CI report: held-out binary cross-entropy 0.010751964497813227; JSON checkpoint SHA-256 b1e4be2862f0f501f7e6774349d32a43aa2b6dbf587a438b8297260ffe85eeed; binary SHA-256 совпадает с закреплённым debug asset.
+- Сборка и parity tests проверяют корректность контракта/вывода на синтетических примерах. Низкая synthetic cross-entropy не доказывает перенос на реальные игры, текст, HUD, частицы, motion blur, scene cuts или окклюзии.
+
+## Ограничения и статус развёртывания
+
+- Debug asset подключается только при -PmotionfgLearnedMotionPreview=true и только в debug source set.
+- Runtime learned mode ограничен SDR; при отсутствующем/некорректном asset сохраняется analytic flow fallback.
+- Не является XNNPACK, LiteRT, ONNX Runtime, Qualcomm QNN или аппаратным delegate.
+- Не имеет production approval и не добавлен в production model catalog.
+- Не квалифицирован на POCO F4 GT / Adreno 730 или других физических GPU.
+- Нет доказательства end-to-end выигрыша по latency, quality, energy, memory или sustained thermal.
+- Gate 3 items 3.3 и 3.4 остаются открытыми.
+
+## Воспроизводимая проверка
+
+python3 tests/LearnedMotionModelCardSmokeTest.py проверяет формат, digest, веса, исходный контракт, GLES uniform и debug-only SDR boundary. Research CI дополнительно обучает модель заново и сравнивает полученный motion.mfm с закреплённым asset побайтно. Это проверка происхождения и упаковки, не acceptance test качества на реальном контенте.
