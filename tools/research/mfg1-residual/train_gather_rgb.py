@@ -2,7 +2,8 @@
 
 Train one shared blend weight using linear RGB loss, with a distinct model
 schema and maximum channel disagreement feature. No grayscale weight reuse.
-Uses only existing deterministic procedural scenes, not actual game data.
+Uses deterministic procedural scenes, including explicit textured motion
+fixtures, not actual game data.
 """
 import copy
 import hashlib
@@ -17,10 +18,57 @@ import motionfg_rgb_effects_scene as effects
 
 fg = pull.fg
 SEED = 271301
-SCENES = coverage.SCENES + effects.SCENES
-SPLITS = {"train":range(SEED, SEED+16),
-          "validation":range(SEED+1000, SEED+1008),
-          "test":range(SEED+2000, SEED+2008)}
+ORIGINAL_SCENES = coverage.SCENES + effects.SCENES
+TEXTURED_SCENES = ("textured_translation_rgb", "textured_diagonal_rgb")
+SCENES = ORIGINAL_SCENES + TEXTURED_SCENES
+# Preserve every original seed and its scene identity. The added seeds
+# exercise textured support within the existing tile8/range4 SAD domain.
+SPLITS = {"train":range(SEED, SEED+20),
+          "validation":range(SEED+1000, SEED+1010),
+          "test":range(SEED+2000, SEED+2010)}
+
+
+def scene_name(seed):
+    group, offset = divmod(seed-SEED,1000)
+    if group not in (0,1,2,3) or offset >= (20 if group==0 else 10):
+        raise ValueError("Invalid RGB scene seed")
+    original_count = 16 if group==0 else 8
+    if offset < original_count:
+        return ORIGINAL_SCENES[(seed-SEED)%len(ORIGINAL_SCENES)]
+    return TEXTURED_SCENES[(offset-original_count)%len(TEXTURED_SCENES)]
+
+
+def textured_scene(name,w,h,seed,t):
+    # Independent deterministic continuous scene. Integer endpoint translation
+    # supplies reliable texture correspondence; intermediate truth uses the
+    # same bilinear source sampler. Small time-varying tint produces an
+    # actual RGB fusion target rather than two exactly identical warps.
+    if name not in TEXTURED_SCENES or not 0<=t<=1:
+        raise ValueError("Invalid textured RGB scene")
+    rng=random.Random(seed)
+    pad=5
+    stride=w+2*pad+2
+    height=h+2*pad+2
+    grid=[]
+    for _ in range(stride*height):
+        value=rng.uniform(.12,.78)
+        grid.append(tuple(max(.03,min(.94,value+rng.uniform(-.10,.10)))
+                          for _ in range(3)))
+    dx=2. if seed%2==0 else -2.
+    dy=1. if name=="textured_diagonal_rgb" else 0.
+    tint=(.014,-.008,.012)
+    output=[]
+    for y in range(h):
+        for x in range(w):
+            u,v=x+pad-t*dx,y+pad-t*dy
+            ix,iy=math.floor(u),math.floor(v)
+            fx,fy=u-ix,v-iy
+            p00,p10=grid[iy*stride+ix],grid[iy*stride+ix+1]
+            p01,p11=grid[(iy+1)*stride+ix],grid[(iy+1)*stride+ix+1]
+            output.append(tuple(max(0.,min(1.,
+                (1-fy)*((1-fx)*p00[c]+fx*p10[c])
+                +fy*((1-fx)*p01[c]+fx*p11[c])+t*tint[c])) for c in range(3)))
+    return tuple(output)
 
 
 def observation_shader():
@@ -48,7 +96,9 @@ def observation_shader():
 
 
 def scene(seed,w,h,t):
-    name = SCENES[(seed-SEED)%len(SCENES)]
+    name = scene_name(seed)
+    if name in TEXTURED_SCENES:
+        return textured_scene(name,w,h,seed,t)
     if name in coverage.SCENES:
         return coverage.scene(name,w,h,seed,t,"sRGB")
     return effects.scene(name,w,h,seed,t,"sRGB")[0]
@@ -60,19 +110,25 @@ def rgba(values):
 
 def collect(draw_planes):
     rows = {}
+    admission = {}
     seen = set()
     w,h=40,24
     for split,seeds in SPLITS.items():
         if seen.intersection(seeds):raise ValueError("Overlapping RGB splits")
         seen.update(seeds)
         data = []
+        counts = {}
         for seed in seeds:
+            name=scene_name(seed)
+            counts.setdefault(name,{"pixels":0,"admitted":0,"sampled":0})
+            stats=counts[name]
             a,b = rgba(scene(seed,w,h,0.)),rgba(scene(seed,w,h,1.))
             for t in fg.PHASES:
                 truth = scene(seed,w,h,t)
                 planes = draw_planes(w,h,a,b,t)
                 if len(planes)!=5 or any(len(p)!=4*w*h for p in planes):
                     raise ValueError("Invalid RGB observation geometry")
+                stats["pixels"]+=w*h
                 for i in range(w*h):
                     x = tuple(v for plane in planes[:3] for v in plane[4*i:4*i+4])
                     ca,cb = (tuple(p[4*i:4*i+4]) for p in planes[3:])
@@ -85,11 +141,16 @@ def collect(draw_planes):
                     left,right=ca[:3],cb[:3]
                     diff=max(abs(u-v) for u,v in zip(left,right))
                     if abs(x[2]-diff)>2e-6:raise ValueError("RGB feature mismatch")
+                    stats["admitted"]+=1
                     if diff>1e-4 and i%3==0:
                         data.append((left,right,x[8],x,truth[i]))
+                        stats["sampled"]+=1
+        admission[split]=counts
+        print("GATHER_RGB_ADMISSION",json.dumps({"split":split,"scenes":counts},
+              sort_keys=True),flush=True)
         if not data:raise ValueError("Empty RGB split: "+split)
         rows[split]=data
-    return rows
+    return rows,admission
 
 
 def step(model,row,rate):
@@ -121,7 +182,7 @@ def metrics(model,rows):
 
 
 def train(draw_planes, shader, out):
-    rows=collect(draw_planes)
+    rows,admission=collect(draw_planes)
     model=dict(fg.init_model(),schema=RGB_SCHEMA)
     best=copy.deepcopy(model)
     best_loss=metrics(None,rows["validation"])["linear_rgb_mse"]
@@ -148,6 +209,7 @@ def train(draw_planes, shader, out):
         "observation_shader_sha256":hashlib.sha256(shader.encode()).hexdigest(),
         "selected_epoch":best_epoch,"seeds":{k:[v.start,v.stop-1] for k,v in SPLITS.items()},
         "scenes":list(SCENES),"row_counts":{k:len(v) for k,v in rows.items()},
+        "admission":admission,
         "trace":trace,"validation":{"analytic":metrics(None,rows["validation"]),"candidate":metrics(best,rows["validation"])},
         "test":{"analytic":metrics(None,rows["test"]),"candidate":metrics(best,rows["test"])},
         "decision":"RESEARCH_ONLY_KEEP_RUNTIME_ANALYTIC"

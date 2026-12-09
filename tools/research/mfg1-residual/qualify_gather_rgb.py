@@ -5,12 +5,12 @@ from pathlib import Path
 from statistics import mean
 
 from export_gather_shader import RGB_SCHEMA, build_rgb
-from train_gather_rgb import SEED, SPLITS, SCENES, fg, scene, rgba
+from train_gather_rgb import SEED, SPLITS, SCENES, ORIGINAL_SCENES, fg, scene, scene_name, rgba
 from motionfg_benchmark import image_metrics, edge_mae
 from motionfg_neural_strength import compare, MIN_GAIN, SLACK
 from motionfg_rgb_temporal_aa import metrics
 
-EVALUATION = range(SEED + 3000, SEED + 3008)
+EVALUATION = range(SEED + 3000, SEED + 3010)
 
 
 def digest(data):
@@ -88,7 +88,7 @@ def qualify(root, baseline_source, compile_program, delete_program, render_pair)
                             record["final_anchor"] = metrics(truth_b, final, "sRGB", truth, output)["temporal_linear_delta_mae"]
                         rows[mode][(seed, phase)] = record
                         cases.append({"split": split, "seed": seed,
-                                      "scene": SCENES[(seed-SEED) % len(SCENES)], "phase": phase,
+                                      "scene": scene_name(seed), "phase": phase,
                                       "mode": mode, "metrics": record,
                                       "output_sha256": digest(outputs[mode]),
                                       "changed_pixels_vs_analytic": changed if mode == "candidate" else 0})
@@ -97,13 +97,23 @@ def qualify(root, baseline_source, compile_program, delete_program, render_pair)
             if any(len(r) != len(seeds)*len(fg.PHASES) for r in rows.values()):
                 raise ValueError("Incomplete RGB full-frame replay")
             result = compare(rows["analytic"], rows["candidate"])
+            # Preserve the original eight scene families as a separate,
+            # mandatory research comparison. Added textured fixtures cannot
+            # conceal regressions or rescue insufficient original-scene gain.
+            original = {mode:{key:value for key,value in data.items()
+                        if scene_name(key[0]) in ORIGINAL_SCENES}
+                        for mode,data in rows.items()}
+            if any(len(data)!=8*len(fg.PHASES) for data in original.values()):
+                raise ValueError("Missing original RGB comparison scenes")
+            result["original_scenes"] = compare(original["analytic"],original["candidate"])
             result["changed_pixels"] = split_changed
             comparisons[split] = result
             changed_pixels += split_changed
     finally:
         for program in programs.values():
             delete_program(program)
-    accepted = all(c["passed"] and c["changed_pixels"] > 0 for c in comparisons.values())
+    accepted = all(c["passed"] and c["original_scenes"]["passed"]
+                   and c["changed_pixels"] > 0 for c in comparisons.values())
     selected = candidate if accepted else baseline_source
     result = {"scope": "offline synthetic RGB SDR; matched single-level GLES fields",
               "production_approved": False, "schema": RGB_SCHEMA,

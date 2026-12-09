@@ -102,3 +102,14 @@ linear-light temporal derivatives and the final real-frame anchor. The
 existing research policy and a fresh disjoint seed split determine an offline
 shader selection only; a failed comparison keeps the analytic shader.
 Execution and benefit are not yet established. No runtime or Alpha approval.
+
+## RGB observation support fixtures
+
+Run 48355080760 (b0217f6) failed in RGB collection with `Empty RGB split: train`.
+The original eight scene families and all original seed identities remain.
+Two independent textured translation families add bounded integer endpoint
+motion and small color variation; they do not supply motion to inference.
+Admission/sample counts are emitted per family before an empty split fails.
+Existing guards and thresholds are unchanged, and the original eight scenes
+must pass the full-frame research comparison separately. These are synthetic
+support fixtures, not a fix proven by execution or a deployment approval.
