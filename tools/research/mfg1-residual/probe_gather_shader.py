@@ -10,6 +10,7 @@ import ctypes as C
 import hashlib
 import json
 import math
+import struct
 import os
 from pathlib import Path
 
@@ -131,10 +132,12 @@ def run(raw, digest, training_out=None):
             g("glBindFramebuffer",None,U,U)(0x8d40,0)
             if fbo.value:g("glDeleteFramebuffers",None,I,C.POINTER(U))(1,C.byref(fbo))
             for t in textures:g("glDeleteTextures",None,I,C.POINTER(U))(1,C.byref(t))
-    def renderer_fields(a,b,w,h,rgb=False):
+    def renderer_fields(a,b,w,h,rgb=False,learned_motion=False):
         # Exact repository shader sources; single-level diagnostic settings.
         # The textures are read back only for offline training and re-upload.
-        nonlocal field_programs
+        nonlocal field_programs, learned_field_program, learned_field_weights
+        if learned_motion and not rgb:
+            raise ValueError("Learned RGB motion requires RGB endpoints")
         if field_programs is None:
             base=ROOT/"app/assets/shaders"
             vertex=read_pinned(base/"triangle.vert","3659123ffa20d3d9f63ffffa4de43f883a3d329c")
@@ -144,6 +147,27 @@ def run(raw, digest, training_out=None):
             mask=read_pinned(base/"engine_consistency.frag","35472dc88aeb94b9245506cdc9ec184e38a8bcd9")
             field_programs=[program(s,vertex) for s in (luma,flow,mask)]
         lp,fp,mp=field_programs
+        if learned_motion:
+            if learned_field_program is None:
+                base=ROOT/"app/assets/shaders"
+                vertex=read_pinned(base/"triangle.vert","3659123ffa20d3d9f63ffffa4de43f883a3d329c")
+                flow=read_pinned(base/"engine_flow.frag","0d4287d3c4d486f7d494653ac0531407e8238c83")
+                asset=ROOT/"app/src/learnedPreview/assets/research/learned_motion.mfm.hex"
+                raw=bytes.fromhex(read_pinned(asset,"18fe256c7941b02f6c249387888509b69d6540be"))
+                if (len(raw)!=780 or raw[:4]!=b"MFM1" or hashlib.sha256(raw).hexdigest()
+                        !="c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f"):
+                    raise ValueError("Unmatched learned motion asset")
+                weights=struct.unpack(">97d",raw[4:])
+                if any(not math.isfinite(v) or abs(v)>100 for v in weights):
+                    raise ValueError("Invalid learned motion coefficient")
+                learned_field_weights=(F*97)(*weights)
+                # Same single-level learned variant as the Android shader.
+                # Android parent-geometry adjustment is inactive here:
+                # hasPrior=0; there is no coarse pyramid level.
+                flow=replace_once(flow,"#version 300 es\n",
+                    "#version 300 es\n#define MOTIONFG_LEARNED_RESEARCH 1\n")
+                learned_field_program=program(flow,vertex)
+            fp=learned_field_program
         gw,gh=(w+7)//8,(h+7)//8
         textures=[]
         fbo=U()
@@ -173,6 +197,10 @@ def run(raw, digest, training_out=None):
             for name,value in ints.items():g("glUniform1i",None,I,I)(loc(p,name.encode()),value)
             for name,value in scalars.items():g("glUniform1f",None,I,F)(loc(p,name.encode()),value)
             for name,(x,y) in vectors.items():g("glUniform2f",None,I,F,F)(loc(p,name.encode()),x,y)
+            if learned_motion and p==learned_field_program:
+                location=loc(p,b"motionWeights[0]")
+                if location<0:raise ValueError("Missing learned motion uniforms")
+                g("glUniform1fv",None,I,I,V)(location,97,C.cast(learned_field_weights,V))
             g("glViewport",None,I,I,I,I)(0,0,width,height)
             g("glDisable",None,U)(0x0bd0)
             g("glDrawArrays",None,U,I,I)(4,0,3)
@@ -198,10 +226,11 @@ def run(raw, digest, training_out=None):
             for source,target in ((src_a,la),(src_b,lb)):
                 stage(lp,target,w,h,[("source",source)],{"monochrome":0,"engineHdr":0},{},
                       {"tap":(.23/w,.23/h)})
-            for source,other,target in ((la,lb,ff),(lb,la,rf)):
+            first,second=(src_a,src_b) if learned_motion else (la,lb)
+            for source,other,target in ((first,second,ff),(second,first,rf)):
                 stage(fp,target,gw,gh,[("previousLuma",source),("currentLuma",other),("coarseFlow",source)],
                       {"hasPrior":0,"flowEncoding":0,"tileSize":8,"searchRadius":4,
-                       "patchRadius":1,"matchingMode":0,"levelScale":1,"maxBaseDisplacement":4},
+                       "patchRadius":1,"matchingMode":2 if learned_motion else 0,"levelScale":1,"maxBaseDisplacement":4},
                       {},{"flowGridSize":(gw,gh)})
             fields=[]
             for first,second,target in ((ff,rf,ma),(rf,ff,mb)):
@@ -232,6 +261,8 @@ def run(raw, digest, training_out=None):
             if fbo.value:g("glDeleteFramebuffers",None,I,C.POINTER(U))(1,C.byref(fbo))
             for t in textures:g("glDeleteTextures",None,I,C.POINTER(U))(1,C.byref(t))
     field_programs=None
+    learned_field_program=None
+    learned_field_weights=None
     def model_bytes(model):
         return (json.dumps(model,sort_keys=True,allow_nan=False)+"\n").encode()
     def model_shader(model,rgb=False):
@@ -378,6 +409,39 @@ def run(raw, digest, training_out=None):
                     report["rgb_renderer_field_full_frame"]={
                         "decision":rgb_qualified["decision"],
                         "selected_shader_sha256":rgb_qualified["selected_shader_sha256"]}
+                    # Separate field-domain experiment: keep the successful
+                    # SAD control and do not mix the learned-motion rows.
+                    cache.clear()
+                    def learned_rgb_fields(w,h,a,b):
+                        key=(w,h,a,b)
+                        if key not in cache:
+                            cache.clear()
+                            cache[key]=renderer_fields(a,b,w,h,rgb=True,learned_motion=True)
+                        return cache[key]
+                    def learned_rgb_planes(w,h,a,b,t):
+                        fields=learned_rgb_fields(w,h,a,b)
+                        return [draw(rp,w,h,a,b,*fields,t,observation_plane=i)
+                                for i in range(5)]
+                    learned_out=training_out.parent/"rgb-learned-motion-training"
+                    provenance={"field_source":"pinned MFM1 RGB learned motion; single-level matchingMode2",
+                        "motion_sha256":"c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f"}
+                    learned_result=rgb_training.train(learned_rgb_planes,rgb_obs,learned_out,
+                        field_provenance=provenance,allow_empty_research=True)
+                    report["rgb_learned_motion_training"]={
+                        "decision":learned_result["decision"],
+                        "row_counts":learned_result["row_counts"]}
+                    if learned_result["decision"]!="NO_ELIGIBLE_ROWS":
+                        def matched_learned_rgb_render(programs,w,h,a,b,phase):
+                            fields=learned_rgb_fields(w,h,a,b)
+                            return {name:draw(pr,w,h,a,b,*fields,phase)
+                                    for name,pr in programs.items()}
+                        learned_qualified=qualify_rgb(learned_out,sources["analytic"],program,
+                            g("glDeleteProgram",None,U),matched_learned_rgb_render,
+                            field_provenance=provenance)
+                        report["rgb_learned_motion_full_frame"]={
+                            "decision":learned_qualified["decision"],
+                            "selected_shader_sha256":learned_qualified["selected_shader_sha256"]}
+
                 finally:
                     g("glDeleteProgram",None,U)(rp)
                 report["observation_training"]={
@@ -388,6 +452,7 @@ def run(raw, digest, training_out=None):
         for p in programs.values():g("glDeleteProgram",None,U)(p)
         if field_programs is not None:
             for p in field_programs:g("glDeleteProgram",None,U)(p)
+        if learned_field_program is not None:g("glDeleteProgram",None,U)(learned_field_program)
         return report
     finally:
         make(display,None,None,None)

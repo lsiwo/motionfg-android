@@ -108,7 +108,7 @@ def rgba(values):
     return bytes(c for p in values for c in (*[fg.code(v) for v in p],255))
 
 
-def collect(draw_planes):
+def collect(draw_planes, allow_empty_research=False):
     rows = {}
     admission = {}
     seen = set()
@@ -148,7 +148,7 @@ def collect(draw_planes):
         admission[split]=counts
         print("GATHER_RGB_ADMISSION",json.dumps({"split":split,"scenes":counts},
               sort_keys=True),flush=True)
-        if not data:raise ValueError("Empty RGB split: "+split)
+        if not data and not allow_empty_research:raise ValueError("Empty RGB split: "+split)
         rows[split]=data
     return rows,admission
 
@@ -181,8 +181,24 @@ def metrics(model,rows):
     return {"linear_rgb_mse":squared/n,"rgb_code_mae":absolute/n}
 
 
-def train(draw_planes, shader, out):
-    rows,admission=collect(draw_planes)
+SAD_PROVENANCE={"field_source":"pinned luma SAD; single-level matchingMode0"}
+
+
+def train(draw_planes, shader, out, field_provenance=None, allow_empty_research=False):
+    provenance=dict(SAD_PROVENANCE if field_provenance is None else field_provenance)
+    rows,admission=collect(draw_planes,allow_empty_research)
+    # This optional additional experiment may demonstrate that no model
+    # can be trained. Preserve that evidence, never manufacture a checkpoint.
+    if any(not part for part in rows.values()):
+        if not allow_empty_research:
+            raise ValueError("Incomplete RGB training splits")
+        report={"schema":RGB_SCHEMA,"production_approved":False,
+            "decision":"NO_ELIGIBLE_ROWS","field_provenance":provenance,
+            "admission":admission,"row_counts":{k:len(v) for k,v in rows.items()}}
+        out.mkdir(parents=True,exist_ok=False)
+        (out/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
+        print("GATHER_RGB_NO_ELIGIBLE_ROWS",json.dumps(report,sort_keys=True),flush=True)
+        return report
     model=dict(fg.init_model(),schema=RGB_SCHEMA)
     best=copy.deepcopy(model)
     best_loss=metrics(None,rows["validation"])["linear_rgb_mse"]
@@ -205,6 +221,7 @@ def train(draw_planes, shader, out):
     report={
         "scope":"synthetic SDR RGB, exact pinned single-level GLES motion/mask and gather features",
         "schema":RGB_SCHEMA,"production_approved":False,
+        "field_provenance":provenance,
         "model_sha256":digest,"candidate_shader_sha256":hashlib.sha256(candidate.encode()).hexdigest(),
         "observation_shader_sha256":hashlib.sha256(shader.encode()).hexdigest(),
         "selected_epoch":best_epoch,"seeds":{k:[v.start,v.stop-1] for k,v in SPLITS.items()},
@@ -220,5 +237,5 @@ def train(draw_planes, shader, out):
     (out/"candidate.frag").write_text(candidate,encoding="utf-8")
     (out/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     print("GATHER_RGB_TRAIN",json.dumps({"rows":report["row_counts"],"selected_epoch":best_epoch,
-        "test":report["test"],"decision":report["decision"]},sort_keys=True),flush=True)
+        "test":report["test"],"field_provenance":provenance,"decision":report["decision"]},sort_keys=True),flush=True)
     return report

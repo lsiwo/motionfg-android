@@ -5,7 +5,7 @@ from pathlib import Path
 from statistics import mean
 
 from export_gather_shader import RGB_SCHEMA, build_rgb
-from train_gather_rgb import SEED, SPLITS, SCENES, ORIGINAL_SCENES, fg, scene, scene_name, rgba
+from train_gather_rgb import SEED, SPLITS, SCENES, ORIGINAL_SCENES, SAD_PROVENANCE, fg, scene, scene_name, rgba
 from motionfg_benchmark import image_metrics, edge_mae
 from motionfg_neural_strength import compare, MIN_GAIN, SLACK
 from motionfg_rgb_temporal_aa import metrics
@@ -45,13 +45,15 @@ def score(truth, output, previous_truth, previous_output, w, h):
     return result
 
 
-def qualify(root, baseline_source, compile_program, delete_program, render_pair):
+def qualify(root, baseline_source, compile_program, delete_program, render_pair, field_provenance=None):
+    provenance=dict(SAD_PROVENANCE if field_provenance is None else field_provenance)
     root = Path(root)
     report = json.loads((root / "report.json").read_text(encoding="utf-8"))
     raw = (root / "model.json").read_bytes()
     candidate = (root / "candidate.frag").read_text(encoding="utf-8")
     expected = {key: [part.start, part.stop-1] for key, part in SPLITS.items()}
     if (report.get("schema") != RGB_SCHEMA or report.get("production_approved") is not False
+            or report.get("field_provenance") != provenance
             or report.get("seeds") != expected or report.get("scenes") != list(SCENES)
             or digest(raw) != report.get("model_sha256")
             or digest(candidate.encode()) != report.get("candidate_shader_sha256")
@@ -117,6 +119,7 @@ def qualify(root, baseline_source, compile_program, delete_program, render_pair)
     selected = candidate if accepted else baseline_source
     result = {"scope": "offline synthetic RGB SDR; matched single-level GLES fields",
               "production_approved": False, "schema": RGB_SCHEMA,
+              "field_provenance":provenance,
               "model_sha256": digest(raw), "candidate_shader_sha256": digest(candidate.encode()),
               "analytic_shader_sha256": digest(baseline_source.encode()),
               "selected_shader_sha256": digest(selected.encode()),

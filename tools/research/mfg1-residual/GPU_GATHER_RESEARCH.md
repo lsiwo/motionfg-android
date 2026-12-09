@@ -113,3 +113,14 @@ Admission/sample counts are emitted per family before an empty split fails.
 Existing guards and thresholds are unchanged, and the original eight scenes
 must pass the full-frame research comparison separately. These are synthetic
 support fixtures, not a fix proven by execution or a deployment approval.
+
+## Learned RGB motion field research
+
+Exact 57922b2 CI succeeded, but the SAD-field RGB model affected only eight
+pixels and was rejected; the original eight families had zero admitted
+observations. The new isolated experiment uses the existing pinned MFM1
+motion checkpoint and RGB learned matching mode 2 on single-level fields,
+without altering visibility or consistency limits. Separate field provenance
+binds training and whole-frame replay. Empty splits in this additional
+experiment emit a negative evidence report, never a checkpoint or approval.
+The original SAD path and its checks remain mandatory. No deployment claim.
