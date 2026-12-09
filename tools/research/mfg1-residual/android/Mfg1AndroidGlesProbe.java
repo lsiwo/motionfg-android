@@ -160,6 +160,45 @@ final class Mfg1AndroidGlesProbe {
             catch(IllegalArgumentException expectedFailure){pqRejected=true;}
             if(!pqRejected||rgbFrames!=6||rgbChanged==0)throw new AssertionError("RGB scope or effect");
             android.util.Log.i("MotionFG","MOTIONFG_MFG1_RGB: PASS frames="+rgbFrames+" changed_channels="+rgbChanged);
+            // Exercise the same mailbox and identity gates with explicit RGB SDR.
+            short[] rgbA=new short[576],rgbB=new short[576];
+            for(int i=0;i<rgbA.length;i++)rgbA[i]=(short)frames.nextInt(256);
+            for(int i=0;i<192;i++)System.arraycopy(rgbA,3*(i/16*16+Math.max(0,i%16-2)),rgbB,3*i,3);
+            EngineNeuralFgFrameReference.RgbTransfer sdr=EngineNeuralFgFrameReference.RgbTransfer.SRGB_REC709;
+            try(Mfg1FrameMailbox mailbox=new Mfg1FrameMailbox(approval,bridge)){
+                mailbox.advance(2,1);
+                Mfg1FrameMailbox.Job job=new Mfg1FrameMailbox.Job(2,1,rgbA,rgbB,16,12,sdr,
+                        0,33_000_000L,16_500_000L,100_000_000L,100_000_000L,
+                        1_000_000L,1_000_000L,1_000_000L,1_000_000L,false);
+                short[] reference=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(rgbA,rgbB,16,12,sdr)
+                        .renderWithLumaResearchProvider(.5,33_000_000L,false,approval,
+                                EngineInferenceWorker.packedFloatResearchProvider(),()->true);
+                rgbA[0]=(short)(255-rgbA[0]); // queued pair must own its input
+                if(mailbox.submit(job,34_000_000L)!=EngineInferenceGate.Reason.READY||
+                        mailbox.runNext(()->35_000_000L)!=Mfg1FrameMailbox.Run.COMPLETE)
+                    throw new AssertionError("RGB mailbox generation");
+                Mfg1FrameMailbox.Frame frame=mailbox.take(36_000_000L);
+                short[] pixels=mailbox.rgbIfCurrent(frame,36_000_000L);
+                if(frame==null||frame.transfer!=sdr||pixels==null||pixels.length!=reference.length||
+                        mailbox.pixelsIfCurrent(frame,36_000_000L)!=null)
+                    throw new AssertionError("RGB typed lease");
+                for(int i=0;i<pixels.length;i++)if(Math.abs(pixels[i]-reference[i])>1)
+                    throw new AssertionError("RGB mailbox parity");
+                pixels[0]^=1;
+                if(mailbox.rgbIfCurrent(frame,36_000_000L)[0]==pixels[0]||
+                        mailbox.rgbIfCurrent(frame,100_000_000L)!=null)
+                    throw new AssertionError("RGB lease ownership or expiry");
+                mailbox.advance(2,2);
+                if(mailbox.rgbIfCurrent(frame,36_000_000L)!=null)
+                    throw new AssertionError("RGB stale lease");
+                boolean rejected=false;
+                try{new Mfg1FrameMailbox.Job(2,2,rgbA,rgbB,16,12,
+                        EngineNeuralFgFrameReference.RgbTransfer.PQ_REC2020,
+                        0,33_000_000L,16_500_000L,100_000_000L,100_000_000L,
+                        1,1,1,1,false);}catch(IllegalArgumentException expected){rejected=true;}
+                if(!rejected)throw new AssertionError("PQ admitted to RGB SDR mailbox");
+            }
+            android.util.Log.i("MotionFG","MOTIONFG_MFG1_RGB_MAILBOX: PASS scope=synthetic-offscreen");
             // Pre-submission cancellation leaves resources reusable. Cancellation
             // after draw retires the dedicated context and rejects further work.
             float[] x=new float[12],w=new float[228];

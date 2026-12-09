@@ -3,7 +3,7 @@ package dev.lsiwo.motionfg;
 import java.util.Arrays;
 import java.util.function.LongSupplier;
 
-/** Bounded frame-level research integration. Caller supplies genuine grayscale
+/** Bounded frame-level research integration. Caller supplies genuine grayscale or explicitly typed RGB
  * SDR observations and an external worker that owns the GPU provider. No live
  * capture or presentation call. One pending, one running, one consumable result.
  * Identity/lease must be checked again at actual use, with caller serialization. */
@@ -15,6 +15,8 @@ final class Mfg1FrameMailbox implements AutoCloseable {
         final int width,height;
         final boolean reset;
         private final byte[] a,b;
+        private final short[] rgbA,rgbB;
+        final EngineNeuralFgFrameReference.RgbTransfer transfer;
         Job(long generation,long sequence,byte[] a,byte[] b,int width,int height,
                 long older,long newer,long target,long deadline,long maxAge,
                 long pre,long infer,long post,long reserve,boolean reset) {
@@ -25,11 +27,37 @@ final class Mfg1FrameMailbox implements AutoCloseable {
                     deadline<=newer||maxAge<=0||pre<=0||infer<=0||post<=0||reserve<=0)
                 throw new IllegalArgumentException("Invalid MFG1 frame request");
             this.generation=generation;this.sequence=sequence;
-            this.a=a.clone();this.b=b.clone();this.width=width;this.height=height;
+            this.a=a.clone();this.b=b.clone();this.rgbA=null;this.rgbB=null;this.transfer=null;
+            this.width=width;this.height=height;
             this.older=older;this.newer=newer;this.target=target;this.deadline=deadline;
             this.maxAge=maxAge;this.pre=pre;this.infer=infer;this.post=post;
             this.reserve=reserve;this.reset=reset;
         }
+        /** Explicit full-range sRGB/Rec.709 RGB code values. Never infer transfer
+         * from pixel contents or admit PQ to the grayscale-trained model. */
+        Job(long generation,long sequence,short[] a,short[] b,int width,int height,
+                EngineNeuralFgFrameReference.RgbTransfer transfer,
+                long older,long newer,long target,long deadline,long maxAge,
+                long pre,long infer,long post,long reserve,boolean reset) {
+            long n=(long)width*height;
+            if(generation<0||sequence<0||width<=0||height<=0||n>4096||
+                    transfer!=EngineNeuralFgFrameReference.RgbTransfer.SRGB_REC709||
+                    a==null||b==null||a.length!=3*n||b.length!=3*n||
+                    older<0||newer<=older||target<=older||target>=newer||
+                    deadline<=newer||maxAge<=0||pre<=0||infer<=0||post<=0||reserve<=0)
+                throw new IllegalArgumentException("Invalid MFG1 RGB request");
+            this.rgbA=a.clone();this.rgbB=b.clone();
+            for(short[] image:new short[][]{rgbA,rgbB})for(short value:image)
+                if(value<0||value>255)throw new IllegalArgumentException("Invalid SDR RGB code");
+            this.a=null;this.b=null;this.transfer=transfer;
+            this.generation=generation;this.sequence=sequence;
+            this.width=width;this.height=height;
+            this.older=older;this.newer=newer;this.target=target;this.deadline=deadline;
+            this.maxAge=maxAge;this.pre=pre;this.infer=infer;this.post=post;
+            this.reserve=reserve;this.reset=reset;
+        }
+        boolean rgb(){return transfer!=null;}
+        boolean duplicate(){return rgb()?Arrays.equals(rgbA,rgbB):Arrays.equals(a,b);}
     }
     private static final class Ticket {
         final Job job;
@@ -41,9 +69,12 @@ final class Mfg1FrameMailbox implements AutoCloseable {
         private final Ticket ticket;
         private final long started;
         private final byte[] pixels;
-        private Frame(Ticket ticket,long started,byte[] pixels){
+        private final short[] rgb;
+        final EngineNeuralFgFrameReference.RgbTransfer transfer;
+        private Frame(Ticket ticket,long started,byte[] pixels,short[] rgb){
             Job j=ticket.job;
-            this.ticket=ticket;this.started=started;this.pixels=pixels.clone();
+            this.ticket=ticket;this.started=started;this.pixels=pixels==null?null:pixels.clone();
+            this.rgb=rgb==null?null:rgb.clone();this.transfer=j.transfer;
             generation=j.generation;sequence=j.sequence;target=j.target;
             width=j.width;height=j.height;
         }
@@ -102,23 +133,30 @@ final class Mfg1FrameMailbox implements AutoCloseable {
             synchronized(this){
                 if(latest!=ticket||before(j,started)!=EngineInferenceGate.Reason.READY)return Run.DROPPED;
             }
-            if(j.reset||j.newer-j.older>100_000_000L||Arrays.equals(j.a,j.b))
+            if(j.reset||j.newer-j.older>100_000_000L||j.duplicate())
                 return Run.REAL_ONLY;
             // Bounded but synchronous pair preparation is confined to this worker.
-            EngineNeuralFgFrameReference.Pair pair=EngineNeuralFgFrameReference.prepare(j.a,j.b,j.width,j.height);
+            EngineNeuralFgFrameReference.Pair pair=j.rgb()?null:
+                    EngineNeuralFgFrameReference.prepare(j.a,j.b,j.width,j.height);
+            EngineNeuralFgFrameReference.RgbPair rgbPair=j.rgb()?
+                    EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(j.rgbA,j.rgbB,j.width,j.height,j.transfer):null;
             long prepared=clock.getAsLong();
             if(!current(ticket,started,prepared))return Run.DROPPED;
             // Re-admit remaining costs after preparation, not just at enqueue.
             long left=j.deadline-prepared;
             if(j.infer>left||j.post>left-j.infer||j.reserve>left-j.infer-j.post)return Run.DROPPED;
             double phase=(double)(j.target-j.older)/(j.newer-j.older);
-            byte[] pixels=pair.renderWithResearchProvider(phase,j.newer-j.older,false,approval,
-                    provider,()->current(ticket,started,clock.getAsLong()));
+            java.util.function.BooleanSupplier active=()->current(ticket,started,clock.getAsLong());
+            byte[] pixels=pair==null?null:pair.renderWithResearchProvider(phase,j.newer-j.older,false,approval,provider,active);
+            short[] rgb=rgbPair==null?null:rgbPair.renderWithLumaResearchProvider(phase,j.newer-j.older,false,approval,provider,active);
             long finished=clock.getAsLong();
             synchronized(this){
                 if(!current(ticket,started,finished))return Run.DROPPED;
-                if(pixels==null||pixels.length!=j.width*j.height)return Run.REJECTED;
-                ready=new Frame(ticket,started,pixels);return Run.COMPLETE;
+                if(j.rgb()){
+                    if(rgb==null||rgb.length!=3*j.width*j.height)return Run.REJECTED;
+                    for(short value:rgb)if(value<0||value>255)return Run.REJECTED;
+                }else if(pixels==null||pixels.length!=j.width*j.height)return Run.REJECTED;
+                ready=new Frame(ticket,started,pixels,rgb);return Run.COMPLETE;
             }
         }catch(RuntimeException failure){
             return Run.REJECTED;
@@ -134,7 +172,10 @@ final class Mfg1FrameMailbox implements AutoCloseable {
     /** Returns an owned copy only while the issued lease is current. No API
      * can revoke an already copied array; presentation owner must serialize use. */
     synchronized byte[] pixelsIfCurrent(Frame frame,long now){
-        return frame!=null&&frame==issued&&current(frame.ticket,frame.started,now)?frame.pixels.clone():null;
+        return frame!=null&&frame==issued&&frame.pixels!=null&&current(frame.ticket,frame.started,now)?frame.pixels.clone():null;
+    }
+    synchronized short[] rgbIfCurrent(Frame frame,long now){
+        return frame!=null&&frame==issued&&frame.rgb!=null&&current(frame.ticket,frame.started,now)?frame.rgb.clone():null;
     }
     @Override public synchronized void close(){
         closed=true;pending=null;latest=null;ready=null;issued=null;
