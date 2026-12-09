@@ -1,0 +1,33 @@
+# GPU-resident gather reconstruction (research)
+
+The existing MFG1 4096-row bridge uses forward-splat features. It must not be
+expanded to screen resolution by feeding inverse-gather features into its
+weights. The repository already has a distinct gather-domain trainer
+`tools/motionfg_pull_fusion.py`. This exporter specializes the exact existing
+GLES reconstruction shader with that schema, after analytic visibility gating.
+
+```sh
+python3 tools/motionfg_pull_fusion.py --out out/pull-fusion
+sha256sum out/pull-fusion/model.json
+python3 tools/research/mfg1-residual/export_gather_shader.py \
+  --model out/pull-fusion/model.json --sha256 <verified-digest> \
+  --out out/gather-gles
+```
+
+The generated fragment uses the existing six textures, FP32 12→16→1 residual
+and linear-light blend in one pass. No CPU readback or per-pixel feature buffer
+is required. The source and color helpers are pinned to exact Git blobs.
+The initial research contract admits only SDR grayscale samples, tile size 8,
+radius/range 4, valid two-sided open prior; otherwise unchanged analytic
+reconstruction. Explicit `--rgb-luma-research` adapts brightness features to
+RGB with one shared fusion weight, not RGB-trained weights. Hard exclusions
+remain hard; HDR remains analytic. The existing flow estimator differs from
+the trainer's tiled SAD surrogate; matching feature layout alone is not model
+qualification. A digest checks integrity, not training quality or approval.
+No model downloaded or promoted, no APK or live renderer modification.
+
+Next: compile the exported shader, compare against the gather reference with
+identical textures/fields/masks, train/qualify on actual renderer observations
+and compare quality and stage timing, then consider an opt-in runtime path
+with unchanged analytic fallback and existing memory/deadline admission.
+Full-resolution execution and model quality are not yet established.
