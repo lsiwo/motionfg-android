@@ -79,6 +79,17 @@ final class EngineNeuralFusionReference {
 
     Kind kind() { return kind; }
 
+    /** Owned FP32 parameter snapshot for research providers, in MFG1 order. */
+    float[] researchCoefficients() {
+        float[] out = new float[PARAMETERS];
+        int i = 0;
+        for (double[] row : hidden) for (double v : row) out[i++] = (float)v;
+        for (double v : bias) out[i++] = (float)v;
+        for (double v : head) out[i++] = (float)v;
+        out[i] = (float)offset;
+        return out;
+    }
+
     /** Pure mathematical reference; callers must retain their analytic fallback.
      * A missing or invalid observation must never be treated as model output.
      */

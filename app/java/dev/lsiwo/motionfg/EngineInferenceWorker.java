@@ -50,6 +50,35 @@ final class EngineInferenceWorker {
         return new EngineInferenceWorker(approval, provider);
     }
 
+    /** Portable packed FP32 research backend. This is CPU arithmetic, not a
+     * GPU/NPU delegate. Retain double precision for the prior/logistic tail. */
+    static BatchProvider packedFloatResearchProvider() {
+        return (approvedModel, features, priors, current) -> {
+            if (!current.getAsBoolean()) return null;
+            float[] weights = approvedModel.researchCoefficients();
+            int width = EngineNeuralFusionReference.FEATURES;
+            int hidden = EngineNeuralFusionReference.HIDDEN;
+            int bias = width * hidden, head = bias + hidden;
+            float[] row = new float[width];
+            double[] output = new double[priors.length];
+            for (int i = 0; i < output.length; i++) {
+                if (!current.getAsBoolean()) return null;
+                for (int k = 0; k < width; k++) row[k] = (float)features[i][k];
+                float residual = 0f;
+                for (int j = 0; j < hidden; j++) {
+                    float dot = 0f;
+                    for (int k = 0; k < width; k++) dot += weights[j * width + k] * row[k];
+                    residual += weights[head + j] * (float)Math.tanh(dot + weights[bias + j]);
+                }
+                double prior = priors[i];
+                double z = Math.log(prior / (1.0 - prior)) + residual + weights[head + hidden];
+                z = Math.max(-30.0, Math.min(30.0, z));
+                output[i] = 1.0 / (1.0 + Math.exp(-z));
+            }
+            return current.getAsBoolean() ? output : null;
+        };
+    }
+
     static final class Job {
         final long generation, sequence, source, deadline, maxAge, pre, infer, post, reserve;
         final EngineModelCatalog.Contract contract;

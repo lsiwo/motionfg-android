@@ -109,14 +109,14 @@ cf982dae8afc9117f1c361b77c0dd3789f1baf898523e6743a3d4729245f18bf  app/java/dev/l
 c9b726d604dabd14732a0f23613a8db430adc027eefeb7f4e59a5a85e9d54b9d  app/java/dev/lsiwo/motionfg/RootAccessController.java
 
 # MotionFG 2.0: portable neural reference (not connected to the renderer).
-9b3069a69fd391f622d33ce07460a8cd0988d82c4a545bfb722d2c0bed44d694  app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java
+d83534b6a37f7b7a3407b778911df3e64d81b94470d49de18fa6afe4af8e5116  app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java
 
 # MotionFG 2.0: bounded grayscale coverage repair reference (not renderer-connected).
 46bb40c61b98a8e5eb3dc654723eb8d21218e4ee477a25131e12f87c7d39d514  app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java
 
 # MotionFG 2.0: optional inference admission and bounded CPU worker, not renderer-connected.
 956f682775476064763a73f45e30a5ec236eef0d3c00dbc6f6aaf5e13af4ff81  app/java/dev/lsiwo/motionfg/EngineInferenceGate.java
-2b91d51868ea876af60f736e6317317ae97f954c6dfcc475dad0c6a95f63f23c  app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java
+26c381ba4b6ceb78eced654e3463f3ff63f6b3cec885b4c077045e784c987713  app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java
 
 # MotionFG 2.0: source-owned model catalog and separate research/deployment admission.
 3170a0b2251fda2a448d839772815b44cd2cc9c4925739682425f798bef9dd4d  app/java/dev/lsiwo/motionfg/EngineModelCatalog.java
