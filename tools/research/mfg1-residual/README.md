@@ -11,3 +11,7 @@ python -u "$dir/probe.py"
 ```
 
 The executed Java dependencies were pinned to e6b2ef42a180e64a52a130985bfb5d24f4a1dce0. The synthetic fixture is regenerated independently for each case; the Java fixture uses the original model loader and FP32/FP64 reference. The script overwrites its own fixture.bin, reference.bin and report.json in this directory; do not commit generated artifacts. No trained checkpoint, frame quality, actual Android delegate or performance is evaluated.
+
+## PBO/fence readback reference
+
+After compiling the same Java fixture, run `python -u "$dir/probe_pbo.py"`. The test reuses the existing trusted local probe setup (before its original fixture loop), then executes independent variable-length batches. Two PBO slots, 4096 rows maximum, zero-timeout fence polls; cancellation suppresses publication, not transfer lifetime. The diagnostic caller owns the dedicated current GL context, bound complete RGBA32F framebuffer, pixel pack state, texture/viewport setup and context discard on uncertain errors. The ring does not enforce thread ownership, implement Android GL context recovery, or promise bounded driver call latency. Its full-pool refusal applies to readback submission; a future caller must reserve capacity before drawing. The two-slot size is a research choice, not a production queue policy. Generated fixture.bin, reference.bin and pbo-report.json are not committed.
