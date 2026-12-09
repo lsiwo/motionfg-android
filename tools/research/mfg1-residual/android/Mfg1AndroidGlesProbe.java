@@ -85,6 +85,39 @@ final class Mfg1AndroidGlesProbe {
             }
             if(frameCount!=9||changedPixels==0)throw new AssertionError("FG frame effect absent");
             android.util.Log.i("MotionFG","MOTIONFG_MFG1_FRAME: PASS frames="+frameCount+" changed_pixels="+changedPixels);
+            // Exercise actual GLES reconstruction through the frame mailbox.
+            // Synthetic clock checks identity and admission, not physical deadlines.
+            byte[] first=new byte[192],second=new byte[192];
+            frames.nextBytes(first);
+            for(int i=0;i<192;i++)second[i]=first[i/16*16+Math.max(0,i%16-2)];
+            try(Mfg1FrameMailbox mailbox=new Mfg1FrameMailbox(approval,bridge)){
+                mailbox.advance(1,1);
+                Mfg1FrameMailbox.Job job=new Mfg1FrameMailbox.Job(1,1,first,second,16,12,
+                        0,33_000_000L,16_500_000L,100_000_000L,100_000_000L,
+                        1_000_000L,1_000_000L,1_000_000L,1_000_000L,false);
+                byte[] expected=EngineNeuralFgFrameReference.prepare(first,second,16,12)
+                        .renderWithResearchProvider(.5,33_000_000L,false,approval,
+                                EngineInferenceWorker.packedFloatResearchProvider(),()->true);
+                if(mailbox.submit(job,34_000_000L)!=EngineInferenceGate.Reason.READY||
+                        mailbox.runNext(()->35_000_000L)!=Mfg1FrameMailbox.Run.COMPLETE)
+                    throw new AssertionError("MFG1 mailbox generation");
+                Mfg1FrameMailbox.Frame frame=mailbox.take(36_000_000L);
+                byte[] pixels=mailbox.pixelsIfCurrent(frame,36_000_000L);
+                if(pixels==null||pixels.length!=expected.length||mailbox.take(36_000_000L)!=null)
+                    throw new AssertionError("MFG1 mailbox lease");
+                for(int i=0;i<pixels.length;i++)if(Math.abs((pixels[i]&255)-(expected[i]&255))>1)
+                    throw new AssertionError("MFG1 mailbox parity");
+                pixels[0]^=1;
+                if(mailbox.pixelsIfCurrent(frame,36_000_000L)[0]==pixels[0])
+                    throw new AssertionError("MFG1 mailbox copy");
+                if(mailbox.pixelsIfCurrent(frame,100_000_000L)!=null)
+                    throw new AssertionError("MFG1 expired lease");
+                mailbox.advance(1,2);
+                if(mailbox.pixelsIfCurrent(frame,36_000_000L)!=null||
+                        mailbox.submit(job,36_000_000L)!=EngineInferenceGate.Reason.STALE)
+                    throw new AssertionError("MFG1 stale identity");
+            }
+            android.util.Log.i("MotionFG","MOTIONFG_MFG1_MAILBOX: PASS scope=synthetic-offscreen");
             // Pre-submission cancellation leaves resources reusable. Cancellation
             // after draw retires the dedicated context and rejects further work.
             float[] x=new float[12],w=new float[228];
