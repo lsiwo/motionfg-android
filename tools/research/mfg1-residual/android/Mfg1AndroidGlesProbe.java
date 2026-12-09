@@ -35,6 +35,56 @@ final class Mfg1AndroidGlesProbe {
                     count+=n;
                 }
             }
+            // Exercise the real frame feature producer and reconstruction, not
+            // an invented gather tensor. A separate fixture keeps the same model
+            // and frames for CPU FP64, packed CPU FP32 and GLES.
+            EngineModelCatalog.Contract fg=EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1;
+            Random frames=new Random(64179);
+            ByteBuffer checkpoint=ByteBuffer.allocate(EngineNeuralFusionReference.MODEL_BYTES)
+                    .putInt(0x4d464731).put((byte)fg.kind.id);
+            for(int i=0;i<225;i++)checkpoint.putDouble(.5*(2*frames.nextDouble()-1));
+            EngineModelCatalog.Approval approval=EngineModelCatalog.research(new EngineModelCatalog.Pin(fg,
+                    MessageDigest.getInstance("SHA-256").digest(checkpoint.array()),"frame fixture")).open(fg,checkpoint.array());
+            int frameCount=0,changedPixels=0;
+            for(int[] size:new int[][]{{16,12},{48,32},{64,64}}){
+                int width=size[0],height=size[1],n=width*height;
+                byte[] a=new byte[n],b=new byte[n];
+                frames.nextBytes(a);
+                for(int i=0;i<n;i++)b[i]=a[i/width*width+Math.max(0,i%width-2)];
+                for(int y=height/4;y<height/2;y++)
+                    for(int x=width/3;x<width/2;x++)b[y*width+x]=(byte)219;
+                EngineNeuralFgFrameReference.Pair pair=EngineNeuralFgFrameReference.prepare(a,b,width,height);
+                for(double phase:new double[]{.25,.5,.75}){
+                    byte[] cpu=pair.render(phase,33_000_000L,false,approval);
+                    byte[] packed=pair.renderWithResearchProvider(phase,33_000_000L,false,approval,
+                            EngineInferenceWorker.packedFloatResearchProvider(),()->true);
+                    java.util.concurrent.atomic.AtomicInteger batches=new java.util.concurrent.atomic.AtomicInteger();
+                    byte[] gpu=pair.renderWithResearchProvider(phase,33_000_000L,false,approval,
+                            (m,x,p,current)->{batches.incrementAndGet();return bridge.predict(m,x,p,current);},()->true);
+                    byte[] analytic=pair.render(phase,33_000_000L,false,null);
+                    if(gpu==null||packed==null||batches.get()!=1||gpu.length!=n)
+                        throw new AssertionError("FG frame batch missing");
+                    for(int i=0;i<n;i++){
+                        if(Math.abs((cpu[i]&255)-(gpu[i]&255))>1
+                                ||Math.abs((packed[i]&255)-(gpu[i]&255))>1)
+                            throw new AssertionError("FG frame parity at "+i);
+                        if(gpu[i]!=analytic[i])changedPixels++;
+                    }
+                    frameCount++;
+                }
+                EngineInferenceWorker.BatchProvider forbidden=(m,x,p,current)->{throw new AssertionError("Fallback invoked provider");};
+                if(!java.util.Arrays.equals(a,pair.renderWithResearchProvider(0,1,false,approval,forbidden,()->true))
+                        ||!java.util.Arrays.equals(b,pair.renderWithResearchProvider(.5,1,true,approval,forbidden,()->true))
+                        ||pair.renderWithResearchProvider(.5,1,false,approval,forbidden,()->false)!=null)
+                    throw new AssertionError("FG fallback/cancellation");
+                boolean rejected=false;
+                try {
+                    pair.renderWithResearchProvider(.5,33_000_000L,false,approval,(m,x,p,current)->new double[0],()->true);
+                }catch(IllegalStateException expected){rejected=true;}
+                if(!rejected)throw new AssertionError("Malformed FG output accepted");
+            }
+            if(frameCount!=9||changedPixels==0)throw new AssertionError("FG frame effect absent");
+            android.util.Log.i("MotionFG","MOTIONFG_MFG1_FRAME: PASS frames="+frameCount+" changed_pixels="+changedPixels);
             // Pre-submission cancellation leaves resources reusable. Cancellation
             // after draw retires the dedicated context and rejects further work.
             float[] x=new float[12],w=new float[228];
