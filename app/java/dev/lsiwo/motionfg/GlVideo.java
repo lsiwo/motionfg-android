@@ -1503,9 +1503,10 @@ final class GlVideo implements AutoCloseable {
             // The optical-flow pair is only as fresh as its older source frame.
             // Checking slot alone would admit a stale prior frame after capture stalls.
             long oldestSourceTimestampNs = Math.min(frameArrivalNs[prior], frameArrivalNs[slot]);
+            final long presentationReserveNs = 1_500_000L;
             EngineGpuFramePipeline.Result result = pipeline.buildRealtime(
                     startedNs, presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,
-                    1_500_000L, 1_500_000L,
+                    1_500_000L, presentationReserveNs,
                     colors[prior], colors[slot], frameIds[prior], frameIds[slot],
                     EngineQualityPolicy.forProfile(processingProfile), phase);
             if (!result.syntheticOutputReady()) {
@@ -1525,6 +1526,22 @@ final class GlVideo implements AutoCloseable {
                 bindDefaultFramebuffer(w, h);
             }
             prepareImage(result.outputTexture(), egl.mode);
+            // Revalidate after the final framebuffer/program/texture preparation.
+            // No synthetic draw has been issued to the presentation target yet.
+            long beforeDrawNs = System.nanoTime();
+            if (!EngineDeadlineScheduler.presentationStillAdmissible(beforeDrawNs,
+                    presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,
+                    presentationReserveNs)) {
+                // Surface any GL/context error from preparation before fallback.
+                int preparationError = glGetError();
+                throwIfContextLost(preparationError);
+                if (preparationError != GL_NO_ERROR) {
+                    throw new IllegalStateException("MotionFG presentation preparation failed (GL 0x"
+                            + Integer.toHexString(preparationError) + ")");
+                }
+                warpSubmitNs = beforeDrawNs - startedNs;
+                return 0;
+            }
             draw();
             int error = glGetError();
             throwIfContextLost(error);

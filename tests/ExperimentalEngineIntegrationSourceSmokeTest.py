@@ -88,6 +88,15 @@ require(VIDEO, "releaseExperimentalPipeline();", "resource teardown on resize/cl
 live_start = VIDEO.index("private int drawExperimentalSafely(")
 live_end = VIDEO.index("boolean ensureStage(", live_start)
 live_output = VIDEO[live_start:live_end]
+# Check the actual final draw path, not merely an isolated scheduler helper.
+prepare = live_output.index("prepareImage(result.outputTexture(), egl.mode);")
+recheck = live_output.index("EngineDeadlineScheduler.presentationStillAdmissible(", prepare)
+withhold = live_output.index("return 0;", recheck)
+submit = live_output.index("draw();", withhold)
+assert prepare < recheck < withhold < submit, "Late synthetic output must be withheld before its draw"
+require(live_output, "1_500_000L, presentationReserveNs,", "shared presentation reserve")
+require(live_output, "presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,", "same deadline and oldest source")
+require(live_output[recheck:withhold], "throwIfContextLost(preparationError)", "late fallback must surface preparation context loss")
 for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync("):
     if forbidden in live_output:
         raise SystemExit(f"Live MotionFG 1.4 output must not block on GPU completion: {forbidden}")

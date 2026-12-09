@@ -42,6 +42,20 @@ final class EngineDeadlineScheduler {
 
     private final Decision decision = new Decision();
 
+    /** Final CPU-side admission immediately before drawing a synthetic texture.
+     * Preparation and framebuffer binding may consume the remaining reserve
+     * after pipeline admission. This is not a GPU-completion/scanout guarantee.
+     * Reject invalid clock domains before subtraction, including future sources.
+     */
+    static boolean presentationStillAdmissible(long nowNanos, long presentationDeadlineNanos,
+            long oldestSourceTimestampNanos, long maxSourceAgeNanos, long presentationReserveNanos) {
+        return nowNanos > 0L && oldestSourceTimestampNanos > 0L
+                && oldestSourceTimestampNanos <= nowNanos && maxSourceAgeNanos > 0L
+                && presentationReserveNanos > 0L && presentationDeadlineNanos > nowNanos
+                && nowNanos - oldestSourceTimestampNanos <= maxSourceAgeNanos
+                && presentationDeadlineNanos - nowNanos >= presentationReserveNanos;
+    }
+
     /**
      * Plans from completed GPU timing estimates. CPU command-submission reserve
      * and presentation reserve are separate from GPU pass durations. The cost

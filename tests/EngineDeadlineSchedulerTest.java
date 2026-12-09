@@ -17,7 +17,36 @@ final class EngineDeadlineSchedulerTest {
         measuredPlanRequiresWarmGpuCostsAndSeparateReserves();
         aggregateCalibrationCanGateAWholePipelineWithoutTimerQueries();
         preparedPolicyRequiresSeparateMeasuredCosts();
+        finalPresentationRechecksFreshnessAndReserve();
         System.out.println("EngineDeadlineScheduler tests passed.");
+    }
+
+    private static void finalPresentationRechecksFreshnessAndReserve() {
+        long reserve = 1_500_000L;
+        long deadline = NOW + reserve;
+        check(EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                SOURCE, MAX_AGE, reserve), "exact presentation reserve is admissible");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW + 1L, deadline,
+                SOURCE, MAX_AGE, reserve), "preparation consumed the presentation reserve");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(deadline, deadline,
+                SOURCE, MAX_AGE, reserve), "expired presentation deadline");
+        check(EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                NOW - MAX_AGE, MAX_AGE, reserve), "exact maximum source age is admissible");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                NOW - MAX_AGE - 1L, MAX_AGE, reserve), "older source expired during preparation");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                NOW + 1L, MAX_AGE, reserve), "future source timestamp");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                0L, MAX_AGE, reserve), "missing capture timestamp");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                SOURCE, MAX_AGE, 0L), "invalid reserve");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                SOURCE, 0L, reserve), "invalid source-age limit");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(Long.MIN_VALUE, Long.MAX_VALUE,
+                SOURCE, MAX_AGE, reserve), "invalid clock value must fail before subtraction");
+        check(EngineDeadlineScheduler.presentationStillAdmissible(Long.MAX_VALUE - reserve,
+                Long.MAX_VALUE, Long.MAX_VALUE - reserve, MAX_AGE, reserve),
+                "positive near-limit timestamps do not overflow");
     }
 
     private static void fullBudgetRunsAllPasses() {
