@@ -54,4 +54,4 @@ Added a separate deterministic CPU flow-EPE screen comparing the MFM1 learned pa
 
 ### MFM1 stress-set extension
 
-Extended the MFM1 CPU flow-EPE screen with synthetic 7° rotation, 1.08 scale and target-only blur. Translation/photometric cases remain marked as sharing the procedural family used for training; affine/blur cases are explicitly out-of-distribution stress cases. The earlier narrow-screen result is not carried forward as an admission result for this expanded set. Exact-head CI must regenerate the report before any updated candidate decision.
+Extended the MFM1 CPU flow-EPE screen with synthetic 7° rotation, 1.08 scale and target-only blur. Audit texture generators and scenes are separate from training; gain/offset/noise ranges overlap the training augmentation in two cases. Affine/blur cases are explicitly out-of-distribution stress cases. The earlier narrow-screen result is not carried forward as an admission result for this expanded set. Exact-head CI must regenerate the report before any updated candidate decision.

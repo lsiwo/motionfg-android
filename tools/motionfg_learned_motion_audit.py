@@ -22,15 +22,15 @@ WIDTH, HEIGHT = 32, 24
 SEEDS = (92173, 92174, 92175)
 MOTIONS = ((2, -1), (-3, 2), (1, 3))
 TRANSLATION_CASES = (
-    ("random-clean", "noise", 1.0, 0, 1, False, False, "training-family"),
-    ("diagonal", "diagonal", 1.0, 0, 1, False, False, "training-family"),
-    ("periodic-checker", "checker", 1.0, 0, 0, False, False, "stress"),
-    ("low-texture", "flat", 1.0, 0, 1, False, False, "stress"),
-    ("structured-edges", "edges", 1.0, 0, 1, False, False, "stress"),
-    ("gain-offset-noise", "noise", 1.15, -12, 2, False, False, "training-family"),
-    ("global-flash", "diagonal", 1.0, 36, 1, False, False, "training-family"),
-    ("partial-occlusion", "particles", 1.0, 0, 1, True, False, "stress"),
-    ("target-motion-blur", "noise", 1.0, 0, 1, False, True, "stress"),
+    ("random-clean", "noise", 1.0, 0, 1, False, False, "synthetic-stress"),
+    ("diagonal", "diagonal", 1.0, 0, 1, False, False, "synthetic-stress"),
+    ("periodic-checker", "checker", 1.0, 0, 0, False, False, "synthetic-stress"),
+    ("low-texture", "flat", 1.0, 0, 1, False, False, "synthetic-stress"),
+    ("structured-edges", "edges", 1.0, 0, 1, False, False, "synthetic-stress"),
+    ("gain-offset-noise", "noise", 1.15, -12, 2, False, False, "photometric-range-overlap"),
+    ("global-flash", "diagonal", 1.0, 36, 1, False, False, "photometric-range-overlap; stress-texture"),
+    ("partial-occlusion", "particles", 1.0, 0, 1, True, False, "synthetic-stress"),
+    ("target-motion-blur", "noise", 1.0, 0, 1, False, True, "synthetic-stress"),
 )
 AFFINE_CASES = (
     ("rotation-7deg", "diagonal", 1.0, 7.0),
@@ -265,7 +265,7 @@ def audit(model: dict) -> dict:
         "cases": case_rows,
         "admission": decision,
         "limitations": [
-            "Translation and photometric cases share the procedural family used for training, with independent seeds.",
+            "Audit texture generators and scenes are separate from training; gain/offset/noise ranges overlap the training augmentation in two cases.",
             "Affine rotation/scale and target blur are synthetic stress cases, not real game footage.",
             "No HDR, temporal display cadence or user-perceived artifact test.",
             "No GLES shader execution, Adreno/Mali measurement, latency, energy or thermal measurement.",
