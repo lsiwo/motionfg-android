@@ -142,6 +142,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.EngineInferenceWorkerTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineModelCatalogTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineModelRuntimeTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineResearchBatchBackendTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineJavaCpuReferenceBackendTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineRgbReconstructionReferenceTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineRgbPairedVisibilityTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeFrameBatchTest
