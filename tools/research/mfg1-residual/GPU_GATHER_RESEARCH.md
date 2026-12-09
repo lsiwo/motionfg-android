@@ -39,3 +39,14 @@ exports it and runs `probe_gather_shader.py` against system software GLES.
 The probe exercises full-HD constant fields, matched textured 128x72 fields
 and exact out-of-domain fallback. The output readback is diagnostic only;
 no full-HD performance, Android execution or production approval is implied.
+
+## Observed execution (a53e3cb)
+
+Exact exported trained shader from artifact 16300358685 compiled and linked on
+local Mesa GLES 3.2 llvmpipe. Full-HD constant SDR fixture returned code 139
+in all RGB channels, exactly matching CPU calculation. See
+`gather_fullhd_local_evidence.json` for hashes and scope. This was an independent
+local diagnostic, not the complete CI probe (the latter failed before GL
+initialization because libEGL.so.1 was absent). The normal research job now
+installs Mesa EGL dependencies explicitly. Held-out synthetic MAE and SSIM
+slightly regressed despite tiny RMSE improvement; no production promotion.

@@ -1014,6 +1014,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Provision software GLES for gather research
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          python3 -c 'import ctypes; ctypes.CDLL("libEGL.so.1")'
+
       - name: Train gather-domain fusion and export GPU-resident shader
         run: |
           set -euo pipefail
