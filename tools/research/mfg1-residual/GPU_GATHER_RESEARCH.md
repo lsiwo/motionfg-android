@@ -31,3 +31,11 @@ identical textures/fields/masks, train/qualify on actual renderer observations
 and compare quality and stage timing, then consider an opt-in runtime path
 with unchanged analytic fallback and existing memory/deadline admission.
 Full-resolution execution and model quality are not yet established.
+
+## Executable research probe
+
+The existing research-neural-fg CI job now trains the distinct gather model,
+exports it and runs `probe_gather_shader.py` against system software GLES.
+The probe exercises full-HD constant fields, matched textured 128x72 fields
+and exact out-of-domain fallback. The output readback is diagnostic only;
+no full-HD performance, Android execution or production approval is implied.

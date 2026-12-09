@@ -1014,6 +1014,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Train gather-domain fusion and export GPU-resident shader
+        run: |
+          set -euo pipefail
+          python3 tools/motionfg_pull_fusion.py --out out/motionfg-pull-fusion-v1
+          MODEL=out/motionfg-pull-fusion-v1/model.json
+          SHA=$(python3 -c 'import json; print(json.load(open("out/motionfg-pull-fusion-v1/report.json"))["model_sha256"])')
+          python3 tools/research/mfg1-residual/export_gather_shader.py --model "$MODEL" --sha256 "$SHA" --out out/motionfg-gather-gles-v1
+          python3 tools/research/mfg1-residual/probe_gather_shader.py --model "$MODEL" --sha256 "$SHA" --out out/motionfg-gather-gles-v1/gpu-report.json
+
+      - name: Upload gather shader and matched-field evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-gather-GLES-research-v1
+          path: |
+            out/motionfg-pull-fusion-v1
+            out/motionfg-gather-gles-v1
+          if-no-files-found: warn
+          retention-days: 14
+
   research-golden:
     if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
