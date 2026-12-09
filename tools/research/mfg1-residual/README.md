@@ -19,3 +19,15 @@ After compiling the same Java fixture, run `python -u "$dir/probe_pbo.py"`. The 
 ## Dedicated research provider
 
 Run `python -u "$dir/probe_provider.py"` after compiling the Java fixture. The Python provider owns its two-slot ring exclusively, validates caller-supplied research pin and feature contract, snapshots inputs, preflights capacity before dispatch, tracks frame identity and age/deadline, and applies the FP64 logistic tail to valid readbacks. Multiple independently identified batches of the same frame may coexist. The caller must provide trusted research inputs, a monotonic clock, a current dedicated context and dispatch implementation, and revalidate freshness at actual consumption. The test uses simulated time; the report field stale_generation_cancelled refers to a sequence advance in the same generation. This is not the Android worker's BatchProvider interface implementation, a hardware delegate, an admission-quality model or a guarantee of driver latency. Context discard is required after uncertain backend faults. No real Android integration.
+
+## Java worker bridge
+
+`Mfg1GlesBatchBridge.java` implements the actual research-only Java BatchProvider boundary, but delegates GPU execution to an injected Transport. It packs normalized rows and padded MFG1 coefficients, preserves the CPU FP64 tail, bounds readback size and residual range, checks marker lanes and cooperatively checks cancellation. Transport must own its context, fence and PBO lifetimes and return only after safe retirement or context abandonment. It is not a concrete Android GLES implementation.
+
+From the repository root:
+```sh
+dir=tools/research/mfg1-residual
+javac -Xlint:all -Werror -d "$dir/classes" app/java/dev/lsiwo/motionfg/{EngineInferenceWorker,EngineNeuralFusionReference,EngineModelCatalog,EngineInferenceGate}.java "$dir/Mfg1GlesBatchBridge.java" "$dir/Mfg1GlesBatchBridgeTest.java"
+java -cp "$dir/classes" dev.lsiwo.motionfg.Mfg1GlesBatchBridgeTest
+```
+This host check uses a simulated CPU transport, synthetic models, and a synthetic clock. No Android GL calls or physical-device evidence.
