@@ -86,3 +86,7 @@ python3 tests/LearnedMotionModelCardSmokeTest.py проверяет формат
 ### Строже критерии синтетического допуска
 
 Admission screen дополнительно требует, чтобы ни один сценарий не терял более 2 процентных пунктов exact integer-vector rate. Для текущего augmented candidate этот guard должен быть проверен на exact-head CI. Следующий обязательный шаг — Java parity для его отдельного MFM1 checkpoint; до него модель не готова к отдельному debug GLES asset.
+
+## Следующий quality gate — итоговые кадры
+
+Добавлен image-level audit на девяти независимых procedural benchmark scenes (translation, diagonal, rotation, scale, HUD, particles, thin foreground, occlusion, flash) и трёх промежуточных фазах. Сравниваются analytic SAD motion + analytic splat и MFM1 motion + тот же analytic splat; MFG1 fusion model не используется, чтобы изолировать вклад motion estimator. Критерии: минимум 1% среднего MAE gain и отсутствие per-frame регрессий MAE, edge MAE и temporal-delta MAE сверх 0,5% slack. Это CPU synthetic benchmark, не GLES/device test.

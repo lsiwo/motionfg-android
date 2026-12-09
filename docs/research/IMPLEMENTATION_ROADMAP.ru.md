@@ -198,3 +198,7 @@ Use LiteRT v2.4.1 CompiledModel API as the candidate integration surface; CPU/XN
 ## Augmented MFM1 verification before GLES preview
 
 The augmented candidate's strict-support synthetic screen shows 22.66% mean EPE gain and zero per-case mean/p95 regressions. Add a 2 percentage-point per-case exact-vector-rate guard and run Java parity on the exact augmented MFM1 binary. Only after those pass may a separate opt-in debug GLES asset be considered; no production promotion and no device-performance claim.
+
+## MFM1 image-level quality gate before GLES preview
+
+After synthetic flow-EPE and Java parity, compare final interpolated frames from analytic SAD motion + analytic splat against augmented MFM1 motion + the same splat. Use the established nine-scene benchmark and inspect MAE, edge MAE and temporal-delta MAE for every phase. No debug GLES asset should be created until this image-level audit passes; no physical performance claim until device testing.

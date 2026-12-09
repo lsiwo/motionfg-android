@@ -116,3 +116,7 @@ QNN blocker: LiteRT v2.4.1 pins QAIRT 2.52.0.261104; the SDK is obtained via Qua
 ## MFM1 augmented candidate — next verification gates
 
 The stricter affine-support audit artifact for the augmented checkpoint (SHA-256 \`ef2f755ad10ff520b06dcadab4da68a8f7c2abcd9ab2e172b56e12f67c485d03\`) reported 15,263 valid pixels, SAD mean EPE 0.80539 px / p95 4.47214 px / exact rate 71.24%, versus augmented MFM1 0.62289 px / p95 4.08333 px / exact rate 77.50%. The 22.66% mean EPE gain had zero per-case mean or p95 regressions and \`PASS_RESEARCH_ONLY\`. One blur case has a 1.61 pp exact-rate drop; tightened the policy to reject any per-case exact-rate drop >2 pp. Added Java parity for the augmented checkpoint using the existing learned-path reference test. The next exact-head CI must confirm both tightened audit and Java parity. Still no GLES/debug asset or production promotion.
+
+## Next MFM1 gate — final-frame image quality
+
+Added \`tools/motionfg_learned_motion_image_audit.py\`: compare analytic SAD motion + analytic splat with augmented MFM1 motion + the same splat over the established nine-scene synthetic benchmark, three phases per scene. MFG1 fusion is excluded to isolate motion. The gate checks mean MAE gain ≥1% and zero per-frame MAE/edge-MAE/temporal-delta-MAE regressions beyond 0.5% slack. Linux/Windows self-tests and CI artifact upload registered after augmented Java parity. This is still CPU synthetic evidence only.
