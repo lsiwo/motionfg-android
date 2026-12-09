@@ -69,3 +69,14 @@ RGBA16F and RGBA8 targets, respectively. Single-level SAD tile 8/range 4/patch 1
 is a bounded diagnostic configuration, not the live Android owner's default
 multilevel configuration. Field readback is offline only. Both surrogate and
 renderer-field reports retain distinct provenance; neither is approved.
+
+## Full-frame selection
+
+`qualify_gather_frames.py` renders the exact renderer-field checkpoint and
+analytic baseline on matched fields for all three intermediate phases,
+measuring complete frames, edges and adjacent temporal derivatives including
+the final real-frame anchor. Validation and new evaluation seeds must pass the
+existing neural-strength research policy, otherwise the exported selected
+shader is byte-for-byte analytic. This is an offline artifact decision, not a
+new release gate or an automatic runtime/Alpha promotion. Training and
+qualification are still restricted to synthetic grayscale SDR.

@@ -319,6 +319,23 @@ def run(raw, digest, training_out=None):
                     field_source="pinned GLES luma/flow/consistency; single-level SAD, tile8/range4/patch1; synthetic SDR grayscale")
                 report["renderer_field_training"]={"model_sha256":gpu_training["model_sha256"],
                     "decision":gpu_training["decision"]}
+                # Qualify the exact exported candidate on complete sequences,
+                # not the sampled eligible feature rows used during training.
+                from qualify_gather_frames import qualify
+                def matched_render(programs,w,h,a,b,phase):
+                    key=(w,h,a,b)
+                    if key not in cache:
+                        cache.clear()
+                        cache[key]=renderer_fields(a,b,w,h)
+                    aa,bb=rgba(a),rgba(b)
+                    return {name:draw(p,w,h,aa,bb,*cache[key],phase)
+                            for name,p in programs.items()}
+                qualified=qualify(training_out.parent/"renderer-field-training",
+                    sources["analytic"],program,
+                    g("glDeleteProgram",None,U),matched_render)
+                report["renderer_field_full_frame"]={
+                    "decision":qualified["decision"],
+                    "selected_shader_sha256":qualified["selected_shader_sha256"]}
                 report["observation_training"]={
                     "model_sha256":trained_observations["model_sha256"],
                     "decision":trained_observations["decision"]}
