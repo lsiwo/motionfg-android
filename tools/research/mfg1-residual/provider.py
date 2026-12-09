@@ -4,6 +4,33 @@ import threading
 import numpy as np
 
 
+def _bounded_inputs(features, priors, limit):
+    """Check container geometry before materializing float64 copies."""
+    def vector(v, n):
+        if isinstance(v, np.ndarray):
+            return v.shape == (n,) and v.dtype.kind in 'biuf'
+        return (type(v) in (list, tuple) and len(v) == n
+                and all(isinstance(s, (bool, int, float, np.bool_, np.integer, np.floating))
+                        for s in v))
+
+    if not isinstance(priors, np.ndarray) and type(priors) not in (list, tuple):
+        raise ValueError('invalid priors container')
+    if isinstance(priors, np.ndarray) and priors.ndim != 1:
+        raise ValueError('invalid priors geometry')
+    n = len(priors)
+    if not 1 <= n <= min(limit, 4096) or not vector(priors, n):
+        raise ValueError('invalid priors geometry')
+    if isinstance(features, np.ndarray):
+        valid = features.shape == (n, 12) and features.dtype.kind in 'biuf'
+    else:
+        valid = (type(features) in (list, tuple) and len(features) == n
+                 and all(vector(row, 12) for row in features))
+    if not valid:
+        raise ValueError('invalid feature geometry')
+    return (np.array(features, dtype=np.float64, copy=True),
+            np.array(priors, dtype=np.float64, copy=True))
+
+
 class Provider:
     def __init__(self, ring, draw, clock, payload, expected_sha256, kind):
         raw = bytes(payload)
@@ -47,8 +74,7 @@ class Provider:
         # checked before feature upload/draw, including cancelled transfers.
         if len(self.pending) >= 2:
             return None
-        x = np.array(features, dtype=np.float64, copy=True)
-        p = np.array(priors, dtype=np.float64, copy=True)
+        x, p = _bounded_inputs(features, priors, self.ring.max_rows)
         if (p.ndim != 1 or not 1 <= len(p) <= self.ring.max_rows
                 or x.shape != (len(p), 12) or not np.isfinite(x).all()
                 or np.any(x < 0) or np.any(x > 1 + 1e-12)

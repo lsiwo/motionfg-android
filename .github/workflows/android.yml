@@ -1024,6 +1024,7 @@ jobs:
       - name: Train gather-domain fusion and export GPU-resident shader
         run: |
           set -euo pipefail
+          python3 tools/research/mfg1-residual/test_provider_bounds.py
           python3 tools/motionfg_pull_fusion.py --out out/motionfg-pull-fusion-v1
           MODEL=out/motionfg-pull-fusion-v1/model.json
           SHA=$(python3 -c 'import json; print(json.load(open("out/motionfg-pull-fusion-v1/report.json"))["model_sha256"])')
