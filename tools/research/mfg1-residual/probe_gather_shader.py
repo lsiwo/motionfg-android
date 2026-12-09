@@ -9,12 +9,13 @@ from array import array
 import ctypes as C
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 
 os.environ["EGL_PLATFORM"] = "surfaceless"
 os.environ["LIBGL_ALWAYS_SOFTWARE"] = "1"
-from export_gather_shader import build, pull
+from export_gather_shader import build, pull, ROOT, COLOR, COLOR_BLOB, read_pinned, replace_once
 from motionfg_neural_fg import code, forward, LINEAR, init_model
 
 I,U,V,F,S=C.c_int,C.c_uint,C.c_void_p,C.c_float,C.c_char_p
@@ -53,8 +54,11 @@ def run(raw, digest, training_out=None):
             g("glGetShaderInfoLog",None,U,I,C.POINTER(I),V)(s,len(buf),None,buf)
             raise RuntimeError(buf.value.decode())
         return s
-    def program(src):
+    def program(src,vertex=None):
         v=shader(0x8b31,b"#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0,1);}")
+        if vertex is not None:
+            g("glDeleteShader",None,U)(v)
+            v=shader(0x8b31,vertex.encode())
         f=shader(0x8b30,src.encode())
         p=g("glCreateProgram",U)()
         for s in (v,f):g("glAttachShader",None,U,U)(p,s)
@@ -127,6 +131,101 @@ def run(raw, digest, training_out=None):
             g("glBindFramebuffer",None,U,U)(0x8d40,0)
             if fbo.value:g("glDeleteFramebuffers",None,I,C.POINTER(U))(1,C.byref(fbo))
             for t in textures:g("glDeleteTextures",None,I,C.POINTER(U))(1,C.byref(t))
+    def renderer_fields(a,b,w,h):
+        # Exact repository shader sources; single-level diagnostic settings.
+        # The textures are read back only for offline training and re-upload.
+        nonlocal field_programs
+        if field_programs is None:
+            base=ROOT/"app/assets/shaders"
+            vertex=read_pinned(base/"triangle.vert","3659123ffa20d3d9f63ffffa4de43f883a3d329c")
+            luma=read_pinned(base/"luma.frag","ca113fae402c5892d629ee43e2b08e620daeea9c")
+            luma=replace_once(luma,"/* COLOR_FUNCTIONS */",read_pinned(COLOR,COLOR_BLOB))
+            flow=read_pinned(base/"engine_flow.frag","0d4287d3c4d486f7d494653ac0531407e8238c83")
+            mask=read_pinned(base/"engine_consistency.frag","35472dc88aeb94b9245506cdc9ec184e38a8bcd9")
+            field_programs=[program(s,vertex) for s in (luma,flow,mask)]
+        lp,fp,mp=field_programs
+        gw,gh=(w+7)//8,(h+7)//8
+        textures=[]
+        fbo=U()
+        def allocate(width,height,fmt):
+            t=U()
+            g("glGenTextures",None,I,C.POINTER(U))(1,C.byref(t))
+            textures.append(t)
+            g("glActiveTexture",None,U)(0x84c6)
+            g("glBindTexture",None,U,U)(0x0de1,t)
+            g("glTexStorage2D",None,U,I,U,I,I)(0x0de1,1,fmt,width,height)
+            for key in (0x2801,0x2800):g("glTexParameteri",None,U,U,I)(0x0de1,key,0x2600)
+            for key in (0x2802,0x2803):g("glTexParameteri",None,U,U,I)(0x0de1,key,0x812f)
+            check("field target")
+            return t
+        def stage(p,target,width,height,samplers,ints,scalars,vectors):
+            g("glBindFramebuffer",None,U,U)(0x8d40,fbo)
+            g("glFramebufferTexture2D",None,U,U,U,U,I)(0x8d40,0x8ce0,0x0de1,target,0)
+            if g("glCheckFramebufferStatus",U,U)(0x8d40)!=0x8cd5:
+                raise RuntimeError("Renderer field attachment incomplete")
+            g("glUseProgram",None,U)(p)
+            loc=g("glGetUniformLocation",I,U,S)
+            for unit,(name,t) in enumerate(samplers):
+                if t.value==target.value:raise ValueError("Field feedback")
+                g("glActiveTexture",None,U)(0x84c0+unit)
+                g("glBindTexture",None,U,U)(0x0de1,t)
+                g("glUniform1i",None,I,I)(loc(p,name.encode()),unit)
+            for name,value in ints.items():g("glUniform1i",None,I,I)(loc(p,name.encode()),value)
+            for name,value in scalars.items():g("glUniform1f",None,I,F)(loc(p,name.encode()),value)
+            for name,(x,y) in vectors.items():g("glUniform2f",None,I,F,F)(loc(p,name.encode()),x,y)
+            g("glViewport",None,I,I,I,I)(0,0,width,height)
+            g("glDisable",None,U)(0x0bd0)
+            g("glDrawArrays",None,U,I,I)(4,0,3)
+            check("renderer field stage")
+        try:
+            for unit,gray in enumerate((a,b)):
+                t=tex(unit,w,h,rgba(gray));textures.append(t)
+                for key in (0x2802,0x2803):g("glTexParameteri",None,U,U,I)(0x0de1,key,0x812f)
+                for key in (0x2801,0x2800):g("glTexParameteri",None,U,U,I)(0x0de1,key,0x2601)
+            src_a,src_b=textures[:2]
+            # R8 luma, signed RGBA16F flow, normalized RGBA8 consistency
+            # match the preferred single-level runtime formats.
+            la,lb=allocate(w,h,0x8229),allocate(w,h,0x8229)
+            ff,rf=allocate(gw,gh,0x881a),allocate(gw,gh,0x881a)
+            ma,mb=allocate(gw,gh,0x8058),allocate(gw,gh,0x8058)
+            g("glGenFramebuffers",None,I,C.POINTER(U))(1,C.byref(fbo))
+            for source,target in ((src_a,la),(src_b,lb)):
+                stage(lp,target,w,h,[("source",source)],{"monochrome":0,"engineHdr":0},{},
+                      {"tap":(.23/w,.23/h)})
+            for source,other,target in ((la,lb,ff),(lb,la,rf)):
+                stage(fp,target,gw,gh,[("previousLuma",source),("currentLuma",other),("coarseFlow",source)],
+                      {"hasPrior":0,"flowEncoding":0,"tileSize":8,"searchRadius":4,
+                       "patchRadius":1,"matchingMode":0,"levelScale":1,"maxBaseDisplacement":4},
+                      {},{"flowGridSize":(gw,gh)})
+            fields=[]
+            for first,second,target in ((ff,rf,ma),(rf,ff,mb)):
+                stage(mp,target,gw,gh,[("forwardFlow",first),("backwardFlow",second)],
+                      {"tileSize":8,"forwardEncoding":0,"backwardEncoding":0},
+                      {"forwardRange":4.,"backwardRange":4.,"alpha":1.5,"beta":.04,"minimumConfidence":.22},
+                      {"gridSize":(gw,gh),"imageSize":(w,h)})
+                pixels=(C.c_ubyte*(gw*gh*4))()
+                g("glReadPixels",None,I,I,I,I,U,U,V)(0,0,gw,gh,0x1908,0x1401,C.cast(pixels,V))
+                check("consistency diagnostic readback")
+                fields.append([v/255. for v in pixels[0::4]])
+            motions=[]
+            for t in (ff,rf):
+                g("glFramebufferTexture2D",None,U,U,U,U,I)(0x8d40,0x8ce0,0x0de1,t,0)
+                if g("glCheckFramebufferStatus",U,U)(0x8d40)!=0x8cd5:
+                    raise RuntimeError("Flow readback attachment incomplete")
+                pixels=(F*(gw*gh*4))()
+                g("glReadPixels",None,I,I,I,I,U,U,V)(0,0,gw,gh,0x1908,0x1406,C.cast(pixels,V))
+                check("flow diagnostic readback")
+                values=[tuple(pixels[4*i:4*i+3]) for i in range(gw*gh)]
+                if any(not all(math.isfinite(x) for x in v) or abs(v[0])>4 or abs(v[1])>4
+                       or not 0<=v[2]<=1 for v in values):
+                    raise ValueError("Invalid renderer flow")
+                motions.append(values)
+            return (*motions,*fields)
+        finally:
+            g("glBindFramebuffer",None,U,U)(0x8d40,0)
+            if fbo.value:g("glDeleteFramebuffers",None,I,C.POINTER(U))(1,C.byref(fbo))
+            for t in textures:g("glDeleteTextures",None,I,C.POINTER(U))(1,C.byref(t))
+    field_programs=None
     def model_bytes(model):
         return (json.dumps(model,sort_keys=True,allow_nan=False)+"\n").encode()
     def model_shader(model,rgb=False):
@@ -207,12 +306,27 @@ def run(raw, digest, training_out=None):
                     return [draw(op,w,h,aa,bb,f,r,ma,mb,t,observation_plane=i)
                             for i in range(3)]
                 trained_observations=train(planes,obs,training_out)
+                # Reuse the same observation contract, but replace surrogate
+                # fields with the exact source GLES single-level field stages.
+                cache={}
+                def gpu_planes(w,h,a,b,f,r,ma,mb,t):
+                    key=(w,h,a,b)
+                    if key not in cache:
+                        cache.clear()
+                        cache[key]=renderer_fields(a,b,w,h)
+                    return planes(w,h,a,b,*cache[key],t)
+                gpu_training=train(gpu_planes,obs,training_out.parent/"renderer-field-training",
+                    field_source="pinned GLES luma/flow/consistency; single-level SAD, tile8/range4/patch1; synthetic SDR grayscale")
+                report["renderer_field_training"]={"model_sha256":gpu_training["model_sha256"],
+                    "decision":gpu_training["decision"]}
                 report["observation_training"]={
                     "model_sha256":trained_observations["model_sha256"],
                     "decision":trained_observations["decision"]}
             finally:
                 g("glDeleteProgram",None,U)(op)
         for p in programs.values():g("glDeleteProgram",None,U)(p)
+        if field_programs is not None:
+            for p in field_programs:g("glDeleteProgram",None,U)(p)
         return report
     finally:
         make(display,None,None,None)

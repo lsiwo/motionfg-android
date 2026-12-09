@@ -94,7 +94,7 @@ def metrics(model, rows):
             "code_mae":sum(code_errors)/len(code_errors)}
 
 
-def train(draw_planes, shader, out):
+def train(draw_planes, shader, out, field_source="surrogate tiled CPU SAD motion/masks; synthetic SDR grayscale"):
     # Independent initialization; selection uses validation only. The test
     # split is evaluated once after checkpoint choice, never during fitting.
     rows = collect(draw_planes)
@@ -119,7 +119,8 @@ def train(draw_planes, shader, out):
     digest = hashlib.sha256(raw).hexdigest()
     candidate = build(raw, digest)
     report = {
-        "scope":"GLES-reconstruction features with surrogate motion/masks; synthetic SDR grayscale only",
+        "scope":"GLES-reconstruction features; offline research only",
+        "field_source":field_source,
         "production_approved":False,"model_sha256":digest,
         "observation_shader_sha256":hashlib.sha256(shader.encode()).hexdigest(),
         "candidate_shader_sha256":hashlib.sha256(candidate.encode()).hexdigest(),

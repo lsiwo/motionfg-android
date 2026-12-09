@@ -60,3 +60,12 @@ separate checkpoint with validation-only epoch selection, and exports held-out
 sample metrics. It still uses surrogate tile fields; it is not live motion
 estimator training, full-frame quality evidence or deployment approval. The
 normal shader contains no feature readback. Runtime remains analytic.
+
+## Matched renderer shader fields
+
+The optional observation training stage now also produces a separate checkpoint
+from pinned GLES luma, bidirectional flow and consistency shaders using R8,
+RGBA16F and RGBA8 targets, respectively. Single-level SAD tile 8/range 4/patch 1
+is a bounded diagnostic configuration, not the live Android owner's default
+multilevel configuration. Field readback is offline only. Both surrogate and
+renderer-field reports retain distinct provenance; neither is approved.
