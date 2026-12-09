@@ -17,3 +17,14 @@ From this directory, with an installed Android NDK and its Linux x86_64 host too
   -std=c11 -Wall -Wextra -Werror ahb_import.c -landroid -lvulkan -o motionfg-ahb-probe
 ```
 No downloaded dependency or automatic device deployment. Run on an authorized device only. Treat exit 0 as import-only evidence; validate the actual device/driver and execution log separately.
+
+## Acquire-fence status helper (independent second slice)
+
+`acquire_fence.h` queries a borrowed Linux sync_file FD once via SYNC_IOC_FILE_INFO, without a fence-completion wait or ownership transfer. -1 denotes no acquire fence; any other invalid FD, failed query, zero fence count or unexpected/error status fails closed. Pending frames must be deferred/dropped by the eventual capture owner; ready alone is not a Vulkan ownership/layout transition or authorization to reuse a buffer. The caller must keep the borrowed FD and associated image alive throughout the query and manage release fences separately. The helper is not yet wired into the importer or Android capture. A syscall has no demonstrated real-time latency bound.
+
+Linux host regression:
+```sh
+cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined acquire_fence_test.c -o acquire_fence_test
+./acquire_fence_test
+```
+Mocked kernel status exercises ready/pending/error and malformed results; real pipe and closed FD exercise actual rejected ioctl calls and preservation of borrowed descriptors. No valid Android sync_file, Vulkan semaphore import, queue submission, or actual GPU ownership transition tested.
