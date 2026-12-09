@@ -28,3 +28,13 @@ cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined acquire_fence_t
 ./acquire_fence_test
 ```
 Mocked kernel status exercises ready/pending/error and malformed results; real pipe and closed FD exercise actual rejected ioctl calls and preservation of borrowed descriptors. No valid Android sync_file, Vulkan semaphore import, queue submission, or actual GPU ownership transition tested.
+
+## Bounded frame lease reference (third slice)
+
+`frame_lease.h` tracks up to three opaque image leases and their acquire FDs on one owner thread. The capacity is a research fixture choice, not an approved Android capture queue size. Adoption transfers logical ownership only on success; duplicate image handles, duplicate live FD numbers, full pool and exhausted ticket counter are rejected without eviction. GPU reservation requires observed acquire readiness. Completion must correspond to the exact ticket and submission. Pending or rejected unsubmitted images may be returned only with the original acquire dependency preserved. In-flight and quarantined images cannot be returned; a GPU error retains the lease until an external, separately implemented teardown can prove safety. There is deliberately no reset, forced release, or actual AImage_deleteAsync adapter yet. Never overwrite a live pool; never close or reuse its adopted FDs behind it. This is a state machine, not proof of actual Vulkan queue ownership.
+
+Host check:
+```sh
+cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined frame_lease_test.c -o frame_lease_test
+./frame_lease_test
+```
