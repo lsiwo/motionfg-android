@@ -365,6 +365,19 @@ def run(raw, digest, training_out=None):
                     report["rgb_renderer_field_training"]={
                         "model_sha256":rgb_result["model_sha256"],
                         "decision":rgb_result["decision"]}
+                    from qualify_gather_rgb import qualify as qualify_rgb
+                    def matched_rgb_render(programs,w,h,a,b,phase):
+                        key=(w,h,a,b)
+                        if key not in cache:
+                            cache.clear()
+                            cache[key]=renderer_fields(a,b,w,h,rgb=True)
+                        return {name:draw(p,w,h,a,b,*cache[key],phase)
+                                for name,p in programs.items()}
+                    rgb_qualified=qualify_rgb(rgb_out,sources["analytic"],program,
+                        g("glDeleteProgram",None,U),matched_rgb_render)
+                    report["rgb_renderer_field_full_frame"]={
+                        "decision":rgb_qualified["decision"],
+                        "selected_shader_sha256":rgb_qualified["selected_shader_sha256"]}
                 finally:
                     g("glDeleteProgram",None,U)(rp)
                 report["observation_training"]={

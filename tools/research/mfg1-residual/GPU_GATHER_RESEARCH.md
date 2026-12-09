@@ -92,3 +92,13 @@ existing synthetic RGB scene families and disjoint seeds supply labels;
 no live game inputs, HDR, default multilevel motion or production approval.
 `build_rgb` accepts only the new schema, while the existing grayscale and
 explicit luminance-adaptation exporter retain their original contract.
+
+## RGB full-frame qualification
+
+The prepared `qualify_gather_rgb.py` module is now invoked after RGB training.
+It checks exact checkpoint provenance and compares the candidate against the
+analytic baseline on identical renderer fields, all color channels, edges,
+linear-light temporal derivatives and the final real-frame anchor. The
+existing research policy and a fresh disjoint seed split determine an offline
+shader selection only; a failed comparison keeps the analytic shader.
+Execution and benefit are not yet established. No runtime or Alpha approval.
