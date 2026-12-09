@@ -1,6 +1,7 @@
 package dev.lsiwo.motionfg;
 
 import java.util.function.LongSupplier;
+import java.util.function.BooleanSupplier;
 
 /** Bounded CPU reference worker. Caller owns the worker thread and model approval. */
 final class EngineInferenceWorker {
@@ -8,6 +9,16 @@ final class EngineInferenceWorker {
     enum Run { IDLE, BUSY, DROPPED, COMPLETED, FAILED }
     private final EngineNeuralFusionReference model;
     private final EngineModelCatalog.Contract contract;
+    private final BatchProvider researchProvider;
+
+    /** Research-only synchronous batch contract. The caller budgets all
+     * packing, inference and unpacking costs. A provider must complete its
+     * own resource lifetime before returning and honor cancellation where
+     * possible; no provider result bypasses the worker's freshness checks. */
+    interface BatchProvider {
+        double[] predict(EngineNeuralFusionReference approvedModel,
+                double[][] features, double[] priors, BooleanSupplier current);
+    }
     private long generation = -1, sequence = -1;
     private boolean closed;
     private Ticket pending, running, latest;
@@ -18,7 +29,11 @@ final class EngineInferenceWorker {
     private Result ready;
 
     private EngineInferenceWorker(EngineModelCatalog.Approval approval) {
+        this(approval, null);
+    }
+    private EngineInferenceWorker(EngineModelCatalog.Approval approval, BatchProvider provider) {
         this.model=approval.model(); this.contract=approval.contract;
+        this.researchProvider=provider;
     }
     static EngineInferenceWorker forProduction(EngineModelCatalog.Approval approval) {
         if (approval==null || !approval.deployment()) throw new IllegalArgumentException("No deployment approval");
@@ -27,6 +42,12 @@ final class EngineInferenceWorker {
     static EngineInferenceWorker forResearch(EngineModelCatalog.Approval approval) {
         if (approval==null || approval.deployment()) throw new IllegalArgumentException("No research approval");
         return new EngineInferenceWorker(approval);
+    }
+
+    static EngineInferenceWorker forResearch(EngineModelCatalog.Approval approval, BatchProvider provider) {
+        if (approval==null || approval.deployment() || provider==null)
+            throw new IllegalArgumentException("Research approval and provider required");
+        return new EngineInferenceWorker(approval, provider);
     }
 
     static final class Job {
@@ -102,12 +123,35 @@ final class EngineInferenceWorker {
             synchronized(this) {
                 if (latest!=ticket || before(j,started)!=EngineInferenceGate.Reason.READY) return Run.DROPPED;
             }
-            double[] values=new double[j.priors.length];
-            for (int i=0;i<values.length;i++) {
-                if (!current(ticket,started,clock.getAsLong())) return Run.DROPPED;
-                double v=model.predict(j.features[i],j.priors[i]);
-                if (!Double.isFinite(v) || v<0 || v>1) return Run.FAILED;
-                values[i]=v;
+            final double[] values;
+            if (researchProvider == null) {
+                values=new double[j.priors.length];
+                for (int i=0;i<values.length;i++) {
+                    if (!current(ticket,started,clock.getAsLong())) return Run.DROPPED;
+                    double v=model.predict(j.features[i],j.priors[i]);
+                    if (!Double.isFinite(v) || v<0 || v>1) return Run.FAILED;
+                    values[i]=v;
+                }
+            } else {
+                BooleanSupplier active=()->current(ticket,started,clock.getAsLong());
+                double[][] input=new double[j.features.length][];
+                double[] priors=j.priors.clone();
+                for (int i=0;i<input.length;i++) {
+                    if (!active.getAsBoolean()) return Run.DROPPED;
+                    input[i]=j.features[i].clone();
+                    if (!Double.isFinite(priors[i]) || priors[i]<=0 || priors[i]>=1) return Run.FAILED;
+                    for (double value:input[i]) {
+                        if (!Double.isFinite(value) || value<0 || value>1.0+1.0e-12) return Run.FAILED;
+                    }
+                }
+                if (!active.getAsBoolean()) return Run.DROPPED;
+                double[] output=researchProvider.predict(model,input,priors,active);
+                if (!active.getAsBoolean()) return Run.DROPPED;
+                if (output==null || output.length!=j.priors.length) return Run.FAILED;
+                values=output.clone();
+                for (double value:values) {
+                    if (!Double.isFinite(value) || value<0 || value>1) return Run.FAILED;
+                }
             }
             long finished=clock.getAsLong();
             synchronized(this) {
