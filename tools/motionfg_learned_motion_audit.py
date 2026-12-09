@@ -139,6 +139,21 @@ def make_affine_pair(pattern: str, scale: float, angle_deg: float, seed: int):
     return source,bytes(target),flow,None
 
 
+def affine_patch_is_valid(x: int, y: int, scale: float, angle_deg: float) -> bool:
+    """Require every target 3x3 sample to map inside the source image."""
+    theta=math.radians(angle_deg)
+    c,s=math.cos(theta),math.sin(theta)
+    cx,cy=(WIDTH-1)/2.0,(HEIGHT-1)/2.0
+    for j in (-1,0,1):
+        for i in (-1,0,1):
+            ux,uy=(x+i)-cx,(y+j)-cy
+            sx=cx+(c*ux+s*uy)/scale
+            sy=cy+(-s*ux+c*uy)/scale
+            if not (0.0<=sx<=WIDTH-1 and 0.0<=sy<=HEIGHT-1):
+                return False
+    return True
+
+
 def patch_std(image: bytes, x: int, y: int) -> float:
     values = [image[(y+j)*WIDTH+x+i] for j in (-1, 0, 1) for i in (-1, 0, 1)]
     avg = sum(values)/9.0
@@ -189,6 +204,7 @@ def audit(model: dict) -> dict:
         baseline_errors, learned_errors = [], []
         baseline_exact = learned_exact = ambiguous = out_of_bounds = occluded = 0
         for seed_index, seed in enumerate(SEEDS):
+            affine_params=None
             if case_index < len(TRANSLATION_CASES):
                 _,pattern,gain,offset,noise,has_occlusion,blur,domain=case
                 dx,dy=MOTIONS[(seed+case_index)%len(MOTIONS)]
@@ -198,6 +214,7 @@ def audit(model: dict) -> dict:
             else:
                 _,pattern,scale,angle=case
                 domain="out-of-distribution-affine"
+                affine_params=(scale,angle)
                 source,target,flow,occ=make_affine_pair(
                     pattern,scale,angle,seed+case_index*100)
             baseline = match(source, target, WIDTH, HEIGHT)
@@ -207,6 +224,10 @@ def audit(model: dict) -> dict:
                     dx,dy=flow(x,y)
                     tx,ty=round(x+dx),round(y+dy)
                     if not (1 <= tx < WIDTH-1 and 1 <= ty < HEIGHT-1):
+                        out_of_bounds += 1
+                        continue
+                    if affine_params is not None and not affine_patch_is_valid(
+                            tx,ty,affine_params[0],affine_params[1]):
                         out_of_bounds += 1
                         continue
                     if occ is not None:

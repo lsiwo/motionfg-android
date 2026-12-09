@@ -78,3 +78,7 @@ python3 tests/LearnedMotionModelCardSmokeTest.py проверяет формат
 ## Следующий изолированный кандидат
 
 Текущая закреплённая MFM1 прошла воспроизводимость, но расширенный synthetic CPU screen вернул KEEP_ANALYTIC из-за blur/scale regressions. Добавлен отдельный augmented trainer с тем же MFM1 tensor contract (6→12→1, 97 параметров), но с обучающими примерами affine rotation/scale и target-only blur. Он выдаёт отдельный checkpoint/artifact и не заменяет закреплённый debug asset. Его EPE screen должен пройти те же per-case mean/p95 criteria; до результата остаётся KEEP_ANALYTIC.
+
+### Проверка корректности affine patch support
+
+Для rotation/scale cases EPE учитывает только те target 3×3 patches, все девять sample positions которых при inverse warp попадают внутрь исходного кадра. Тренировщик augmented candidate применяет то же правило, чтобы не маркировать заполненные внекадровые пиксели как положительные correspondence.

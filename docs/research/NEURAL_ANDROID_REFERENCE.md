@@ -59,3 +59,5 @@ Extended the MFM1 CPU flow-EPE screen with synthetic 7° rotation, 1.08 scale an
 ## MFM1 augmented training candidate
 
 The pinned MFM1 checkpoint failed the expanded synthetic CPU admission screen (KEEP_ANALYTIC) because target-only blur and 1.08 scale regressed. Added an isolated same-contract trainer with translation, affine rotation/scale and target-only blur augmentation. It emits a separate research artifact and is audited against the analytic SAD matcher using the same mean/p95 per-case admission policy. The pinned checkpoint, runtime asset and production behavior are unchanged; this is a research candidate only.
+
+Affine training and audit samples now share a strict 3×3 support-validity check: all nine inverse-warped target sample coordinates must map inside the source image. This prevents synthetic border fill from being mislabeled as a valid positive correspondence and excludes the same invalid support from EPE.

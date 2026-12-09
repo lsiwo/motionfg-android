@@ -19,6 +19,7 @@ from motionfg_learned_motion import (
 )
 from motionfg_learned_motion_audit import (
     WIDTH, HEIGHT, MOTIONS, make_translation_pair, make_affine_pair, patch_std,
+    affine_patch_is_valid,
 )
 
 SEED = 89174
@@ -57,6 +58,7 @@ def generate_rows(seed: int, scenes: int) -> tuple[list[tuple[tuple[float,...],f
         scene_seed=seed+scene*37
         pattern=PATTERNS[scene%len(PATTERNS)]
         kind=scene%3
+        affine_params=None
         if kind==0:
             dx,dy=MOTIONS[rng.randrange(len(MOTIONS))]
             source,target,flow,occ=make_translation_pair(
@@ -64,8 +66,9 @@ def generate_rows(seed: int, scenes: int) -> tuple[list[tuple[tuple[float,...],f
                 rng.randint(0,5),False,False,scene_seed,dx,dy)
             counts["translation"]+=1
         elif kind==1:
-            source,target,flow,occ=make_affine_pair(
-                pattern,rng.uniform(.94,1.08),rng.uniform(-7.0,7.0),scene_seed)
+            scale,angle=rng.uniform(.94,1.08),rng.uniform(-7.0,7.0)
+            source,target,flow,occ=make_affine_pair(pattern,scale,angle,scene_seed)
+            affine_params=(scale,angle)
             counts["affine"]+=1
         else:
             dx,dy=MOTIONS[rng.randrange(len(MOTIONS))]
@@ -84,6 +87,9 @@ def generate_rows(seed: int, scenes: int) -> tuple[list[tuple[tuple[float,...],f
             dx,dy=flow(x,y)
             tx,ty=round(x+dx),round(y+dy)
             if not (1<=tx<WIDTH-1 and 1<=ty<HEIGHT-1):
+                continue
+            if affine_params is not None and not affine_patch_is_valid(
+                    tx,ty,affine_params[0],affine_params[1]):
                 continue
             if target_patch_is_occluded(tx,ty,occ):
                 continue
