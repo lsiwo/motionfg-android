@@ -150,4 +150,4 @@ d01535aced935b5536818203ef8567b8960c1a309eaec48d1f19c2c1e50019c1  app/java/dev/l
 5e61c8f7dd9cc1af367a17c922fee8784f52b0ed2bc74efd9f4ff99591956b04  app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java
 
 # MotionFG 2.0 research branch: centralized MFM1 uniform writer and explicitly selected learned shader compiler variant.
-73819ecb4c75766dcbe613d655d82f940180d4e5b09b1549471da7061c7cfad8  app/java/dev/lsiwo/motionfg/GlProgram.java
+94b0e4e17904f6fe54c3cd6b1ba2fd8fb6bbec0d8e5a772a3b1cb886ffd0509f  app/java/dev/lsiwo/motionfg/GlProgram.java

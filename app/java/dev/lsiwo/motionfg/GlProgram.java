@@ -40,6 +40,7 @@ final class GlProgram {
         if (learnedFlow) {
             String version = "#version 300 es\n";
             if (!fragment.startsWith(version)) throw new IOException("Unexpected flow shader version");
+            fragment = alignLearnedParentGeometry(fragment);
             fragment = version + "#define MOTIONFG_LEARNED_RESEARCH 1\n"
                     + fragment.substring(version.length());
         }
@@ -62,6 +63,22 @@ final class GlProgram {
             glDeleteProgram(program);
             throw new IllegalStateException(fragmentFile + ": " + log);
         }
+    }
+
+    private static String alignLearnedParentGeometry(String fragment) throws IOException {
+        String anchor = "        vec4 coarseSample = texelFetch(coarseFlow, coarseTile, 0);";
+        String correction = "#ifdef MOTIONFG_LEARNED_RESEARCH\n"
+                + "        // Pyramid reduction maps destination pixel p to source pixel 2*p.\n"
+                + "        // Assign the actual child center to its parent tile; normalized\n"
+                + "        // grid indices can select the next tile too early on odd grids.\n"
+                + "        coarseTile = clamp(center / (2 * safeTileSize), ivec2(0), coarseSize - ivec2(1));\n"
+                + "#endif\n";
+        int start = fragment.indexOf(anchor);
+        if (start < 0 || fragment.indexOf(anchor, start + anchor.length()) >= 0
+                || fragment.contains(correction)) {
+            throw new IOException("Unexpected learned flow parent geometry contract");
+        }
+        return fragment.substring(0, start) + correction + fragment.substring(start);
     }
 
     static String load(AssetManager assets, String file) throws IOException {
