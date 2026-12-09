@@ -112,6 +112,68 @@ jobs:
           path: out/native-preview
           if-no-files-found: error
           retention-days: 14
+
+      - name: Assemble combined full research debug APK (native + learned motion preview)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug -PmotionfgNativeReference=true -PmotionfgLearnedMotionPreview=true
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          python3 tools/verify_android_native_apk.py --apk "$apk" --manifest out/android-native-reference/manifest.json
+          "$bt/zipalign" -c -P 16 -v 4 "$apk"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > out/full-research-preview-signing.txt
+          "$bt/aapt" dump badging "$apk" > out/full-research-preview-badging.txt
+          grep -F "package: name='dev.lsiwo.motionfg.learnedpreview'" out/full-research-preview-badging.txt
+          grep -Fx "sdkVersion:'34'" out/full-research-preview-badging.txt
+          grep -Fx "application-debuggable" out/full-research-preview-badging.txt
+          mkdir -p out/full-research-preview
+          cp "$apk" out/full-research-preview/MotionFG-2.0-full-research-debug.apk
+          cp out/android-native-reference/manifest.json out/full-research-preview/native-manifest.json
+          cp out/full-research-preview-badging.txt out/full-research-preview/badging.txt
+          unzip -p "$apk" assets/research/learned_motion.mfm.hex > out/full-research-preview/learned_motion.mfm.hex
+          cmp app/src/learnedPreview/assets/research/learned_motion.mfm.hex out/full-research-preview/learned_motion.mfm.hex
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          raw = bytes.fromhex(Path("out/full-research-preview/learned_motion.mfm.hex").read_text(encoding="ascii"))
+          assert len(raw) == 4 + 97 * 8, f"unexpected learned checkpoint size: {len(raw)}"
+          expected = "c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f"
+          actual = hashlib.sha256(raw).hexdigest()
+          assert actual == expected, f"learned checkpoint digest mismatch: {actual}"
+          print(f"LEARNED_RESEARCH_CHECKPOINT: {len(raw)} bytes, SHA-256 {actual}")
+          PY
+          cat > out/full-research-preview/README.ru.md <<'EOF'
+          # MotionFG 2.0 — Full Research Debug Preview
+
+          Это отдельная от стабильной установки отладочная сборка ветки PR #33.
+
+          - Package ID: `dev.lsiwo.motionfg.learnedpreview`
+          - Android: API 34+
+          - Build: debug, не релиз
+          - Включены текущие Android Java/Kotlin-компоненты и GLES-шейдеры ветки.
+          - Включены четыре JNI-библиотеки native motion reference (arm64-v8a, armeabi-v7a, x86_64, x86).
+          - Включён исследовательский checkpoint learned-motion; он выбирается только при включении экспериментального GLES-движка. Без него/при отказе GPU сохраняется штатный fallback.
+          - Доступные в runtime экспериментальные SR-пути остаются ограниченными текущими реализациями (2x SDR, temporal history при наличии валидной пары); это не полноценная DLSS-эквивалентная система.
+
+          ## Что не следует считать готовой runtime-функцией
+
+          - Learned-motion checkpoint — процедурный исследовательский checkpoint, а не квалифицированная production-модель.
+          - Native JNI trajectory reference упакован, но его coordinator не подключён к активному realtime renderer.
+          - MFG1 residual bridge/shader и offline Python/Rust research experiments пока не имеют завершённого Android GLES transport и не активированы в renderer.
+          - Host/synthetic CI не заменяет проверку на физическом Adreno/Mali устройстве. На Poco F4 GT эта сборка не сертифицирована.
+
+          Эта сборка предназначена для отладки и сбора диагностик. Она не является Alpha/Release и не заменяет стабильную версию.
+          EOF
+          (cd out/full-research-preview && sha256sum MotionFG-2.0-full-research-debug.apk > APK-SHA256.txt)
+      - name: Upload combined full research debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-2.0-full-research-debug
+          path: out/full-research-preview
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Assemble isolated GPU probe target and instrumentation APKs
         shell: bash
         run: |
