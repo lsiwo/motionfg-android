@@ -22,7 +22,7 @@ egl=C.CDLL("libEGL.so.1")
 def bind(name,ret,*args):
     f=getattr(egl,name);f.restype=ret;f.argtypes=args;return f
 
-def run(raw, digest):
+def run(raw, digest, training_out=None):
     display=bind("eglGetDisplay",V,V)(None)
     major,minor=I(),I()
     assert bind("eglInitialize",I,V,C.POINTER(I),C.POINTER(I))(display,C.byref(major),C.byref(minor))
@@ -79,7 +79,7 @@ def run(raw, digest):
         return name
     def rgba(gray):
         return bytes((c for v in gray for c in (v,v,v,255)))
-    def draw(p,w,h,a,b,field,reverse,ma,mb,phase=.5,tile=8,hdr=0):
+    def draw(p,w,h,a,b,field,reverse,ma,mb,phase=.5,tile=8,hdr=0,observation_plane=None):
         gw,gh=(w+7)//8,(h+7)//8
         textures=[]
         fbo=U()
@@ -91,7 +91,7 @@ def run(raw, digest):
                 textures.append(tex(unit,gw,gh,data,True))
             for unit,values in ((4,ma),(5,mb)):
                 textures.append(tex(unit,gw,gh,rgba(round(255*v) for v in values)))
-            output=tex(6,w,h,None)
+            output=tex(6,w,h,None,observation_plane is not None)
             textures.append(output)
             g("glGenFramebuffers",None,I,C.POINTER(U))(1,C.byref(fbo))
             g("glBindFramebuffer",None,U,U)(0x8d40,fbo)
@@ -106,10 +106,19 @@ def run(raw, digest):
             for name,value in (("forwardRange",4.),("backwardRange",4.),("phase",phase)):
                 g("glUniform1f",None,I,F)(loc(p,name.encode()),value)
             g("glUniform2f",None,I,F,F)(loc(p,b"imageSize"),w,h)
+            if observation_plane is not None:
+                plane_loc=loc(p,b"gatherObservationPlane")
+                if plane_loc<0:raise RuntimeError("Observation plane uniform absent")
+                g("glUniform1i",None,I,I)(plane_loc,observation_plane)
             g("glViewport",None,I,I,I,I)(0,0,w,h)
             g("glDisable",None,U)(0x0bd0)
             g("glDrawArrays",None,U,I,I)(4,0,3)
             check("draw")
+            if observation_plane is not None:
+                pixels=(F*(w*h*4))()
+                g("glReadPixels",None,I,I,I,I,U,U,V)(0,0,w,h,0x1908,0x1406,C.cast(pixels,V))
+                check("observation readback")
+                return list(pixels)
             pixels=(C.c_ubyte*(w*h*4))()
             g("glReadPixels",None,I,I,I,I,U,U,V)(0,0,w,h,0x1908,0x1401,C.cast(pixels,V))
             check("diagnostic readback")
@@ -186,6 +195,23 @@ def run(raw, digest):
         rgb=draw(programs["rgb_research"],w,h,ca,cb,field,reverse,ma,mb)
         assert len(rgb)==w*h*4 and all(v==255 for v in rgb[3::4])
         report["cases"].append({"name":"rgb-research","width":w,"height":h,"output_sha256":hashlib.sha256(rgb).hexdigest()})
+        if training_out is not None:
+            from train_gather_observations import observation_shader, train
+            if b"GL_EXT_color_buffer_float" not in g("glGetString",S,U)(0x1f03).split():
+                raise RuntimeError("RGBA32F observation attachment unavailable")
+            obs=observation_shader()
+            op=program(obs)
+            try:
+                def planes(w,h,a,b,f,r,ma,mb,t):
+                    aa,bb=rgba(a),rgba(b)
+                    return [draw(op,w,h,aa,bb,f,r,ma,mb,t,observation_plane=i)
+                            for i in range(3)]
+                trained_observations=train(planes,obs,training_out)
+                report["observation_training"]={
+                    "model_sha256":trained_observations["model_sha256"],
+                    "decision":trained_observations["decision"]}
+            finally:
+                g("glDeleteProgram",None,U)(op)
         for p in programs.values():g("glDeleteProgram",None,U)(p)
         return report
     finally:
@@ -198,10 +224,11 @@ if __name__=="__main__":
     parser.add_argument("--model",required=True,type=Path)
     parser.add_argument("--sha256",required=True)
     parser.add_argument("--out",required=True,type=Path)
+    parser.add_argument("--training-out",type=Path)
     args=parser.parse_args()
     raw=args.model.read_bytes()
     if hashlib.sha256(raw).hexdigest()!=args.sha256:raise ValueError("checkpoint digest mismatch")
-    report=run(raw,args.sha256)
+    report=run(raw,args.sha256,args.training_out)
     args.out.parent.mkdir(parents=True,exist_ok=True)
     with args.out.open("x",encoding="utf-8") as f:json.dump(report,f,indent=2,allow_nan=False)
     print("GATHER_GLES_PASS",len(report["cases"]),report["renderer"])

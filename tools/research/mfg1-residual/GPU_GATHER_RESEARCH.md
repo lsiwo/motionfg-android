@@ -50,3 +50,13 @@ local diagnostic, not the complete CI probe (the latter failed before GL
 initialization because libEGL.so.1 was absent). The normal research job now
 installs Mesa EGL dependencies explicitly. Held-out synthetic MAE and SSIM
 slightly regressed despite tiny RMSE improvement; no production promotion.
+
+## Shader observation learning
+
+`train_gather_observations.py` derives an offline three-plane feature output
+from the exact strict gather shader. The existing diagnostic context captures
+FP32 observations only for admitted two-sided grayscale samples, trains a
+separate checkpoint with validation-only epoch selection, and exports held-out
+sample metrics. It still uses surrogate tile fields; it is not live motion
+estimator training, full-frame quality evidence or deployment approval. The
+normal shader contains no feature readback. Runtime remains analytic.

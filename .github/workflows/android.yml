@@ -1028,7 +1028,7 @@ jobs:
           MODEL=out/motionfg-pull-fusion-v1/model.json
           SHA=$(python3 -c 'import json; print(json.load(open("out/motionfg-pull-fusion-v1/report.json"))["model_sha256"])')
           python3 tools/research/mfg1-residual/export_gather_shader.py --model "$MODEL" --sha256 "$SHA" --out out/motionfg-gather-gles-v1
-          python3 tools/research/mfg1-residual/probe_gather_shader.py --model "$MODEL" --sha256 "$SHA" --out out/motionfg-gather-gles-v1/gpu-report.json
+          python3 tools/research/mfg1-residual/probe_gather_shader.py --model "$MODEL" --sha256 "$SHA" --out out/motionfg-gather-gles-v1/gpu-report.json --training-out out/motionfg-gather-gles-v1/observation-training
 
       - name: Upload gather shader and matched-field evidence
         if: always()
