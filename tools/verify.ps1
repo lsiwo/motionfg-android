@@ -260,6 +260,7 @@ try {
         'RenderProfileSetValidationSmokeTest.py',
         'M4_28RuntimeFreezeSmokeTest.py',
         'LearnedMotionModelCardSmokeTest.py',
+        'LearnedMotionAuditSmokeTest.py',
         'EnginePyramidShaderSmokeTest.py',
         'EngineGpuPyramidSourceSmokeTest.py',
         'EngineFlowShaderSmokeTest.py',

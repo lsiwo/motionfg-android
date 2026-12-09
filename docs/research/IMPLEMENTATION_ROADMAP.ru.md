@@ -178,3 +178,7 @@ Gate: measurable end-to-end benefit; GLES fallback retained.
 ## 2026-12-09 — MFM1 model provenance subtask
 
 Completed a bounded P1 documentation/verification task: documented the research MFM1 checkpoint's exact binary contract, source-generated training procedure, feature semantics, score-only role, MIT repository provenance, synthetic-only metrics, opt-in debug/SDR boundary and limitations. A stdlib-only verifier is registered in Linux/Windows source suites; the neural-FG CI job re-trains the model and compares the output checkpoint byte-for-byte with the pinned asset. This does not select MFM1 as the final Optical Flow / Frame Interpolation deployment candidate and does not close Gate 3. The next ML selection still needs comparative candidate quality/latency/energy evidence and a qualified CPU/XNNPACK plus one hardware delegate on physical reference hardware.
+
+## 2026-12-09 — next candidate-selection experiment
+
+The MFM1 checkpoint is now covered by provenance and byte-reproducibility checks. The next independent experiment screens its actual motion-ranking role against the existing analytic SAD matcher using known-transform synthetic flow EPE, not only training cross-entropy or Java output parity. The screen reports mean/p95 EPE and per-scene exact-vector rate, excludes ambiguous/occluded/out-of-bounds pixels, and fails closed to KEEP_ANALYTIC when gains are insufficient or any scene regresses. It remains research-only; a positive result cannot replace the physical GLES/device Gate 3 comparison.

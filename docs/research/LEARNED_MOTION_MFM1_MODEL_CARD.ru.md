@@ -66,3 +66,7 @@ EngineNeuralFgFrameReference.LearnedMotion проверяет размер, SHA-
 ## Воспроизводимая проверка
 
 python3 tests/LearnedMotionModelCardSmokeTest.py проверяет формат, digest, веса, исходный контракт, GLES uniform и debug-only SDR boundary. Research CI дополнительно обучает модель заново и сравнивает полученный motion.mfm с закреплённым asset побайтно. Это проверка происхождения и упаковки, не acceptance test качества на реальном контенте.
+
+## Сравнение MFM1 с аналитическим motion matcher
+
+Добавлен отдельный offline CPU-screen: \`tools/motionfg_learned_motion_audit.py\`. Он сравнивает MFM1 и существующий bounded SAD matcher по flow EPE на одинаковых процедурных сценах: random texture, diagonal, periodic checker, low texture, structured edges, gain/offset/noise, global flash и partial occlusion. Сцены оцениваются только по textured, in-bounds, non-occluded pixels с известным сдвигом. Критерий предварительного допуска: средний EPE лучше минимум на 1%, нет регрессии по сценам сверх 5% slack и нет регрессии p95. При провале остаётся KEEP_ANALYTIC. Это синтетический CPU screen, не GLES, не device, не latency/energy/thermal и не доказательство production quality. Отчёт создаётся в CI; результат будет зафиксирован после прохождения exact-head workflow.

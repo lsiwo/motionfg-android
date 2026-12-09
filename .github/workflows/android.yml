@@ -929,6 +929,8 @@ jobs:
         run: python3 tools/motionfg_learned_motion.py --fusion-model out/motionfg-neural-fg-v1/model.json --out out/motionfg-learned-motion-v1
       - name: Verify reproducible MFM1 checkpoint against pinned debug asset
         run: python3 tests/LearnedMotionModelCardSmokeTest.py --trained out/motionfg-learned-motion-v1/motion.mfm
+      - name: Audit MFM1 motion EPE against analytic SAD baseline
+        run: python3 tools/motionfg_learned_motion_audit.py --model out/motionfg-learned-motion-v1/motion.json --out out/motionfg-learned-motion-v1/mfm1-motion-audit.json
 
       - name: Upload learned motion checkpoint
         uses: actions/upload-artifact@v7
