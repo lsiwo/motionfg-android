@@ -124,3 +124,14 @@ without altering visibility or consistency limits. Separate field provenance
 binds training and whole-frame replay. Empty splits in this additional
 experiment emit a negative evidence report, never a checkpoint or approval.
 The original SAD path and its checks remain mandatory. No deployment claim.
+
+## Pair-stable adaptive field selector
+
+`adaptive_gather_fields.py` chooses the entire SAD or MFM1 bidirectional
+field pair using only endpoint RGB patch costs, support and existing
+consistency evidence. Both directions must pass a fixed conservative support
+requirement and the existing boundary-guard cost improvement threshold.
+One choice covers all intermediate phases, retaining the chosen field's masks.
+The offline replay reuses the same-run SAD full-frame baseline and existing
+research quality comparison; previously evaluated seeds are regression data,
+not blind validation of the new architecture. No live path or approval.

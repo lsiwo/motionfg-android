@@ -442,6 +442,18 @@ def run(raw, digest, training_out=None):
                             "decision":learned_qualified["decision"],
                             "selected_shader_sha256":learned_qualified["selected_shader_sha256"]}
 
+                    # Pair-stable selection between the two field owners;
+                    # never select via truth or switch across phases.
+                    from adaptive_gather_fields import select, qualify as qualify_adaptive
+                    def render_adaptive(w,h,a,b,phases):
+                        sad=renderer_fields(a,b,w,h,rgb=True)
+                        learned=renderer_fields(a,b,w,h,rgb=True,learned_motion=True)
+                        fields,decision=select(a,b,w,h,sad,learned)
+                        return decision,[draw(programs["analytic"],w,h,a,b,*fields,t)
+                                         for t in phases]
+                    adaptive=qualify_adaptive(training_out.parent/"rgb-adaptive-fields",
+                        render_adaptive,rgb_qualified)
+                    report["rgb_adaptive_fields"]={"decision":adaptive["decision"]}
                 finally:
                     g("glDeleteProgram",None,U)(rp)
                 report["observation_training"]={
