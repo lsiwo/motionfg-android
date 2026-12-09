@@ -7,7 +7,56 @@ import java.util.Random;
 /** Actual Android GLES execution on an isolated instrumentation thread.
  * Synthetic coefficients; parity only, not model approval or timing qualification. */
 final class Mfg1AndroidGlesProbe {
+    private static Mfg1RgbCaptureSource.Observation[] capturePair() throws Exception {
+        // Actual GL_RGBA8 texture -> PBO/fence -> typed RGB capture. This
+        // is an offscreen fixture, not device screen acquisition.
+        int width=16,height=12;
+        Mfg1RgbCaptureSource.Observation[] pair=new Mfg1RgbCaptureSource.Observation[2];
+        short[][] expected=new short[2][width*height*3];
+        try(GlContext context=new GlContext(GlContext.SDR,false)){
+            int[] textures=new int[2];
+            android.opengl.GLES30.glGenTextures(2,textures,0);
+            try(Mfg1RgbCaptureSource source=new Mfg1RgbCaptureSource(context,3,width,height,
+                    EngineNeuralFgFrameReference.RgbTransfer.SRGB_REC709)){
+                for(int j=0;j<2;j++){
+                    java.nio.ByteBuffer rgba=java.nio.ByteBuffer.allocateDirect(width*height*4);
+                    for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+                        int i=y*width+x,k=Math.max(0,x-2*j);
+                        for(int c=0;c<3;c++){
+                            int v=(k*43+y*71+k*y*19+c*83)&255;
+                            expected[j][3*i+c]=(short)v;rgba.put((byte)v);
+                        }
+                        rgba.put((byte)255);
+                    }
+                    rgba.flip();
+                    android.opengl.GLES30.glBindTexture(android.opengl.GLES30.GL_TEXTURE_2D,textures[j]);
+                    android.opengl.GLES30.glTexStorage2D(android.opengl.GLES30.GL_TEXTURE_2D,1,
+                            android.opengl.GLES30.GL_RGBA8,width,height);
+                    android.opengl.GLES30.glTexSubImage2D(android.opengl.GLES30.GL_TEXTURE_2D,0,0,0,width,height,
+                            android.opengl.GLES30.GL_RGBA,android.opengl.GLES30.GL_UNSIGNED_BYTE,rgba);
+                    GlContext.checkGlError(android.opengl.GLES30.glGetError(),"MFG1 capture fixture upload");
+                    if(!source.submit(textures[j],j,1+j*33_000_000L))
+                        throw new AssertionError("MFG1 capture ring full");
+                }
+                long start=System.nanoTime();
+                while((pair[0]==null||pair[1]==null)&&System.nanoTime()-start<2_000_000_000L){
+                    for(Mfg1RgbCaptureSource.Observation observation:source.poll()){
+                        if(observation.sequence<0||observation.sequence>1||pair[(int)observation.sequence]!=null)
+                            throw new AssertionError("MFG1 capture identity");
+                        pair[(int)observation.sequence]=observation;
+                    }
+                    if(pair[0]==null||pair[1]==null)Thread.sleep(1);
+                }
+                for(int j=0;j<2;j++)if(pair[j]==null||!java.util.Arrays.equals(expected[j],pair[j].copyRgb()))
+                    throw new AssertionError("MFG1 capture color or row order");
+            }finally{
+                if(!context.isContextLost())android.opengl.GLES30.glDeleteTextures(2,textures,0);
+            }
+        }
+        return pair;
+    }
     static String run() throws Exception {
+        Mfg1RgbCaptureSource.Observation[] captured=capturePair();
         int count=0; double maximum=0;
         try (Mfg1AndroidGlesTransport transport=new Mfg1AndroidGlesTransport(4096,2_000_000_000L)) {
             Mfg1GlesBatchBridge bridge=new Mfg1GlesBatchBridge(transport,4096);
@@ -199,6 +248,26 @@ final class Mfg1AndroidGlesProbe {
                 if(!rejected)throw new AssertionError("PQ admitted to RGB SDR mailbox");
             }
             android.util.Log.i("MotionFG","MOTIONFG_MFG1_RGB_MAILBOX: PASS scope=synthetic-offscreen");
+            // Use the captured bytes and metadata, not direct fixture arrays,
+            // through the existing typed frame mailbox and neural GLES transport.
+            try(Mfg1FrameMailbox mailbox=new Mfg1FrameMailbox(approval,bridge)){
+                mailbox.advance(captured[1].generation,captured[1].sequence);
+                Mfg1FrameMailbox.Job job=Mfg1RgbCaptureSource.job(captured[0],captured[1],
+                        16_500_001L,100_000_001L,100_000_000L,1,1,1,1,false);
+                short[] expected=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(
+                        captured[0].copyRgb(),captured[1].copyRgb(),16,12,captured[1].transfer)
+                        .renderWithLumaResearchProvider(.5,33_000_000L,false,approval,
+                                EngineInferenceWorker.packedFloatResearchProvider(),()->true);
+                if(mailbox.submit(job,34_000_000L)!=EngineInferenceGate.Reason.READY||
+                        mailbox.runNext(()->35_000_000L)!=Mfg1FrameMailbox.Run.COMPLETE)
+                    throw new AssertionError("Captured MFG1 job failed");
+                Mfg1FrameMailbox.Frame result=mailbox.take(36_000_000L);
+                short[] actual=mailbox.rgbIfCurrent(result,36_000_000L);
+                if(actual==null||actual.length!=expected.length)throw new AssertionError("Captured MFG1 output missing");
+                for(int i=0;i<actual.length;i++)if(Math.abs(actual[i]-expected[i])>1)
+                    throw new AssertionError("Captured MFG1 output parity");
+            }
+            android.util.Log.i("MotionFG","MOTIONFG_MFG1_CAPTURE: PASS scope=offscreen-rgba8-pbo");
             // Pre-submission cancellation leaves resources reusable. Cancellation
             // after draw retires the dedicated context and rejects further work.
             float[] x=new float[12],w=new float[228];
