@@ -154,3 +154,6 @@ d01535aced935b5536818203ef8567b8960c1a309eaec48d1f19c2c1e50019c1  app/java/dev/l
 be41874f113f7ae6c4ac75d4ba2af647b4ddd689b1129544b564793f7edf2c65  app/java/dev/lsiwo/motionfg/EngineInferenceBackend.java
 932a9a2d9e6b9f93df88f8c0efdacf14230453047f8cb08926746e1dc8a49168  app/java/dev/lsiwo/motionfg/EngineModelRuntime.java
 09d1631c7bcdefad637c0b8c1a03297dfd2e9260a3b30dd70b6e5d6c98e97f82  app/java/dev/lsiwo/motionfg/EngineResearchBatchBackend.java
+
+# MotionFG 2.0: deterministic Java CPU reference adapter (not XNNPACK, not renderer-connected).
+c7ea8d549d8a2adb58b1e8b895860448a95222bfd17a003ebf9014e40d01dd37  app/java/dev/lsiwo/motionfg/EngineJavaCpuReferenceBackend.java

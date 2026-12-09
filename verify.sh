@@ -97,6 +97,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/EngineModelCatalogTest.java" \
   "$project/tests/EngineModelRuntimeTest.java" \
   "$project/tests/EngineResearchBatchBackendTest.java" \
+  "$project/tests/EngineJavaCpuReferenceBackendTest.java" \
   "$project/tests/EngineRgbReconstructionReferenceTest.java" \
   "$project/tests/EngineRgbPairedVisibilityTest.java" \
   "$project/tests/EngineNativeFrameBatchTest.java" \

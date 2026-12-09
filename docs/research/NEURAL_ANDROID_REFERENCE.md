@@ -39,3 +39,7 @@ Implements the v1.2 §6.3 interface boundary with `EngineInferenceBackend` and a
 ## Research adapter callback isolation
 
 The research batch adapter now evaluates the caller-supplied cancellation/deadline predicate outside its monitor before committing the approved session. This avoids holding the backend lock while external code runs and prevents a cross-thread cancellation callback from waiting on a lock held by its own caller. A deterministic host regression starts cancellation on another thread from inside the predicate and requires it to complete before initialization returns. This is a lifecycle/concurrency correction only; no model, inference math, delegate, renderer integration or performance claim changes.
+
+## Java CPU reference backend (research only)
+
+Added \`EngineJavaCpuReferenceBackend\` as a concrete adapter for the already admitted MFG1 Java reference model. It uses the existing double-precision \`EngineNeuralFusionReference.predict\` path, performs a warm-up, checks cooperative cancellation between rows, and rejects stale work after cancellation or close. A host test compares batched runtime output exactly with direct reference calls and checks model reuse and lifecycle behavior. This is a deterministic CPU reference only: it is not XNNPACK, LiteRT, ONNX Runtime, QNN, an optimized production provider, or a hardware delegate. The MFG1 model remains research-approved only, with no production pin or GlVideo/MotionEngine integration. Gate 3 remains open.

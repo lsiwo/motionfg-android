@@ -72,3 +72,9 @@ Observed CI:
 - Android CI \`48382496843\` on exact HEAD \`d096ab0\`: pending at snapshot; no jobs/results yet.
 
 Formal ledger unchanged: Gate 3 item 3.3 remains O because neither an approved deployable model nor a qualified CPU/XNNPACK + hardware delegate exists; 3.4 remains O because no matched on-device quality/latency/energy measurements exist. No physical POCO F4 GT/Adreno 730 or Mali test was run. No Alpha, main, tag or release promotion. Do not change gate weights or mark the runtime interface as a completed inference backend.
+
+## Update 2026-12-09 — exact-head runtime CI and Java CPU reference adapter
+
+The exact HEAD \`1caad5636d2a1c91b83118e829dc90b3c79dbe44\` completed Android CI run \`48382799537\` successfully: all 21 executed jobs succeeded, including verify/build, Linux/Windows references, JNI host/Android, neural FG/SR, three GPU emulator lanes, launcher smoke and automated aggregate. Publication was skipped. Native Cost Research \`48382799556\` also succeeded; this is not physical performance evidence. This closes the pending verification for the isolated lifecycle/documentation changes, not any new production gate.
+
+The next isolated research change adds \`EngineJavaCpuReferenceBackend\`, a concrete ModelRuntime adapter that executes the existing MFG1 Java reference model. It is intentionally not XNNPACK, LiteRT, ONNX Runtime, QNN, an optimized provider, a hardware delegate or a renderer integration. Exact direct-reference parity and lifecycle/cancellation checks are registered for Linux and Windows; results are pending on the new exact HEAD. No production model pin, Alpha, main, tag or release change. Gate 3 items 3.3 and 3.4 remain O; formal gates remain 1/9. The Stage 3 optical-flow/frame-interpolation candidate, XNNPACK runtime, hardware delegate, and matched device measurements remain open.
