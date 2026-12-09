@@ -74,3 +74,7 @@ python3 tests/LearnedMotionModelCardSmokeTest.py проверяет формат
 ### Расширение набора сравнения
 
 К первоначальным translation/photometric/texture/occlusion cases добавлены stress-сценарии rotation 7°, scale 1.08 и blur целевого кадра. Для affine cases ground truth — аналитическое локальное поле; метрика EPE сравнивается с непрерывным смещением, exact-rate — с ближайшим целочисленным вектором. Результат этого расширенного набора ожидается от следующего exact-head CI. Текущий ранее полученный PASS_RESEARCH_ONLY относится только к первой, более узкой версии набора и не переносится автоматически на расширенный набор.
+
+## Следующий изолированный кандидат
+
+Текущая закреплённая MFM1 прошла воспроизводимость, но расширенный synthetic CPU screen вернул KEEP_ANALYTIC из-за blur/scale regressions. Добавлен отдельный augmented trainer с тем же MFM1 tensor contract (6→12→1, 97 параметров), но с обучающими примерами affine rotation/scale и target-only blur. Он выдаёт отдельный checkpoint/artifact и не заменяет закреплённый debug asset. Его EPE screen должен пройти те же per-case mean/p95 criteria; до результата остаётся KEEP_ANALYTIC.

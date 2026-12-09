@@ -931,6 +931,17 @@ jobs:
         run: python3 tests/LearnedMotionModelCardSmokeTest.py --trained out/motionfg-learned-motion-v1/motion.mfm
       - name: Audit MFM1 motion EPE against analytic SAD baseline
         run: python3 tools/motionfg_learned_motion_audit.py --model out/motionfg-learned-motion-v1/motion.json --out out/motionfg-learned-motion-v1/mfm1-motion-audit.json
+      - name: Train augmented MFM1 candidate with affine and blur examples
+        run: python3 tools/motionfg_learned_motion_augmented.py --out out/motionfg-learned-motion-aug-v1
+      - name: Audit augmented MFM1 candidate against analytic SAD baseline
+        run: python3 tools/motionfg_learned_motion_audit.py --model out/motionfg-learned-motion-aug-v1/motion.json --out out/motionfg-learned-motion-aug-v1/mfm1-motion-audit.json
+      - name: Upload augmented MFM1 candidate and evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-learned-motion-augmented-v1
+          path: out/motionfg-learned-motion-aug-v1
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload learned motion checkpoint
         uses: actions/upload-artifact@v7

@@ -55,3 +55,7 @@ Added a separate deterministic CPU flow-EPE screen comparing the MFM1 learned pa
 ### MFM1 stress-set extension
 
 Extended the MFM1 CPU flow-EPE screen with synthetic 7° rotation, 1.08 scale and target-only blur. Audit texture generators and scenes are separate from training; gain/offset/noise ranges overlap the training augmentation in two cases. Affine/blur cases are explicitly out-of-distribution stress cases. The earlier narrow-screen result is not carried forward as an admission result for this expanded set. Exact-head CI must regenerate the report before any updated candidate decision.
+
+## MFM1 augmented training candidate
+
+The pinned MFM1 checkpoint failed the expanded synthetic CPU admission screen (KEEP_ANALYTIC) because target-only blur and 1.08 scale regressed. Added an isolated same-contract trainer with translation, affine rotation/scale and target-only blur augmentation. It emits a separate research artifact and is audited against the analytic SAD matcher using the same mean/p95 per-case admission policy. The pinned checkpoint, runtime asset and production behavior are unchanged; this is a research candidate only.

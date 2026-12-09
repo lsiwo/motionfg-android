@@ -102,3 +102,7 @@ Added \`tools/motionfg_learned_motion_audit.py\` and a host self-test wrapper. T
 ## MFM1 audit scope extension — pending exact-head CI
 
 The first narrow CPU screen artifact from run \`48394056154\` (artifact \`MotionFG-learned-motion-v1\`, ID \`16329048588\`) reported 10,178 valid synthetic pixels, analytic SAD mean EPE 0.38368 px versus MFM1 0.00888 px, p95 2.2361 versus 0, and \`PASS_RESEARCH_ONLY\`. The gain is dominated by the global-flash case; the global-flash offset is within the training augmentation range, but the audit texture generator differs from the training texture generator. This is not real-scene or device evidence. To avoid over-reading that result, expanded the screen with affine rotation, scale and target-blur stress cases, and explicitly mark in-distribution vs stress domains. The prior narrow result is superseded for candidate admission; await the expanded exact-head artifact. No production promotion.
+
+## Next MFM1 iteration — augmented training candidate
+
+The expanded screen for pinned MFM1 returned \`KEEP_ANALYTIC\`: overall mean EPE improved, but target-only blur and scale-1.08 scenarios regressed. Added a separate augmented trainer retaining the same 6→12→1 / 97-weight MFM1 contract while mixing translation, affine rotation/scale and target-only blur examples. It emits a separate checkpoint and audit artifact; no replacement of the pinned debug asset or production promotion. Linux/Windows self-tests and research CI are registered. Exact-head results pending.

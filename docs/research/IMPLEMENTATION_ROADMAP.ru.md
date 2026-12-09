@@ -186,3 +186,7 @@ The MFM1 checkpoint is now covered by provenance and byte-reproducibility checks
 ## MFM1 candidate evidence — do not over-read narrow synthetic pass
 
 The initial 8-case MFM1 translation/photometric CPU screen showed a large EPE reduction, mainly under a global brightness shift whose offset lies within the model's training augmentation range, while the audit texture generator differs from training. This is useful in-distribution evidence only. The audit has been expanded with rotation, scale and target blur to test local-motion generalization; the initial PASS_RESEARCH_ONLY is not an admission result for the expanded set. Physical GLES/device comparison remains mandatory regardless of synthetic result.
+
+## MFM1 training iteration after stress-screen rejection
+
+The pinned MFM1 candidate remains KEEP_ANALYTIC after the expanded CPU EPE screen because blur and scale regressions violate the per-case gate. A separate same-contract augmented candidate is now trained with affine rotation/scale and target-only blur examples, then screened against the same analytic SAD baseline. The pinned asset is not replaced; no production decision is made until the augmented artifact passes exact-head checks and later physical qualification.

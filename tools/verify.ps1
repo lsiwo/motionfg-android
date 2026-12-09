@@ -261,6 +261,7 @@ try {
         'M4_28RuntimeFreezeSmokeTest.py',
         'LearnedMotionModelCardSmokeTest.py',
         'LearnedMotionAuditSmokeTest.py',
+        'LearnedMotionAugmentedTrainerSmokeTest.py',
         'EnginePyramidShaderSmokeTest.py',
         'EngineGpuPyramidSourceSmokeTest.py',
         'EngineFlowShaderSmokeTest.py',
