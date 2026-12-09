@@ -38,3 +38,13 @@ Host check:
 cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined frame_lease_test.c -o frame_lease_test
 ./frame_lease_test
 ```
+
+## Submission-to-fence association (fourth slice)
+
+`submission_tracker.h` binds a ready lease to a unique backend fence key before submission, then requires confirmed submission before polling. The callback receives the registered key, not an independently supplied completion status. A pending operation cannot authorize return; uncertain submission or an erroneous completion observation quarantines the frame and fence association. Completed associations may be removed independently of image return. The future adapter must supply the exact live initially unsignalled VkFence for each key, prohibit reset/reuse/destruction while registered, use the tracker exclusively for GPU state changes, and implement proven teardown. Do not reset the tracker while any lease is live. The reference does not itself enforce backend fence identity, perform GPU submissions, or handle actual device loss.
+
+Host check:
+```sh
+cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined submission_tracker_test.c -o submission_tracker_test
+./submission_tracker_test
+```
