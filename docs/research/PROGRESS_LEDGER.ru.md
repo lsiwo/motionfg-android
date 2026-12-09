@@ -106,3 +106,9 @@ The first narrow CPU screen artifact from run \`48394056154\` (artifact \`Motion
 ## Next MFM1 iteration — augmented training candidate
 
 The expanded screen for pinned MFM1 returned \`KEEP_ANALYTIC\`: overall mean EPE improved, but target-only blur and scale-1.08 scenarios regressed. Added a separate augmented trainer retaining the same 6→12→1 / 97-weight MFM1 contract while mixing translation, affine rotation/scale and target-only blur examples. It emits a separate checkpoint and audit artifact; no replacement of the pinned debug asset or production promotion. Linux/Windows self-tests and research CI are registered. Exact-head results pending.
+
+## Update 2026-12-09 — LiteRT / XNNPACK / QNN feasibility
+
+Reviewed upstream LiteRT v2.4.1 (2026-11-28), XNNPACK and Qualcomm QNN documentation. A clean CPU route is LiteRT CompiledModel with CPU/XNNPACK (XNNPACK supports ARM64 Android, FullyConnected and Tanh). MFM1's 6→12→1 graph maps to FullyConnected + Tanh + FullyConnected. LiteRT v2.4.1 Qualcomm support lists SM8450 / HTP V69; QNN compiler maps FullyConnected and Tanh to QNN ops. This is operator/SoC feasibility only.
+
+QNN blocker: LiteRT v2.4.1 pins QAIRT 2.52.0.261104; the SDK is obtained via Qualcomm Software Center, and the repackaged SDK wheel requires ~5.5 GB. No download, dependency, license acceptance or vendor binary bundling performed. Current project minSdk34 / compileSdk37 / NDK28; QNN reference environment uses Ubuntu22.04 / Clang17 / NDK r25c, so exact toolchain compatibility needs a build. Physical SM8450 access is required for HTP/thermal qualification. CPU/XNNPACK integration can proceed as isolated research work; QNN remains blocked pending access/approval. No production change.

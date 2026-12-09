@@ -190,3 +190,7 @@ The initial 8-case MFM1 translation/photometric CPU screen showed a large EPE re
 ## MFM1 training iteration after stress-screen rejection
 
 The pinned MFM1 candidate remains KEEP_ANALYTIC after the expanded CPU EPE screen because blur and scale regressions violate the per-case gate. A separate same-contract augmented candidate is now trained with affine rotation/scale and target-only blur examples, then screened against the same analytic SAD baseline. The pinned asset is not replaced; no production decision is made until the augmented artifact passes exact-head checks and later physical qualification.
+
+## Gate 3 provider path — LiteRT feasibility decision
+
+Use LiteRT v2.4.1 CompiledModel API as the candidate integration surface; CPU/XNNPACK is the first safe backend. Do not call XNNPACK low-level APIs directly and do not use the legacy Interpreter API for new code. The MFM1 MLP maps to supported FullyConnected + Tanh operators. Qualcomm QNN/HTP is a technically plausible second provider for SM8450 (HTP V69), but QAIRT 2.52.0.261104 access, licensing/redistribution review, exact NDK compatibility and a physical Poco F4 GT are blockers. Do not download or bundle QAIRT until user access/approval is provided. Keep analytic fallback and do not promote the research model.
