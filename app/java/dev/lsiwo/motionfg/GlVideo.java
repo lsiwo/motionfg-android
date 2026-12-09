@@ -84,7 +84,8 @@ final class GlVideo implements AutoCloseable {
     private long experimentalCalibratedA, experimentalCalibratedB;
     private long experimentalContextGeneration;
     private boolean experimentalEngineRequested;
-    private boolean learnedFlowProgram;
+    // Non-null only after the pinned payload and learned shader both succeeded.
+    private byte[] learnedFlowPayload;
     private boolean spatialSrRequested,spatialSrFailed;
     private GlProgram spatialBlock,spatialResolve;
     private final int[] spatialTargets=new int[2];
@@ -269,14 +270,21 @@ final class GlVideo implements AutoCloseable {
     private void ensureExperimentalPrograms() throws IOException {
         if (enginePyramidProgram == null) enginePyramidProgram = program("engine_pyramid.frag");
         if (engineFlowProgram == null) {
-            if (egl.mode == GlContext.SDR && learnedResearchAssetPresent()) {
+            learnedFlowPayload = null;
+            if (egl.mode == GlContext.SDR) {
                 try {
-                    engineFlowProgram = program("engine_flow.frag", true);
-                    learnedFlowProgram = true;
+                    byte[] model = readLearnedMotionResearch();
+                    if (model != null) {
+                        // Verify the complete checkpoint before choosing a shader variant.
+                        EngineNeuralFgFrameReference.LearnedMotion.loadResearch(
+                                model, learnedResearchDigest());
+                        engineFlowProgram = program("engine_flow.frag", true);
+                        learnedFlowPayload = model;
+                    }
                 } catch (IOException | RuntimeException failure) {
                     if (failure instanceof RuntimeException) rethrowIfContextLost((RuntimeException) failure);
                     clearGlErrorsAndInvalidateState();
-                    android.util.Log.w("MotionFG", "Learned shader unavailable; using analytic flow", failure);
+                    android.util.Log.w("MotionFG", "Learned preview unavailable; using analytic flow", failure);
                 }
             }
             if (engineFlowProgram == null) engineFlowProgram = program("engine_flow.frag");
@@ -296,31 +304,42 @@ final class GlVideo implements AutoCloseable {
         throw new IOException("Invalid learned motion hex");
     }
 
-    private boolean learnedResearchAssetPresent() {
-        try(java.io.InputStream raw=assets.open(LEARNED_RESEARCH_ASSET)){
-            return raw.read()=='4'; // Full pinned validation follows before use.
-        }catch(IOException absent){return false;}
+    private static byte[] learnedResearchDigest() throws IOException {
+        byte[] hash = new byte[32];
+        for (int i = 0; i < hash.length; i++) {
+            hash[i] = (byte)((researchHexDigit(LEARNED_RESEARCH_SHA256.charAt(2 * i)) << 4)
+                    | researchHexDigit(LEARNED_RESEARCH_SHA256.charAt(2 * i + 1)));
+        }
+        return hash;
+    }
+
+    /** A missing asset is normal in standard packages; malformed contents are not. */
+    private byte[] readLearnedMotionResearch() throws IOException {
+        java.io.InputStream opened;
+        try {
+            opened = assets.open(LEARNED_RESEARCH_ASSET);
+        } catch (IOException absent) {
+            return null;
+        }
+        try (java.io.InputStream raw = opened) {
+            byte[] model = new byte[EngineNeuralFgFrameReference.LearnedMotion.BYTES];
+            for (int i = 0; i < model.length; i++) {
+                model[i] = (byte)((researchHexDigit(raw.read()) << 4) | researchHexDigit(raw.read()));
+            }
+            if (raw.read() != -1) throw new IOException("Trailing learned motion data");
+            return model;
+        }
     }
 
     private boolean attachLearnedMotionResearch(EngineGpuFramePipeline pipeline) {
-        if(!learnedFlowProgram||egl.mode!=GlContext.SDR)return false;
-        try(java.io.InputStream raw=assets.open(LEARNED_RESEARCH_ASSET)){
-            byte[] model=new byte[EngineNeuralFgFrameReference.LearnedMotion.BYTES];
-            for(int i=0;i<model.length;i++)
-                model[i]=(byte)((researchHexDigit(raw.read())<<4)|researchHexDigit(raw.read()));
-            if(raw.read()!=-1)throw new IOException("Trailing learned motion data");
-            byte[] hash=new byte[32];
-            for(int i=0;i<hash.length;i++)
-                hash[i]=(byte)((researchHexDigit(LEARNED_RESEARCH_SHA256.charAt(2*i))<<4)
-                        |researchHexDigit(LEARNED_RESEARCH_SHA256.charAt(2*i+1)));
-            pipeline.configureLearnedMotionResearch(model,hash);
+        if (learnedFlowPayload == null || egl.mode != GlContext.SDR) return false;
+        try {
+            // Reconfiguration reuses the exact private, verified payload selected
+            // with the shader. The pipeline independently validates its digest.
+            pipeline.configureLearnedMotionResearch(learnedFlowPayload, learnedResearchDigest());
             return true;
-        }catch(java.io.FileNotFoundException absent){
-            // Normal and release packages have no research checkpoint.
-            return false;
-        }catch(IOException invalid){
-            android.util.Log.w("MotionFG","Learned preview asset unavailable; using analytic flow",invalid);
-            return false;
+        } catch (IOException impossible) {
+            throw new IllegalStateException("Invalid pinned learned motion digest", impossible);
         }
     }
 
