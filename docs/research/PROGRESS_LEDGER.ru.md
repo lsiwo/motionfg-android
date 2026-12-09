@@ -82,3 +82,7 @@ The next isolated research change adds \`EngineJavaCpuReferenceBackend\`, a conc
 ## CI correction note — Java CPU reference source registration
 
 The first Android CI for the new Java CPU reference adapter, run \`48387588274\` on \`96e4f81\`, failed in both host source suites because the new backend class was omitted from the explicit javac source lists. The test class itself was registered, so compilation stopped with \`cannot find symbol: EngineJavaCpuReferenceBackend\`. This is a source-list integration failure, not a model-quality or runtime inference result. Corrected both Linux and Windows source lists in the follow-up; the Linux test invocation is also explicitly registered. The exact corrected HEAD \`fd4026c\` run \`48387717918\` was pending at snapshot. Do not mark the backend tested until a later exact-head CI succeeds.
+
+## CI correction note — explicit runtime allow-list
+
+Android CI \`48388156070\` on \`c0beb97\`: Linux compiled and executed \`EngineJavaCpuReferenceBackendTest\` successfully (20 checks), then the source verifier rejected the new runtime path because it was not yet present in \`tools/verify_m4_runtime_freeze.py::APPROVED_ADDED_RUNTIME_PATHS\`. The SHA-256 patch-manifest entry alone is intentionally insufficient; new runtime files require both an explicit allow-list entry and a matching digest. Added the exact path without weakening the freeze guard. Exact-head re-verification is pending.
