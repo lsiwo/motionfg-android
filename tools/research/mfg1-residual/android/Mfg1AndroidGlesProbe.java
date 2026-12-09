@@ -282,6 +282,30 @@ final class Mfg1AndroidGlesProbe {
         } catch(Mfg1AndroidGlesTransport.Unsupported unsupported) {
             return "MOTIONFG_MFG1_ANDROID: UNSUPPORTED "+unsupported.getMessage()+"\n";
         }
+        // The previous transport has been closed before creating a new owner.
+        // Cancellation after submission must retire it, never retry the same work.
+        try(Mfg1AndroidGlesOwner owner=new Mfg1AndroidGlesOwner(16,2_000_000_000L,2,0)){
+            float[] x=new float[12],w=new float[228];
+            if(owner.execute(1,x,w,()->false)!=null||owner.contextAttempts()!=0)
+                throw new AssertionError("Cancelled owner allocated context");
+            float[] first=owner.execute(1,x,w,()->true);
+            if(first==null||first.length!=4||first[0]!=0||first[3]!=1||owner.contextAttempts()!=1)
+                throw new AssertionError("Owner first context");
+            java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger();
+            // owner precheck, owner post-init check, transport precheck, then fence poll.
+            if(owner.execute(1,x,w,()->checks.getAndIncrement()<3)!=null||owner.contextAttempts()!=1)
+                throw new AssertionError("Owner cancellation or same-job retry");
+            float[] recovered=owner.execute(1,x,w,()->true);
+            if(recovered==null||recovered[0]!=0||recovered[3]!=1||owner.contextAttempts()!=2)
+                throw new AssertionError("Owner recovery");
+            checks.set(0);
+            if(owner.execute(1,x,w,()->checks.getAndIncrement()<3)!=null||!owner.unavailable())
+                throw new AssertionError("Owner retirement limit");
+            boolean refused=false;
+            try{owner.execute(1,x,w,()->true);}catch(IllegalStateException expected){refused=true;}
+            if(!refused||owner.contextAttempts()!=2)throw new AssertionError("Owner exceeded context limit");
+        }
+        android.util.Log.i("MotionFG","MOTIONFG_MFG1_OWNER: PASS contexts=2 scope=offscreen-recovery");
         return "MOTIONFG_MFG1_ANDROID: PASS rows="+count+" max_abs_fp32="+maximum+" scope=synthetic-offscreen\n";
     }
 }

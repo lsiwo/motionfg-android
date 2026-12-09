@@ -203,6 +203,7 @@ final class Mfg1AndroidGlesTransport implements Mfg1GlesBatchBridge.Transport, A
         closed=true;
         if(context!=null) { GlContext c=context; context=null; c.close(); }
     }
+    boolean isRetired() { requireOwner(); return closed; }
     @Override public void close() {
         requireOwner();
         if(closed) return;
