@@ -3,20 +3,11 @@
 import argparse
 from pathlib import Path
 from motionfg_wide_confidence import candidate as wide_candidate
+from motionfg_parent_geometry import candidate as align_parent
 
 
 def candidate(source: str) -> str:
-    source = wide_candidate(source)
-    anchor = '        vec4 coarseSample = texelFetch(coarseFlow, coarseTile, 0);'
-    if source.count(anchor) != 1:
-        raise ValueError('Unexpected coarse sampling contract')
-    return source.replace(anchor, '''#ifdef MOTIONFG_LEARNED_RESEARCH
-        // Pyramid reduction maps destination pixel p to source pixel 2*p.
-        // Assign the actual child center to its parent tile; normalized
-        // grid indices can select the next tile too early on odd grids.
-        coarseTile = clamp(center / (2 * safeTileSize), ivec2(0), coarseSize - ivec2(1));
-#endif
-''' + anchor)
+    return align_parent(wide_candidate(source))
 
 
 if __name__ == '__main__':
