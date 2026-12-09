@@ -70,3 +70,7 @@ python3 tests/LearnedMotionModelCardSmokeTest.py проверяет формат
 ## Сравнение MFM1 с аналитическим motion matcher
 
 Добавлен отдельный offline CPU-screen: \`tools/motionfg_learned_motion_audit.py\`. Он сравнивает MFM1 и существующий bounded SAD matcher по flow EPE на одинаковых процедурных сценах: random texture, diagonal, periodic checker, low texture, structured edges, gain/offset/noise, global flash и partial occlusion. Сцены оцениваются только по textured, in-bounds, non-occluded pixels с известным сдвигом. Критерий предварительного допуска: средний EPE лучше минимум на 1%, нет регрессии по сценам сверх 5% slack и нет регрессии p95. При провале остаётся KEEP_ANALYTIC. Это синтетический CPU screen, не GLES, не device, не latency/energy/thermal и не доказательство production quality. Отчёт создаётся в CI; результат будет зафиксирован после прохождения exact-head workflow.
+
+### Расширение набора сравнения
+
+К первоначальным translation/photometric/texture/occlusion cases добавлены stress-сценарии rotation 7°, scale 1.08 и blur целевого кадра. Для affine cases ground truth — аналитическое локальное поле; метрика EPE сравнивается с непрерывным смещением, exact-rate — с ближайшим целочисленным вектором. Результат этого расширенного набора ожидается от следующего exact-head CI. Текущий ранее полученный PASS_RESEARCH_ONLY относится только к первой, более узкой версии набора и не переносится автоматически на расширенный набор.

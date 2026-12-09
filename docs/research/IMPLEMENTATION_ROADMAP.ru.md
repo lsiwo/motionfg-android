@@ -182,3 +182,7 @@ Completed a bounded P1 documentation/verification task: documented the research 
 ## 2026-12-09 — next candidate-selection experiment
 
 The MFM1 checkpoint is now covered by provenance and byte-reproducibility checks. The next independent experiment screens its actual motion-ranking role against the existing analytic SAD matcher using known-transform synthetic flow EPE, not only training cross-entropy or Java output parity. The screen reports mean/p95 EPE and per-scene exact-vector rate, excludes ambiguous/occluded/out-of-bounds pixels, and fails closed to KEEP_ANALYTIC when gains are insufficient or any scene regresses. It remains research-only; a positive result cannot replace the physical GLES/device Gate 3 comparison.
+
+## MFM1 candidate evidence — do not over-read narrow synthetic pass
+
+The initial 8-case MFM1 translation/photometric CPU screen showed a large EPE reduction, mainly under a global brightness shift that lies within the model's training augmentation range. This is useful in-distribution evidence only. The audit has been expanded with rotation, scale and target blur to test local-motion generalization; the initial PASS_RESEARCH_ONLY is not an admission result for the expanded set. Physical GLES/device comparison remains mandatory regardless of synthetic result.

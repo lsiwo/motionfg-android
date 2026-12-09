@@ -51,3 +51,7 @@ Added \`docs/research/LEARNED_MOTION_MFM1_MODEL_CARD.ru.md\` and a dependency-fr
 ## MFM1 motion-estimator quality screen
 
 Added a separate deterministic CPU flow-EPE screen comparing the MFM1 learned patch ranker against the existing bounded analytic SAD matcher on the same known-translation synthetic pairs. It excludes low-texture, out-of-bounds and target-occluded pixels, and reports mean/p95 EPE plus exact-vector rate per scenario. Admission requires at least 1% mean EPE gain, no per-scenario regression beyond 5% slack, and no p95 regression; otherwise the result is \`KEEP_ANALYTIC\`. The report is synthetic CPU evidence only and cannot qualify the GLES shader, a physical GPU, real game scenes, latency, energy or thermal behavior. A passing result remains research-only.
+
+### MFM1 stress-set extension
+
+Extended the MFM1 CPU flow-EPE screen with synthetic 7° rotation, 1.08 scale and target-only blur. Translation/photometric cases remain marked as sharing the procedural family used for training; affine/blur cases are explicitly out-of-distribution stress cases. The earlier narrow-screen result is not carried forward as an admission result for this expanded set. Exact-head CI must regenerate the report before any updated candidate decision.

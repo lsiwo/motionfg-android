@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Offline MFM1 motion-estimator screen against the analytic SAD matcher.
 
-This is a deterministic synthetic CPU audit, not a GLES/device benchmark.
+Includes held-out translation-family cases and synthetic affine/blur stress.
+This is deterministic CPU evidence, not a GLES/device benchmark.
 """
 from __future__ import annotations
 
@@ -20,15 +21,20 @@ from motionfg_learned_motion import binary_model, learned_match, validate
 WIDTH, HEIGHT = 32, 24
 SEEDS = (92173, 92174, 92175)
 MOTIONS = ((2, -1), (-3, 2), (1, 3))
-CASES = (
-    ("random-clean", "noise", 1.0, 0, 1, False),
-    ("diagonal", "diagonal", 1.0, 0, 1, False),
-    ("periodic-checker", "checker", 1.0, 0, 0, False),
-    ("low-texture", "flat", 1.0, 0, 1, False),
-    ("structured-edges", "edges", 1.0, 0, 1, False),
-    ("gain-offset-noise", "noise", 1.15, -12, 2, False),
-    ("global-flash", "diagonal", 1.0, 36, 1, False),
-    ("partial-occlusion", "particles", 1.0, 0, 1, True),
+TRANSLATION_CASES = (
+    ("random-clean", "noise", 1.0, 0, 1, False, False, "training-family"),
+    ("diagonal", "diagonal", 1.0, 0, 1, False, False, "training-family"),
+    ("periodic-checker", "checker", 1.0, 0, 0, False, False, "stress"),
+    ("low-texture", "flat", 1.0, 0, 1, False, False, "stress"),
+    ("structured-edges", "edges", 1.0, 0, 1, False, False, "stress"),
+    ("gain-offset-noise", "noise", 1.15, -12, 2, False, False, "training-family"),
+    ("global-flash", "diagonal", 1.0, 36, 1, False, False, "training-family"),
+    ("partial-occlusion", "particles", 1.0, 0, 1, True, False, "stress"),
+    ("target-motion-blur", "noise", 1.0, 0, 1, False, True, "stress"),
+)
+AFFINE_CASES = (
+    ("rotation-7deg", "diagonal", 1.0, 7.0),
+    ("scale-1.08", "noise", 1.08, 0.0),
 )
 MIN_GAIN = 0.01
 REGRESSION_SLACK = 0.05
@@ -69,8 +75,19 @@ def make_source(pattern: str, seed: int) -> bytes:
     return bytes(pixels)
 
 
-def make_pair(pattern: str, gain: float, offset: int, noise: int,
-              occlusion: bool, seed: int, dx: int, dy: int):
+def box_blur(image: bytes) -> bytes:
+    output = []
+    for y in range(HEIGHT):
+        for x in range(WIDTH):
+            values = [image[min(HEIGHT-1,max(0,y+j))*WIDTH
+                            + min(WIDTH-1,max(0,x+i))]
+                      for j in (-1,0,1) for i in (-1,0,1)]
+            output.append(clamp8(sum(values)/9.0))
+    return bytes(output)
+
+
+def make_translation_pair(pattern: str, gain: float, offset: int, noise: int,
+                          occlusion: bool, blur: bool, seed: int, dx: int, dy: int):
     rng = random.Random(seed+50000)
     source = make_source(pattern, seed)
     target = []
@@ -83,7 +100,43 @@ def make_pair(pattern: str, gain: float, offset: int, noise: int,
             if occlusion and ox0 <= x < ox1 and oy0 <= y < oy1:
                 value = rng.randrange(256)
             target.append(value)
-    return source, bytes(target), (ox0, oy0, ox1, oy1) if occlusion else None
+    target_bytes = bytes(target)
+    if blur:
+        target_bytes = box_blur(target_bytes)
+    return source, target_bytes, lambda x,y:(float(dx),float(dy)), \
+        (ox0,oy0,ox1,oy1) if occlusion else None
+
+
+def bilinear(image: bytes, x: float, y: float, rng: random.Random) -> int:
+    if x < 0 or y < 0 or x > WIDTH-1 or y > HEIGHT-1:
+        return rng.randrange(256)
+    x0,y0=math.floor(x),math.floor(y)
+    x1,y1=min(WIDTH-1,x0+1),min(HEIGHT-1,y0+1)
+    fx,fy=x-x0,y-y0
+    a=image[y0*WIDTH+x0]*(1-fx)+image[y0*WIDTH+x1]*fx
+    b=image[y1*WIDTH+x0]*(1-fx)+image[y1*WIDTH+x1]*fx
+    return clamp8(a*(1-fy)+b*fy)
+
+
+def make_affine_pair(pattern: str, scale: float, angle_deg: float, seed: int):
+    rng=random.Random(seed+90000)
+    source=make_source(pattern,seed)
+    theta=math.radians(angle_deg)
+    c,s=math.cos(theta),math.sin(theta)
+    cx,cy=(WIDTH-1)/2.0,(HEIGHT-1)/2.0
+    target=[]
+    for y in range(HEIGHT):
+        for x in range(WIDTH):
+            ux,uy=x-cx,y-cy
+            sx=cx+(c*ux+s*uy)/scale
+            sy=cy+(-s*ux+c*uy)/scale
+            target.append(bilinear(source,sx,sy,rng))
+    def flow(x: int,y: int):
+        ux,uy=x-cx,y-cy
+        tx=cx+scale*(c*ux-s*uy)
+        ty=cy+scale*(s*ux+c*uy)
+        return tx-x,ty-y
+    return source,bytes(target),flow,None
 
 
 def patch_std(image: bytes, x: int, y: int) -> float:
@@ -123,25 +176,40 @@ def audit(model: dict) -> dict:
     binary = binary_model(model)
     all_baseline, all_learned = [], []
     case_rows = []
-    ambiguous_total = 0
-    for case_index, (name, pattern, gain, offset, noise, occlusion) in enumerate(CASES):
+    ambiguous_total = out_of_bounds_total = occluded_total = 0
+    cases = list(TRANSLATION_CASES) + [
+        (name,pattern,scale,angle) for name,pattern,scale,angle in AFFINE_CASES
+    ]
+    for case_index, case in enumerate(cases):
+        name=case[0]
         baseline_errors, learned_errors = [], []
-        baseline_exact = learned_exact = ambiguous = 0
+        baseline_exact = learned_exact = ambiguous = out_of_bounds = occluded = 0
         for seed_index, seed in enumerate(SEEDS):
-            dx, dy = MOTIONS[(seed+case_index) % len(MOTIONS)]
-            source, target, occ = make_pair(pattern, gain, offset, noise,
-                                            occlusion, seed+case_index*100, dx, dy)
+            if case_index < len(TRANSLATION_CASES):
+                _,pattern,gain,offset,noise,has_occlusion,blur,domain=case
+                dx,dy=MOTIONS[(seed+case_index)%len(MOTIONS)]
+                source,target,flow,occ=make_translation_pair(
+                    pattern,gain,offset,noise,has_occlusion,blur,
+                    seed+case_index*100,dx,dy)
+            else:
+                _,pattern,scale,angle=case
+                domain="out-of-distribution-affine"
+                source,target,flow,occ=make_affine_pair(
+                    pattern,scale,angle,seed+case_index*100)
             baseline = match(source, target, WIDTH, HEIGHT)
             learned = learned_match(source, target, WIDTH, HEIGHT, model)
             for y in range(1, HEIGHT-1):
                 for x in range(1, WIDTH-1):
-                    tx, ty = x+dx, y+dy
+                    dx,dy=flow(x,y)
+                    tx,ty=round(x+dx),round(y+dy)
                     if not (1 <= tx < WIDTH-1 and 1 <= ty < HEIGHT-1):
+                        out_of_bounds += 1
                         continue
                     if occ is not None:
                         ox0, oy0, ox1, oy1 = occ
                         if any(ox0 <= tx+i < ox1 and oy0 <= ty+j < oy1
                                for i in (-1,0,1) for j in (-1,0,1)):
+                            occluded += 1
                             continue
                     if patch_std(source, x, y) < .025:
                         ambiguous += 1
@@ -153,12 +221,14 @@ def audit(model: dict) -> dict:
                     el = math.hypot(lx-dx, ly-dy)
                     baseline_errors.append(eb)
                     learned_errors.append(el)
-                    baseline_exact += int(eb == 0.0)
-                    learned_exact += int(el == 0.0)
+                    baseline_exact += int(bx==round(dx) and by==round(dy))
+                    learned_exact += int(lx==round(dx) and ly==round(dy))
         ambiguous_total += ambiguous
+        out_of_bounds_total += out_of_bounds
+        occluded_total += occluded
         b = summarize(baseline_errors, baseline_exact)
         m = summarize(learned_errors, learned_exact)
-        case_rows.append({"case": name, "baseline": b, "mfm1": m})
+        case_rows.append({"case": name, "domain": domain, "baseline": b, "mfm1": m})
         all_baseline.extend(baseline_errors)
         all_learned.extend(learned_errors)
 
@@ -173,24 +243,28 @@ def audit(model: dict) -> dict:
     decision = decide(baseline["mean_epe_px"], learned["mean_epe_px"],
                       baseline["p95_epe_px"], learned["p95_epe_px"], pairs)
     return {
-        "schema": 1,
+        "schema": 2,
         "candidate": "MFM1 learned patch ranking",
         "baseline_algorithm": "bounded analytic SAD patch matcher",
         "model_sha256": hashlib.sha256(binary).hexdigest(),
         "model_bytes": len(binary),
-        "scope": "synthetic procedural CPU flow-EPE screen; not GLES or device performance",
+        "scope": "synthetic procedural CPU flow-EPE screen; translation-family and affine/blur stress; not GLES or device performance",
         "dimensions": [WIDTH, HEIGHT],
         "seeds": list(SEEDS),
-        "case_count": len(CASES),
+        "case_count": len(cases),
         "baseline": baseline,
         "mfm1": learned,
         "ambiguous_low_texture_pixels_excluded": ambiguous_total,
+        "out_of_bounds_pixels_excluded": out_of_bounds_total,
+        "occluded_pixels_excluded": occluded_total,
         "cases": case_rows,
         "admission": decision,
         "limitations": [
-            "No real game footage, HDR, temporal display cadence or user-perceived artifact test.",
+            "Translation and photometric cases share the procedural family used for training, with independent seeds.",
+            "Affine rotation/scale and target blur are synthetic stress cases, not real game footage.",
+            "No HDR, temporal display cadence or user-perceived artifact test.",
             "No GLES shader execution, Adreno/Mali measurement, latency, energy or thermal measurement.",
-            "A passing synthetic screen would still be research-only and would not close Gate 3."
+            "A passing synthetic screen remains research-only and does not close Gate 3."
         ]
     }
 
