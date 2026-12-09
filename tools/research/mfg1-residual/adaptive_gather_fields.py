@@ -98,7 +98,8 @@ def select(a,b,w,h,sad,learned):
             "directions":evidence}
 
 
-def qualify(out, render, sad_report):
+def qualify(out, render, sad_report, candidate_name="MFM1",
+            candidate_scope="pair-stable adaptive field selection",candidate_policy=None):
     """Reuse exact same-run SAD frame metrics, render one adaptive pair.
 
     render receives only endpoint bytes and phase list, returns one pair
@@ -141,16 +142,23 @@ def qualify(out, render, sad_report):
         result["original_scenes"]=compare({k:base[k] for k in original},{k:rows[k] for k in original})
         comparisons[split]=result
     accepted=all(r["passed"] and r["original_scenes"]["passed"] for r in comparisons.values())
-    result={"scope":"offline synthetic SDR; pair-stable adaptive field selection",
-            "production_approved":False,"policy":{"cost_gain":COST_GAIN,
-                "minimum_common_patch_fraction":.25,"minimum_confidence":MIN_CONFIDENCE},
+    policy={"cost_gain":COST_GAIN,"minimum_common_patch_fraction":.25,
+            "minimum_confidence":MIN_CONFIDENCE} if candidate_policy is None else dict(candidate_policy)
+    result={"scope":"offline synthetic SDR; "+candidate_scope,
+            "production_approved":False,"policy":policy,"candidate_name":candidate_name,
             "decision":"CANDIDATE_RESEARCH_ONLY" if accepted else "KEEP_SAD",
             "comparisons":comparisons,"pair_decisions":decisions,"cases":cases,
             "sad_analytic_shader_sha256":sad_report["analytic_shader_sha256"]}
     out=Path(out)
     out.mkdir(parents=True,exist_ok=False)
     (out/"report.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n",encoding="utf-8")
-    print("GATHER_RGB_ADAPTIVE",json.dumps({"decision":result["decision"],
-        "learned_pairs":sum(d["selected"]=="MFM1" for d in decisions),
-        "pairs":len(decisions),"evaluation_gain":comparisons["evaluation"]["gain"]},sort_keys=True),flush=True)
+    summary={"decision":result["decision"],"pairs":len(decisions),
+        "evaluation_gain":comparisons["evaluation"]["gain"]}
+    if candidate_name=="MFM1":
+        summary["learned_pairs"]=sum(d["selected"]=="MFM1" for d in decisions)
+        marker="GATHER_RGB_ADAPTIVE"
+    else:
+        summary["candidate_pairs"]=sum(d["selected"]==candidate_name for d in decisions)
+        marker="GATHER_RGB_PHOTOMETRIC"
+    print(marker,json.dumps(summary,sort_keys=True),flush=True)
     return result

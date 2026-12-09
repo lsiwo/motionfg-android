@@ -132,12 +132,14 @@ def run(raw, digest, training_out=None):
             g("glBindFramebuffer",None,U,U)(0x8d40,0)
             if fbo.value:g("glDeleteFramebuffers",None,I,C.POINTER(U))(1,C.byref(fbo))
             for t in textures:g("glDeleteTextures",None,I,C.POINTER(U))(1,C.byref(t))
-    def renderer_fields(a,b,w,h,rgb=False,learned_motion=False):
+    def renderer_fields(a,b,w,h,rgb=False,learned_motion=False,rgb_photometric=False):
         # Exact repository shader sources; single-level diagnostic settings.
         # The textures are read back only for offline training and re-upload.
-        nonlocal field_programs, learned_field_program, learned_field_weights
-        if learned_motion and not rgb:
-            raise ValueError("Learned RGB motion requires RGB endpoints")
+        nonlocal field_programs, learned_field_program, learned_field_weights, rgb_field_program
+        if (learned_motion or rgb_photometric) and not rgb:
+            raise ValueError("RGB motion requires RGB endpoints")
+        if learned_motion and rgb_photometric:
+            raise ValueError("Choose exactly one RGB motion rank")
         if field_programs is None:
             base=ROOT/"app/assets/shaders"
             vertex=read_pinned(base/"triangle.vert","3659123ffa20d3d9f63ffffa4de43f883a3d329c")
@@ -168,6 +170,14 @@ def run(raw, digest, training_out=None):
                     "#version 300 es\n#define MOTIONFG_LEARNED_RESEARCH 1\n")
                 learned_field_program=program(flow,vertex)
             fp=learned_field_program
+        if rgb_photometric:
+            if rgb_field_program is None:
+                from rgb_photometric_flow import build as build_rgb_flow
+                base=ROOT/"app/assets/shaders"
+                vertex=read_pinned(base/"triangle.vert","3659123ffa20d3d9f63ffffa4de43f883a3d329c")
+                flow=read_pinned(base/"engine_flow.frag","0d4287d3c4d486f7d494653ac0531407e8238c83")
+                rgb_field_program=program(build_rgb_flow(flow),vertex)
+            fp=rgb_field_program
         gw,gh=(w+7)//8,(h+7)//8
         textures=[]
         fbo=U()
@@ -226,11 +236,11 @@ def run(raw, digest, training_out=None):
             for source,target in ((src_a,la),(src_b,lb)):
                 stage(lp,target,w,h,[("source",source)],{"monochrome":0,"engineHdr":0},{},
                       {"tap":(.23/w,.23/h)})
-            first,second=(src_a,src_b) if learned_motion else (la,lb)
+            first,second=(src_a,src_b) if (learned_motion or rgb_photometric) else (la,lb)
             for source,other,target in ((first,second,ff),(second,first,rf)):
                 stage(fp,target,gw,gh,[("previousLuma",source),("currentLuma",other),("coarseFlow",source)],
                       {"hasPrior":0,"flowEncoding":0,"tileSize":8,"searchRadius":4,
-                       "patchRadius":1,"matchingMode":2 if learned_motion else 0,"levelScale":1,"maxBaseDisplacement":4},
+                       "patchRadius":1,"matchingMode":2 if (learned_motion or rgb_photometric) else 0,"levelScale":1,"maxBaseDisplacement":4},
                       {},{"flowGridSize":(gw,gh)})
             fields=[]
             for first,second,target in ((ff,rf,ma),(rf,ff,mb)):
@@ -263,6 +273,7 @@ def run(raw, digest, training_out=None):
     field_programs=None
     learned_field_program=None
     learned_field_weights=None
+    rgb_field_program=None
     def model_bytes(model):
         return (json.dumps(model,sort_keys=True,allow_nan=False)+"\n").encode()
     def model_shader(model,rgb=False):
@@ -454,6 +465,20 @@ def run(raw, digest, training_out=None):
                     adaptive=qualify_adaptive(training_out.parent/"rgb-adaptive-fields",
                         render_adaptive,rgb_qualified)
                     report["rgb_adaptive_fields"]={"decision":adaptive["decision"]}
+                    # Independent single-search RGB photometric control:
+                    # no learned weights and no second field solve.
+                    def render_photometric(w,h,a,b,phases):
+                        fields=renderer_fields(a,b,w,h,rgb=True,rgb_photometric=True)
+                        return {"selected":"RGB_PHOTOMETRIC"},[
+                            draw(programs["analytic"],w,h,a,b,*fields,t) for t in phases]
+                    photometric=qualify_adaptive(training_out.parent/"rgb-photometric-fields",
+                        render_photometric,rgb_qualified,
+                        candidate_name="RGB_PHOTOMETRIC",
+                        candidate_scope="single-search RGB photometric rank, pinned renderer geometry",
+                        candidate_policy={"rank":"mean absolute RGB code difference",
+                                          "field_source":"RGB mode2 geometry without learned rank",
+                                          "source_blob":"0d4287d3c4d486f7d494653ac0531407e8238c83"})
+                    report["rgb_photometric_fields"]={"decision":photometric["decision"]}
                 finally:
                     g("glDeleteProgram",None,U)(rp)
                 report["observation_training"]={
@@ -465,6 +490,7 @@ def run(raw, digest, training_out=None):
         if field_programs is not None:
             for p in field_programs:g("glDeleteProgram",None,U)(p)
         if learned_field_program is not None:g("glDeleteProgram",None,U)(learned_field_program)
+        if rgb_field_program is not None:g("glDeleteProgram",None,U)(rgb_field_program)
         return report
     finally:
         make(display,None,None,None)

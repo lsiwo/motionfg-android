@@ -135,3 +135,13 @@ One choice covers all intermediate phases, retaining the chosen field's masks.
 The offline replay reuses the same-run SAD full-frame baseline and existing
 research quality comparison; previously evaluated seeds are regression data,
 not blind validation of the new architecture. No live path or approval.
+
+## Single-search RGB photometric candidate
+
+The adaptive selector retained SAD (1/20 learned pairs; evaluation gain
+16.089%, insufficient overall qualification). `rgb_photometric_flow.py`
+constructs a separate single-search RGB rank from the pinned flow shader,
+without MFM1 weights. It retains existing valid support, RGB variance,
+confidence, subpixel and consistency logic. Compare analytic reconstruction
+against the existing SAD control with identical sequence metrics and policy.
+No runtime asset replacement or model admission. Not yet executed.
