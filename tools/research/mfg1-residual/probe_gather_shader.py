@@ -131,7 +131,7 @@ def run(raw, digest, training_out=None):
             g("glBindFramebuffer",None,U,U)(0x8d40,0)
             if fbo.value:g("glDeleteFramebuffers",None,I,C.POINTER(U))(1,C.byref(fbo))
             for t in textures:g("glDeleteTextures",None,I,C.POINTER(U))(1,C.byref(t))
-    def renderer_fields(a,b,w,h):
+    def renderer_fields(a,b,w,h,rgb=False):
         # Exact repository shader sources; single-level diagnostic settings.
         # The textures are read back only for offline training and re-upload.
         nonlocal field_programs
@@ -178,8 +178,14 @@ def run(raw, digest, training_out=None):
             g("glDrawArrays",None,U,I,I)(4,0,3)
             check("renderer field stage")
         try:
-            for unit,gray in enumerate((a,b)):
-                t=tex(unit,w,h,rgba(gray));textures.append(t)
+            for unit,pixels in enumerate((a,b)):
+                if rgb:
+                    if not isinstance(pixels,bytes) or len(pixels)!=4*w*h or any(v!=255 for v in pixels[3::4]):
+                        raise ValueError("Invalid opaque RGB field source")
+                    payload=pixels
+                else:
+                    payload=rgba(pixels)
+                t=tex(unit,w,h,payload);textures.append(t)
                 for key in (0x2802,0x2803):g("glTexParameteri",None,U,U,I)(0x0de1,key,0x812f)
                 for key in (0x2801,0x2800):g("glTexParameteri",None,U,U,I)(0x0de1,key,0x2601)
             src_a,src_b=textures[:2]
@@ -336,6 +342,31 @@ def run(raw, digest, training_out=None):
                 report["renderer_field_full_frame"]={
                     "decision":qualified["decision"],
                     "selected_shader_sha256":qualified["selected_shader_sha256"]}
+                # Separate RGB-supervised candidate. The existing grayscale
+                # checkpoint/qualification remains unchanged.
+                import train_gather_rgb as rgb_training
+                rgb_obs=rgb_training.observation_shader()
+                rp=program(rgb_obs)
+                try:
+                    cache.clear()
+                    def rgb_planes(w,h,a,b,t):
+                        key=(w,h,a,b)
+                        if key not in cache:
+                            cache.clear()
+                            cache[key]=renderer_fields(a,b,w,h,rgb=True)
+                        return [draw(rp,w,h,a,b,*cache[key],t,observation_plane=i)
+                                for i in range(5)]
+                    rgb_out=training_out.parent/"rgb-renderer-field-training"
+                    rgb_result=rgb_training.train(rgb_planes,rgb_obs,rgb_out)
+                    # Verify the exact selected training checkpoint's GLSL
+                    # compiles, even if validation chose the analytic control.
+                    compiled=program((rgb_out/"candidate.frag").read_text(encoding="utf-8"))
+                    g("glDeleteProgram",None,U)(compiled)
+                    report["rgb_renderer_field_training"]={
+                        "model_sha256":rgb_result["model_sha256"],
+                        "decision":rgb_result["decision"]}
+                finally:
+                    g("glDeleteProgram",None,U)(rp)
                 report["observation_training"]={
                     "model_sha256":trained_observations["model_sha256"],
                     "decision":trained_observations["decision"]}

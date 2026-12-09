@@ -119,6 +119,37 @@ float gatherNeuralWeight(vec3 colorA, vec3 colorB, vec4 forward, vec4 backward,
     return source
 
 
+RGB_SCHEMA = "motionfg-pull-fusion-rgb-sdr-v1"
+
+
+def build_rgb(raw, expected_sha256):
+    """Separate RGB-trained contract. Never accept grayscale or splat weights.
+
+    Same 12-16-1 shape and one shared linear RGB fusion weight; feature 2
+    uses maximum absolute linear-channel difference, not luma difference.
+    The existing analytic visibility gate and SDR bounds remain unchanged.
+    """
+    if len(raw) > 65536 or hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("RGB gather checkpoint size or digest mismatch")
+    model = json.loads(raw)
+    if not isinstance(model, dict) or model.get("schema") != RGB_SCHEMA:
+        raise ValueError("Wrong RGB gather checkpoint schema")
+    adapted = dict(model, schema=pull.SCHEMA)
+    pull.validate_model(adapted)
+    internal = json.dumps(adapted, sort_keys=True, allow_nan=False).encode()
+    source = build(internal, hashlib.sha256(internal).hexdigest(), rgb_luma=True)
+    if all(v == 0 for v in model["head"]) and model["offset"] == 0:
+        return source
+    source = replace_once(source,
+        "    vec4 a = vec4(la, lb, abs(la-lb), clamp(ca, 0.0, 1.0));",
+        """    vec3 channelDifference = abs(workingColor(colorA) - workingColor(colorB));
+    float rgbDifference = clamp(max(channelDifference.r,
+            max(channelDifference.g, channelDifference.b)), 0.0, 1.0);
+    vec4 a = vec4(la, lb, rgbDifference, clamp(ca, 0.0, 1.0));""")
+    return replace_once(source, "// Separate pull/gather research checkpoint; never the splat MFG1.",
+        "// Separate RGB-trained SDR gather research checkpoint.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, type=Path)

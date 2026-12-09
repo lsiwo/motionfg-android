@@ -80,3 +80,15 @@ existing neural-strength research policy, otherwise the exported selected
 shader is byte-for-byte analytic. This is an offline artifact decision, not a
 new release gate or an automatic runtime/Alpha promotion. Training and
 qualification are still restricted to synthetic grayscale SDR.
+
+## Separate RGB-supervised gather candidate
+
+The grayscale renderer-field candidate was rejected on whole frames (exact
+1e15e71 research-neural-fg job 148479317676, KEEP_ANALYTIC). The new RGB
+training path uses `motionfg-pull-fusion-rgb-sdr-v1`, a channel-difference
+feature and joint linear RGB supervision of a single common blend weight.
+Five offline observation planes include the actual warped RGB colors. Eight
+existing synthetic RGB scene families and disjoint seeds supply labels;
+no live game inputs, HDR, default multilevel motion or production approval.
+`build_rgb` accepts only the new schema, while the existing grayscale and
+explicit luminance-adaptation exporter retain their original contract.
