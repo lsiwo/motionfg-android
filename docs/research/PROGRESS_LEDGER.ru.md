@@ -60,3 +60,15 @@
 Update: 5f0d8a2 exact Android CI 48082921570 all 21 executed jobs success, publication skipped. 2.3 promoted to V in automated scope only. f1a5103 Native Cost 48084445980 success, Android 48084446311 in progress at inspection. 1.4 remains I: per-kind signalled/uncertain fence evidence added, device capture-to-display measurement remains open. No change to rubric IDs or formal gates.
 
 Update: bfc01dc Android CI 48114298497 all 21 executed jobs success, reduced budget explicitly UNSUPPORTED on emulator. Added initial bounded Android-compatible spatial SR component, local Java verification; 5.3 O->I only. Coverage 23/36, verified 20/36, formal 1/9. No device performance or live integration claim.
+
+## Update 2026-12-09 — Gate 3 runtime boundary and exact-head CI snapshot
+
+HEAD at intake: \`d096ab0fcd00747c79fd0e55aed82ec0c79386a0\`; PR #33 remains draft. Added the backend-neutral \`EngineInferenceBackend\` / \`EngineModelRuntime\` lifecycle and an explicitly research-only MFG1 batch adapter in \`3c78ef7\`. Follow-up \`d096ab0\` moves the adapter's caller-owned cancellation/deadline predicate outside its monitor and adds a cross-thread cancellation regression. These changes establish an interface/lifecycle boundary only; no XNNPACK, ONNX Runtime, LiteRT, QNN, hardware delegate, approved production model, or GlVideo/MotionEngine integration exists.
+
+Observed CI:
+- Android CI \`48380102174\` on \`56d966d\`: completed success; verify/build, Linux/Windows reference lanes, Android JNI reference, three GPU emulator lanes, launcher smoke and automated aggregate succeeded; publication was skipped. This does not test the later ModelRuntime commit.
+- Native Cost Research \`48380943970\` on \`3c78ef7\`: completed success; research cost evidence only, not device performance.
+- Android CI \`48380943953\` on \`3c78ef7\`: verify-and-build, Linux/Windows reference and JNI host/Android jobs observed successful; at snapshot research-neural-fg, rust-motion-reference (ubuntu), verify-windows, three GPU emulator lanes and launcher were still running. Overall workflow remained in progress; no aggregate/overall success claim.
+- Android CI \`48382496843\` on exact HEAD \`d096ab0\`: pending at snapshot; no jobs/results yet.
+
+Formal ledger unchanged: Gate 3 item 3.3 remains O because neither an approved deployable model nor a qualified CPU/XNNPACK + hardware delegate exists; 3.4 remains O because no matched on-device quality/latency/energy measurements exist. No physical POCO F4 GT/Adreno 730 or Mali test was run. No Alpha, main, tag or release promotion. Do not change gate weights or mark the runtime interface as a completed inference backend.
