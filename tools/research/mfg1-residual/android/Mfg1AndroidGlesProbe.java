@@ -118,6 +118,48 @@ final class Mfg1AndroidGlesProbe {
                     throw new AssertionError("MFG1 stale identity");
             }
             android.util.Log.i("MotionFG","MOTIONFG_MFG1_MAILBOX: PASS scope=synthetic-offscreen");
+            // Exercise the existing luminance-adapted RGB feature contract on GLES.
+            // Independent RGB channels; not a new RGB-trained or PQ model.
+            int rgbFrames=0,rgbChanged=0;
+            for(int[] size:new int[][]{{16,12},{64,64}}){
+                int width=size[0],height=size[1],n=width*height;
+                short[] a=new short[3*n],b=new short[3*n];
+                for(int i=0;i<a.length;i++)a[i]=(short)frames.nextInt(256);
+                for(int i=0;i<n;i++)System.arraycopy(a,3*(i/width*width+Math.max(0,i%width-2)),b,3*i,3);
+                for(int y=height/4;y<height/2;y++)for(int x=width/3;x<width/2;x++){
+                    int p=3*(y*width+x);b[p]=230;b[p+1]=15;b[p+2]=97;
+                }
+                EngineNeuralFgFrameReference.RgbPair pair=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(
+                        a,b,width,height,EngineNeuralFgFrameReference.RgbTransfer.SRGB_REC709);
+                for(double phase:new double[]{.25,.5,.75}){
+                    short[] scalar=pair.render(phase,33_000_000L,false,approval);
+                    short[] gpu=pair.renderWithLumaResearchProvider(phase,33_000_000L,false,approval,bridge,()->true);
+                    short[] analytic=pair.render(phase,33_000_000L,false);
+                    if(gpu==null||gpu.length!=3*n)throw new AssertionError("RGB batch output");
+                    for(int i=0;i<gpu.length;i++){
+                        if(gpu[i]<0||gpu[i]>255||Math.abs(gpu[i]-scalar[i])>1)
+                            throw new AssertionError("RGB channel parity at "+i);
+                        if(gpu[i]!=analytic[i])rgbChanged++;
+                    }
+                    rgbFrames++;
+                }
+                EngineInferenceWorker.BatchProvider forbidden=(m,v,p,c)->{throw new AssertionError("Unexpected RGB provider");};
+                if(!java.util.Arrays.equals(a,pair.renderWithLumaResearchProvider(0,1,false,approval,forbidden,()->true))
+                        ||!java.util.Arrays.equals(b,pair.renderWithLumaResearchProvider(.5,1,true,approval,forbidden,()->true))
+                        ||pair.renderWithLumaResearchProvider(.5,1,false,approval,forbidden,()->false)!=null)
+                    throw new AssertionError("RGB fallback");
+                boolean rejected=false;
+                try{pair.renderWithLumaResearchProvider(.5,33_000_000L,false,approval,
+                        (m,v,p,c)->new double[0],()->true);}catch(IllegalStateException expectedFailure){rejected=true;}
+                if(!rejected)throw new AssertionError("RGB invalid output accepted");
+            }
+            EngineNeuralFgFrameReference.RgbPair pq=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(
+                    new short[3],new short[3],1,1,EngineNeuralFgFrameReference.RgbTransfer.PQ_REC2020);
+            boolean pqRejected=false;
+            try{pq.renderWithLumaResearchProvider(.5,1,false,approval,bridge,()->true);}
+            catch(IllegalArgumentException expectedFailure){pqRejected=true;}
+            if(!pqRejected||rgbFrames!=6||rgbChanged==0)throw new AssertionError("RGB scope or effect");
+            android.util.Log.i("MotionFG","MOTIONFG_MFG1_RGB: PASS frames="+rgbFrames+" changed_channels="+rgbChanged);
             // Pre-submission cancellation leaves resources reusable. Cancellation
             // after draw retires the dedicated context and rejects further work.
             float[] x=new float[12],w=new float[228];

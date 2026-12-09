@@ -411,18 +411,42 @@ final class EngineNeuralFgFrameReference {
             return render(t,gapNs,reset,null);
         }
         short[] render(double t,long gapNs,boolean reset,EngineModelCatalog.Approval approval){
+            return renderInternal(t,gapNs,reset,approval,null,()->true);
+        }
+
+        /** Explicit luminance-adapted RGB SDR research, not an RGB-trained model.
+         * Same features and shared channel weight as the scalar RGB reference.
+         * No PQ inference, renderer caller, or deployment admission. */
+        short[] renderWithLumaResearchProvider(double t,long gapNs,boolean reset,
+                EngineModelCatalog.Approval approval,EngineInferenceWorker.BatchProvider provider,
+                java.util.function.BooleanSupplier current){
+            if(tr!=RgbTransfer.SRGB_REC709||approval==null||approval.deployment()
+                    ||approval.contract!=EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1
+                    ||provider==null||current==null)
+                throw new IllegalArgumentException("Research SDR fusion provider required");
+            return renderInternal(t,gapNs,reset,approval,provider,current);
+        }
+
+        private short[] renderInternal(double t,long gapNs,boolean reset,EngineModelCatalog.Approval approval,
+                EngineInferenceWorker.BatchProvider provider,java.util.function.BooleanSupplier current){
             if(!Double.isFinite(t)||t<0||t>1)throw new IllegalArgumentException("Invalid RGB phase");
             if(approval!=null&&(tr!=RgbTransfer.SRGB_REC709||approval.deployment()
                     ||approval.contract!=EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1))
                 throw new IllegalArgumentException("Research SDR fusion model required");
             EngineNeuralFusionReference model=approval==null?null:approval.model();
+            if(!current.getAsBoolean())return null;
             if(t==0)return a.clone();
             if(t==1||reset||gapNs<=0||gapNs>MAX_GAP)return b.clone();
             if(Arrays.equals(a,b))return a.clone();
             RgbSplat sa=rgbSplat(a,f,w,h,t,tr),sb=rgbSplat(b,r,w,h,1-t,tr);
             short[] out=new short[a.length],nearest=t<.5?a:b;
             double[] x=model==null?null:new double[EngineNeuralFusionReference.FEATURES];
-            for(int i=0;i<w*h;i++){
+            int n=w*h,count=0;
+            double[][] rows=provider==null?null:new double[n][];
+            double[] priors=provider==null?null:new double[n];
+            int[] indices=provider==null?null:new int[n];
+            for(int i=0;i<n;i++){
+                if(!current.getAsBoolean())return null;
                 boolean va=sa.weight[i]>0,vb=sb.weight[i]>0;
                 int p=3*i;
                 if(!va&&!vb){System.arraycopy(nearest,p,out,p,3);continue;}
@@ -444,12 +468,32 @@ final class EngineNeuralFgFrameReference {
                     x[10]=clamp(Math.hypot(r.dx[i],r.dy[i])/MOTION_NORM);
                     x[11]=Math.abs(linearLuma709(LINEAR[a[p]],LINEAR[a[p+1]],LINEAR[a[p+2]])
                             -linearLuma709(LINEAR[b[p]],LINEAR[b[p+1]],LINEAR[b[p+2]]));
-                    alpha=model.predict(x,alpha);
+                    if(provider==null)alpha=model.predict(x,alpha);
+                    else {
+                        rows[count]=x.clone();priors[count]=alpha;indices[count]=i;count++;
+                    }
                 }
                 for(int c=0;c<3;c++)out[p+c]=rgbEncode(
                         sa.rgb[p+c]+(sb.rgb[p+c]-sa.rgb[p+c])*alpha,tr);
             }
-            return out;
+            if(!current.getAsBoolean())return null;
+            if(provider!=null&&count>0){
+                double[] weights=provider.predict(model,Arrays.copyOf(rows,count),
+                        Arrays.copyOf(priors,count),current);
+                if(!current.getAsBoolean())return null;
+                if(weights==null||weights.length!=count)
+                    throw new IllegalStateException("Invalid RGB fusion batch length");
+                weights=weights.clone();
+                for(double weight:weights)if(!Double.isFinite(weight)||weight<0||weight>1)
+                    throw new IllegalStateException("Invalid RGB fusion weight");
+                for(int j=0;j<count;j++){
+                    if(!current.getAsBoolean())return null;
+                    int p=3*indices[j];
+                    for(int c=0;c<3;c++)out[p+c]=rgbEncode(
+                            sa.rgb[p+c]+(sb.rgb[p+c]-sa.rgb[p+c])*weights[j],tr);
+                }
+            }
+            return current.getAsBoolean()?out:null;
         }
     }
 
