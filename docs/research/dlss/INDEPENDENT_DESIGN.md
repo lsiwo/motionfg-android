@@ -62,3 +62,7 @@ DLSS-NR [S07,S23] is a distinct product scope, not a sharpening filter or an MFG
 ## First learned correspondence implementation
 
 See tools/motionfg_learned_motion.py. A trainable shared patch scorer replaces the interior matching cost, while deterministic search and reciprocal consistency remain explicit. Its output feeds the existing pair/phase contract and fusion checkpoint; no new renderer or imported model. This is an independently developed component, not DLSS architecture recovery. Further learned subpixel motion, RGB/HDR, held-out real scene quality, deployment format and actual Android runtime integration remain open.
+
+## Separate inverse-gather fusion feature contract
+
+The MFG1 splat feature contract cannot be relabelled as a GPU gather contract: coverage counts do not equal backward-warp validity or sampled flow confidence. The independent `motionfg-pull-fusion-gray-sdr-v1` research candidate uses twelve gather features and the existing residual logistic MLP shape, retains the analytic conflict exclusion, and trains new weights against procedural labels. No deployment export until exact feature producer parity, actual quality evidence and approval. The current reference approximates GLES motion with sampled dense SAD; it is not an exact GPU implementation, an RGB-trained model or a recovered DLSS model.
