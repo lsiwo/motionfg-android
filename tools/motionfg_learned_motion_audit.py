@@ -175,7 +175,7 @@ def audit(model: dict) -> dict:
     return {
         "schema": 1,
         "candidate": "MFM1 learned patch ranking",
-        "baseline": "bounded analytic SAD patch matcher",
+        "baseline_algorithm": "bounded analytic SAD patch matcher",
         "model_sha256": hashlib.sha256(binary).hexdigest(),
         "model_bytes": len(binary),
         "scope": "synthetic procedural CPU flow-EPE screen; not GLES or device performance",
