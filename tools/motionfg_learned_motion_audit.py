@@ -175,17 +175,21 @@ def summarize(errors: list[float], exact: int) -> dict:
 
 def decide(baseline_mean: float, learned_mean: float,
            baseline_p95: float, learned_p95: float,
-           scene_pairs: list[tuple[float, float, float, float]]) -> dict:
+           scene_pairs: list[tuple[float, float, float, float, float, float]]) -> dict:
     gain = ((baseline_mean-learned_mean)/baseline_mean) if baseline_mean > 0 else 0.0
-    regressions = sum(1 for base, candidate, _, _ in scene_pairs
+    regressions = sum(1 for base, candidate, _, _, _, _ in scene_pairs
                       if candidate > base + max(.02, base*REGRESSION_SLACK))
-    p95_case_regressions = sum(1 for _, _, base, candidate in scene_pairs
+    p95_case_regressions = sum(1 for _, _, base, candidate, _, _ in scene_pairs
                                if candidate > base + max(.02, base*REGRESSION_SLACK))
+    exact_rate_regressions = sum(1 for _, _, _, _, base, candidate in scene_pairs
+                                 if candidate < base - .02)
     p95_regression = learned_p95 > baseline_p95 + max(.02, baseline_p95*REGRESSION_SLACK)
     passed = (gain >= MIN_GAIN and regressions == 0
-              and p95_case_regressions == 0 and not p95_regression)
+              and p95_case_regressions == 0 and exact_rate_regressions == 0
+              and not p95_regression)
     return {"relative_mean_epe_gain": gain, "regressed_cases": regressions,
             "p95_regressed_cases": p95_case_regressions,
+            "exact_rate_regressed_cases": exact_rate_regressions,
             "p95_regression": p95_regression,
             "decision": "PASS_RESEARCH_ONLY" if passed else "KEEP_ANALYTIC"}
 
@@ -264,7 +268,8 @@ def audit(model: dict) -> dict:
         row["mfm1"]["exact_rate"]*row["mfm1"]["valid_pixels"]
         for row in case_rows if row["mfm1"]["valid_pixels"]))
     pairs = [(row["baseline"]["mean_epe_px"], row["mfm1"]["mean_epe_px"],
-              row["baseline"]["p95_epe_px"], row["mfm1"]["p95_epe_px"])
+              row["baseline"]["p95_epe_px"], row["mfm1"]["p95_epe_px"],
+              row["baseline"]["exact_rate"], row["mfm1"]["exact_rate"])
              for row in case_rows if row["baseline"]["valid_pixels"]]
     decision = decide(baseline["mean_epe_px"], learned["mean_epe_px"],
                       baseline["p95_epe_px"], learned["p95_epe_px"], pairs)
@@ -296,17 +301,19 @@ def audit(model: dict) -> dict:
 
 
 def self_test() -> None:
-    good = decide(1.0, .8, 2.0, 1.8, [(1.0,.9,2.0,1.8),(1.0,.9,2.0,1.8)])
+    good = decide(1.0, .8, 2.0, 1.8, [(1.0,.9,2.0,1.8,.9,.9),(1.0,.9,2.0,1.8,.9,.9)])
     assert good["decision"] == "PASS_RESEARCH_ONLY"
-    bad_scene = decide(1.0, .8, 2.0, 1.8, [(1.0,.9,2.0,1.8),(1.0,1.2,2.0,1.8)])
+    bad_scene = decide(1.0, .8, 2.0, 1.8, [(1.0,.9,2.0,1.8,.9,.9),(1.0,1.2,2.0,1.8,.9,.9)])
     assert bad_scene["decision"] == "KEEP_ANALYTIC"
-    bad_case_tail = decide(1.0, .8, 2.0, 1.8, [(1.0,.9,2.0,1.8),(1.0,.9,2.0,2.2)])
+    bad_case_tail = decide(1.0, .8, 2.0, 1.8, [(1.0,.9,2.0,1.8,.9,.9),(1.0,.9,2.0,2.2,.9,.9)])
     assert bad_case_tail["decision"] == "KEEP_ANALYTIC"
-    bad_tail = decide(1.0, .8, 2.0, 2.2, [(1.0,.9,2.0,1.8),(1.0,.9,2.0,1.8)])
+    bad_exact_rate = decide(1.0, .8, 2.0, 1.8, [(1.0,.9,2.0,1.8,.9,.9),(1.0,.9,2.0,1.8,.9,.87)])
+    assert bad_exact_rate["decision"] == "KEEP_ANALYTIC"
+    bad_tail = decide(1.0, .8, 2.0, 2.2, [(1.0,.9,2.0,1.8,.9,.9),(1.0,.9,2.0,1.8,.9,.9)])
     assert bad_tail["decision"] == "KEEP_ANALYTIC"
-    no_gain = decide(1.0, .995, 2.0, 1.9, [(1.0,.99,2.0,1.9),(1.0,1.0,2.0,1.9)])
+    no_gain = decide(1.0, .995, 2.0, 1.9, [(1.0,.99,2.0,1.9,.9,.9),(1.0,1.0,2.0,1.9,.9,.9)])
     assert no_gain["decision"] == "KEEP_ANALYTIC"
-    print("MFM1_MOTION_AUDIT: 5 admission fixtures passed", flush=True)
+    print("MFM1_MOTION_AUDIT: 6 admission fixtures passed", flush=True)
 
 
 def main() -> int:

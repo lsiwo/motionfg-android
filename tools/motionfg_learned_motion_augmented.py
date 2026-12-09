@@ -15,7 +15,7 @@ import sys
 
 from motionfg_learned_motion import (
     SCHEMA, FEATURES, HIDDEN, features, patch_at, forward, probability,
-    validate, binary_model,
+    validate, binary_model, java_parity,
 )
 from motionfg_learned_motion_audit import (
     WIDTH, HEIGHT, MOTIONS, make_translation_pair, make_affine_pair, patch_std,
@@ -170,10 +170,18 @@ def self_test() -> None:
 def main() -> int:
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out",type=Path)
+    parser.add_argument("--classes",type=Path)
+    parser.add_argument("--fusion-model",type=Path)
     parser.add_argument("--self-test",action="store_true")
     args=parser.parse_args()
     if args.self_test:
         self_test()
+    if args.classes is not None:
+        if args.out is None or args.fusion_model is None:
+            parser.error("--classes requires --out and --fusion-model")
+        java_parity(args.classes,args.out/"motion.json",args.fusion_model)
+        print("MFM1_AUGMENTED_JAVA_PARITY: passed",flush=True)
+        return 0
     if args.out is not None:
         model,report=train()
         args.out.mkdir(parents=True,exist_ok=True)

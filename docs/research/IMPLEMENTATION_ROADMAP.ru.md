@@ -194,3 +194,7 @@ The pinned MFM1 candidate remains KEEP_ANALYTIC after the expanded CPU EPE scree
 ## Gate 3 provider path — LiteRT feasibility decision
 
 Use LiteRT v2.4.1 CompiledModel API as the candidate integration surface; CPU/XNNPACK is the first safe backend. Do not call XNNPACK low-level APIs directly and do not use the legacy Interpreter API for new code. The MFM1 MLP maps to supported FullyConnected + Tanh operators. Qualcomm QNN/HTP is a technically plausible second provider for SM8450 (HTP V69), but QAIRT 2.52.0.261104 access, licensing/redistribution review, exact NDK compatibility and a physical Poco F4 GT are blockers. Do not download or bundle QAIRT until user access/approval is provided. Keep analytic fallback and do not promote the research model.
+
+## Augmented MFM1 verification before GLES preview
+
+The augmented candidate's strict-support synthetic screen shows 22.66% mean EPE gain and zero per-case mean/p95 regressions. Add a 2 percentage-point per-case exact-vector-rate guard and run Java parity on the exact augmented MFM1 binary. Only after those pass may a separate opt-in debug GLES asset be considered; no production promotion and no device-performance claim.

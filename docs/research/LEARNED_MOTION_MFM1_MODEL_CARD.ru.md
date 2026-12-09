@@ -82,3 +82,7 @@ python3 tests/LearnedMotionModelCardSmokeTest.py проверяет формат
 ### Проверка корректности affine patch support
 
 Для rotation/scale cases EPE учитывает только те target 3×3 patches, все девять sample positions которых при inverse warp попадают внутрь исходного кадра. Тренировщик augmented candidate применяет то же правило, чтобы не маркировать заполненные внекадровые пиксели как положительные correspondence.
+
+### Строже критерии синтетического допуска
+
+Admission screen дополнительно требует, чтобы ни один сценарий не терял более 2 процентных пунктов exact integer-vector rate. Для текущего augmented candidate этот guard должен быть проверен на exact-head CI. Следующий обязательный шаг — Java parity для его отдельного MFM1 checkpoint; до него модель не готова к отдельному debug GLES asset.
