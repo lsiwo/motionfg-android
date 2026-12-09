@@ -65,6 +65,8 @@ android {
         sourceSets.getByName("androidTest").assets.directories.add("src/learnedPreview/assets")
         sourceSets.getByName("androidTest").java.directories.add("src/test/java")
         sourceSets.getByName("androidTest").java.directories.add(rootProject.file("tests/research").absolutePath)
+        // MFG1 Android research transport and its existing bridge, instrumentation only.
+        sourceSets.getByName("androidTest").java.directories.add(rootProject.file("tools/research/mfg1-residual").absolutePath)
     }
 
     if (learnedMotionPreview) {

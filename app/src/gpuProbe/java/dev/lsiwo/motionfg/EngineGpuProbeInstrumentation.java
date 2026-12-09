@@ -18,7 +18,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
     private static final EngineNativeMotionConfidence.Limits MOTION=new EngineNativeMotionConfidence.Limits(.000001,1.,.000001);
     private static final EngineNativeSceneGuard.Limits SCENE=new EngineNativeSceneGuard.Limits(.5,.9,.9,.5,.9);
 
-    private boolean costOnly,fullGpu,nativeQuality,preparedSequence,preparedGpu,arrayControl,learnedGpu;
+    private boolean costOnly,fullGpu,nativeQuality,preparedSequence,preparedGpu,arrayControl,learnedGpu,mfg1Gpu;
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         costOnly=arguments!=null&&"true".equals(arguments.getString("nativeCost"));
@@ -27,7 +27,8 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
         preparedSequence=arguments!=null&&"true".equals(arguments.getString("preparedSequence"));
         preparedGpu=arguments!=null&&"true".equals(arguments.getString("preparedGpu"));
         arrayControl=arguments!=null&&"true".equals(arguments.getString("arrayControl"));
-        learnedGpu=arguments!=null&&"true".equals(arguments.getString("learnedGpu"));start();
+        learnedGpu=arguments!=null&&"true".equals(arguments.getString("learnedGpu"));
+        mfg1Gpu=arguments!=null&&"true".equals(arguments.getString("mfg1Gpu"));start();
     }
     // Raw am instrument -r status output is separate from final report rows.
     // Diagnostic-only checkpoints, never used as evidence of test success.
@@ -38,6 +39,20 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
     }
     @Override public void onStart() {
         Bundle result=new Bundle();
+        if(mfg1Gpu) {
+            try {
+                require(!preparedGpu&&!preparedSequence&&!fullGpu&&!costOnly&&!arrayControl&&!learnedGpu&&!nativeQuality,
+                        "Choose one diagnostic mode");
+                require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),"Wrong target");
+                String report=Mfg1AndroidGlesProbe.run();
+                result.putString("stream","\n"+report);
+                finish(Activity.RESULT_OK,result);
+            } catch(Exception|AssertionError|LinkageError failure) {
+                result.putString("stream","\nMOTIONFG_MFG1_ANDROID: FAIL: "+failure+"\n");
+                finish(Activity.RESULT_CANCELED,result);
+            }
+            return;
+        }
         if(learnedGpu) {
             try {
                 require(!preparedGpu&&!preparedSequence&&!fullGpu&&!costOnly&&!arrayControl,

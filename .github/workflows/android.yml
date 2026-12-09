@@ -689,6 +689,9 @@ jobs:
           case "$PROBE_MODE" in
             sequence)
               python3 tools/motionfg_run_gpu_probe.py --bundle out/gpu-probe --serial emulator-5554 --install-probe --prepared-sequence --out out/gpu-emulator-evidence/sequence
+              timeout 120s adb -s emulator-5554 shell am instrument -w -r -e mfg1Gpu true dev.lsiwo.motionfg.gpuprobe.test/dev.lsiwo.motionfg.EngineGpuProbeInstrumentation | tee out/gpu-emulator-evidence/mfg1-android.txt
+              ! grep -F 'MOTIONFG_MFG1_ANDROID: FAIL' out/gpu-emulator-evidence/mfg1-android.txt
+              grep -E 'MOTIONFG_MFG1_ANDROID: (PASS rows=8708 .*scope=synthetic-offscreen|UNSUPPORTED .+)' out/gpu-emulator-evidence/mfg1-android.txt
               ;;
             full|prepared)
               python3 tools/motionfg_run_gpu_probe.py --bundle out/gpu-probe --serial emulator-5554 --install-probe --install-only --out out/gpu-emulator-evidence/install
