@@ -306,6 +306,46 @@ final class Mfg1AndroidGlesProbe {
             if(!refused||owner.contextAttempts()!=2)throw new AssertionError("Owner exceeded context limit");
         }
         android.util.Log.i("MotionFG","MOTIONFG_MFG1_OWNER: PASS contexts=2 scope=offscreen-recovery");
+        // Complete captured-pair path on a separate persistent GPU worker.
+        // Fixed logical clock for deterministic admission, not timing evidence.
+        EngineModelCatalog.Contract workerContract=EngineModelCatalog.Contract.FG_GRAY8_SRGB_V1;
+        ByteBuffer workerModel=ByteBuffer.allocate(EngineNeuralFusionReference.MODEL_BYTES)
+                .putInt(0x4d464731).put((byte)workerContract.kind.id);
+        for(int i=0;i<225;i++)workerModel.putDouble((i%11-5)*.05);
+        EngineModelCatalog.Approval workerApproval=EngineModelCatalog.research(new EngineModelCatalog.Pin(
+                workerContract,MessageDigest.getInstance("SHA-256").digest(workerModel.array()),
+                "captured pair worker fixture")).open(workerContract,workerModel.array());
+        short[] workerExpected=EngineNeuralFgFrameReference.prepareRgbAnalyticResearch(
+                captured[0].copyRgb(),captured[1].copyRgb(),16,12,captured[1].transfer)
+                .renderWithLumaResearchProvider(.5,33_000_000L,false,workerApproval,
+                        EngineInferenceWorker.packedFloatResearchProvider(),()->true);
+        Mfg1RgbWorkerSession session=new Mfg1RgbWorkerSession(workerApproval,()->35_000_000L,
+                2_000_000_000L,2,0);
+        try{
+            session.advance(captured[1].generation,captured[1].sequence);
+            if(session.submit(captured[0],captured[1],16_500_001L,100_000_001L,
+                    100_000_000L,1,1,1,1,false)!=EngineInferenceGate.Reason.READY)
+                throw new AssertionError("MFG1 worker admission");
+            long started=System.nanoTime();
+            Mfg1FrameMailbox.Frame frame=null;
+            while(frame==null&&!session.terminated()&&System.nanoTime()-started<5_000_000_000L){
+                frame=session.take();if(frame==null)Thread.sleep(1);
+            }
+            short[] actual=session.rgbIfCurrent(frame);
+            if(actual==null||actual.length!=workerExpected.length)
+                throw new AssertionError("MFG1 worker output: "+session.lastRun()+" "+session.terminalFailure());
+            for(int i=0;i<actual.length;i++)if(Math.abs(actual[i]-workerExpected[i])>1)
+                throw new AssertionError("MFG1 worker parity");
+            session.advance(captured[1].generation,captured[1].sequence+1);
+            if(session.rgbIfCurrent(frame)!=null)throw new AssertionError("Worker stale frame");
+        }finally{
+            session.close();
+            long started=System.nanoTime();
+            while(!session.terminated()&&System.nanoTime()-started<5_000_000_000L)Thread.sleep(1);
+            if(!session.terminated()||session.terminalFailure()!=null)
+                throw new AssertionError("MFG1 worker teardown: "+session.terminalFailure());
+        }
+        android.util.Log.i("MotionFG","MOTIONFG_MFG1_WORKER: PASS scope=offscreen-captured-pair");
         return "MOTIONFG_MFG1_ANDROID: PASS rows="+count+" max_abs_fp32="+maximum+" scope=synthetic-offscreen\n";
     }
 }
