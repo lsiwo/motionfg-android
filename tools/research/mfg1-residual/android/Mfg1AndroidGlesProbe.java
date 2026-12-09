@@ -336,8 +336,50 @@ final class Mfg1AndroidGlesProbe {
                 throw new AssertionError("MFG1 worker output: "+session.lastRun()+" "+session.terminalFailure());
             for(int i=0;i<actual.length;i++)if(Math.abs(actual[i]-workerExpected[i])>1)
                 throw new AssertionError("MFG1 worker parity");
-            session.advance(captured[1].generation,captured[1].sequence+1);
-            if(session.rgbIfCurrent(frame)!=null)throw new AssertionError("Worker stale frame");
+            // Complete the GPU -> worker -> GPU offscreen path. Do not feed
+            // generated pixels to the genuine-capture pairing API.
+            try(GlContext outputContext=new GlContext(GlContext.SDR,false)){
+                int[] texture=new int[1];
+                android.opengl.GLES30.glGenTextures(1,texture,0);
+                try{
+                    android.opengl.GLES30.glBindTexture(android.opengl.GLES30.GL_TEXTURE_2D,texture[0]);
+                    android.opengl.GLES30.glTexStorage2D(android.opengl.GLES30.GL_TEXTURE_2D,1,
+                            android.opengl.GLES30.GL_RGBA8,16,12);
+                    GlContext.checkGlError(android.opengl.GLES30.glGetError(),"MFG1 output fixture allocation");
+                    Mfg1RgbOutputUpload output=new Mfg1RgbOutputUpload(outputContext,16,12);
+                    if(!output.upload(texture[0],session,frame)||output.textureIfCurrent(session,frame)!=texture[0])
+                        throw new AssertionError("MFG1 output upload");
+                    try(EngineGlesOutputCaptureAdapter readback=new EngineGlesOutputCaptureAdapter(
+                            outputContext,16,12,2,EngineGlesOutputCaptureAdapter.PixelFormat.RGBA8)){
+                        if(!readback.submitTexture(texture[0],16,12,frame.sequence,frame.target))
+                            throw new AssertionError("MFG1 output readback admission");
+                        EngineGlesOutputCaptureAdapter.CapturedFrame read=null;
+                        long start=System.nanoTime();
+                        while(read==null&&System.nanoTime()-start<2_000_000_000L){
+                            for(EngineGlesOutputCaptureAdapter.CapturedFrame item:readback.pollCompleted()){
+                                if(read!=null)throw new AssertionError("Duplicate output readback");
+                                read=item;
+                            }
+                            if(read==null)Thread.sleep(1);
+                        }
+                        if(read==null||!read.rowOriginBottomLeft||read.pixels.length!=16*12*4||
+                                read.frameIndex!=frame.sequence||read.sourceTimestampNs!=frame.target)
+                            throw new AssertionError("MFG1 output readback metadata");
+                        for(int i=0;i<16*12;i++){
+                            for(int c=0;c<3;c++)if((read.pixels[4*i+c]&255)!=actual[3*i+c])
+                                throw new AssertionError("MFG1 output RGB or row orientation");
+                            if((read.pixels[4*i+3]&255)!=255)throw new AssertionError("MFG1 output alpha");
+                        }
+                    }
+                    session.advance(captured[1].generation,captured[1].sequence+1);
+                    if(session.rgbIfCurrent(frame)!=null||output.textureIfCurrent(session,frame)!=0||
+                            output.upload(texture[0],session,frame))
+                        throw new AssertionError("MFG1 stale output accepted");
+                }finally{
+                    if(!outputContext.isContextLost())android.opengl.GLES30.glDeleteTextures(1,texture,0);
+                }
+            }
+            android.util.Log.i("MotionFG","MOTIONFG_MFG1_OUTPUT: PASS scope=offscreen-rgba8-roundtrip");
         }finally{
             session.close();
             long started=System.nanoTime();
