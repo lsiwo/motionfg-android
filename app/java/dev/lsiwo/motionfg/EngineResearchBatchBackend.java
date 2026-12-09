@@ -18,12 +18,17 @@ final class EngineResearchBatchBackend implements EngineInferenceBackend {
         return !closed && contract!=null;
     }
     @Override public synchronized boolean isAvailable() { return !closed; }
-    @Override public synchronized boolean initialize(EngineModelCatalog.Approval candidate, BooleanSupplier current) {
-        if(closed || candidate==null || current==null || !current.getAsBoolean()
-                || candidate.deployment() || candidate.model()==null) return false;
-        if(approval!=null) return approval==candidate;
-        approval=candidate;
-        return true;
+    @Override public boolean initialize(EngineModelCatalog.Approval candidate, BooleanSupplier current) {
+        if(candidate==null || current==null || candidate.deployment() || candidate.model()==null
+                || !current.getAsBoolean()) return false;
+        // The caller's cancellation/deadline predicate is external code: never invoke it while
+        // holding this backend's monitor, or a concurrent cancel/close can deadlock.
+        synchronized(this) {
+            if(closed) return false;
+            if(approval!=null) return approval==candidate;
+            approval=candidate;
+            return true;
+        }
     }
     @Override public boolean warmUp(BooleanSupplier current) {
         if(current==null || !current.getAsBoolean()) return false;

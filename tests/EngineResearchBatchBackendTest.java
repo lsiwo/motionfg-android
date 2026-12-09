@@ -2,6 +2,8 @@ package dev.lsiwo.motionfg;
 
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 final class EngineResearchBatchBackendTest {
     private static void check(boolean ok) { if(!ok) throw new AssertionError(); }
@@ -18,6 +20,18 @@ final class EngineResearchBatchBackendTest {
             return priors.clone();
         };
         EngineResearchBatchBackend backend=new EngineResearchBatchBackend(provider);
+
+        // A cancellation from another thread must complete while initialize evaluates the
+        // supplied predicate; this detects invoking external callbacks under the backend lock.
+        CountDownLatch cancelled=new CountDownLatch(1);
+        boolean initialized=backend.initialize(approval,()->{
+            Thread cancel=new Thread(()->{backend.cancel();cancelled.countDown();});
+            cancel.start();
+            try { return cancelled.await(5,TimeUnit.SECONDS); }
+            catch(InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+        });
+        check(initialized && cancelled.getCount()==0);
+
         EngineModelRuntime runtime=EngineModelRuntime.forResearch(approval,backend);
         check(runtime.prepare(()->true)==EngineModelRuntime.Status.READY);
         check(calls[0]==1);
@@ -31,6 +45,6 @@ final class EngineResearchBatchBackendTest {
         runtime.close();
         check(runtime.state()==EngineModelRuntime.State.CLOSED);
         check(runtime.infer(new double[][]{new double[12]},new double[]{.5},()->true).status==EngineModelRuntime.Status.UNAVAILABLE);
-        System.out.println("RESEARCH_BATCH_BACKEND: warm-up, one-model reuse, cancellation and close checks passed");
+        System.out.println("RESEARCH_BATCH_BACKEND: callback lock isolation, warm-up, one-model reuse, cancellation and close checks passed");
     }
 }
