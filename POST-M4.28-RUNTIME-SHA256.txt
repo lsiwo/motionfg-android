@@ -151,3 +151,6 @@ d01535aced935b5536818203ef8567b8960c1a309eaec48d1f19c2c1e50019c1  app/java/dev/l
 
 # MotionFG 2.0 research branch: centralized MFM1 uniform writer and explicitly selected learned shader compiler variant.
 94b0e4e17904f6fe54c3cd6b1ba2fd8fb6bbec0d8e5a772a3b1cb886ffd0509f  app/java/dev/lsiwo/motionfg/GlProgram.java
+be41874f113f7ae6c4ac75d4ba2af647b4ddd689b1129544b564793f7edf2c65  app/java/dev/lsiwo/motionfg/EngineInferenceBackend.java
+932a9a2d9e6b9f93df88f8c0efdacf14230453047f8cb08926746e1dc8a49168  app/java/dev/lsiwo/motionfg/EngineModelRuntime.java
+e4c3ae3c5d662bee4ae7d00b08abff0ed152df5c5a3480528251f09d3a87c1b5  app/java/dev/lsiwo/motionfg/EngineResearchBatchBackend.java

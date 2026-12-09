@@ -41,6 +41,9 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineInferenceGate.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineModelCatalog.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineInferenceBackend.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineModelRuntime.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineResearchBatchBackend.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java" \
@@ -92,6 +95,8 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/EngineInferenceGateTest.java" \
   "$project/tests/EngineInferenceWorkerTest.java" \
   "$project/tests/EngineModelCatalogTest.java" \
+  "$project/tests/EngineModelRuntimeTest.java" \
+  "$project/tests/EngineResearchBatchBackendTest.java" \
   "$project/tests/EngineRgbReconstructionReferenceTest.java" \
   "$project/tests/EngineRgbPairedVisibilityTest.java" \
   "$project/tests/EngineNativeFrameBatchTest.java" \
@@ -134,6 +139,8 @@ java -cp "$tmp" dev.lsiwo.motionfg.EngineDeadlineSchedulerTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineInferenceGateTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineInferenceWorkerTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineModelCatalogTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineModelRuntimeTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineResearchBatchBackendTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineRgbReconstructionReferenceTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineRgbPairedVisibilityTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeFrameBatchTest
