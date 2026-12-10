@@ -263,6 +263,7 @@ try {
         'LearnedMotionAuditSmokeTest.py',
         'LearnedMotionAugmentedTrainerSmokeTest.py',
         'LearnedMotionVisibilityTrainerSmokeTest.py',
+        'LearnedMotionHybridAuditSmokeTest.py',
         'LearnedMotionImageAuditSmokeTest.py',
         'EnginePyramidShaderSmokeTest.py',
         'EngineGpuPyramidSourceSmokeTest.py',

@@ -96,3 +96,9 @@ Admission screen дополнительно требует, чтобы ни од
 На exact HEAD \`a5cc97454e945005e9b307dd8c7070ae08c29028\`, CI \`48400930452\`, augmented MFM1 + analytic splat дал mean MAE 25.4395 против 28.3052 у analytic SAD + analytic splat (улучшение 10.12%). Однако найдено 18 metric-level regressions на 8 из 27 кадров: thin foreground — 8, occlusion foreground — 8, HUD-over-motion — 2. Решение — \`KEEP_ANALYTIC\`; средний выигрыш не перекрывает регрессии по отдельным кадрам/метрикам. Полный разбор: \`docs/research/MFM1_IMAGE_AUDIT_RESULT.ru.md\`.
 
 Следующий отдельный исследовательский кандидат использует fine-tuning augmented checkpoint на independently moving thin foreground, foreground boundaries, partial occlusion и unmatched-source negatives. Он сохраняет прежний binary contract и не меняет закреплённые веса.
+
+## Visibility-aware MFM1 result
+
+The isolated visibility-aware fine-tune retains the 6→12→1 / 97-parameter contract and adds independently moving thin foreground, boundary patches, partial occlusion and unmatched-source negatives. Its exact-head synthetic flow-EPE screen passes with 14.13% mean gain and zero per-case mean/p95/exact-rate regressions; Java parity also passes. However, the final-frame image audit still returns \`KEEP_ANALYTIC\`: mean MAE gain is 9.23%, with 17 metric-level regressions across 7/27 frames, concentrated in thin foreground and occlusion scenes. No GLES or production promotion.
+
+The next research experiment is a confidence-gated hybrid calibrated on disjoint synthetic seeds, with analytic SAD fallback for low-confidence learned vectors. This does not change the pinned model or runtime.

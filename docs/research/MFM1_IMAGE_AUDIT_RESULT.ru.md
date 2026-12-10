@@ -30,3 +30,28 @@ This is a deterministic synthetic CPU final-frame comparison. It isolates the mo
 ## Follow-up
 
 A separate research-only visibility-aware MFM1 candidate is being trained by fine-tuning the augmented checkpoint with independently moving 1px/2px foreground lines, foreground-boundary patches, partial target occlusion and unmatched-source negative examples. It retains the existing 6→12→1 / 97-parameter binary contract and does not replace any pinned asset. It must pass the same flow-EPE, Java parity and final-frame image audit before even an opt-in GLES preview is considered. Analytic SAD remains the fallback.
+
+## Visibility-aware MFM1 — exact-head follow-up
+
+**Commit:** \`ecbd628f3720280938bcfa685f7cad8a6b906aa9\`  
+**Android CI run:** \`48540380424\` (the research-neural-FG sub-steps below completed successfully; overall workflow was still running when inspected).  
+**Artifact:** \`MotionFG-learned-motion-visibility-v1\`, artifact ID \`16401394974\`.  
+**Candidate SHA-256:** \`cc727609fd822e0774fa22276e1c7454df908378ffd31437d3a46cf2f7483f78\`.
+
+The visibility-aware candidate passed the synthetic flow-EPE screen and Java parity:
+- SAD mean EPE 0.80539 px / p95 4.47214 px / exact rate 71.24%;
+- visibility-aware MFM1 mean EPE 0.69161 px / p95 4.12311 px / exact rate 74.39%;
+- mean EPE gain 14.13%; zero per-case mean, p95 or exact-rate regressions;
+- Java parity step succeeded.
+
+It did **not** pass final-frame image quality:
+- mean MAE 28.30519 → 25.69367 (9.23% gain);
+- 17 metric-level regressions across 7 of 27 frames;
+- thin foreground: 8 regression entries; occlusion foreground: 8; HUD-over-motion: 1;
+- scene mean MAE still regresses for thin foreground (22.608 → 23.650) and occlusion foreground (25.501 → 26.734).
+
+**Decision remains \`KEEP_ANALYTIC\`.** The added training examples improved flow EPE and reduced one image-level regression entry, but did not solve the final-frame foreground/occlusion failures. No GLES preview or production promotion.
+
+## Next experiment — confidence-gated hybrid with analytic fallback
+
+Instead of another unconditional learned matcher, calibrate a single learned-confidence threshold on a disjoint synthetic seed set. Per pixel, use the learned vector only when its ranking-confidence heuristic clears the threshold; otherwise retain the analytic SAD vector. Select the threshold on calibration seeds and evaluate it once on a separate held-out seed set using the same final-frame MAE/edge-MAE/temporal-delta guard. Confidence remains a heuristic, not a probability. A passing result is research-only; a failed calibration or test retains analytic SAD.

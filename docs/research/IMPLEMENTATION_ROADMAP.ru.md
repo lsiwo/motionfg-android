@@ -210,3 +210,11 @@ Exact HEAD \`a5cc97454e945005e9b307dd8c7070ae08c29028\`, Android CI \`4840093045
 ## Next isolated motion candidate — visibility-aware MFM1
 
 Fine-tune the augmented MFM1 checkpoint with independently moving 1px/2px foreground lines, foreground-boundary patches, partial target occlusion and unmatched-source all-negative examples. Keep the 6→12→1 / 97-parameter contract and analytic fallback. Require exact-head flow-EPE gate (including per-case mean/p95 and exact-vector-rate guard), Java parity, and the same nine-scene/three-phase final-frame image gate. A pass remains research-only; only after all three pass may a separate opt-in GLES preview be considered. Do not change the pinned model or production behavior.
+
+## Visibility-aware MFM1 image-quality result — KEEP_ANALYTIC
+
+Exact HEAD \`ecbd628f3720280938bcfa685f7cad8a6b906aa9\`, Android CI \`48540380424\`, artifact \`MotionFG-learned-motion-visibility-v1\` / \`16401394974\`: the candidate passes synthetic flow-EPE (14.13% mean gain, zero per-case mean/p95/exact-rate regressions) and Java parity, but fails the final-frame image gate. Mean MAE improves 9.23% (28.3052 → 25.6937), yet 17 metric regressions remain across 7/27 frames, concentrated in thin foreground (8), occlusion foreground (8) and HUD-over-motion (1). Decision remains \`KEEP_ANALYTIC\`; no GLES preview or production promotion.
+
+## Next isolated test — confidence-gated learned motion with analytic fallback
+
+Calibrate one learned-confidence threshold on a disjoint seed set, then evaluate the selected threshold once on held-out seeds. Use learned vectors only above the threshold and preserve analytic SAD vectors below it. Apply the same final-frame MAE/edge-MAE/temporal-delta guard. Confidence is a ranking heuristic, not a calibrated probability. If calibration or held-out test fails, retain analytic SAD. No runtime or pinned asset changes in this experiment.

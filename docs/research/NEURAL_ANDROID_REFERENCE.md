@@ -79,3 +79,9 @@ Added a CPU image-level audit comparing analytic SAD motion + analytic splat aga
 Exact-head image audit on \`a5cc97454e945005e9b307dd8c7070ae08c29028\` / CI \`48400930452\` reports 10.12% aggregate mean-MAE gain for augmented MFM1 + analytic splat, but \`KEEP_ANALYTIC\` due to 18 metric regressions across 8/27 frames. Failures concentrate in thin foreground, occlusion foreground and HUD-over-motion. The audit is CPU synthetic only.
 
 Added a separate visibility-aware MFM1 fine-tuning candidate. It starts from augmented MFM1 and adds independently moving 1px/2px foreground lines, boundary patches, partial target occlusion and unmatched-source negative examples. The existing 6→12→1 / 97-parameter model contract is retained. The candidate is isolated and must pass flow-EPE, Java parity and final-frame image quality before any GLES preview. No production behavior or pinned asset changes.
+
+## Visibility-aware MFM1 and confidence-gated fallback
+
+The visibility-aware MFM1 candidate (binary SHA-256 \`cc727609fd822e0774fa22276e1c7454df908378ffd31437d3a46cf2f7483f78\`) passed synthetic flow-EPE (14.13% mean gain, no per-case mean/p95/exact-rate regressions) and Java parity. It still failed the final-frame image gate: 9.23% aggregate MAE gain but 17 metric regressions across 7/27 frames, mainly thin foreground and occlusion. Decision remains \`KEEP_ANALYTIC\`.
+
+Added a confidence-gated hybrid audit: choose one threshold on a disjoint synthetic calibration seed set, then evaluate it once on a separate held-out seed set. Per-pixel learned motion is used only above the threshold; otherwise the analytic SAD vector is retained. The confidence value is a ranking heuristic, not a calibrated probability. This is an offline research audit only; no runtime behavior or pinned model changes.
