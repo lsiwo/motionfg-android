@@ -173,7 +173,7 @@ def exact_spatial_cost_evidence(lines):
 SR_IDENTITY_PREFIX = 'MOTIONFG_SR_MOTION_IDENTITY:'
 SR_FLOW_PREFIX = 'MOTIONFG_PRODUCTION_FLOW_SR:'
 SR_IDENTITY = re.compile(r'MOTIONFG_SR_MOTION_IDENTITY: size=(\d+x\d+) identity=PASS reset=(PASS|NOT_RUN_GEOMETRY) scope=offscreen-only')
-SR_FLOW = re.compile(r'MOTIONFG_PRODUCTION_FLOW_SR: mode=([012]) rgb_channels=9216 accepted_blocks=(\d+) expected_changed=(\d+) actual_changed=(\d+) scene_cut=(true|false) max_code_error=([01]) scope=offscreen-only')
+SR_FLOW = re.compile(r'MOTIONFG_PRODUCTION_FLOW_SR: mode=([0123]) rgb_channels=9216 accepted_blocks=(\d+) expected_changed=(\d+) actual_changed=(\d+) scene_cut=(true|false) max_code_error=([01])(?: trusted_moving=(\d+))? scope=offscreen-only')
 
 
 def sr_identity_evidence(lines):
@@ -201,9 +201,14 @@ def production_flow_sr_evidence(lines):
         m = SR_FLOW.fullmatch(line)
         if not m:
             raise ValueError('Malformed production flow SR evidence')
-        mode, blocks, expected, actual, cut, error = m.groups()
+        mode, blocks, expected, actual, cut, error, trusted = m.groups()
         mode, blocks, expected, actual, error = map(int, (mode, blocks, expected, actual, error))
         cut = cut == 'true'
+        if mode == 3:
+            if cut or trusted is None or not 0 <= int(trusted) <= 3072:
+                raise ValueError('Invalid moderate-contrast translation evidence')
+        elif trusted is not None:
+            raise ValueError('Unexpected translation control count')
         if mode in rows or not (0 <= blocks <= 768 and 0 <= expected <= 12*blocks and 0 <= actual <= 12*blocks):
             raise ValueError('Duplicate or contradictory production flow SR counts')
         if (mode == 2 or cut) and blocks != 0:
@@ -213,18 +218,22 @@ def production_flow_sr_evidence(lines):
         rows[mode] = dict(mode=mode, rgb_channels=9216, accepted_blocks=blocks,
                           expected_changed=expected, actual_changed=actual, scene_cut=cut,
                           max_code_error=error)
-    if set(rows) != {0, 1, 2}:
+        if mode == 3:
+            rows[mode]['trusted_moving'] = int(trusted)
+    if set(rows) != {0, 1, 2, 3}:
         raise ValueError('Missing production flow SR evidence')
     # Zero trusted moving blocks is an honest negative result, not a quality pass.
-    return dict(rows=[rows[m] for m in range(3)], scope='offscreen-only',
-                moving_output_changed=rows[1]['actual_changed'] > 0, realtime_qualified=False)
+    return dict(rows=[rows[m] for m in range(4)], scope='offscreen-only',
+                moving_output_changed=rows[1]['actual_changed'] > 0,
+                moderate_translation_output_changed=rows[3]['actual_changed'] > 0, realtime_qualified=False)
 
 
 def sr_evidence_fixture():
     return [f'{SR_IDENTITY_PREFIX} size={s} identity=PASS reset={"PASS" if s == "640x360" else "NOT_RUN_GEOMETRY"} scope=offscreen-only' for s in SIZES] + [
         f'{SR_FLOW_PREFIX} mode=0 rgb_channels=9216 accepted_blocks=8 expected_changed=5 actual_changed=5 scene_cut=false max_code_error=1 scope=offscreen-only',
         f'{SR_FLOW_PREFIX} mode=1 rgb_channels=9216 accepted_blocks=2 expected_changed=1 actual_changed=1 scene_cut=false max_code_error=0 scope=offscreen-only',
-        f'{SR_FLOW_PREFIX} mode=2 rgb_channels=9216 accepted_blocks=0 expected_changed=0 actual_changed=0 scene_cut=false max_code_error=0 scope=offscreen-only']
+        f'{SR_FLOW_PREFIX} mode=2 rgb_channels=9216 accepted_blocks=0 expected_changed=0 actual_changed=0 scene_cut=false max_code_error=0 scope=offscreen-only',
+        f'{SR_FLOW_PREFIX} mode=3 rgb_channels=9216 accepted_blocks=0 expected_changed=0 actual_changed=0 scene_cut=false max_code_error=0 trusted_moving=0 scope=offscreen-only']
 
 
 def sr_evidence_self_test():
@@ -245,7 +254,9 @@ def sr_evidence_self_test():
                         (4,'scene_cut=false','scene_cut=true'), (4,'rgb_channels=9216','rgb_channels=9215'),
                         (4,'max_code_error=0','max_code_error=2'), (5,'accepted_blocks=0','accepted_blocks=1'),
                         (5,'actual_changed=0','actual_changed=1'), (5,'expected_changed=0','expected_changed=1'),
-                        (5,'max_code_error=0','max_code_error=1'), (4,'mode=1','mode=3')]:
+                        (5,'max_code_error=0','max_code_error=1'), (4,'mode=1','mode=3'),
+                        (6,'trusted_moving=0','trusted_moving=3073'), (6,' trusted_moving=0',''),
+                        (6,'scene_cut=false','scene_cut=true'), (3,' scope=offscreen-only',' trusted_moving=1 scope=offscreen-only')]:
         fixture = good.copy()
         assert old in fixture[i]
         fixture[i] = fixture[i].replace(old,new)

@@ -114,6 +114,7 @@ final class GlVideo implements AutoCloseable {
     private int lastDataspace = -1;
     private ColorSignal lastSignal = ColorSignal.SRGB;
     private final EngineSrInputContinuity srInputContinuity=new EngineSrInputContinuity();
+    private long srLatchedTimestampNs;
     private boolean probeHasReference, probePending, probeAvailable;
 
     GlVideo(AssetManager assets, boolean hdrRequested, boolean encoder, int quality, int count,
@@ -689,6 +690,7 @@ final class GlVideo implements AutoCloseable {
         lastDataspace = -1;
         lastSignal = ColorSignal.SRGB;
         srInputContinuity.reset();
+        srLatchedTimestampNs=0;
     }
 
     private void releaseInput() {
@@ -768,6 +770,7 @@ final class GlVideo implements AutoCloseable {
         fineW = fineH = coarseW = coarseH = fineGridW = fineGridH = coarseGridW = coarseGridH = 0;
         sequence = 0;srFirstFrameId=1;
         srInputContinuity.reset();
+        srLatchedTimestampNs=0;
     }
 
     private void clearGlErrors() {
@@ -796,7 +799,8 @@ final class GlVideo implements AutoCloseable {
         stream.updateTexImage();
         stream.getTransformMatrix(matrix);
         if (geometry != null) geometry.cropTransform(matrix);
-        return stream.getTimestamp();
+        srLatchedTimestampNs=stream.getTimestamp();
+        return srLatchedTimestampNs;
     }
 
     int capture(int slot, ColorSignal supplied, boolean decoder) {
@@ -813,7 +817,11 @@ final class GlVideo implements AutoCloseable {
         // must become the reset barrier before assigning its capture identity.
         boolean interpretationChanged=srInputContinuity.observeCapture(
                 decoder,usesYuv,signal.transfer,signal.gamut,signal.limited);
-        if(dataspaceChanged||interpretationChanged)resetSpatialHistory();
+        // Keep the original producer clock separate from the monotonic arrival
+        // clock and the pacer's synthetic replacement for invalid timestamps.
+        boolean timestampChanged=srInputContinuity.observeSourceTimestamp(srLatchedTimestampNs,
+                EngineTemporalHistoryPolicy.MAX_HISTORY_GAP_NANOS);
+        if(dataspaceChanged||interpretationChanged||(spatialSrRequested&&timestampChanged))resetSpatialHistory();
         GlProgram p = usesYuv ? externalYuv : externalProgram;
         target(colors[slot], width, height);
         p.use();

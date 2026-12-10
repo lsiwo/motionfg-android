@@ -318,12 +318,12 @@ final class EngineTemporalSrGpuFlowProbe {
                     float[] dx=new float[n],dy=new float[n],confidence=new float[n],zero=new float[n];
                     ByteBuffer result=ByteBuffer.allocateDirect(n*4),integrated=ByteBuffer.allocateDirect(n*4);
                     IntBuffer motion=ByteBuffer.allocateDirect(n*16).order(ByteOrder.nativeOrder()).asIntBuffer();
-                    for(int mode=0;mode<3;mode++){
+                    for(int mode=0;mode<(scale==2?4:3);mode++){
                         for(int i=0;i<w*h;i++){
-                            int v=mode==2?128:32+(int)((i*73L+i*(long)i*19L)%192);
+                            int v=mode==2?128:mode==3?96+(int)((i*73L+i*(long)i*19L)%64):32+(int)((i*73L+i*(long)i*19L)%192);
                             for(int c=0;c<3;c++)oldLow[3*i+c]=v/255f;
                         }
-                        for(int i=0;i<w*h;i++)System.arraycopy(oldLow,3*(i/w*w+Math.max(0,i%w-(mode==1?1:0))),low,3*i,3);
+                        for(int i=0;i<w*h;i++)System.arraycopy(oldLow,3*(i/w*w+Math.max(0,i%w-(mode==1||mode==3?1:0))),low,3*i,3);
                         uploadColor(tex[0],w,h,oldLow);uploadColor(tex[1],w,h,low);
                         spatial.reconstruct(oldLow,oldHigh);spatial.reconstruct(low,high);
                         EngineTemporalSrGpuProbe.upload(tex[2],0,w,h,low);
@@ -389,9 +389,11 @@ final class EngineTemporalSrGpuFlowProbe {
                         if(scale==2){
                             costRows.append(EngineProductionSrBorrowedFlowProbe.run(assets,vertex,color,w,h,tex[0],tex[1],
                                     pair.backwardFlowTextures()[0],consistency.reverseTextureAt(0),
-                                    pair.backwardFlowEncoding(),plan.tileSize,range,dx,dy,confidence,mode)).append('\n');
+                                    pair.backwardFlowEncoding(),plan.tileSize,range,dx,dy,confidence,mode,moving)).append('\n');
                             ts.invalidateAll();fs.invalidateAll();ps.invalidateAll();
                         }
+                        // Keep the original nine-case comparator contract unchanged.
+                        if(mode==3)continue;
                         EngineTemporalSrReference cpu=new EngineTemporalSrReference(w,h,scale);
                         cpu.reconstruct(oldLow,zero,zero,zero,expected,1,0,0,1_000_000_000L,0,0);
                         cpu.reconstruct(low,dx,dy,confidence,expected,1,0,0,1_016_000_000L,peak,0);

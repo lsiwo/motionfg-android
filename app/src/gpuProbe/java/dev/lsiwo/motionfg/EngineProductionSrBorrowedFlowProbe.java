@@ -48,9 +48,9 @@ final class EngineProductionSrBorrowedFlowProbe {
         byte[] result=new byte[b.capacity()];b.position(0);b.get(result);return result;
     }
     static String run(AssetManager assets,int vertex,String color,int w,int h,int oldSource,int source,
-            int reverse,int mask,int encoding,int tile,int range,float[] dx,float[] dy,float[] confidence,int mode) throws Exception {
+            int reverse,int mask,int encoding,int tile,int range,float[] dx,float[] dy,float[] confidence,int mode,int movingTrusted) throws Exception {
         // Bounded only to the 32x24 diagnostic. No production allocation changes.
-        require(w==32&&h==24&&mode>=0&&mode<=2,"Borrowed flow fixture geometry");
+        require(w==32&&h==24&&mode>=0&&mode<=3,"Borrowed flow fixture geometry");
         require(reverse!=mask&&glIsTexture(reverse)&&glIsTexture(mask),"Borrowed SR textures");
         int ow=w*2,oh=h*2;int[] p=new int[4],t=new int[5],fbo=new int[1];
         try {
@@ -78,9 +78,10 @@ final class EngineProductionSrBorrowedFlowProbe {
             int max=EngineProductionSrContractOracle.verify(expected,current,actual,w,h),actualChanged=0;
             for(int i=0;i<ow*oh;i++)for(int c=0;c<3;c++)if(actual[4*i+c]!=current[4*i+c])actualChanged++;
             if(mode==2)require(expected.acceptedBlocks==0&&Arrays.equals(actual,current),"Flat production SR must fall back exactly");
+            if(mode==3)require(!cut&&movingTrusted>=0&&movingTrusted<=ow*oh,"Moderate translation scene control");
             return "MOTIONFG_PRODUCTION_FLOW_SR: mode="+mode+" rgb_channels="+(ow*oh*3)
                     +" accepted_blocks="+expected.acceptedBlocks+" expected_changed="+expected.changedChannels
-                    +" actual_changed="+actualChanged+" scene_cut="+cut+" max_code_error="+max+" scope=offscreen-only";
+                    +" actual_changed="+actualChanged+" scene_cut="+cut+" max_code_error="+max+(mode==3?" trusted_moving="+movingTrusted:"")+" scope=offscreen-only";
         } finally {
             glBindFramebuffer(GL_FRAMEBUFFER,0);
             for(int i=0;i<6;i++)bind(i,0);
