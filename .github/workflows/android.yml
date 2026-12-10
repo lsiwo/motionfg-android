@@ -1052,6 +1052,23 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Verify sRGB transfer-function fixtures
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_fg_srgb_ablation.py --self-test
+
+      - name: Audit FG reconstruction on sRGB-encoded synthetic inputs
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_fg_srgb_ablation.py --out out/motionfg-fg-srgb-ablation-v1
+
+      - name: Upload sRGB reconstruction ablation
+        if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-sRGB-ablation-v1
+          path: out/motionfg-fg-srgb-ablation-v1
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Audit neural FG and repair quality without production promotion
         run: python3 tools/motionfg_neural_quality_audit.py --self-test --root out
       - name: Upload neural admission report

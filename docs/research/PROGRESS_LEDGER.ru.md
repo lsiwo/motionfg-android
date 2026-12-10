@@ -134,3 +134,21 @@ Exact HEAD \`ecbd628f3720280938bcfa685f7cad8a6b906aa9\`, Android CI run \`485403
 The flow-EPE gate passes: SAD 0.80539 px mean / 4.47214 px p95 / 71.24% exact rate; candidate 0.69161 px / 4.12311 px / 74.39%, with 14.13% mean gain and zero per-case mean/p95/exact-rate regressions. Java parity passed. The final-frame gate still returns \`KEEP_ANALYTIC\`: mean MAE gain 9.23% (28.30519 → 25.69367), but 17 metric regressions across 7/27 frames (thin foreground 8, occlusion foreground 8, HUD-over-motion 1). Thin/occlusion scene mean MAE still regresses. Overall Android CI was still running unrelated GPU/Rust/research jobs at the time of this artifact inspection; do not claim overall run success yet.
 
 Next: confidence-gated hybrid. Calibrate a single learned-confidence threshold on disjoint seeds and test it once on the held-out nine-scene seed set. Keep analytic SAD fallback; confidence is a heuristic. Same final-frame guard; no runtime promotion.
+
+
+## Update 2026-12-10 — exact-head research and Android CI
+
+Exact HEAD `ddfa4176a88dc6cc097b6276d4af564031d3480f`, Android CI run `48541948416`: all 21 jobs succeeded; `publish-release` was skipped. Linux/Windows source verification, Android build/tests/lint, native references, three GPU-emulator diagnostic lanes, launcher emulator smoke and research lanes completed in their automated scope. This is not physical-device qualification and does not authorize release.
+
+The exact-head neural research job completed without CI failures, but every evaluated learned reconstruction remains research-only:
+- Augmented MFM1: final-frame mean MAE gain 10.12%, with 18 metric regressions across the 27-frame synthetic set; `KEEP_ANALYTIC`.
+- Visibility-aware MFM1: final-frame mean MAE gain 9.23%, with 17 metric regressions; Java parity and flow-EPE passed, but final-frame admission remains `KEEP_ANALYTIC`.
+- Confidence-gated hybrid: no calibration threshold passed; held-out mean MAE gain 0.0000596, only 7/27 frames changed; `KEEP_ANALYTIC`.
+- Neural FG fusion: mean MAE gain 0.237%, with 22 metric regressions; `KEEP_ANALYTIC`.
+- Learned coverage repair: mean MAE gains 1.28% vs baseline and 2.37% vs context, but 26 and 11 metric regressions respectively; `KEEP_ANALYTIC`.
+- Validation-selected neural correction strength selected 0.0 for both FG and repair; `KEEP_ANALYTIC`.
+- Gather-domain candidates remain `KEEP_ANALYTIC` / `KEEP_SAD`; no runtime shader promotion.
+
+The same-head 2^3 CPU reconstruction ablation reproduced both historical endpoints. In its declared `linear_synthetic` domain, enabling `linear_warp` increased mean MAE by 4.215 code values and edge MAE by 2.722; phase weighting reduced them by 0.0528 and 0.0908; confidence-floor policy increased them by 0.00278 and 0.00595. This result is limited to the linear_synthetic dataset and is not evidence about the captured-sRGB runtime path. A separate transfer-function-correct sRGB ablation is now the next research action; no renderer behavior changes are authorized by this result.
+
+The fixed 36-item coverage rubric above remains the historical 2026-12-08 calculation and has not been recalculated from this HEAD. Do not present its 63.9% coverage or 1/9 release-gate figure as a newly measured percentage. PR #33 remains open/draft; `main` is unchanged.

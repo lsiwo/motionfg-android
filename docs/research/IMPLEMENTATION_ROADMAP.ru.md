@@ -218,3 +218,10 @@ Exact HEAD \`ecbd628f3720280938bcfa685f7cad8a6b906aa9\`, Android CI \`4854038042
 ## Next isolated test — confidence-gated learned motion with analytic fallback
 
 Calibrate one learned-confidence threshold on a disjoint seed set, then evaluate the selected threshold once on held-out seeds. Use learned vectors only above the threshold and preserve analytic SAD vectors below it. Apply the same final-frame MAE/edge-MAE/temporal-delta guard. Confidence is a ranking heuristic, not a calibrated probability. If calibration or held-out test fails, retain analytic SAD. No runtime or pinned asset changes in this experiment.
+
+
+## Transfer-function audit for FG reconstruction
+
+The existing golden-scene manifest explicitly declares `transfer_function: linear_synthetic`. Its grayscale frames are composed in that synthetic linear domain. The production SDR shader, by contrast, treats captured frames as display-referred sRGB and converts samples through the sRGB transfer function before reconstruction. The CPU ablation's `linear_warp` factor also applies sRGB decode/encode. Therefore the earlier `edge-ablation-000..111` result is valid only for the declared `linear_synthetic` benchmark domain; its mean `linear_warp` MAE delta (+4.215 code values) must not be generalized to the production sRGB input path.
+
+Added a separate controlled sRGB-domain experiment: encode each fully composed synthetic source/reference frame using IEC 61966-2-1 sRGB, refresh the image hashes, then run the same eight reconstruction variants while asserting identical references and flow diagnostics across variants. This is an offline CPU diagnostic only. It does not change the renderer, admit a neural model, establish GLES parity, or provide device-performance evidence. Exact-head CI evidence is required before interpreting the result.
