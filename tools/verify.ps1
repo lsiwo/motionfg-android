@@ -76,7 +76,7 @@ try {
         'app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java',
         'app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java',
         'app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java',
-        'app/java/dev/lsiwo/motionfg/EngineSrInputContinuity.java',
+        'tests/research/EngineSrInputContinuity.java',
         'app/java/dev/lsiwo/motionfg/EngineSpatialSrReference.java',
         'app/java/dev/lsiwo/motionfg/EngineTemporalSrReference.java',
         'app/src/gpuProbe/java/dev/lsiwo/motionfg/EngineProductionSrContractOracle.java',

@@ -113,8 +113,6 @@ final class GlVideo implements AutoCloseable {
     private Surface input;
     private int lastDataspace = -1;
     private ColorSignal lastSignal = ColorSignal.SRGB;
-    private final EngineSrInputContinuity srInputContinuity=new EngineSrInputContinuity();
-    private long srLatchedTimestampNs;
     private boolean probeHasReference, probePending, probeAvailable;
 
     GlVideo(AssetManager assets, boolean hdrRequested, boolean encoder, int quality, int count,
@@ -689,8 +687,6 @@ final class GlVideo implements AutoCloseable {
         input = new Surface(stream);
         lastDataspace = -1;
         lastSignal = ColorSignal.SRGB;
-        srInputContinuity.reset();
-        srLatchedTimestampNs=0;
     }
 
     private void releaseInput() {
@@ -769,8 +765,6 @@ final class GlVideo implements AutoCloseable {
         motionWidth = motionHeight = 0;
         fineW = fineH = coarseW = coarseH = fineGridW = fineGridH = coarseGridW = coarseGridH = 0;
         sequence = 0;srFirstFrameId=1;
-        srInputContinuity.reset();
-        srLatchedTimestampNs=0;
     }
 
     private void clearGlErrors() {
@@ -799,30 +793,18 @@ final class GlVideo implements AutoCloseable {
         stream.updateTexImage();
         stream.getTransformMatrix(matrix);
         if (geometry != null) geometry.cropTransform(matrix);
-        srLatchedTimestampNs=stream.getTimestamp();
-        return srLatchedTimestampNs;
+        return stream.getTimestamp();
     }
 
     int capture(int slot, ColorSignal supplied, boolean decoder) {
         int space = Build.VERSION.SDK_INT >= 33 ? Api33.getDataSpace(stream) : 0;
-        boolean dataspaceChanged=space!=lastDataspace;
-        if (dataspaceChanged) {
+        if (space != lastDataspace) {
+            resetSpatialHistory();
             lastDataspace = space;
             lastSignal = ColorSignal.capture(space);
         }
         ColorSignal signal = supplied == null ? lastSignal : supplied;
-        boolean usesYuv=decoder&&signal.hdr()&&externalYuv!=null;
-        // Effective decoder metadata can change without a SurfaceTexture dataspace change.
-        // Keep observing even when dataspaceChanged is true; the first new frame
-        // must become the reset barrier before assigning its capture identity.
-        boolean interpretationChanged=srInputContinuity.observeCapture(
-                decoder,usesYuv,signal.transfer,signal.gamut,signal.limited);
-        // Keep the original producer clock separate from the monotonic arrival
-        // clock and the pacer's synthetic replacement for invalid timestamps.
-        boolean timestampChanged=srInputContinuity.observeSourceTimestamp(srLatchedTimestampNs,
-                EngineTemporalHistoryPolicy.MAX_HISTORY_GAP_NANOS);
-        if(dataspaceChanged||interpretationChanged||(spatialSrRequested&&timestampChanged))resetSpatialHistory();
-        GlProgram p = usesYuv ? externalYuv : externalProgram;
+        GlProgram p = decoder && signal.hdr() && externalYuv != null ? externalYuv : externalProgram;
         target(colors[slot], width, height);
         p.use();
         p.texture("source", 0, GL_TEXTURE_EXTERNAL_OES, externalTexture);
@@ -841,7 +823,6 @@ final class GlVideo implements AutoCloseable {
 
     void demo(int slot, float time) throws IOException {
         if (demoProgram == null) demoProgram = program("demo.frag");
-        if(srInputContinuity.observeDemo())resetSpatialHistory();
         target(colors[slot], width, height);
         demoProgram.use();
         demoProgram.scalar("time", time);

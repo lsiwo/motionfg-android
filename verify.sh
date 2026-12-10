@@ -31,7 +31,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java" \
-  "$project/app/java/dev/lsiwo/motionfg/EngineSrInputContinuity.java" \
+  "$project/tests/research/EngineSrInputContinuity.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineSpatialSrReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineTemporalSrReference.java" \
   "$project/app/src/gpuProbe/java/dev/lsiwo/motionfg/EngineProductionSrContractOracle.java" \
