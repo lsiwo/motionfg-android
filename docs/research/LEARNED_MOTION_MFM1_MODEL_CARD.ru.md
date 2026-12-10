@@ -90,3 +90,9 @@ Admission screen дополнительно требует, чтобы ни од
 ## Следующий quality gate — итоговые кадры
 
 Добавлен image-level audit на девяти независимых procedural benchmark scenes (translation, diagonal, rotation, scale, HUD, particles, thin foreground, occlusion, flash) и трёх промежуточных фазах. Сравниваются analytic SAD motion + analytic splat и MFM1 motion + тот же analytic splat; MFG1 fusion model не используется, чтобы изолировать вклад motion estimator. Критерии: минимум 1% среднего MAE gain и отсутствие per-frame регрессий MAE, edge MAE и temporal-delta MAE сверх 0,5% slack. Это CPU synthetic benchmark, не GLES/device test.
+
+## Результат проверки итоговых кадров
+
+На exact HEAD \`a5cc97454e945005e9b307dd8c7070ae08c29028\`, CI \`48400930452\`, augmented MFM1 + analytic splat дал mean MAE 25.4395 против 28.3052 у analytic SAD + analytic splat (улучшение 10.12%). Однако найдено 18 metric-level regressions на 8 из 27 кадров: thin foreground — 8, occlusion foreground — 8, HUD-over-motion — 2. Решение — \`KEEP_ANALYTIC\`; средний выигрыш не перекрывает регрессии по отдельным кадрам/метрикам. Полный разбор: \`docs/research/MFM1_IMAGE_AUDIT_RESULT.ru.md\`.
+
+Следующий отдельный исследовательский кандидат использует fine-tuning augmented checkpoint на independently moving thin foreground, foreground boundaries, partial occlusion и unmatched-source negatives. Он сохраняет прежний binary contract и не меняет закреплённые веса.

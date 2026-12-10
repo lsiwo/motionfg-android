@@ -202,3 +202,11 @@ The augmented candidate's strict-support synthetic screen shows 22.66% mean EPE 
 ## MFM1 image-level quality gate before GLES preview
 
 After synthetic flow-EPE and Java parity, compare final interpolated frames from analytic SAD motion + analytic splat against augmented MFM1 motion + the same splat. Use the established nine-scene benchmark and inspect MAE, edge MAE and temporal-delta MAE for every phase. No debug GLES asset should be created until this image-level audit passes; no physical performance claim until device testing.
+
+## MFM1 final-frame quality result — KEEP_ANALYTIC
+
+Exact HEAD \`a5cc97454e945005e9b307dd8c7070ae08c29028\`, Android CI \`48400930452\`, artifact \`MotionFG-learned-motion-image-audit-v1\` / \`16332214919\`: augmented MFM1 + analytic splat improves aggregate mean MAE 10.12% (28.3052 → 25.4395) over analytic SAD + analytic splat, but records 18 metric-level regressions across 8 of 27 frames. The regressions are concentrated in thin foreground (8), occlusion foreground (8) and HUD-over-motion (2). Decision is \`KEEP_ANALYTIC\`; no debug GLES asset, runtime default or production model promotion.
+
+## Next isolated motion candidate — visibility-aware MFM1
+
+Fine-tune the augmented MFM1 checkpoint with independently moving 1px/2px foreground lines, foreground-boundary patches, partial target occlusion and unmatched-source all-negative examples. Keep the 6→12→1 / 97-parameter contract and analytic fallback. Require exact-head flow-EPE gate (including per-case mean/p95 and exact-vector-rate guard), Java parity, and the same nine-scene/three-phase final-frame image gate. A pass remains research-only; only after all three pass may a separate opt-in GLES preview be considered. Do not change the pinned model or production behavior.

@@ -73,3 +73,9 @@ The MFM1 admission screen now also rejects a per-case exact integer-vector-rate 
 ## MFM1 final-frame quality audit
 
 Added a CPU image-level audit comparing analytic SAD motion + analytic splat against MFM1 learned motion + the same analytic splat on the established nine-scene synthetic benchmark at phases 0.25/0.5/0.75. The MFG1 learned fusion head is intentionally excluded so the motion backend is isolated. Admission requires at least 1% mean MAE gain and no per-frame MAE, edge-MAE or temporal-delta-MAE regressions beyond 0.5% slack. A pass remains research-only; no GLES or device performance claim.
+
+## MFM1 final-frame quality result and visibility-aware follow-up
+
+Exact-head image audit on \`a5cc97454e945005e9b307dd8c7070ae08c29028\` / CI \`48400930452\` reports 10.12% aggregate mean-MAE gain for augmented MFM1 + analytic splat, but \`KEEP_ANALYTIC\` due to 18 metric regressions across 8/27 frames. Failures concentrate in thin foreground, occlusion foreground and HUD-over-motion. The audit is CPU synthetic only.
+
+Added a separate visibility-aware MFM1 fine-tuning candidate. It starts from augmented MFM1 and adds independently moving 1px/2px foreground lines, boundary patches, partial target occlusion and unmatched-source negative examples. The existing 6→12→1 / 97-parameter model contract is retained. The candidate is isolated and must pass flow-EPE, Java parity and final-frame image quality before any GLES preview. No production behavior or pinned asset changes.

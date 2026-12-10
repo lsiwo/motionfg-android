@@ -120,3 +120,9 @@ The stricter affine-support audit artifact for the augmented checkpoint (SHA-256
 ## Next MFM1 gate — final-frame image quality
 
 Added \`tools/motionfg_learned_motion_image_audit.py\`: compare analytic SAD motion + analytic splat with augmented MFM1 motion + the same splat over the established nine-scene synthetic benchmark, three phases per scene. MFG1 fusion is excluded to isolate motion. The gate checks mean MAE gain ≥1% and zero per-frame MAE/edge-MAE/temporal-delta-MAE regressions beyond 0.5% slack. Linux/Windows self-tests and CI artifact upload registered after augmented Java parity. This is still CPU synthetic evidence only.
+
+## Update 2026-12-10 — MFM1 final-frame image gate result
+
+Exact HEAD \`a5cc97454e945005e9b307dd8c7070ae08c29028\`, Android CI \`48400930452\`: all 21 executed jobs succeeded; release publication was skipped. Inspected \`MotionFG-learned-motion-image-audit-v1\` artifact \`16332214919\` for augmented MFM1 binary \`ef2f755ad10ff520b06dcadab4da68a8f7c2abcd9ab2e172b56e12f67c485d03\`. Across 27 final frames (9 synthetic scenes × 3 phases), mean MAE improved 10.12% (28.30519 → 25.43950), but the admission result is \`KEEP_ANALYTIC\`: 18 metric-level regressions occur in 8 frames, concentrated in thin foreground (8), occlusion foreground (8), and HUD-over-motion (2). Thin-foreground scene mean MAE regressed 22.608 → 24.145; occlusion scene mean MAE regressed 25.501 → 27.717. This is synthetic CPU evidence only, not real-game/GLES/device performance.
+
+Next independent candidate: fine-tune the augmented MFM1 checkpoint using independently moving thin foreground, boundary patches, partial occlusion and unmatched-source negative examples. Preserve the 6→12→1 / 97-parameter contract, pinned assets and analytic fallback. Add exact-head flow-EPE, Java parity and final-frame image audit to research CI. No GLES preview or production promotion until every gate passes.
