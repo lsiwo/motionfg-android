@@ -275,6 +275,7 @@ try {
         'EngineGpuPyramidSourceSmokeTest.py',
         'EngineFlowShaderSmokeTest.py',
         'EngineGpuFlowSourceSmokeTest.py',
+        'EngineLocalHistoryMaskGpuProbeSourceSmokeTest.py',
         'EngineGpuConsistencySourceSmokeTest.py',
         'EngineReconstructionShaderSmokeTest.py',
         'EngineGpuReconstructionSourceSmokeTest.py',

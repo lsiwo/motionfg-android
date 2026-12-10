@@ -79,9 +79,11 @@ final class EngineProductionSrBorrowedFlowProbe {
             for(int i=0;i<ow*oh;i++)for(int c=0;c<3;c++)if(actual[4*i+c]!=current[4*i+c])actualChanged++;
             if(mode==2)require(expected.acceptedBlocks==0&&Arrays.equals(actual,current),"Flat production SR must fall back exactly");
             if(mode==3)require(!cut&&movingTrusted>=0&&movingTrusted<=ow*oh,"Moderate translation scene control");
+            String localMask=EngineLocalHistoryMaskGpuProbe.run(vertex,color,w,h,2,encoding,tile,range,
+                    t[2],t[1],reverse,mask,dx,dy,confidence,current,history,mode);
             return "MOTIONFG_PRODUCTION_FLOW_SR: mode="+mode+" rgb_channels="+(ow*oh*3)
                     +" accepted_blocks="+expected.acceptedBlocks+" expected_changed="+expected.changedChannels
-                    +" actual_changed="+actualChanged+" scene_cut="+cut+" max_code_error="+max+(mode==3?" trusted_moving="+movingTrusted:"")+" scope=offscreen-only";
+                    +" actual_changed="+actualChanged+" scene_cut="+cut+" max_code_error="+max+(mode==3?" trusted_moving="+movingTrusted:"")+" scope=offscreen-only\n"+localMask;
         } finally {
             glBindFramebuffer(GL_FRAMEBUFFER,0);
             for(int i=0;i<6;i++)bind(i,0);

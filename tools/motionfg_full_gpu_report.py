@@ -172,6 +172,7 @@ def exact_spatial_cost_evidence(lines):
 
 SR_IDENTITY_PREFIX = 'MOTIONFG_SR_MOTION_IDENTITY:'
 SR_FLOW_PREFIX = 'MOTIONFG_PRODUCTION_FLOW_SR:'
+LOCAL_HISTORY_MASK_PREFIX = 'MOTIONFG_LOCAL_HISTORY_MASK_GPU:'
 SR_IDENTITY = re.compile(r'MOTIONFG_SR_MOTION_IDENTITY: size=(\d+x\d+) identity=PASS reset=(PASS|NOT_RUN_GEOMETRY) scope=offscreen-only')
 SR_FLOW = re.compile(r'MOTIONFG_PRODUCTION_FLOW_SR: mode=([0123]) rgb_channels=9216 accepted_blocks=(\d+) expected_changed=(\d+) actual_changed=(\d+) scene_cut=(true|false) max_code_error=([01])(?: trusted_moving=(\d+))? scope=offscreen-only')
 
@@ -227,6 +228,53 @@ def production_flow_sr_evidence(lines):
                 moving_output_changed=rows[1]['actual_changed'] > 0,
                 moderate_translation_output_changed=rows[3]['actual_changed'] > 0, realtime_qualified=False)
 
+
+
+LOCAL_HISTORY_MASK = re.compile(r'MOTIONFG_LOCAL_HISTORY_MASK_GPU: mode=([0-3]) tiles=(\d+) accepted_tiles=(\d+) accepted_pixels=(\d+) flow_rejected_tiles=(\d+) residual_rejected_tiles=(\d+) trusted_pixels=(\d+) max_accepted_residual=([0-9]+(?:\.[0-9]+)?) mismatches=(\d+) scope=offscreen-only')
+
+
+def local_history_mask_evidence(lines):
+    rows = {}
+    for line in lines:
+        if not line.startswith(LOCAL_HISTORY_MASK_PREFIX):
+            continue
+        m = LOCAL_HISTORY_MASK.fullmatch(line)
+        if not m:
+            raise ValueError('Malformed local history-mask GPU evidence')
+        mode, tiles, accepted, pixels, flow_rejected, residual_rejected, trusted, residual, mismatches = m.groups()
+        mode, tiles, accepted, pixels, flow_rejected, residual_rejected, trusted, mismatches = map(
+            int, (mode, tiles, accepted, pixels, flow_rejected, residual_rejected, trusted, mismatches))
+        residual = float(residual)
+        if mode in rows or tiles != 48 or not (0 <= accepted <= 48):
+            raise ValueError('Duplicate or out-of-range local history-mask evidence')
+        if pixels != accepted * 64 or flow_rejected + residual_rejected + accepted != tiles:
+            raise ValueError('Contradictory local history-mask tile accounting')
+        if not (pixels <= trusted <= 3072 and math.isfinite(residual) and 0.0 <= residual <= 0.02):
+            raise ValueError('Invalid local history-mask trust/residual evidence')
+        if mismatches != 0 or (accepted == 0 and residual != 0.0):
+            raise ValueError('Local history-mask GLES/CPU parity failed')
+        if mode == 0 and accepted == 0:
+            raise ValueError('Static local history-mask positive control is vacuous')
+        if mode == 2 and (accepted != 0 or trusted != 0):
+            raise ValueError('Flat local history-mask fallback must reject all history')
+        rows[mode] = dict(mode=mode, tiles=tiles, accepted_tiles=accepted, accepted_pixels=pixels,
+                          flow_rejected_tiles=flow_rejected, residual_rejected_tiles=residual_rejected,
+                          trusted_pixels=trusted, max_accepted_residual=residual,
+                          mismatches=mismatches, scope='offscreen-only', realtime_qualified=False)
+    if set(rows) != {0, 1, 2, 3}:
+        raise ValueError('Missing local history-mask GPU evidence')
+    return dict(rows=[rows[m] for m in range(4)], threshold_linear_srgb=0.02,
+                scale=2, flow_tile=8, local_subtile=4, output_pixels=3072,
+                scope='offscreen-only', realtime_qualified=False)
+
+
+def local_history_mask_fixture():
+    return [
+        'MOTIONFG_LOCAL_HISTORY_MASK_GPU: mode=0 tiles=48 accepted_tiles=20 accepted_pixels=1280 flow_rejected_tiles=12 residual_rejected_tiles=16 trusted_pixels=1900 max_accepted_residual=0.010000 mismatches=0 scope=offscreen-only',
+        'MOTIONFG_LOCAL_HISTORY_MASK_GPU: mode=1 tiles=48 accepted_tiles=2 accepted_pixels=128 flow_rejected_tiles=30 residual_rejected_tiles=16 trusted_pixels=250 max_accepted_residual=0.015000 mismatches=0 scope=offscreen-only',
+        'MOTIONFG_LOCAL_HISTORY_MASK_GPU: mode=2 tiles=48 accepted_tiles=0 accepted_pixels=0 flow_rejected_tiles=48 residual_rejected_tiles=0 trusted_pixels=0 max_accepted_residual=0.000000 mismatches=0 scope=offscreen-only',
+        'MOTIONFG_LOCAL_HISTORY_MASK_GPU: mode=3 tiles=48 accepted_tiles=0 accepted_pixels=0 flow_rejected_tiles=48 residual_rejected_tiles=0 trusted_pixels=0 max_accepted_residual=0.000000 mismatches=0 scope=offscreen-only',
+    ]
 
 def sr_evidence_fixture():
     return [f'{SR_IDENTITY_PREFIX} size={s} identity=PASS reset={"PASS" if s == "640x360" else "NOT_RUN_GEOMETRY"} scope=offscreen-only' for s in SIZES] + [
@@ -331,7 +379,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=14, sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=15, sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), local_history_mask_gpu=local_history_mask_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -341,9 +389,23 @@ def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
     rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
-    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture())
+    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture())
     sr_evidence_self_test()
     result=evaluate(good,'performance')
+    assert result['local_history_mask_gpu']['rows'][0]['accepted_tiles'] > 0
+    assert result['local_history_mask_gpu']['rows'][2]['accepted_tiles'] == 0
+    local_rows=local_history_mask_fixture()
+    for bad in (good.replace(local_rows[0],''), good+'\n'+local_rows[0],
+                good.replace('accepted_tiles=20 accepted_pixels=1280','accepted_tiles=20 accepted_pixels=1279',1),
+                good.replace('flow_rejected_tiles=12 residual_rejected_tiles=16','flow_rejected_tiles=11 residual_rejected_tiles=16',1),
+                good.replace('max_accepted_residual=0.010000','max_accepted_residual=0.020100',1),
+                good.replace('mismatches=0','mismatches=1',1),
+                good.replace(local_rows[2],local_rows[2].replace('accepted_tiles=0 accepted_pixels=0','accepted_tiles=1 accepted_pixels=64')),
+                good.replace('trusted_pixels=1900','trusted_pixels=1279',1),
+                good.replace('tiles=48','tiles=47',1)):
+        try: evaluate(bad,'performance')
+        except ValueError: pass
+        else: raise AssertionError('Invalid local history-mask evidence accepted')
     assert result['sr_motion_identity']['rows'][0]['reset_verified']
     assert result['production_flow_sr']['moving_output_changed']
     assert result['quality_improves_nearest_all'] and result['observed_budget_fit_counts']=={str(b):3 for b in BUDGETS} and not result['release_qualified']
@@ -444,7 +506,7 @@ def self_test():
         try: evaluate(bad,'performance')
         except ValueError: pass
         else: raise AssertionError('Invalid exact spatial cost or compact path evidence accepted')
-    print('FULL_GPU_REPORT: compact rolling parity and exact spatial costs passed')
+    print('FULL_GPU_REPORT: compact rolling parity, exact spatial costs and local history-mask parity passed')
 
 
 if __name__ == '__main__':

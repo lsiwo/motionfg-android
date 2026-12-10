@@ -12,7 +12,7 @@ import java.util.Arrays;
  * Compares CPU spatial initialization with a fully GPU-generated spatial path.
  */
 final class EngineTemporalSrGpuFlowProbe {
-    private static final String MOTION_FIELDS =
+    static final String MOTION_FIELDS =
             "uniform highp sampler2D reverseFlow,reverseMask;\n" +
             "uniform int tileSize,encoding;\n" +
             "uniform float flowRange;\n" +
