@@ -21,6 +21,7 @@ ENCODE=bytes(round(255*encode(i/255,"sRGB")) for i in range(256))
 DECODE=tuple(decode(i/255,"sRGB") for i in range(256))
 GENERATOR=bench.GENERATOR_VERSION+"-srgb-recode-v1"
 MODES=("edge-ablation-011","edge-ablation-111")
+FLOW_MODES=("reference","correlation","correlation-fractional")
 
 
 def records(manifest):
@@ -110,7 +111,9 @@ def evaluate_linear(dataset,candidate,manifest):
             "per_scene":per_scene,"frames":rows,"transitions":transitions}
 
 
-def run(out):
+def run(out, flow_mode="correlation"):
+    if flow_mode not in FLOW_MODES:
+        raise ValueError("Unsupported flow mode: " + flow_mode)
     out.mkdir(parents=True,exist_ok=True)
     source=out/"linear-original"
     dataset=out/"srgb"
@@ -127,7 +130,7 @@ def run(out):
     reference_hashes=None
     for mode in MODES:
         folder=out/mode
-        count=bench.render_cpu_reference(dataset,folder,8,3,32,"none",mode,"correlation")
+        count=bench.render_cpu_reference(dataset,folder,8,3,32,"none",mode,flow_mode)
         report=bench.evaluate_dataset(dataset,folder,out/(mode+".json"))
         linear=evaluate_linear(dataset,folder,manifest)
         if count!=45 or linear["count"]!=45 or linear["transition_count"]!=30:
@@ -138,12 +141,12 @@ def run(out):
             motion,reference_hashes=diagnostics,hashes
         elif diagnostics!=motion or hashes!=reference_hashes:
             raise AssertionError("Different flow or references within comparison")
-        row={"mode":mode,"transfer":"sRGB","code_metrics":report["aggregate"],
+        row={"mode":mode,"flow_mode":flow_mode,"transfer":"sRGB","code_metrics":report["aggregate"],
              "code_temporal":report["temporal_aggregate"],"linear_metrics":linear}
         rows.append(row)
         print("FG_TRANSFER",json.dumps({**row,"linear_metrics":{k:v for k,v in linear.items()
                          if k not in ("frames","transitions","per_scene")}},sort_keys=True,allow_nan=False),flush=True)
-    result={"schema":1,"comparison_count":90,"dataset_manifest_sha256":bench.sha256_file(dataset/"manifest.json"),
+    result={"schema":1,"comparison_count":90,"flow_mode":flow_mode,"dataset_manifest_sha256":bench.sha256_file(dataset/"manifest.json"),
             "source_manifest_sha256":source_hash,"generator":GENERATOR,"variants":rows,
             "linear_mae_delta":rows[1]["linear_metrics"]["linear_mae"]-rows[0]["linear_metrics"]["linear_mae"],
             "code_mae_delta":rows[1]["code_metrics"]["mae_mean"]-rows[0]["code_metrics"]["mae_mean"]}
@@ -152,6 +155,7 @@ def run(out):
 
 
 def self_test():
+    assert FLOW_MODES == ("reference","correlation","correlation-fractional")
     assert ENCODE[0]==0 and ENCODE[255]==255 and ENCODE[128]==188
     assert all(a<=b for a,b in zip(ENCODE,ENCODE[1:]))
     assert max(abs(DECODE[ENCODE[i]]-i/255) for i in range(256))<.0045
@@ -186,11 +190,12 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test",action="store_true")
     parser.add_argument("--out",type=Path)
+    parser.add_argument("--flow-mode",choices=FLOW_MODES,default="correlation")
     args=parser.parse_args()
     if args.self_test:
         self_test()
     if args.out:
-        run(args.out)
+        run(args.out,args.flow_mode)
     if not args.self_test and args.out is None:
         parser.error("Provide --self-test or --out")
 

@@ -429,8 +429,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Validate and compare transfer-consistent FG
-        run: python3 tools/motionfg_fg_transfer.py --self-test --out out/motionfg-fg-transfer-v1
+      - name: Validate transfer-consistent FG fixtures
+        run: python3 tools/motionfg_fg_transfer.py --self-test
+      - name: Compare transfer-consistent FG on Native correlation-subpixel path
+        run: python3 tools/motionfg_fg_transfer.py --flow-mode correlation-fractional --out out/motionfg-fg-transfer-native-v1
+      - name: Compare transfer-consistent FG on Performance SAD-subpixel path
+        run: python3 tools/motionfg_fg_transfer.py --flow-mode reference --out out/motionfg-fg-transfer-performance-v1
       - name: Compare sampled fractional flow on sRGB references
         run: python3 tools/motionfg_fg_fractional.py --out out/motionfg-fg-fractional-v1
       - name: Compare inverse source warp on sRGB references
@@ -471,12 +475,20 @@ jobs:
           path: out/motionfg-fg-fractional-v1
           if-no-files-found: warn
           retention-days: 14
-      - name: Upload transfer-consistent FG comparisons
+      - name: Upload Native transfer-consistent FG comparison
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MotionFG-FG-transfer-v1
-          path: out/motionfg-fg-transfer-v1
+          name: MotionFG-FG-transfer-native-v1
+          path: out/motionfg-fg-transfer-native-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload Performance transfer-consistent FG comparison
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-transfer-performance-v1
+          path: out/motionfg-fg-transfer-performance-v1
           if-no-files-found: warn
           retention-days: 14
 
