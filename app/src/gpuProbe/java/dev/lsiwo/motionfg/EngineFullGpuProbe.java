@@ -441,7 +441,8 @@ final class EngineFullGpuProbe {
             // No quality threshold: report error relative to known translated midpoint and nearest input.
             textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             return prefix+memory+" warmups="+warm+" status=OUTPUT_VERIFIED midpoint_mae="+(double)error/count
-                    +" nearest_mae="+(double)nearest/count+" "+timing+preparedBudget+" sr_motion_identity=PASS sr_motion_reset="+srReset;
+                    +" nearest_mae="+(double)nearest/count+" "+timing+preparedBudget
+                    +"\nMOTIONFG_SR_MOTION_IDENTITY: size="+w+"x"+h+" identity=PASS reset="+srReset+" scope=offscreen-only";
         }
         // All caller-owned GL names/programs are reclaimed with this dedicated context.
     }
