@@ -241,3 +241,8 @@ Source review corrected the older baseline-only description: the current opt-in 
 The existing EngineSpatialSrGpuProbe and EngineTemporalSrGpuProbe use independently assembled reference shader strings. They do not execute the exact production SR asset files. A new test-only EngineSpatialSrProductionGpuProbe closes the spatial asset gap: load production color.glsl, link engine_sr_block.frag, engine_sr_resolve.frag, engine_sr_scene.frag, and engine_sr_temporal.frag; execute block/resolve on 15 synthetic sRGB cases (five geometries × three patterns, ×2) and compare to EngineSpatialSrReference after sRGB decode/encode, tolerance ≤1 code value. Scene/temporal assets are linked but not executed. The Android 14 software-GPU lane is offscreen only and is not live capture, Adreno performance, thermal, or release qualification.
 
 Next after exact-head CI: execute the production temporal shader with a validated exact adjacent motion pair, scene-cut and invalid-history fixtures; then perform physical POCO F4 GT/Adreno qualification. No production behavior is changed by the probe.
+
+
+## Neural SR decision — KEEP_ANALYTIC (2026-12-10)
+
+Exact CI run 48551389351, research-neural-sr job 149169060275: shallow neural SR, deep residual SR and temporal neural SR all failed the complete quality gate. Deep projected SR improved some unseen groups but retained 29 policy violations; the guarded deep selector chose the analytic base with zero gain. The guarded temporal candidate passed only by changing zero pixels. No neural SR model/provider is admitted to runtime. Do not repeat this experiment without a materially new model, data, or hypothesis; return to functional completeness and the production shader/device validation path.

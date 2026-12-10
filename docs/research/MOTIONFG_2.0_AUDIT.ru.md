@@ -115,3 +115,8 @@ No root, injection, DRM bypass, copied NVIDIA code/weights, forced thermals, or 
 Exact HEAD e7b70e4, run 48546582982: 21 CI job succeeded, publication job skipped; Android 14/API 34 launcher UI smoke succeeded и собрал 13 screenshots. Это подтверждает build/source/UI smoke в заявленной области, но не physical-device qualification. Exact HEAD 3f2c936, run 48551389351, был in_progress на момент этого среза; его результат нельзя считать пройденным.
 
 Следующий безопасный шаг — offscreen GLES-проверка именно production spatial-SR shader assets. Новый тестовый lane компилирует все четыре SR shader assets, исполняет block/resolve на синтетических sRGB-входах и сравнивает readback с linear-RGB CPU reference. Scene/temporal shaders пока только link-ятся; temporal execution и physical Adreno qualification остаются отдельными этапами. Никаких изменений production renderer или main.
+
+
+### Neural SR experiment result — KEEP_ANALYTIC
+
+Run 48551389351, research-neural-sr job 149169060275 completed its experiments and quality audit. Shallow neural, deep residual and temporal neural SR did not pass the full policy; deep projected retained 29 violations, and guarded temporal passed only with zero changed pixels. The deep guard selected the analytic base. This does not satisfy A-04; it confirms that no neural SR model/provider is ready for production. The base analytic path remains the safe fallback.

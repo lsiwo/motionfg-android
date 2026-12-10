@@ -181,3 +181,14 @@ Added a test-only production-shader GPU probe and CI lane: four actual productio
 In Android CI run 48551389351, job 149169060119 completed successfully (the overall run still had the neural-FG quality-isolation step in progress at this snapshot). Native correlation-fractional 011→111 reduced code MAE by 2.073792 (11.76%), linear MAE by 0.0098781 (10.57%), edge MAE by 1.727554 (8.36%), and temporal-delta MAE by 2.176959 (10.41%); SSIM decreased by 0.003891, with MAE regressions in 2/15 scenes. Performance SAD 011→111 reduced code MAE by only 0.127452 (0.38%) and linear MAE by 0.0007342 (0.42%), while RMSE increased by 0.050859, PSNR decreased by 0.81937 dB, and SSIM decreased by 0.001039; MAE regressed in 3/15 scenes. Keep the existing linear-light production path; no promotion or profile-specific renderer change from these synthetic grayscale CPU comparisons.
 
 The same job reproduced the sRGB fractional-flow baseline (MAE Δ −0.246853; linear MAE Δ −0.0009133), inverse-warp baseline (MAE Δ +0.003266; linear MAE Δ +0.0000019), cycle-gating baseline (MAE Δ −0.002152; linear MAE Δ −0.0000120), and local-trajectory baseline (MAE Δ −0.049157; linear MAE Δ −0.0002745). These are isolated reference diagnostics only. Avoid further equivalent micro-ablations until functional completeness work advances.
+
+
+## Update 2026-12-10 — neural SR quality gate
+
+In CI run 48551389351, research-neural-sr job 149169060275 completed successfully as an experiment, but no neural candidate was admitted:
+- Shallow neural SR and its projected variant remained KEEP_ANALYTIC (52 and 48 policy violations).
+- Deep residual SR remained KEEP_ANALYTIC (66 violations).
+- Deep projected SR improved selected development/unseen groups but failed the complete gate (29 violations); the guarded selector chose base with zero gain.
+- Temporal neural SR remained KEEP_ANALYTIC (117 violations). The guarded temporal variant had zero violations only because it changed zero pixels and produced no gain.
+
+The research job's success means the experiment and audit ran successfully, not that the model passed quality acceptance. No model/provider/runtime asset was promoted.
