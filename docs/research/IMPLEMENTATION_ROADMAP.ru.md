@@ -256,3 +256,8 @@ The next action previously listed under the 2026-12-10 SR audit is now complete 
 ## Update 2026-12-11 — launcher accessibility source audit
 
 The P1 UI/localization item received a source-level review at code HEAD `159631c94be835f6bcc8c57254d74cec61dea729`. Material 3 navigation items, chips, switches and buttons expose visible labels/selection or switch role in source; the decorative logo is intentionally excluded from accessibility naming. Existing Android 14 emulator smoke covers navigation, large text, orientation, theme and Russian locale, but does not inspect the complete accessibility node tree, TalkBack speech, traversal order or focus navigation. Audit: [LAUNCHER_ACCESSIBILITY_AUDIT.ru.md](LAUNCHER_ACCESSIBILITY_AUDIT.ru.md). Status remains OPEN; next safe step is a test-only API 34 accessibility-node instrumentation audit. No production UI code changed.
+
+
+### Follow-up — launcher accessibility source assertions
+
+Added static assertions to `tests/LauncherGlassSourceSmokeTest.py` for localized navigation labels and selected state, chip labels, switch role and single callback, capture-button name, and decorative logo handling. This test is included in `verify.sh`; no test execution on the new commit has yet been observed. It remains source-only; TalkBack/accessibility-node and focus-order qualification are still open.
