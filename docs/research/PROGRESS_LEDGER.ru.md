@@ -212,3 +212,8 @@ Inspected `MotionComposeUi.kt`, `LauncherGlassSourceSmokeTest.py` and `motionfg_
 ### Follow-up — launcher accessibility source assertions
 
 Added source-contract assertions in `tests/LauncherGlassSourceSmokeTest.py` covering navigation names/selected state, chip labels, switch role/single callback, capture action name and decorative logo handling. The test is called by `verify.sh`. No exact-HEAD CI execution has been observed for this commit; do not claim the new assertions passed. Actual accessibility-node/TalkBack/focus-order testing remains open.
+
+
+### 2026-12-11 — launcher accessibility-node test added (pending validation)
+
+Added UIAutomator hierarchy audit to `tools/motionfg_launcher_smoke.py`: each captured launcher screen records enabled clickable/focusable node names, class, bounds and selected/checked state; unnamed actionable nodes and clickable nodes without valid bounds fail. Added offline positive/negative fixtures. This is a test-only change; it does not change production UI. Exact-head CI and actual emulator artifact are pending, so no pass is claimed. TalkBack, keyboard/D-pad traversal, contrast and physical-device accessibility remain open. Details: [LAUNCHER_ACCESSIBILITY_AUDIT.ru.md](LAUNCHER_ACCESSIBILITY_AUDIT.ru.md).
