@@ -207,3 +207,8 @@ Exact HEAD `f08629bf548012f8f8a48026ff8cd3005d0a5e31`, PR CI run `48664404941`:
 ## Update 2026-12-11 — launcher accessibility source audit
 
 Inspected `MotionComposeUi.kt`, `LauncherGlassSourceSmokeTest.py` and `motionfg_launcher_smoke.py` at code HEAD `159631c94be835f6bcc8c57254d74cec61dea729`. Source review found Material 3 labelled navigation/chips/buttons and switch-role toggle rows; the existing API 34 UI smoke checks visual/navigation/localization/lifecycle behavior, not TalkBack or complete accessibility-node/focus semantics. Details and precise limits: [LAUNCHER_ACCESSIBILITY_AUDIT.ru.md](LAUNCHER_ACCESSIBILITY_AUDIT.ru.md). This is an audit record, not accessibility qualification; P1 remains open. Next safe action: test-only accessibility-node instrumentation on the disposable API 34 emulator. No runtime code changed.
+
+
+### Follow-up — launcher accessibility source assertions
+
+Added source-contract assertions in `tests/LauncherGlassSourceSmokeTest.py` covering navigation names/selected state, chip labels, switch role/single callback, capture action name and decorative logo handling. The test is called by `verify.sh`. No exact-HEAD CI execution has been observed for this commit; do not claim the new assertions passed. Actual accessibility-node/TalkBack/focus-order testing remains open.
