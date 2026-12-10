@@ -25,4 +25,4 @@ Add an instrumentation-level accessibility audit on the disposable API 34 emulat
 
 ## Status
 
-Source audit recorded; accessibility qualification remains OPEN. This does not close the UI/localization P1 item, Gate 7, or release approval.
+Source audit recorded. Added static assertions to `tests/LauncherGlassSourceSmokeTest.py` for localized navigation labels/selected state, chip labels, switch role, single toggle callback, capture-button name and decorative logo handling. The test is already invoked by the repository's `verify.sh` path. These assertions are source-contract checks only; they do not prove the rendered accessibility tree or TalkBack behavior. Accessibility qualification remains OPEN. This does not close the UI/localization P1 item, Gate 7, or release approval.
