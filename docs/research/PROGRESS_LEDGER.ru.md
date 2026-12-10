@@ -202,3 +202,8 @@ Exact HEAD `f08629bf548012f8f8a48026ff8cd3005d0a5e31`, PR CI run `48664404941`:
 - The three GPU sequence lanes (full, sequence, prepared) and launcher emulator smoke all completed successfully. The native four-ABI build/verification job and Windows source/build suite also completed successfully.
 - At the time of this ledger update, Android CI has 19 successful jobs, one intentionally skipped release-publication job, and one still-running `research-neural-fg` job (`149573925501`). Therefore the overall exact-head CI is not yet recorded as fully complete. The separate Native Cost Research workflow run `48664404978` completed successfully.
 - No production renderer behavior, `main`, tags, published releases or release artifacts were changed. PR #33 remains draft. Physical POCO F4 GT / Adreno validation, end-to-end deadline/cadence, sustained thermal/power tests and owner release approval remain open.
+
+
+## Update 2026-12-11 — launcher accessibility source audit
+
+Inspected `MotionComposeUi.kt`, `LauncherGlassSourceSmokeTest.py` and `motionfg_launcher_smoke.py` at code HEAD `159631c94be835f6bcc8c57254d74cec61dea729`. Source review found Material 3 labelled navigation/chips/buttons and switch-role toggle rows; the existing API 34 UI smoke checks visual/navigation/localization/lifecycle behavior, not TalkBack or complete accessibility-node/focus semantics. Details and precise limits: [LAUNCHER_ACCESSIBILITY_AUDIT.ru.md](LAUNCHER_ACCESSIBILITY_AUDIT.ru.md). This is an audit record, not accessibility qualification; P1 remains open. Next safe action: test-only accessibility-node instrumentation on the disposable API 34 emulator. No runtime code changed.
