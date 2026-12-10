@@ -102,6 +102,7 @@ final class EngineSpatialSrProductionGpuProbe {
         require(rgba.length == width * height * 4, "Temporal production upload size");
         ByteBuffer data = ByteBuffer.allocateDirect(rgba.length);
         data.put(rgba).flip();
+        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, textureId);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height,
                 GL_RGBA, GL_UNSIGNED_BYTE, data);
