@@ -713,7 +713,7 @@ jobs:
               python3 tools/motionfg_run_gpu_probe.py --bundle out/gpu-probe --serial emulator-5554 --install-probe --install-only --out out/gpu-emulator-evidence/install
               timeout 120s adb -s emulator-5554 shell am instrument -w -r -e srGpu true dev.lsiwo.motionfg.gpuprobe.test/dev.lsiwo.motionfg.EngineGpuProbeInstrumentation | tee out/gpu-emulator-evidence/sr-production.txt
               grep -E 'MOTIONFG_SPATIAL_PRODUCTION_GPU: cases=15 rgb_channels=[0-9]+ max_code_error=[0-9]+ compiled_assets=4 executed_assets=2 scope=offscreen-production-shaders' out/gpu-emulator-evidence/sr-production.txt
-              grep -E 'MOTIONFG_TEMPORAL_PRODUCTION_GPU: adjacent_pair=PASS invalid_history=PASS scene_cut=PASS rgb_channels=180 max_code_error=[01] scope=offscreen-production-shaders' out/gpu-emulator-evidence/sr-production.txt
+              grep -E 'MOTIONFG_TEMPORAL_PRODUCTION_GPU: adjacent_pair=PASS invalid_history=PASS scene_cut=PASS rgb_channels=180 max_code_error=[01] scope=offscreen-production-shaders out_of_bounds=PASS conflict_mask=PASS zero_weight=PASS exact_fallback_rgba=720$' out/gpu-emulator-evidence/sr-production.txt
               grep -F 'MOTIONFG_SR_PRODUCTION_GPU: PASS (offscreen production spatial and temporal shader execution; adjacent-pair, invalid-history and scene-cut fixtures)' out/gpu-emulator-evidence/sr-production.txt
               grep -F 'INSTRUMENTATION_CODE: -1' out/gpu-emulator-evidence/sr-production.txt
               ! grep -F 'MOTIONFG_SR_PRODUCTION_GPU: FAIL' out/gpu-emulator-evidence/sr-production.txt
