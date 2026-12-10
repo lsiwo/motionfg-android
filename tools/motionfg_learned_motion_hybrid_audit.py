@@ -37,7 +37,7 @@ MIN_GAIN = 0.01
 def gate_field(analytic: list[tuple], learned: list[tuple],
                threshold: float) -> list[tuple]:
     return [
-        candidate if candidate[2] >= threshold else baseline
+        candidate if candidate[2] > threshold else baseline
         for baseline, candidate in zip(analytic, learned)
     ]
 
@@ -278,6 +278,8 @@ def self_test() -> None:
          "relative_mean_mae_gain": 0.03, "regression_count": 0},
     ])
     assert passed and selected["threshold"] == 0.4
+    assert gate_field([(1, 2, 0.0)], [(0, 0, 0.0)], 0.0) == [(1, 2, 0.0)]
+    assert gate_field([(1, 2, 0.0)], [(0, 0, 0.1)], 0.0) == [(0, 0, 0.1)]
     selected, passed = select_threshold([
         {"threshold": 0.2, "decision": "KEEP_ANALYTIC",
          "relative_mean_mae_gain": 0.02, "regression_count": 2},
