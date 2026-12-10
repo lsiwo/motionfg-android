@@ -120,3 +120,8 @@ Exact HEAD e7b70e4, run 48546582982: 21 CI job succeeded, publication job skippe
 ### Neural SR experiment result — KEEP_ANALYTIC
 
 Run 48551389351, research-neural-sr job 149169060275 completed its experiments and quality audit. Shallow neural, deep residual and temporal neural SR did not pass the full policy; deep projected retained 29 violations, and guarded temporal passed only with zero changed pixels. The deep guard selected the analytic base. This does not satisfy A-04; it confirms that no neural SR model/provider is ready for production. The base analytic path remains the safe fallback.
+
+
+## Актуализация 2026-12-11 — production temporal SR probe
+
+Историческое указание выше, что production scene/temporal SR shaders только link-ятся, superseded. На code HEAD `f08629bf548012f8f8a48026ff8cd3005d0a5e31` `EngineSpatialSrProductionGpuProbe` исполняет production `engine_sr_scene.frag` и `engine_sr_temporal.frag` в offscreen Android 14 GPU probe: точная соседняя genuine-пара, CPU temporal-reference parity и fallback при invalid reciprocal flow, out-of-bounds motion, conflict mask, нулевом history weight и scene cut. CI run `48664404941`, job `149575666756` (`gpu-emulator-sequence (sr)`) завершился success. Это закрывает только эмуляторную проверку production shader assets; не физический Adreno 730, не live cadence/deadline, не 30-minute sustained, thermal/power или release gates. Следующий физический этап требует доступного POCO F4 GT владельца; устройство не подключено к этой рабочей среде.
