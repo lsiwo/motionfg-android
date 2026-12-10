@@ -46,6 +46,50 @@ def target(root, label, clickable=False, selected=False):
     return max(matches, key=lambda b: (b[1], -(b[2]-b[0])*(b[3]-b[1]))) if matches else None
 
 
+def accessible_label(node):
+    own = (node.get('text') or '').strip() or (node.get('content-desc') or '').strip()
+    if own:
+        return own
+    labels = []
+    for child in node.iter('node'):
+        if child is node:
+            continue
+        label = (child.get('text') or '').strip() or (child.get('content-desc') or '').strip()
+        if label and label not in labels:
+            labels.append(label)
+    return ' / '.join(labels)
+
+
+def accessibility_snapshot(root):
+    controls = []
+    failures = []
+    for node in root.iter('node'):
+        if node.get('package') != PACKAGE or node.get('enabled') != 'true':
+            continue
+        clickable = node.get('clickable') == 'true'
+        focusable = node.get('focusable') == 'true'
+        if not (clickable or focusable):
+            continue
+        label = accessible_label(node)
+        box = bounds(node)
+        if not label:
+            failures.append('unnamed actionable node: '+(node.get('class') or 'unknown class'))
+        if clickable and box is None:
+            failures.append('clickable node has no valid bounds: '+(label or 'unnamed'))
+        controls.append({
+            'label': label,
+            'class': node.get('class', ''),
+            'clickable': clickable,
+            'focusable': focusable,
+            'selected': node.get('selected') == 'true',
+            'checked': node.get('checked') == 'true',
+            'bounds': list(box) if box else None,
+        })
+    if failures:
+        raise RuntimeError('Accessibility node audit failed: '+ '; '.join(failures))
+    return {'actionable_node_count': len(controls), 'controls': controls}
+
+
 def png_size(data):
     if len(data) < 33 or data[:16] != b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR':
         raise ValueError('Invalid screenshot PNG')
@@ -65,6 +109,7 @@ class Probe:
     def __init__(self, out):
         self.out = out
         self.checks = []
+        self.accessibility = []
 
     def adb(self, *args, timeout=30, check=True):
         return subprocess.run(['adb', '-s', SERIAL, *args], capture_output=True,
@@ -134,6 +179,7 @@ class Probe:
             raise RuntimeError('Screenshot orientation changed')
         (self.out/(name+'.png')).write_bytes(png)
         (self.out/(name+'.xml')).write_bytes(raw)
+        self.accessibility.append(dict(name=name, **accessibility_snapshot(root)))
         self.checks.append(dict(name=name, width=w, height=h, rotation=int(root.get('rotation')), sha256=hashlib.sha256(png).hexdigest()))
         return root
 
@@ -231,7 +277,32 @@ def self_test():
     localized = ET.fromstring(f'<hierarchy><node package="{PACKAGE}" content-desc="{RU_NAV[1]}" enabled="true" clickable="true" bounds="[0,0][100,100]"/></hierarchy>')
     assert target(localized, RU_NAV[1], True) == (0,0,100,100)
     assert target(localized, NAV[1], True) is None
-    print('LAUNCHER_SMOKE: 23 offline helper checks passed')
+    accessible_fixture = ET.fromstring(f'''<hierarchy>
+      <node package="{PACKAGE}" class="android.widget.Button" clickable="true" focusable="true" enabled="true" selected="true" bounds="[0,0][100,50]">
+        <node package="{PACKAGE}" text="Start capture" enabled="true" bounds="[5,5][95,45]"/>
+      </node>
+      <node package="{PACKAGE}" class="android.widget.Switch" clickable="true" focusable="true" enabled="true" checked="true" bounds="[0,60][100,110]" content-desc="Enable overlay"/>
+    </hierarchy>''')
+    audit = accessibility_snapshot(accessible_fixture)
+    assert audit['actionable_node_count'] == 2
+    assert audit['controls'][0]['label'] == 'Start capture'
+    assert audit['controls'][0]['selected'] is True
+    assert audit['controls'][1]['checked'] is True
+    missing_name = ET.fromstring(f'<hierarchy><node package="{PACKAGE}" clickable="true" enabled="true" bounds="[0,0][10,10]"/></hierarchy>')
+    try:
+        accessibility_snapshot(missing_name)
+    except RuntimeError as error:
+        assert 'unnamed actionable node' in str(error)
+    else:
+        raise AssertionError('Unnamed actionable node accepted')
+    missing_bounds = ET.fromstring(f'<hierarchy><node package="{PACKAGE}" clickable="true" enabled="true" text="Action"/></hierarchy>')
+    try:
+        accessibility_snapshot(missing_bounds)
+    except RuntimeError as error:
+        assert 'no valid bounds' in str(error)
+    else:
+        raise AssertionError('Clickable node without bounds accepted')
+    print('LAUNCHER_SMOKE: accessibility-node audit fixtures and offline helper checks passed')
 
 
 if __name__ == '__main__':
@@ -252,6 +323,8 @@ if __name__ == '__main__':
             report['status'] = 'UI_SMOKE_ONLY'
         finally:
             report['screens'] = probe.checks
+            report['accessibility_scope'] = 'uiautomator accessibility-node labels, actionable bounds and exposed selected/checked state; not TalkBack speech certification'
+            report['accessibility'] = probe.accessibility
             (a.out/'report.json').write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
     else:
         p.error('Use --self-test or explicit --ci-emulator --apk --out')
