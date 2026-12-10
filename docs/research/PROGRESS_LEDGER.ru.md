@@ -192,3 +192,13 @@ In CI run 48551389351, research-neural-sr job 149169060275 completed successfull
 - Temporal neural SR remained KEEP_ANALYTIC (117 violations). The guarded temporal variant had zero violations only because it changed zero pixels and produced no gain.
 
 The research job's success means the experiment and audit ran successfully, not that the model passed quality acceptance. No model/provider/runtime asset was promoted.
+
+
+## Update 2026-12-11 — exact production SR shader execution on Android emulator
+
+Exact HEAD `f08629bf548012f8f8a48026ff8cd3005d0a5e31`, PR CI run `48664404941`:
+- The dedicated Android 14 offscreen GPU lane `gpu-emulator-sequence (sr)` (job `149575666756`) completed successfully. It executes the actual production `engine_sr_block.frag` and `engine_sr_resolve.frag` assets against the CPU spatial reference; the production scene and temporal shader assets are also linked.
+- The same production probe invokes `runTemporalProduction`: exact adjacent genuine-frame pair, production scene gate, temporal shader readback against the CPU temporal reference, and fail-closed fixtures for invalid reciprocal flow, out-of-bounds motion, conflict mask, zero history weight and scene cut. The job success confirms that these assertions completed on the disposable Android 14 emulator. This is offscreen emulator evidence only; it is not physical Adreno qualification or sustained real-time performance evidence.
+- The three GPU sequence lanes (full, sequence, prepared) and launcher emulator smoke all completed successfully. The native four-ABI build/verification job and Windows source/build suite also completed successfully.
+- At the time of this ledger update, Android CI has 19 successful jobs, one intentionally skipped release-publication job, and one still-running `research-neural-fg` job (`149573925501`). Therefore the overall exact-head CI is not yet recorded as fully complete. The separate Native Cost Research workflow run `48664404978` completed successfully.
+- No production renderer behavior, `main`, tags, published releases or release artifacts were changed. PR #33 remains draft. Physical POCO F4 GT / Adreno validation, end-to-end deadline/cadence, sustained thermal/power tests and owner release approval remain open.
