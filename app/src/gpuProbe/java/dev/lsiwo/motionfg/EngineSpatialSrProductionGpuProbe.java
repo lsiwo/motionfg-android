@@ -96,6 +96,176 @@ final class EngineSpatialSrProductionGpuProbe {
         return (int) Math.round(encoded * 255.0);
     }
 
+
+    private static void uploadRgba8(int textureId, int width, int height, byte[] rgba) {
+        require(rgba.length == width * height * 4, "Temporal production upload size");
+        ByteBuffer data = ByteBuffer.allocateDirect(rgba.length);
+        data.put(rgba).flip();
+        glBindTexture(GL_TEXTURE_2D, textureId);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height,
+                GL_RGBA, GL_UNSIGNED_BYTE, data);
+        check("Temporal production texture upload");
+    }
+
+    private static byte[] encodeRgb(float[] linear) {
+        byte[] rgba = new byte[linear.length / 3 * 4];
+        for (int i = 0; i < linear.length / 3; i++) {
+            for (int c = 0; c < 3; c++) rgba[4 * i + c] = (byte) encodeSrgb(linear[3 * i + c]);
+            rgba[4 * i + 3] = (byte) 255;
+        }
+        return rgba;
+    }
+
+    /** Executes the exact production scene and temporal shader assets with a known adjacent pair. */
+    private static String runTemporalProduction(int vertex, int sceneProgram, int temporalProgram)
+            throws Exception {
+        final int width = 5, height = 3, scale = 2, ow = width * scale, oh = height * scale;
+        final int pixels = ow * oh;
+        int[] textures = new int[8];
+        int framebuffer = 0;
+        try {
+            for (int i = 0; i < textures.length; i++) {
+                int tw = (i == 0 || i == 1 || i == 5 || i == 6) ? width : ow;
+                int th = (i == 0 || i == 1 || i == 5 || i == 6) ? height : oh;
+                if (i == 4) { tw = 1; th = 1; }
+                textures[i] = texture(GL_RGBA8, tw, th);
+            }
+            int[] fbo = new int[1];
+            glGenFramebuffers(1, fbo, 0);
+            framebuffer = fbo[0];
+            require(framebuffer != 0, "Temporal production framebuffer allocation");
+
+            float[] oldLow = new float[width * height * 3];
+            float[] low = new float[oldLow.length];
+            for (int i = 0; i < width * height; i++) for (int c = 0; c < 3; c++) {
+                int code = 45 + (i * 13 + c * 17) % 150;
+                oldLow[3 * i + c] = (float) decodeSrgb(code);
+                low[3 * i + c] = (float) decodeSrgb(Math.min(255, code + 1));
+            }
+            EngineSpatialSrReference spatial = new EngineSpatialSrReference(width, height, scale);
+            float[] previous = new float[pixels * 3], current = new float[pixels * 3];
+            spatial.reconstruct(oldLow, previous);
+            spatial.reconstruct(low, current);
+            float[] dx = new float[pixels], dy = new float[pixels], confidence = new float[pixels];
+            Arrays.fill(confidence, 1f);
+            float[] expected = new float[pixels * 3];
+            EngineTemporalSrReference reference = new EngineTemporalSrReference(width, height, scale);
+            reference.reconstruct(oldLow, dx, dy, confidence, expected,
+                    1, 0, 0, 1_000_000_000L, 0, 0);
+            reference.reconstruct(low, dx, dy, confidence, expected,
+                    1, 0, 0, 1_016_000_000L, 0, 0);
+            require(reference.acceptedBlocks() == width * height,
+                    "Exact adjacent temporal pair was not accepted by CPU reference");
+
+            uploadRgba8(textures[0], width, height, encodeRgb(low));
+            uploadRgba8(textures[1], width, height, encodeRgb(oldLow));
+            uploadRgba8(textures[2], ow, oh, encodeRgb(current));
+            uploadRgba8(textures[3], ow, oh, encodeRgb(previous));
+            byte[] validFlow = new byte[width * height * 4];
+            byte[] validMask = new byte[validFlow.length];
+            for (int i = 0; i < width * height; i++) {
+                validFlow[4 * i + 2] = (byte) 255; // zero displacement, full confidence
+                validMask[4 * i] = (byte) 255;     // valid reciprocal correspondence
+            }
+            uploadRgba8(textures[5], width, height, validFlow);
+            uploadRgba8(textures[6], width, height, validMask);
+
+            glUseProgram(sceneProgram);
+            glUniform1i(glGetUniformLocation(sceneProgram, "previousImage"), 1);
+            glUniform1i(glGetUniformLocation(sceneProgram, "currentImage"), 0);
+            target(framebuffer, textures[4], 1, 1, "Temporal production scene gate");
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, textures[0]);
+            glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, textures[1]);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            check("Production engine_sr_scene.frag execution for adjacent pair");
+
+            glUseProgram(temporalProgram);
+            String[] samplerNames = {"lowImage", "currentImage", "historyImage",
+                    "sceneGate", "reverseFlow", "reverseMask"};
+            for (int i = 0; i < samplerNames.length; i++)
+                glUniform1i(glGetUniformLocation(temporalProgram, samplerNames[i]), i);
+            glUniform1i(glGetUniformLocation(temporalProgram, "scale"), scale);
+            glUniform1i(glGetUniformLocation(temporalProgram, "tileSize"), 1);
+            glUniform1i(glGetUniformLocation(temporalProgram, "encoding"), 0);
+            glUniform1f(glGetUniformLocation(temporalProgram, "flowRange"), 1f);
+            EngineTemporalHistoryPolicy policy = new EngineTemporalHistoryPolicy();
+            policy.evaluate(1, ow, oh, 0, 0, 1_000_000_000L, 0, 0);
+            float weight = policy.evaluate(1, ow, oh, 0, 0, 1_016_000_000L, 0, 0).maxHistoryWeight();
+            glUniform1f(glGetUniformLocation(temporalProgram, "weight"), weight);
+            for (int i = 0; i < 6; i++) {
+                glActiveTexture(GL_TEXTURE0 + i);
+                glBindTexture(GL_TEXTURE_2D, textures[i == 4 ? 4 : i == 5 ? 5 : i == 6 ? 6 : i]);
+            }
+            // The six sampler units map to low/current/history/scene/flow/mask.
+            glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, textures[4]);
+            glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, textures[5]);
+            glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, textures[6]);
+            target(framebuffer, textures[7], ow, oh, "Temporal production output");
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            ByteBuffer output = ByteBuffer.allocateDirect(pixels * 4);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, output);
+            check("Production temporal SR readback");
+            int maxError = 0;
+            for (int i = 0; i < pixels; i++) for (int c = 0; c < 3; c++) {
+                int actual = output.get(4 * i + c) & 255;
+                int wanted = encodeSrgb(expected[3 * i + c]);
+                int error = Math.abs(actual - wanted);
+                maxError = Math.max(maxError, error);
+                require(error <= 1, "Production temporal CPU/GPU parity exceeds one code value");
+            }
+            // Invalid reciprocal history must fail closed to the genuine current spatial frame.
+            byte[] invalidFlow = validFlow.clone();
+            for (int i = 0; i < width * height; i++) invalidFlow[4 * i + 2] = 0;
+            uploadRgba8(textures[5], width, height, invalidFlow);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            output.clear();
+            glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, output);
+            check("Production temporal invalid-history readback");
+            for (int i = 0; i < pixels; i++) for (int c = 0; c < 3; c++)
+                require(Math.abs((output.get(4 * i + c) & 255) - encodeSrgb(current[3 * i + c])) <= 1,
+                        "Invalid history did not fall back to current spatial frame");
+
+            // A real production scene-shader cut signal must disable temporal reuse.
+            byte[] black = new byte[width * height * 4];
+            for (int i = 0; i < width * height; i++) black[4 * i + 3] = (byte) 255;
+            uploadRgba8(textures[1], width, height, black);
+            glUseProgram(sceneProgram);
+            glUniform1i(glGetUniformLocation(sceneProgram, "previousImage"), 1);
+            glUniform1i(glGetUniformLocation(sceneProgram, "currentImage"), 0);
+            target(framebuffer, textures[4], 1, 1, "Temporal production cut gate");
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, textures[0]);
+            glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, textures[1]);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures[4], 0);
+            ByteBuffer gate = ByteBuffer.allocateDirect(4);
+            glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, gate);
+            require((gate.get(0) & 255) > 127, "Production scene-cut shader did not assert cut gate");
+            glUseProgram(temporalProgram);
+            glUniform1f(glGetUniformLocation(temporalProgram, "weight"), weight);
+            glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, textures[5]);
+            glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, textures[6]);
+            target(framebuffer, textures[7], ow, oh, "Temporal production cut output");
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            output.clear();
+            glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, output);
+            check("Production temporal scene-cut readback");
+            for (int i = 0; i < pixels; i++) for (int c = 0; c < 3; c++)
+                require(Math.abs((output.get(4 * i + c) & 255) - encodeSrgb(current[3 * i + c])) <= 1,
+                        "Scene cut did not fall back to current spatial frame");
+            return "MOTIONFG_TEMPORAL_PRODUCTION_GPU: adjacent_pair=PASS invalid_history=PASS "
+                    + "scene_cut=PASS rgb_channels=" + (pixels * 3) + " max_code_error=" + maxError
+                    + " scope=offscreen-production-shaders";
+        } finally {
+            if (framebuffer != 0) {
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                glDeleteFramebuffers(1, new int[]{framebuffer}, 0);
+            }
+            glDeleteTextures(textures.length, textures, 0);
+        }
+    }
+
     static String run(AssetManager assets) throws Exception {
         int cases = 0, channels = 0, maxCodeError = 0;
         int vertex = 0, blockProgram = 0, resolveProgram = 0, sceneProgram = 0, temporalProgram = 0;
@@ -215,6 +385,7 @@ final class EngineSpatialSrProductionGpuProbe {
                     }
                 }
                 check("Production spatial SR complete");
+                String temporalReport = runTemporalProduction(vertex, sceneProgram, temporalProgram);
             } finally {
                 if (!context.isContextLost()) {
                     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -229,6 +400,6 @@ final class EngineSpatialSrProductionGpuProbe {
         }
         return "MOTIONFG_SPATIAL_PRODUCTION_GPU: cases=" + cases + " rgb_channels=" + channels
                 + " max_code_error=" + maxCodeError
-                + " compiled_assets=4 executed_assets=2 scope=offscreen-production-shaders";
+                + " compiled_assets=4 executed_assets=2 scope=offscreen-production-shaders\\n" + temporalReport;
     }
 }
