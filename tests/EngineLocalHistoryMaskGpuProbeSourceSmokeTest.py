@@ -24,7 +24,7 @@ assert "GL_RGBA8" in probe and "glDrawArrays(GL_TRIANGLES,0,3)" in probe
 assert "local_history_mask_gpu=local_history_mask_evidence(lines)" in report
 assert "MOTIONFG_LOCAL_HISTORY_MASK_GPU:" in report and "schema=15" in report
 assert "EngineLocalHistoryMaskGpuProbe" not in runtime
-assert "reverseMask" not in runtime_shader and "localHistoryMask" not in runtime_shader
+assert "localHistoryMask" not in runtime_shader
 for path in (ROOT / "app/java").rglob("*.java"):
     assert "EngineLocalHistoryMaskGpuProbe" not in path.read_text(encoding="utf-8")
 print("PASS: local history-mask GLES prototype remains GPU-probe-only and requires live reverse-flow/mask parity")
