@@ -170,6 +170,97 @@ def exact_spatial_cost_evidence(lines):
     return dict(source=[32,24],samples_per_mode=3,rows=[rows[k] for k in keys],
                 scope='offscreen-only',realtime_qualified=False)
 
+SR_IDENTITY_PREFIX = 'MOTIONFG_SR_MOTION_IDENTITY:'
+SR_FLOW_PREFIX = 'MOTIONFG_PRODUCTION_FLOW_SR:'
+SR_IDENTITY = re.compile(r'MOTIONFG_SR_MOTION_IDENTITY: size=(\d+x\d+) identity=PASS reset=(PASS|NOT_RUN_GEOMETRY) scope=offscreen-only')
+SR_FLOW = re.compile(r'MOTIONFG_PRODUCTION_FLOW_SR: mode=([012]) rgb_channels=9216 accepted_blocks=(\d+) expected_changed=(\d+) actual_changed=(\d+) scene_cut=(true|false) max_code_error=([01]) scope=offscreen-only')
+
+
+def sr_identity_evidence(lines):
+    rows = {}
+    for line in lines:
+        if not line.startswith(SR_IDENTITY_PREFIX):
+            continue
+        m = SR_IDENTITY.fullmatch(line)
+        if not m:
+            raise ValueError('Malformed SR identity evidence')
+        size, reset = m.groups()
+        if size not in SIZES or size in rows or reset != ('PASS' if size == '640x360' else 'NOT_RUN_GEOMETRY'):
+            raise ValueError('Wrong, duplicate or incomplete SR identity/reset evidence')
+        rows[size] = dict(size=size, identity_verified=True, reset_verified=reset == 'PASS')
+    if set(rows) != set(SIZES):
+        raise ValueError('Missing SR identity evidence')
+    return dict(rows=[rows[s] for s in SIZES], scope='offscreen-only', realtime_qualified=False)
+
+
+def production_flow_sr_evidence(lines):
+    rows = {}
+    for line in lines:
+        if not line.startswith(SR_FLOW_PREFIX):
+            continue
+        m = SR_FLOW.fullmatch(line)
+        if not m:
+            raise ValueError('Malformed production flow SR evidence')
+        mode, blocks, expected, actual, cut, error = m.groups()
+        mode, blocks, expected, actual, error = map(int, (mode, blocks, expected, actual, error))
+        cut = cut == 'true'
+        if mode in rows or not (0 <= blocks <= 768 and 0 <= expected <= 12*blocks and 0 <= actual <= 12*blocks):
+            raise ValueError('Duplicate or contradictory production flow SR counts')
+        if (mode == 2 or cut) and blocks != 0:
+            raise ValueError('Flat/scene-cut history must be rejected')
+        if blocks == 0 and (expected or actual or error):
+            raise ValueError('Rejected history must preserve exact spatial output')
+        rows[mode] = dict(mode=mode, rgb_channels=9216, accepted_blocks=blocks,
+                          expected_changed=expected, actual_changed=actual, scene_cut=cut,
+                          max_code_error=error)
+    if set(rows) != {0, 1, 2}:
+        raise ValueError('Missing production flow SR evidence')
+    # Zero trusted moving blocks is an honest negative result, not a quality pass.
+    return dict(rows=[rows[m] for m in range(3)], scope='offscreen-only',
+                moving_output_changed=rows[1]['actual_changed'] > 0, realtime_qualified=False)
+
+
+def sr_evidence_fixture():
+    return [f'{SR_IDENTITY_PREFIX} size={s} identity=PASS reset={"PASS" if s == "640x360" else "NOT_RUN_GEOMETRY"} scope=offscreen-only' for s in SIZES] + [
+        f'{SR_FLOW_PREFIX} mode=0 rgb_channels=9216 accepted_blocks=8 expected_changed=5 actual_changed=5 scene_cut=false max_code_error=1 scope=offscreen-only',
+        f'{SR_FLOW_PREFIX} mode=1 rgb_channels=9216 accepted_blocks=2 expected_changed=1 actual_changed=1 scene_cut=false max_code_error=0 scope=offscreen-only',
+        f'{SR_FLOW_PREFIX} mode=2 rgb_channels=9216 accepted_blocks=0 expected_changed=0 actual_changed=0 scene_cut=false max_code_error=0 scope=offscreen-only']
+
+
+def sr_evidence_self_test():
+    good = sr_evidence_fixture()
+    assert sr_identity_evidence(good)['rows'][0]['reset_verified']
+    assert production_flow_sr_evidence(good)['moving_output_changed']
+    no_motion = good.copy()
+    no_motion[4] = no_motion[4].replace('accepted_blocks=2 expected_changed=1 actual_changed=1', 'accepted_blocks=0 expected_changed=0 actual_changed=0')
+    assert not production_flow_sr_evidence(no_motion)['moving_output_changed']
+    cut = no_motion.copy()
+    cut[4] = cut[4].replace('scene_cut=false', 'scene_cut=true')
+    assert production_flow_sr_evidence(cut)['rows'][1]['scene_cut']
+    bad = [good[:i]+good[i+1:] for i in range(len(good))]
+    bad += [good+[r] for r in good]
+    for i, old, new in [(0,'reset=PASS','reset=NOT_RUN_GEOMETRY'), (1,'reset=NOT_RUN_GEOMETRY','reset=PASS'),
+                        (2,'1920x1080','1920x1081'), (3,'accepted_blocks=8','accepted_blocks=769'),
+                        (3,'expected_changed=5','expected_changed=97'), (3,'actual_changed=5','actual_changed=97'),
+                        (4,'scene_cut=false','scene_cut=true'), (4,'rgb_channels=9216','rgb_channels=9215'),
+                        (4,'max_code_error=0','max_code_error=2'), (5,'accepted_blocks=0','accepted_blocks=1'),
+                        (5,'actual_changed=0','actual_changed=1'), (5,'expected_changed=0','expected_changed=1'),
+                        (5,'max_code_error=0','max_code_error=1'), (4,'mode=1','mode=3')]:
+        fixture = good.copy()
+        assert old in fixture[i]
+        fixture[i] = fixture[i].replace(old,new)
+        bad.append(fixture)
+    for fixture in bad:
+        try:
+            sr_identity_evidence(fixture)
+            production_flow_sr_evidence(fixture)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Invalid SR evidence accepted')
+    return 3, len(bad)
+
+
 def evaluate(output, profile):
     if profile not in ('native', 'performance'):
         raise ValueError('Unknown profile')
@@ -229,7 +320,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=14, exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=14, sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -239,8 +330,11 @@ def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
     rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
-    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE])
+    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture())
+    sr_evidence_self_test()
     result=evaluate(good,'performance')
+    assert result['sr_motion_identity']['rows'][0]['reset_verified']
+    assert result['production_flow_sr']['moving_output_changed']
     assert result['quality_improves_nearest_all'] and result['observed_budget_fit_counts']=={str(b):3 for b in BUDGETS} and not result['release_qualified']
     assert not evaluate(good.replace('midpoint_mae=2.0','midpoint_mae=12.0',1),'performance')['quality_improves_nearest_all']
     rejected=good.replace('admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true','admitted=false,reason=MANDATORY_WORK_EXCEEDS_BUDGET,estimate_ns=10000000,submit_to_observed_fence_ns=2000000,within_budget=false',1)

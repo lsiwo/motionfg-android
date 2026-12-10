@@ -386,6 +386,12 @@ final class EngineTemporalSrGpuFlowProbe {
                                 trusted++;if(Math.hypot(dx[i],dy[i])>=.5f*scale)moving++;
                             }else require(dx[i]==0&&dy[i]==0,"Rejected flow not neutral");
                         }
+                        if(scale==2){
+                            costRows.append(EngineProductionSrBorrowedFlowProbe.run(assets,vertex,color,w,h,tex[0],tex[1],
+                                    pair.backwardFlowTextures()[0],consistency.reverseTextureAt(0),
+                                    pair.backwardFlowEncoding(),plan.tileSize,range,dx,dy,confidence,mode)).append('\n');
+                            ts.invalidateAll();fs.invalidateAll();ps.invalidateAll();
+                        }
                         EngineTemporalSrReference cpu=new EngineTemporalSrReference(w,h,scale);
                         cpu.reconstruct(oldLow,zero,zero,zero,expected,1,0,0,1_000_000_000L,0,0);
                         cpu.reconstruct(low,dx,dy,confidence,expected,1,0,0,1_016_000_000L,peak,0);

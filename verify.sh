@@ -33,6 +33,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineSpatialSrReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineTemporalSrReference.java" \
+  "$project/app/src/gpuProbe/java/dev/lsiwo/motionfg/EngineProductionSrContractOracle.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineTemporalSrMotionBridge.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineSpatialHistorySlots.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineSrGpuMemoryPlan.java" \
@@ -89,6 +90,7 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/EngineTemporalHistoryPolicyTest.java" \
   "$project/tests/EngineSpatialSrReferenceTest.java" \
   "$project/tests/EngineTemporalSrReferenceTest.java" \
+  "$project/tests/EngineProductionSrContractOracleTest.java" \
   "$project/tests/EngineTemporalSrMotionBridgeTest.java" \
   "$project/tests/EngineSpatialHistorySlotsTest.java" \
   "$project/tests/EngineSrGpuMemoryPlanTest.java" \
@@ -155,6 +157,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeMfgPolicyTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalHistoryPolicyTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineSpatialSrReferenceTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalSrReferenceTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineProductionSrContractOracleTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalSrMotionBridgeTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineSpatialHistorySlotsTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineSrGpuMemoryPlanTest
