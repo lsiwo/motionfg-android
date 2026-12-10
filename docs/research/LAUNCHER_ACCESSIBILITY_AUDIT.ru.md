@@ -26,3 +26,14 @@ Add an instrumentation-level accessibility audit on the disposable API 34 emulat
 ## Status
 
 Source audit recorded. Added static assertions to `tests/LauncherGlassSourceSmokeTest.py` for localized navigation labels/selected state, chip labels, switch role, single toggle callback, capture-button name and decorative logo handling. The test is already invoked by the repository's `verify.sh` path. These assertions are source-contract checks only; they do not prove the rendered accessibility tree or TalkBack behavior. Accessibility qualification remains OPEN. This does not close the UI/localization P1 item, Gate 7, or release approval.
+
+
+## Follow-up 2026-12-11 — emulator accessibility-node assertions added
+
+The existing Android 14 UI smoke already saves UIAutomator hierarchy XML for each tested screen. Extended `tools/motionfg_launcher_smoke.py` so every captured Home/Engine/Settings screen also audits enabled clickable/focusable nodes:
+- accessible name from node text/content-description or labelled descendants;
+- valid bounds for clickable nodes;
+- exposed selected/checked state and class in the report;
+- fail-closed fixtures for unnamed actionable nodes and clickable nodes without bounds.
+
+The report explicitly limits its scope to UIAutomator accessibility-node metadata. It is not TalkBack speech certification, keyboard/D-pad traversal testing, contrast qualification, or a physical-device test. The offline self-test fixtures and new emulator assertions are committed on the research branch; exact-head CI and actual emulator report are pending. No production UI code changed.
