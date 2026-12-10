@@ -47,7 +47,7 @@ public final class EngineGpuProbeInstrumentation extends Instrumentation {
                 require("dev.lsiwo.motionfg.gpuprobe".equals(getTargetContext().getPackageName()),"Wrong target");
                 String report=EngineSpatialSrProductionGpuProbe.run(getTargetContext().getAssets());
                 result.putString("stream","\n"+report
-                        +"\nMOTIONFG_SR_PRODUCTION_GPU: PASS (offscreen spatial shader execution; temporal/scene shader link only)\n");
+                        +"\nMOTIONFG_SR_PRODUCTION_GPU: PASS (offscreen production spatial and temporal shader execution; adjacent-pair, invalid-history and scene-cut fixtures)\n");
                 finish(Activity.RESULT_OK,result);
             } catch(Exception|AssertionError|LinkageError failure) {
                 result.putString("stream","\nMOTIONFG_SR_PRODUCTION_GPU: FAIL: "+failure+"\n");
