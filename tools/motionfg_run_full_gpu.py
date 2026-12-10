@@ -7,7 +7,7 @@ import re
 import subprocess
 
 from motionfg_run_gpu_probe import APKS, PACKAGES, RUNNER, verify
-from motionfg_full_gpu_report import BUDGETS, PREFIX, SIZES, evaluate, spatial_cost_fixture, TEMPORAL_FIXTURE, ESTIMATED_TEMPORAL_FIXTURE, GPU_FLOW_TEMPORAL_FIXTURE, INTEGRATED_SR_FIXTURE, ROLLING_SR_FIXTURE, exact_spatial_cost_fixture, sr_evidence_fixture
+from motionfg_full_gpu_report import BUDGETS, PREFIX, SIZES, evaluate, spatial_cost_fixture, TEMPORAL_FIXTURE, ESTIMATED_TEMPORAL_FIXTURE, GPU_FLOW_TEMPORAL_FIXTURE, INTEGRATED_SR_FIXTURE, ROLLING_SR_FIXTURE, exact_spatial_cost_fixture, sr_evidence_fixture, local_history_mask_fixture
 from motionfg_prepared_gpu_report import evaluate as evaluate_prepared, fixture as prepared_fixture
 
 
@@ -112,7 +112,7 @@ def self_test(probe="full"):
         samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
         rows = [f'{PREFIX} size={s} profile={profile} estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
         rows[0] += ' prepared_budget=UNSUPPORTED,estimate_ns=0,observed_fence_ns=0'
-        return '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture())
+        return '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture())
 
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -171,6 +171,9 @@ def self_test(probe="full"):
             assert not report['release_qualified'] and json.loads((out/'report.json').read_text()) == report
             if mode in ('performance', 'native'):
                 assert report['status'] == ('RETAINED_COMPARISON_ONLY' if probe == 'prepared' else 'OUTPUT_COVERAGE_ONLY') and report['installed_after_verified']
+                if probe == 'full':
+                    assert report['evidence']['local_history_mask_gpu']['rows'][0]['accepted_tiles'] > 0
+                    assert report['evidence']['local_history_mask_gpu']['rows'][2]['accepted_tiles'] == 0
                 if probe == 'prepared':
                     assert report['evidence']['hash_matched_rgba8_phases'] == 8
                 else:
