@@ -287,6 +287,20 @@ final class EngineFullGpuProbe {
             long done=completed(context);
             if(generated==0||done>now+2_000_000_000L)
                 return prefix+memory+" warmups="+warm+" status=NO_RELAXED_OUTPUT "+timing;
+            EngineGpuFramePipeline.SrMotion srMotion=pipeline.spatialHistoryMotion(
+                    textures[0],textures[1],1L,2L);
+            require(srMotion!=null,"SR must borrow the exact prepared genuine pair");
+            require(srMotion.reverse!=0&&srMotion.mask!=0&&srMotion.reverse!=srMotion.mask
+                    &&glIsTexture(srMotion.reverse)&&glIsTexture(srMotion.mask),"Invalid borrowed SR textures");
+            require(srMotion.tile==plan.tileSize&&srMotion.range==Math.max(1,quality.maxBaseDisplacement)
+                    &&(srMotion.encoding==0||srMotion.encoding==1),"SR flow metadata mismatch");
+            require(pipeline.spatialHistoryMotion(textures[1],textures[0],1L,2L)==null
+                    &&pipeline.spatialHistoryMotion(textures[0],textures[0],1L,2L)==null
+                    &&pipeline.spatialHistoryMotion(textures[0],textures[1],2L,3L)==null
+                    &&pipeline.spatialHistoryMotion(textures[0],textures[1],1L,3L)==null
+                    &&pipeline.spatialHistoryMotion(textures[0],textures[1],0L,1L)==null,
+                    "SR admitted wrong texture or capture identity");
+            check("SR borrowed flow and mask identity");
             // Convert even RGBA16F output through an explicit RGBA8 color target, rather
             // than assuming a driver-specific half-float framebuffer read format.
             stage.accept("validation_copy_begin");
@@ -328,6 +342,10 @@ final class EngineFullGpuProbe {
             EngineGpuFramePipeline.Result reused=pipeline.buildRealtime(now,now+2_000_000_000L,now,2_000_000_000L,
                     1_000_000L,1_000_000L,textures[0],textures[1],1L,2L,quality,.25f);
             require(reused.syntheticOutputReady()&&reused.pairAnalysisReused(),"Expected same-pair analysis reuse");
+            EngineGpuFramePipeline.SrMotion reusedSr=pipeline.spatialHistoryMotion(textures[0],textures[1],1L,2L);
+            require(reusedSr!=null&&reusedSr.reverse==srMotion.reverse&&reusedSr.mask==srMotion.mask
+                    &&reusedSr.tile==srMotion.tile&&reusedSr.range==srMotion.range
+                    &&reusedSr.encoding==srMotion.encoding,"SR same-pair handle reuse mismatch");
             int reusedTexture=reused.outputTexture();
             completed(context);
             byte[] reusedHash=copyHash(reusedTexture,fbo[0],copy,w,h,bytes);
@@ -342,6 +360,9 @@ final class EngineFullGpuProbe {
             require(Arrays.equals(reusedHash,copyHash(rebuiltTexture,fbo[0],copy,w,h,bytes)),
                     "Cached and rebuilt phase RGBA8 hashes differ");
             stage.accept("pair_parity_verified");
+            require(pipeline.spatialHistoryMotion(textures[0],textures[1],1L,2L)==null
+                    &&pipeline.spatialHistoryMotion(textures[0],textures[1],1L,3L)==null,
+                    "SR admitted stale or nonadjacent genuine pair");
             String preparedBudget = "";
             if (w == 640 && h == 360) {
                 textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
@@ -398,10 +419,29 @@ final class EngineFullGpuProbe {
                     }
                 }
             }
+            // Exercise a nonvacuous reset only at the smallest geometry, after
+            // the existing timing trials: no change to production or measured trials.
+            String srReset="NOT_RUN_GEOMETRY";
+            if(w==640&&h==360){
+                textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+                completed(context);
+                now=System.nanoTime();
+                EngineGpuFramePipeline.Result resetControl=pipeline.buildRealtime(now,now+2_000_000_000L,
+                        now,2_000_000_000L,1_000_000L,1_000_000L,
+                        textures[0],textures[1],2L,3L,quality,.5f);
+                require(resetControl.syntheticOutputReady(),"SR reset positive control unavailable");
+                completed(context);
+                require(pipeline.spatialHistoryMotion(textures[0],textures[1],2L,3L)!=null,
+                        "SR reset requires admitted adjacent pair");
+                pipeline.resetSpatialHistoryMotion();
+                require(pipeline.spatialHistoryMotion(textures[0],textures[1],2L,3L)==null,
+                        "SR history still admitted after reset");
+                srReset="PASS";
+            }
             // No quality threshold: report error relative to known translated midpoint and nearest input.
             textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             return prefix+memory+" warmups="+warm+" status=OUTPUT_VERIFIED midpoint_mae="+(double)error/count
-                    +" nearest_mae="+(double)nearest/count+" "+timing+preparedBudget;
+                    +" nearest_mae="+(double)nearest/count+" "+timing+preparedBudget+" sr_motion_identity=PASS sr_motion_reset="+srReset;
         }
         // All caller-owned GL names/programs are reclaimed with this dedicated context.
     }
