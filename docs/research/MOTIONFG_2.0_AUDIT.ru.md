@@ -78,3 +78,40 @@ No root, injection, DRM bypass, copied NVIDIA code/weights, forced thermals, or 
 
 Никаких исключений по A-01–A-05 пока не согласовано. Это предварительный список ограничений по доступным производным документам и исходникам, не исчерпывающий аудит оригинального ТЗ.
 
+
+
+## Актуализация 2026-12-10 — исходное ТЗ и фактический SR runtime
+
+### Источник требований
+
+Полный исходный документ ТЗ v1.2 от 6 декабря 2026 года теперь доступен в источниках текущего Project и прочитан целиком (разделы 0–16). Поэтому утверждение выше о том, что полный текст ТЗ отсутствует во всех доступных источниках, является историческим и superseded. Сам файл пока не включён в Git-репозиторий; построчная матрица трассировки «пункт ТЗ → runtime-код → тест → доказательство → статус» ещё не создана. Следовательно, соответствие всему ТЗ и допуск Alpha по-прежнему не подтверждены.
+
+### Уточнение по SR в рабочей ветке
+
+Проверка точного source HEAD e7b70e4 (runtime-файлы не менялись в дочернем HEAD 3f2c936) подтвердила, что SR не ограничен CPU-reference:
+
+- MotionEngine передаёт настройку RenderSettings.spatialSr в GlVideo.setSpatialSrEnabled.
+- Путь вывода genuine-кадра вызывает spatialSource; при разрешённых условиях GlVideo.buildSpatial исполняет production assets engine_sr_block.frag и engine_sr_resolve.frag.
+- Текущий пространственный путь opt-in, SDR-only и фиксирован ×2. При HDR, просроченном кадре, превышении размера/памяти, ошибке GL или неготовой поверхности он возвращает исходный кадр.
+- Temporal SR использует только точную соседнюю genuine-пару (id-1, id), доступный experimentalPipeline.spatialHistoryMotion, scene gate, confidence/residual/bounds и deadline/age guards. При отсутствии пары остаётся spatial fallback; при ошибке temporal-проход отключается и сохраняется spatial fallback. Это не независимый temporal motion provider.
+- Runtime SR memory caps — внутренние защитные лимиты, а не требования ТЗ: spatial ≤ 16 MiB для shift/output allocations; temporal ≤ 16 MiB для дополнительных targets. Физическая вместимость и deadline на Adreno не подтверждены.
+
+Старое краткое описание в разделе 2.3 исходного ТЗ фиксировало baseline 1.5.2 на 5 декабря; оно не является описанием текущего research HEAD. Фактическое состояние выше проверено по текущему исходному коду.
+
+### Исправленная интерпретация A-01–A-05
+
+| ID | Текущий технический статус | Что остаётся |
+|---|---|---|
+| A-01 | SR реализован как opt-in SDR ×2. ТЗ §4.4 требует адаптивности масштаба/модели/качества, но не задаёт отдельный обязательный числовой список SR ×3/×4 или явный HDR-SR контракт. | Реализовать/проверить требуемую адаптивность по capability и метрикам; не объявлять SR ×3/×4 требованием без прямого пункта ТЗ. |
+| A-02 | Temporal SR зависит от точной пары FG и experimental flow pipeline; безопасный fallback предусмотрен. | Проверить полноту reset/disocclusion/scene-cut и определить, достаточно ли такого источника motion для temporal SR по §4.4. Это техническая проверка, не запрос владельцу об исключении. |
+| A-03 | Лимиты памяти — защитная политика реализации; ТЗ §8.3 требует preflight/учёт ресурсов, но не фиксирует эти числовые потолки. | Измерить реальные allocations, максимальные безопасные размеры и deadline на физическом GPU. |
+| A-04 | Production ML provider/model не допущены. ТЗ §4.1 и §6.3 рассматривает ML/ускорители как опциональные и capability-driven. | Не заявлять neural runtime как готовый. Аналитический fallback остаётся базовым; ML — отдельная незакрытая опциональная функция. |
+| A-05 | Android build/UI smoke подтверждены на эмуляторе, но live SR на физическом Adreno и его deadline completion не подтверждены. | Production shader GPU probe и затем физическое испытание POCO F4 GT. |
+
+Эта таблица supersedes статусы «решение владельца требуется» в предыдущем provisional списке: по найденному ТЗ A-01–A-04 являются техническими gaps/ограничениями, а не основанием требовать waiver. A-05 требует физического доступа к устройству на этапе квалификации. Никаких исключений или Alpha-допусков не выдано.
+
+### CI evidence и ограничения
+
+Exact HEAD e7b70e4, run 48546582982: 21 CI job succeeded, publication job skipped; Android 14/API 34 launcher UI smoke succeeded и собрал 13 screenshots. Это подтверждает build/source/UI smoke в заявленной области, но не physical-device qualification. Exact HEAD 3f2c936, run 48551389351, был in_progress на момент этого среза; его результат нельзя считать пройденным.
+
+Следующий безопасный шаг — offscreen GLES-проверка именно production spatial-SR shader assets. Новый тестовый lane компилирует все четыре SR shader assets, исполняет block/resolve на синтетических sRGB-входах и сравнивает readback с linear-RGB CPU reference. Scene/temporal shaders пока только link-ятся; temporal execution и physical Adreno qualification остаются отдельными этапами. Никаких изменений production renderer или main.

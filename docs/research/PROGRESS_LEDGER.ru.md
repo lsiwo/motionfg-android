@@ -163,3 +163,21 @@ The sRGB full-factorial artifact `16407695949` completed 360 comparisons across 
 Existing transfer-consistent sRGB comparison shows linear-light warp is beneficial in the 011→111 correlation comparison; the full factorial confirms this aggregate trend. Next exact-mode check: rerun only the 011/111 transfer comparison on `correlation-fractional` (Native) and `reference`/SAD (Performance), with code and linear-light metrics. No renderer promotion.
 
 Other exact-head evidence: Native Cost Research succeeded; prepared three-phase host CPU reconstruction median speedup was 2.37x across 12 synthetic groups, not a device/GPU measurement. Gather-domain GPU-emulator research retained SAD/analytic fallbacks; no shader promotion. Temporal SR showed large synthetic gains when registration is correct and guarded history reduces corrupted-history error, but it remains CPU synthetic evidence only. Physical POCO F4 GT / Adreno qualification, second GPU architecture, sustained latency/thermal tests, signed RC and owner release approval remain open. The fixed 36-item coverage rubric above remains historical and has not been recalculated.
+
+
+## Update 2026-12-10 — SR runtime audit and production-shader probe
+
+The full original TЗ v1.2 (6 Dec 2026) is now available in the Project source and was read through sections 0–16. The older audit statement that it was unavailable in all sources is superseded. It is not yet versioned inside this repository, and the full requirement-to-code-to-test traceability matrix remains open; Alpha is still blocked.
+
+Exact HEAD e7b70e4ce8b0dd9189f43df2bef23c619565976c, CI run 48546582982: 21 jobs succeeded; publication was skipped. Android 14/API 34 launcher UI smoke passed with 13 screenshots. This is emulator/UI evidence only, not physical-device qualification. The next parent HEAD 3f2c936e69be37f65ccb57b7b6b34b48fc831b9d, CI run 48551389351, was still in progress at the time of this update.
+
+Runtime source audit: opt-in SDR ×2 spatial SR is connected to genuine-frame presentation in GlVideo; temporal SR requires an exact adjacent genuine pair and the experimental FG flow pipeline, otherwise spatial/source fallback remains. No physical Adreno SR execution or deadline result is established.
+
+Added a test-only production-shader GPU probe and CI lane: four actual production SR assets are linked; the spatial block/resolve assets are executed on 15 synthetic sRGB cases and compared against the linear-RGB CPU reference with a ≤1-code-value guard. Scene/temporal assets are link-only in this step. Exact-head CI result is pending. No production renderer behavior, stable branch, release tag or publication changed.
+
+
+## Update 2026-12-10 — mode-matched sRGB transfer comparison
+
+In Android CI run 48551389351, job 149169060119 completed successfully (the overall run still had the neural-FG quality-isolation step in progress at this snapshot). Native correlation-fractional 011→111 reduced code MAE by 2.073792 (11.76%), linear MAE by 0.0098781 (10.57%), edge MAE by 1.727554 (8.36%), and temporal-delta MAE by 2.176959 (10.41%); SSIM decreased by 0.003891, with MAE regressions in 2/15 scenes. Performance SAD 011→111 reduced code MAE by only 0.127452 (0.38%) and linear MAE by 0.0007342 (0.42%), while RMSE increased by 0.050859, PSNR decreased by 0.81937 dB, and SSIM decreased by 0.001039; MAE regressed in 3/15 scenes. Keep the existing linear-light production path; no promotion or profile-specific renderer change from these synthetic grayscale CPU comparisons.
+
+The same job reproduced the sRGB fractional-flow baseline (MAE Δ −0.246853; linear MAE Δ −0.0009133), inverse-warp baseline (MAE Δ +0.003266; linear MAE Δ +0.0000019), cycle-gating baseline (MAE Δ −0.002152; linear MAE Δ −0.0000120), and local-trajectory baseline (MAE Δ −0.049157; linear MAE Δ −0.0002745). These are isolated reference diagnostics only. Avoid further equivalent micro-ablations until functional completeness work advances.
