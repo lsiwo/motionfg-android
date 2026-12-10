@@ -29,3 +29,8 @@ Gate 0: baseline зафиксирован в roadmap и ledger. Gate 0A: в де
 - Проверены содержимое приложенных документов, SHA-256, перечисленные исходники и дерево, точные CI API и логи Linux/Windows. Не запускались новые локальные Android builds, физические тесты, ручные rerun или обход HTTP 429. Не менялись алгоритмы, тесты, пороги, guard, main, tags или release.
 
 Следующий доступный шаг: после снятия внешнего CI ограничения продолжить независимую согласованную работу Gate 3/4 с существующими fallback, без допуска спорных функций; сохранить A-06 до решения владельца. Rollback: revert только этого документационного коммита, исходники не затронуты. Реестр: V=20/I=3/O=13 из 36; gates 1/9, без продвижения.
+
+
+## Addendum 2026-12-11 — production SR probe evidence
+
+The 2026-12-10 section describing scene/temporal assets as link-only is historical and is superseded for the current research HEAD. At code HEAD `f08629bf548012f8f8a48026ff8cd3005d0a5e31`, `EngineSpatialSrProductionGpuProbe` also executes the production scene and temporal SR shader assets through its `runTemporalProduction` path. It checks an exact adjacent genuine pair against the CPU temporal reference and verifies fail-closed behavior for invalid reciprocal flow, out-of-bounds motion, conflict mask, zero history weight and scene cut. Android 14 offscreen emulator job `149575666756` in CI run `48664404941` succeeded. This does not establish physical Adreno behavior, sustained deadlines, live capture cadence, thermal/power results or Gate 5/7 closure. The device qualification remains blocked on access to the owner's POCO F4 GT.
