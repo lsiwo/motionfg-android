@@ -180,6 +180,10 @@ final class EngineSpatialSrProductionGpuProbe {
             glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, textures[1]);
             glDrawArrays(GL_TRIANGLES, 0, 3);
             check("Production engine_sr_scene.frag execution for adjacent pair");
+            ByteBuffer adjacentGate = ByteBuffer.allocateDirect(4);
+            glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, adjacentGate);
+            check("Adjacent scene gate readback");
+            require((adjacentGate.get(0) & 255) == 0, "Adjacent pair incorrectly rejected by scene gate");
 
             glUseProgram(temporalProgram);
             String[] samplerNames = {"lowImage", "currentImage", "historyImage",
@@ -219,6 +223,7 @@ final class EngineSpatialSrProductionGpuProbe {
             byte[] invalidFlow = validFlow.clone();
             for (int i = 0; i < width * height; i++) invalidFlow[4 * i + 2] = 0;
             uploadRgba8(textures[5], width, height, invalidFlow);
+            glBindTexture(GL_TEXTURE_2D, textures[0]);
             glDrawArrays(GL_TRIANGLES, 0, 3);
             output.clear();
             glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, output);
@@ -230,6 +235,7 @@ final class EngineSpatialSrProductionGpuProbe {
             // A real production scene-shader cut signal must disable temporal reuse.
             byte[] black = new byte[width * height * 4];
             for (int i = 0; i < width * height; i++) black[4 * i + 3] = (byte) 255;
+            uploadRgba8(textures[5], width, height, validFlow);
             uploadRgba8(textures[1], width, height, black);
             float[] cutLow = new float[low.length];
             Arrays.fill(cutLow, (float) decodeSrgb(240));
@@ -279,6 +285,7 @@ final class EngineSpatialSrProductionGpuProbe {
 
     static String run(AssetManager assets) throws Exception {
         int cases = 0, channels = 0, maxCodeError = 0;
+        String temporalReport;
         int vertex = 0, blockProgram = 0, resolveProgram = 0, sceneProgram = 0, temporalProgram = 0;
         int[] framebuffer = new int[1];
         try (GlContext context = new GlContext(GlContext.SDR, false)) {
@@ -396,7 +403,7 @@ final class EngineSpatialSrProductionGpuProbe {
                     }
                 }
                 check("Production spatial SR complete");
-                String temporalReport = runTemporalProduction(vertex, sceneProgram, temporalProgram);
+                temporalReport = runTemporalProduction(vertex, sceneProgram, temporalProgram);
             } finally {
                 if (!context.isContextLost()) {
                     glBindFramebuffer(GL_FRAMEBUFFER, 0);
