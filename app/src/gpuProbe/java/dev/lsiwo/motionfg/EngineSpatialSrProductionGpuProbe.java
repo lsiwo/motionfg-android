@@ -5,6 +5,7 @@ import static android.opengl.GLES30.*;
 import android.content.res.AssetManager;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 /** Executes the actual production SDR spatial-SR shader assets offscreen. */
 final class EngineSpatialSrProductionGpuProbe {
