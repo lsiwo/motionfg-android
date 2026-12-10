@@ -192,14 +192,13 @@ final class EngineSpatialSrProductionGpuProbe {
             policy.evaluate(1, ow, oh, 0, 0, 1_000_000_000L, 0, 0);
             float weight = policy.evaluate(1, ow, oh, 0, 0, 1_016_000_000L, 0, 0).maxHistoryWeight();
             glUniform1f(glGetUniformLocation(temporalProgram, "weight"), weight);
-            for (int i = 0; i < 6; i++) {
-                glActiveTexture(GL_TEXTURE0 + i);
-                glBindTexture(GL_TEXTURE_2D, textures[i == 4 ? 4 : i == 5 ? 5 : i == 6 ? 6 : i]);
-            }
             // The six sampler units map to low/current/history/scene/flow/mask.
-            glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, textures[4]);
-            glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, textures[5]);
-            glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, textures[6]);
+            int[] samplerTextures = {textures[0], textures[2], textures[3],
+                    textures[4], textures[5], textures[6]};
+            for (int i = 0; i < samplerTextures.length; i++) {
+                glActiveTexture(GL_TEXTURE0 + i);
+                glBindTexture(GL_TEXTURE_2D, samplerTextures[i]);
+            }
             target(framebuffer, textures[7], ow, oh, "Temporal production output");
             glDrawArrays(GL_TRIANGLES, 0, 3);
             ByteBuffer output = ByteBuffer.allocateDirect(pixels * 4);
