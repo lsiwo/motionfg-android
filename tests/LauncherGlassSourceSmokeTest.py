@@ -17,6 +17,16 @@ assert "rememberSaveable { mutableStateOf(0) }" in main
 assert "if (page == 0)" in main and "if (page == 1)" in main and "if (page == 3)" in main
 assert "onClick = onCaptureAction" in frame and "if (index == 2) onVideo() else onPage(index)" in frame
 assert "BackHandler(enabled = page != 0)" in frame
+# Accessibility source contract: navigation actions expose localized text labels
+# and selected state; custom controls expose a stable visible label and role.
+assert "NavigationBarItem(" in frame and "label = { Text(label" in frame
+assert "selected = page == index" in frame
+assert "NavigationBarItem(" in main and "label = { Text(stringResource" in main
+assert "FilterChip(" in ui and "label = { Text(label" in ui
+assert ".toggleable(value = checked, role = Role.Switch, onValueChange = onChecked)" in ui
+assert "Switch(checked = checked, onCheckedChange = null)" in ui
+assert "Button(onClick = onCaptureAction" in frame and "Text(state.launchLabel" in frame
+assert "contentDescription = null" in ui  # Decorative logo only; visible title follows.
 assert "SaveableStateProvider(page)" in frame
 assert "maxHeight < 420.dp && maxWidth >= 560.dp" in frame
 assert "launch(Modifier.weight(1f))" in frame and "navigation(Modifier.weight(2f))" in frame
