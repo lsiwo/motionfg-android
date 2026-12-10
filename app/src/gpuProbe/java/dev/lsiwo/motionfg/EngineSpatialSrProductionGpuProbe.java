@@ -229,6 +229,12 @@ final class EngineSpatialSrProductionGpuProbe {
             byte[] black = new byte[width * height * 4];
             for (int i = 0; i < width * height; i++) black[4 * i + 3] = (byte) 255;
             uploadRgba8(textures[1], width, height, black);
+            float[] cutLow = new float[low.length];
+            Arrays.fill(cutLow, (float) decodeSrgb(240));
+            float[] cutCurrent = new float[current.length];
+            spatial.reconstruct(cutLow, cutCurrent);
+            uploadRgba8(textures[0], width, height, encodeRgb(cutLow));
+            uploadRgba8(textures[2], ow, oh, encodeRgb(cutCurrent));
             glUseProgram(sceneProgram);
             glUniform1i(glGetUniformLocation(sceneProgram, "previousImage"), 1);
             glUniform1i(glGetUniformLocation(sceneProgram, "currentImage"), 0);
@@ -243,15 +249,19 @@ final class EngineSpatialSrProductionGpuProbe {
             require((gate.get(0) & 255) > 127, "Production scene-cut shader did not assert cut gate");
             glUseProgram(temporalProgram);
             glUniform1f(glGetUniformLocation(temporalProgram, "weight"), weight);
-            glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, textures[5]);
-            glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, textures[6]);
+            int[] cutSamplerTextures = {textures[0], textures[2], textures[3],
+                    textures[4], textures[5], textures[6]};
+            for (int i = 0; i < cutSamplerTextures.length; i++) {
+                glActiveTexture(GL_TEXTURE0 + i);
+                glBindTexture(GL_TEXTURE_2D, cutSamplerTextures[i]);
+            }
             target(framebuffer, textures[7], ow, oh, "Temporal production cut output");
             glDrawArrays(GL_TRIANGLES, 0, 3);
             output.clear();
             glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, output);
             check("Production temporal scene-cut readback");
             for (int i = 0; i < pixels; i++) for (int c = 0; c < 3; c++)
-                require(Math.abs((output.get(4 * i + c) & 255) - encodeSrgb(current[3 * i + c])) <= 1,
+                require(Math.abs((output.get(4 * i + c) & 255) - encodeSrgb(cutCurrent[3 * i + c])) <= 1,
                         "Scene cut did not fall back to current spatial frame");
             return "MOTIONFG_TEMPORAL_PRODUCTION_GPU: adjacent_pair=PASS invalid_history=PASS "
                     + "scene_cut=PASS rgb_channels=" + (pixels * 3) + " max_code_error=" + maxError
