@@ -232,6 +232,41 @@ final class EngineSpatialSrProductionGpuProbe {
                 require(Math.abs((output.get(4 * i + c) & 255) - encodeSrgb(current[3 * i + c])) <= 1,
                         "Invalid history did not fall back to current spatial frame");
 
+            // Independently exercise three more fail-closed paths with the scene gate still clear.
+            byte[] currentCodes = encodeRgb(current);
+            byte[] outOfBoundsFlow = validFlow.clone();
+            byte[] conflictMask = validMask.clone();
+            for (int i = 0; i < width * height; i++) {
+                outOfBoundsFlow[4 * i] = (byte) 255;
+                outOfBoundsFlow[4 * i + 1] = (byte) 128;
+                conflictMask[4 * i + 1] = (byte) 255;
+            }
+            String[] fallbackCases = {"out-of-bounds motion", "conflict mask", "zero history weight"};
+            for (int fixture = 0; fixture < fallbackCases.length; fixture++) {
+                uploadRgba8(textures[5], width, height, fixture == 0 ? outOfBoundsFlow : validFlow);
+                uploadRgba8(textures[6], width, height, fixture == 1 ? conflictMask : validMask);
+                // Packed +16 LR pixels in X maps outside the 10-pixel HR target for every block.
+                glUniform1i(glGetUniformLocation(temporalProgram, "encoding"), fixture == 0 ? 1 : 0);
+                glUniform1f(glGetUniformLocation(temporalProgram, "flowRange"), fixture == 0 ? 16f : 1f);
+                glUniform1f(glGetUniformLocation(temporalProgram, "weight"), fixture == 2 ? 0f : weight);
+                // uploadRgba8 uses texture unit zero; restore the low-image sampler.
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, textures[0]);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                output.clear();
+                glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, output);
+                check("Production temporal fallback: " + fallbackCases[fixture]);
+                for (int i = 0; i < pixels * 4; i++)
+                    require(output.get(i) == currentCodes[i],
+                            "Non-exact current-frame fallback: " + fallbackCases[fixture] + ", byte " + i);
+            }
+            uploadRgba8(textures[5], width, height, validFlow);
+            uploadRgba8(textures[6], width, height, validMask);
+            glBindTexture(GL_TEXTURE_2D, textures[0]);
+            glUniform1i(glGetUniformLocation(temporalProgram, "encoding"), 0);
+            glUniform1f(glGetUniformLocation(temporalProgram, "flowRange"), 1f);
+            glUniform1f(glGetUniformLocation(temporalProgram, "weight"), weight);
+
             // A real production scene-shader cut signal must disable temporal reuse.
             byte[] black = new byte[width * height * 4];
             for (int i = 0; i < width * height; i++) black[4 * i + 3] = (byte) 255;
@@ -273,7 +308,8 @@ final class EngineSpatialSrProductionGpuProbe {
                         "Scene cut did not fall back to current spatial frame");
             return "MOTIONFG_TEMPORAL_PRODUCTION_GPU: adjacent_pair=PASS invalid_history=PASS "
                     + "scene_cut=PASS rgb_channels=" + (pixels * 3) + " max_code_error=" + maxError
-                    + " scope=offscreen-production-shaders";
+                    + " scope=offscreen-production-shaders"
+                    + " out_of_bounds=PASS conflict_mask=PASS zero_weight=PASS exact_fallback_rgba=720";
         } finally {
             if (framebuffer != 0) {
                 glBindFramebuffer(GL_FRAMEBUFFER, 0);
