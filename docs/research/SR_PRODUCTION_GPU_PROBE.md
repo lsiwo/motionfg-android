@@ -34,3 +34,21 @@ Complete offscreen guard coverage, including out-of-bounds, conflict, and zero-w
 - Commit [c00cbf16](https://github.com/lsiwo/motionfg-android/commit/c00cbf16b54ef330b700519ce49603dae2a6567c) adds three separate production shader fallback fixtures: packed +16 LR-pixel motion outside the HR target, reciprocal conflict mask, and zero history weight. Each checks exact RGBA agreement with the current spatial frame (720 bytes total). Restores sampler state and uniform defaults before the existing scene-cut fixture.
 - The committed source was retrieved and blob identity verified; the new GPU tests have **not** yet been executed at the time of this entry. No runtime source, production shader, stable branch, release or acceptance thresholds changed. Do not equate zero weight with verified live history reset. Gate 5 remains open.
 - TTZ v1.2 §§4.4, 10 (Gate 5), 11.1–11.4. Rollback: revert the test-only commit if regression requires it; do not weaken the existing GPU acceptance conditions.
+
+
+## OBSERVED — expanded production fallback fixtures
+
+- Exact HEAD `d39b2f74f5ad22d6ed77721e87f04fb3a431cfb6`, [Android CI 48617071176, SR job 149413099714](https://github.com/lsiwo/motionfg-android/actions/runs/48617071176/job/149413099714): job succeeded, instrumentation code -1. Actual instrumentation output reports `out_of_bounds=PASS conflict_mask=PASS zero_weight=PASS exact_fallback_rgba=720`. Earlier spatial (29,952 RGB channels, zero error) and adjacent temporal (180 RGB channels, max error 1) checks also passed. The full workflow was still in progress at inspection; do not treat this as a full CI pass.
+- CI commit [bf1cadd5](https://github.com/lsiwo/motionfg-android/commit/bf1cadd5ebd6b445540a3b50c6357eee2095c89c) now requires all three new PASS fields and the exact 720-component count in the existing production temporal marker. The revised pattern was checked against two positive and five negative string fixtures (missing fields, conflict failure, wrong count, error >1); remote blob verified. Full new-head workflow execution remains pending.
+
+### TTZ v1.2 §§4.4, 4.6, 11.4 — live-history traceability (source inspection only)
+
+| Runtime requirement | Source guard inspected at d39b2f74 | Outstanding evidence |
+| --- | --- | --- |
+| Adjacent genuine history, no generated feedback | GlVideo.temporalSource selects id-1 original color and EngineGpuFramePipeline.spatialHistoryMotion requires matching prepared pair; previous spatial image is rebuilt from original capture | Live capture and pair admission under loss/rotation |
+| Temporal gap and freshness | GlVideo.temporalSource rejects nonmonotonic arrivals, gap > MAX_HISTORY_GAP_NANOS, older-source age >= maxAge; rechecks after submission | Actual stalled capture and resumed cadence |
+| Cached result expiry | GlVideo.cachedSpatialSource drops temporal texture to spatial result if oldest arrival absent, future or expired | Repeated live presentation crossing age boundary |
+| Explicit reset | GlVideo.resetSpatialHistory clears cached identity, arrival, attempt, sets first-frame barrier and clears prepared motion | Actual runtime reset under session/geometry change |
+| Deadline and fallback | GlVideo.spatialSource and temporalSource check deadline and age; temporal failure returns spatial; spatial failure returns genuine source | End-to-end GPU completion and physical deadline metrics |
+
+These are source observations, not live runtime test results. Offscreen shader zero weight does not establish a real session reset; the current production temporal probe's valid adjacent fixture uses zero displacement and policy-derived weight rather than the runtime's fixed 0.08. Next isolated GPU task: nonzero valid reprojection with packed flow and runtime weight, including a nonvacuous accepted-history control. Gate 5 and physical qualification remain open. No production renderer behavior changed.
