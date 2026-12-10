@@ -246,3 +246,8 @@ Next after exact-head CI: execute the production temporal shader with a validate
 ## Neural SR decision — KEEP_ANALYTIC (2026-12-10)
 
 Exact CI run 48551389351, research-neural-sr job 149169060275: shallow neural SR, deep residual SR and temporal neural SR all failed the complete quality gate. Deep projected SR improved some unseen groups but retained 29 policy violations; the guarded deep selector chose the analytic base with zero gain. The guarded temporal candidate passed only by changing zero pixels. No neural SR model/provider is admitted to runtime. Do not repeat this experiment without a materially new model, data, or hypothesis; return to functional completeness and the production shader/device validation path.
+
+
+## Update 2026-12-11 — production SR shaders executed offscreen
+
+The next action previously listed under the 2026-12-10 SR audit is now complete on exact code HEAD `f08629bf548012f8f8a48026ff8cd3005d0a5e31`: `EngineSpatialSrProductionGpuProbe` links all four production SR assets, executes spatial block/resolve, and also executes the production scene and temporal shaders through `runTemporalProduction`. The temporal probe covers an exact adjacent genuine pair, CPU-reference parity, invalid reciprocal flow, out-of-bounds motion, conflict mask, zero history weight and scene-cut fallback. Android 14 emulator lane `gpu-emulator-sequence (sr)` in CI run `48664404941` succeeded. This closes only the offscreen production-shader probe subtask, not Gate 5 or Gate 7. Physical POCO F4 GT / Adreno validation, live cadence/deadline, sustained thermal/power and a second GPU family remain open. The follow-on physical test requires the owner's device/access; no such access is available in this work context.
