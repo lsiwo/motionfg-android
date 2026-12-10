@@ -21,7 +21,7 @@ assert "BackHandler(enabled = page != 0)" in frame
 # and selected state; custom controls expose a stable visible label and role.
 assert "NavigationBarItem(" in frame and "label = { Text(label" in frame
 assert "selected = page == index" in frame
-assert "NavigationBarItem(" in main and "label = { Text(stringResource" in main
+assert "NavigationBarItem(" in ui and "label = { Text(stringResource" in ui
 assert "FilterChip(" in ui and "label = { Text(label" in ui
 assert ".toggleable(value = checked, role = Role.Switch, onValueChange = onChecked)" in ui
 assert "Switch(checked = checked, onCheckedChange = null)" in ui
