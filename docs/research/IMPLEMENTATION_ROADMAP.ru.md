@@ -261,3 +261,8 @@ The P1 UI/localization item received a source-level review at code HEAD `159631c
 ### Follow-up — launcher accessibility source assertions
 
 Added static assertions to `tests/LauncherGlassSourceSmokeTest.py` for localized navigation labels and selected state, chip labels, switch role and single callback, capture-button name, and decorative logo handling. This test is included in `verify.sh`; no test execution on the new commit has yet been observed. It remains source-only; TalkBack/accessibility-node and focus-order qualification are still open.
+
+
+### Follow-up — launcher accessibility-node audit implementation
+
+Extended `tools/motionfg_launcher_smoke.py` to inspect UIAutomator accessibility-node metadata on every captured Home/Engine/Settings screen: enabled actionable node names, clickable bounds, class, selected/checked state; missing names/bounds fail closed. Offline fixtures cover labelled descendants and negative cases. The scope is node metadata only, not TalkBack speech, keyboard/D-pad traversal, contrast or physical device. Audit note: [LAUNCHER_ACCESSIBILITY_AUDIT.ru.md](LAUNCHER_ACCESSIBILITY_AUDIT.ru.md). Exact-head CI and emulator evidence are pending; P1 remains open.
