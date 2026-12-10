@@ -306,10 +306,94 @@ final class EngineSpatialSrProductionGpuProbe {
             for (int i = 0; i < pixels; i++) for (int c = 0; c < 3; c++)
                 require(Math.abs((output.get(4 * i + c) & 255) - encodeSrgb(cutCurrent[3 * i + c])) <= 1,
                         "Scene cut did not fall back to current spatial frame");
+            // Contract fixture: known +1 LR pixel current-to-previous translation.
+            // Synthetic HR observations deliberately contain opposite subpixel detail.
+            // The unclipped two-value block projection has a closed-form mean correction.
+            byte[] translatedLow = new byte[width * height * 4];
+            byte[] translatedOldLow = new byte[translatedLow.length];
+            byte[] translatedCurrent = new byte[pixels * 4];
+            byte[] translatedHistory = new byte[pixels * 4];
+            byte[] translatedFlow = validFlow.clone();
+            for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+                int i = 4 * (y * width + x);
+                for (int c = 0; c < 3; c++) {
+                    int base = 75 + 15 * x + 3 * c;
+                    int oldBase = 75 + 15 * Math.max(0, x - 1) + 3 * c;
+                    translatedLow[i+c] = (byte) base;
+                    translatedOldLow[i+c] = (byte) encodeSrgb((float)
+                            ((decodeSrgb(oldBase-15) + decodeSrgb(oldBase+15)) / 2));
+                }
+                translatedLow[i+3] = translatedOldLow[i+3] = (byte) 255;
+                translatedFlow[i] = (byte) 255; // packed +1 with range 1
+                translatedFlow[i+1] = (byte) 128; // packed zero Y
+            }
+            for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) {
+                int i = 4 * (y * ow + x);
+                for (int c = 0; c < 3; c++) {
+                    translatedCurrent[i+c] = (byte) (75 + 15 * (x/scale) + 3*c);
+                    translatedHistory[i+c] = (byte) (75 + 15 * Math.max(0, x/scale-1)
+                            + 3*c + (x%scale==0 ? -15 : 15));
+                }
+                translatedCurrent[i+3] = translatedHistory[i+3] = (byte) 255;
+            }
+            uploadRgba8(textures[0], width, height, translatedLow);
+            uploadRgba8(textures[1], width, height, translatedOldLow);
+            uploadRgba8(textures[2], ow, oh, translatedCurrent);
+            uploadRgba8(textures[3], ow, oh, translatedHistory);
+            uploadRgba8(textures[5], width, height, translatedFlow);
+            uploadRgba8(textures[6], width, height, validMask);
+            glUseProgram(sceneProgram);
+            target(framebuffer, textures[4], 1, 1, "Translated scene gate");
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, textures[0]);
+            glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, textures[1]);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            adjacentGate.clear();
+            glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, adjacentGate);
+            check("Translated scene gate readback");
+            require((adjacentGate.get(0) & 255) == 0, "Translated pair rejected by scene gate");
+            glUseProgram(temporalProgram);
+            glUniform1i(glGetUniformLocation(temporalProgram, "encoding"), 1);
+            glUniform1f(glGetUniformLocation(temporalProgram, "flowRange"), 1f);
+            glUniform1f(glGetUniformLocation(temporalProgram, "weight"), 0.08f);
+            for (int i = 0; i < samplerTextures.length; i++) {
+                glActiveTexture(GL_TEXTURE0 + i);
+                glBindTexture(GL_TEXTURE_2D, samplerTextures[i]);
+            }
+            target(framebuffer, textures[7], ow, oh, "Translated temporal output");
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            output.clear();
+            glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, output);
+            check("Translated temporal readback");
+            int movedChannels = 0, borderChannels = 0, translatedError = 0;
+            for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) {
+                int i = 4 * (y * ow + x), parentX = x / scale;
+                require((output.get(i+3) & 255) == 255, "Translated temporal alpha");
+                for (int c = 0; c < 3; c++) {
+                    int base = translatedCurrent[i+c] & 255, actual = output.get(i+c) & 255;
+                    // Leftmost block is a local range extremum; rightmost has no history.
+                    if (parentX == 0 || parentX == width-1) {
+                        require(actual == base, "Translated border not preserved");
+                        borderChannels++;
+                        continue;
+                    }
+                    double amplitude = 0.08 * (decodeSrgb(base+15) - decodeSrgb(base-15)) / 2;
+                    int wanted = encodeSrgb((float) (decodeSrgb(base)
+                            + (x%scale==0 ? -amplitude : amplitude)));
+                    require(wanted != base && (x%scale==0 ? actual < base : actual > base),
+                            "Translated history was not applied in expected direction");
+                    int error = Math.abs(actual - wanted);
+                    require(error <= 1, "Translated closed-form CPU/GPU mismatch");
+                    translatedError = Math.max(translatedError, error);
+                    movedChannels++;
+                }
+            }
+            require(movedChannels == 108 && borderChannels == 72, "Translated fixture accounting");
             return "MOTIONFG_TEMPORAL_PRODUCTION_GPU: adjacent_pair=PASS invalid_history=PASS "
                     + "scene_cut=PASS rgb_channels=" + (pixels * 3) + " max_code_error=" + maxError
                     + " scope=offscreen-production-shaders"
-                    + " out_of_bounds=PASS conflict_mask=PASS zero_weight=PASS exact_fallback_rgba=720";
+                    + " out_of_bounds=PASS conflict_mask=PASS zero_weight=PASS exact_fallback_rgba=720"
+                    + " packed_translation=PASS moved_channels=" + movedChannels
+                    + " border_channels=" + borderChannels + " translation_max_error=" + translatedError;
         } finally {
             if (framebuffer != 0) {
                 glBindFramebuffer(GL_FRAMEBUFFER, 0);
