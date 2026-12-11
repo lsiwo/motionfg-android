@@ -97,7 +97,7 @@ jobs:
           "$bt/zipalign" -c -P 16 -v 4 "$apk"
           "$bt/apksigner" verify --verbose --print-certs "$apk"
           "$bt/aapt" dump badging "$apk" > out/native-preview-badging.txt
-          grep -F "package: name='dev.lsiwo.motionfg'" out/native-preview-badging.txt
+          grep -F "package: name='dev.lsiwo.motionfg.alpha'" out/native-preview-badging.txt
           grep -Fx "sdkVersion:'34'" out/native-preview-badging.txt
           grep -Fx "application-debuggable" out/native-preview-badging.txt
           mkdir -p out/native-preview
