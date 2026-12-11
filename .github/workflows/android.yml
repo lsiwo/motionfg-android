@@ -542,13 +542,36 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload debug APK
+      - name: Verify and stage MotionFG 2.0 Alpha pre-build
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          OUT=out/alpha-prebuild
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p "$OUT"
+          "$TOOLS/aapt" dump badging "$APK" > "$OUT/badging.txt"
+          grep -F "package: name='dev.lsiwo.motionfg.alpha' versionCode='20001' versionName='2.0.0-alpha.1'" "$OUT/badging.txt"
+          "$TOOLS/apksigner" verify --verbose "$APK"
+          cp "$APK" "$OUT/MotionFG-2.0.0-alpha.1-alpha-debug.apk"
+          sha256sum "$OUT/MotionFG-2.0.0-alpha.1-alpha-debug.apk" > "$OUT/SHA256SUMS.txt"
+          cat > "$OUT/README.ru.md" <<'EOF'
+          # MotionFG 2.0.0 Alpha 1
+
+          - Package: `dev.lsiwo.motionfg.alpha` (installs alongside stable Motion FG).
+          - Android: API 34+; target API 35.
+          - Build: debug-signed alpha pre-build; not a stable OTA/update package.
+          - Runtime: current research-branch Android/GLES implementation with the original-frame fallback retained.
+          - Experimental SR remains opt-in and limited to the implemented SDR ×2 path.
+          - Neural candidates and the native JNI reference are not presented as production runtime features.
+          - The project owner reports that physical-device testing has been completed; detailed device matrix and raw measurements are not embedded in this CI artifact.
+          EOF
+      - name: Upload MotionFG 2.0 Alpha pre-build
         uses: actions/upload-artifact@v7
         with:
-          name: MotionFG-1.5.2-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: MotionFG-2.0.0-alpha.1-prebuild
+          path: out/alpha-prebuild/*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
 
       - name: Build optional Magisk diagnostics preview (research branches)
