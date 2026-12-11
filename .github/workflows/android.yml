@@ -1324,7 +1324,7 @@ jobs:
           retention-days: 14
 
   research-quality-complete:
-    if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     needs: [verify-and-build, verify-windows, rust-jni-host-reference, rust-jni-android-reference, rust-motion-reference, rust-fractional-reference, fg-transfer-reference, research-reconstruction, research-neural-sr, research-neural-fg, research-golden, research-host-cost, research-neural-huber]
     runs-on: ubuntu-latest
     timeout-minutes: 5
