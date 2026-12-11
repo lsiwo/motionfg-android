@@ -552,8 +552,8 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" > "$OUT/badging.txt"
           grep -F "package: name='dev.lsiwo.motionfg.alpha' versionCode='20001' versionName='2.0.0-alpha.1'" "$OUT/badging.txt"
           "$TOOLS/apksigner" verify --verbose "$APK"
-          cp "$APK" "$OUT/MotionFG-2.0.0-alpha.1-alpha-debug.apk"
-          sha256sum "$OUT/MotionFG-2.0.0-alpha.1-alpha-debug.apk" > "$OUT/SHA256SUMS.txt"
+          cp "$APK" "$OUT/MotionFG-2.0.0-alpha.1-debug.apk"
+          sha256sum "$OUT/MotionFG-2.0.0-alpha.1-debug.apk" > "$OUT/SHA256SUMS.txt"
           cat > "$OUT/README.ru.md" <<'EOF'
           # MotionFG 2.0.0 Alpha 1
 
@@ -1483,9 +1483,8 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
 
-          # A new certificate would make this APK impossible to install as an
-          # update over the already published 1.3.0 package. Compare the signer
-          # digest against the current stable release before publishing.
+          # Keep the alpha's release signing identity consistent with the stable app,
+          # while the .alpha applicationId suffix keeps the installations separate.
           PREVIOUS_APK="$RUNNER_TEMP/MotionFG-Android-1.3.0.apk"
           curl -fsSL --retry 3 \
             https://github.com/lsiwo/motionfg-android/releases/download/v1.3.0/MotionFG-Android-1.3.0.apk \
@@ -1500,7 +1499,7 @@ jobs:
           test -n "$PREVIOUS_CERT"
           test -n "$CURRENT_CERT"
           if [[ "$PREVIOUS_CERT" != "$CURRENT_CERT" ]]; then
-            echo "Release signing certificate does not match v1.3.0; refusing to publish an incompatible update." >&2
+            echo "Release signing certificate does not match the stable app identity; refusing to publish this alpha." >&2
             exit 1
           fi
           echo "Release signing certificate matches v1.3.0: $CURRENT_CERT"
