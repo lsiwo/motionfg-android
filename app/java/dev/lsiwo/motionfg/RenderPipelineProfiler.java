@@ -10,6 +10,51 @@ package dev.lsiwo.motionfg;
  * GL and never changes scheduling or quality policy.
  */
 final class RenderPipelineProfiler {
+    /** Allocation-free event counts, drained by the existing five-second heartbeat. */
+    static final class Engine14Window {
+        private static final EngineDeadlineScheduler.Reason[] REASONS =
+                EngineDeadlineScheduler.Reason.values();
+        private final long[] fallback = new long[REASONS.length];
+        private long warmupSubmitted, warmupDeferred, syntheticDraws, reusedDraws, latePresent;
+
+        void recordWarmup(boolean submitted) {
+            if (submitted) warmupSubmitted = saturatingAdd(warmupSubmitted, 1L);
+            else warmupDeferred = saturatingAdd(warmupDeferred, 1L);
+        }
+
+        void recordFallback(EngineDeadlineScheduler.Reason reason) {
+            if (reason == null || reason == EngineDeadlineScheduler.Reason.READY) return;
+            int index = reason.ordinal();
+            fallback[index] = saturatingAdd(fallback[index], 1L);
+        }
+
+        void recordDraw(boolean reused) {
+            syntheticDraws = saturatingAdd(syntheticDraws, 1L);
+            if (reused) reusedDraws = saturatingAdd(reusedDraws, 1L);
+        }
+
+        void recordLatePresent() { latePresent = saturatingAdd(latePresent, 1L); }
+
+        String drainSummary() {
+            boolean hasEvents = warmupSubmitted != 0L || warmupDeferred != 0L
+                    || syntheticDraws != 0L || latePresent != 0L;
+            for (long count : fallback) hasEvents |= count != 0L;
+            if (!hasEvents) return null;
+            StringBuilder output = new StringBuilder("engine14Diag{warmSubmit=")
+                    .append(warmupSubmitted).append(",warmDeferred=").append(warmupDeferred)
+                    .append(",syntheticDraw=").append(syntheticDraws)
+                    .append(",reuse=").append(reusedDraws).append(",latePresent=").append(latePresent);
+            for (int i = 0; i < fallback.length; i++) {
+                if (fallback[i] != 0L) {
+                    output.append(',').append(REASONS[i].name()).append('=').append(fallback[i]);
+                    fallback[i] = 0L;
+                }
+            }
+            warmupSubmitted = warmupDeferred = syntheticDraws = reusedDraws = latePresent = 0L;
+            return output.append('}').toString();
+        }
+    }
+
     static final int CAPTURE_LATCH = 0;
     static final int PROBE_SUBMIT = 1;
     static final int CAPTURE_SUBMIT = 2;

@@ -234,11 +234,13 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         validateFrameInputs(frameA, frameB, quality, phase);
         clearPreparedPair(); // calibration always measures the complete chain
         timerQueries.poll();
+        boolean submitted = false;
         if (timerQueries.isSupported()) {
             // Do not queue another full reconstruction while the previous
             // measurement is still on the GPU. Keep showing source frames.
             if (!timerQueries.hasPendingSamples()) {
                 runMeasuredStages(frameA, frameB, quality, phase);
+                submitted = true;
             }
         } else {
             pollAggregateWarmupFence();
@@ -257,10 +259,11 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                 aggregateWarmupFence = fence;
                 aggregateWarmupStartedNs = calibrationStartedNs;
                 android.opengl.GLES30.glFlush();
+                submitted = true;
             }
         }
         result.clear(0, EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP, 0L, 0L);
-        return true;
+        return submitted;
     }
     /**
      * Deadline-gated realtime path. On a cold model, stale input, missed deadline
