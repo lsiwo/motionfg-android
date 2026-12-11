@@ -97,6 +97,9 @@ if warm.index("timerQueries.poll()") > warm.index("runMeasuredStages("):
     raise SystemExit("Calibration must harvest completed queries before submitting the next source pair")
 if "runMeasuredStages(" not in warm or "syntheticOutputReady" in warm:
     raise SystemExit("Calibration must execute measured stages but must not publish synthetic output")
+if not (warm.index("timerQueries.poll()") < warm.index("if (!timerQueries.hasPendingSamples())")
+        < warm.index("runMeasuredStages(")):
+    raise SystemExit("Timer-query warm-up must defer a new full GPU pass while a prior sample is pending")
 if "pollAggregateWarmupFence()" not in warm:
     raise SystemExit("Unsupported timer-query drivers must harvest an asynchronous warm-up fence")
 poll_start = PIPELINE.index("private void pollAggregateWarmupFence()")

@@ -23,8 +23,8 @@ for token in (
     "decodeMotion(value.rg, encoding, rangeValue)",
     "pixel - safePhase * forward.xy",
     "pixel - (1.0 - safePhase) * backward.xy",
-    "forward.z * consistencyAValue",
-    "backward.z * consistencyBValue",
+    "forward.z * sampleGrid(consistencyA, sourceAPixel).r",
+    "backward.z * sampleGrid(consistencyB, sourceBPixel).r",
     "sampleFrame(frameA, pixel)",
     "sampleFrame(frameB, pixel)",
     "(pixel - vec2(0.5 * safeTile)) / safeTile",
@@ -246,6 +246,10 @@ for hdr in (False,True):
         "new_linear_mae":new_mae,"black_white_midpoint_encoded":center[0]},sort_keys=True))
 print("MotionFG 2.0 RGB warp numerical contract passed: linear-light SDR/PQ, boundaries, exact samples and constant colors.")
 
+
+# Consistency is built in each source frame's coordinate system.
+assert "sampleGrid(consistencyA, pixel)" not in SHADER
+assert "sampleGrid(consistencyB, pixel)" not in SHADER
 
 # MotionFG 2.0 phase-correct, bounded confidence fusion.
 # Mirrors the policy in shader; no claim to execute GLSL.

@@ -753,10 +753,11 @@ final class MotionEngine {
                         probeSince = SystemClock.uptimeMillis();
                         scheduleProbePoll(lowLatency);
                     }
-                    // Build luma only when this pending interval will actually need
-                    // interpolation. On 1x playback or a source already meeting the
-                    // adaptive target, two downsample passes per frame are pure waste.
-                    if (!sourceOnlyFallback && pacer.needsMotionAnalysis(factor)) {
+                    // The 1.4 backend builds its own pyramid from the color pair.
+                    // Prefetch legacy luma only when the legacy motion path needs it.
+                    // A legacy fallback builds both source pyramids on demand.
+                    if (!sourceOnlyFallback && !gpu.experimentalEngineActive()
+                            && pacer.needsMotionAnalysis(factor)) {
                         long motionStartedNs = System.nanoTime();
                         int reference = pacer.motionReferenceSlot();
                         if (reference != FramePacer.NONE && reference != slot) {

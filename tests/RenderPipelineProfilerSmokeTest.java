@@ -64,6 +64,7 @@ public final class RenderPipelineProfilerSmokeTest {
         verifyPendingFenceAge(profiler);
         verifyFramePaths(profiler);
         verifyGpuFramePaths(profiler);
+        verifyEngine14Window();
         System.out.println("Render pipeline profiler smoke test passed: bounded stage metrics, approximate p95 buckets, pressure counters, and clean interval reset.");
     }
 
@@ -119,6 +120,28 @@ public final class RenderPipelineProfilerSmokeTest {
         profiler.recordFrameGpuCompletion(RenderPipelineProfiler.FRAME_SOURCE, true);
         check(profiler.drainSummary().equals("frameGpu{signalled=1:0:0:0,uncertain=0:0:0:0}"),
                 "fence completion may occur in a later reporting window");
+    }
+
+    private static void verifyEngine14Window() {
+        RenderPipelineProfiler.Engine14Window window = new RenderPipelineProfiler.Engine14Window();
+        check(window.drainSummary() == null, "idle engine 1.4 emits no field");
+        window.recordWarmup(true);
+        window.recordWarmup(false);
+        window.recordWarmup(false);
+        window.recordFallback(EngineDeadlineScheduler.Reason.MANDATORY_WORK_EXCEEDS_BUDGET);
+        window.recordFallback(EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP);
+        window.recordFallback(EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP);
+        window.recordFallback(EngineDeadlineScheduler.Reason.READY);
+        window.recordDraw(true);
+        window.recordDraw(false);
+        window.recordLatePresent();
+        String summary = window.drainSummary();
+        check(summary.equals("engine14Diag{warmSubmit=1,warmDeferred=2,syntheticDraw=2,reuse=1,"
+                + "latePresent=1,COST_MODEL_WARMING_UP=2,MANDATORY_WORK_EXCEEDS_BUDGET=1}"),
+                "engine 1.4 reason counters and reuse are separate");
+        check(window.drainSummary() == null, "engine 1.4 window resets");
+        window.recordFallback(EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD);
+        check(window.drainSummary().contains("SOURCE_TOO_OLD=1"), "fallback alone reports");
     }
 
     private static void check(boolean condition, String message) {

@@ -139,29 +139,38 @@ try {
 
     Invoke-Checked -FilePath $Aapt2 -Arguments @('compile', '--dir', 'res', '-o', 'compiled.zip') -WorkingDirectory $StageRoot
 
+    # Keep package metadata and generated R.java namespace aligned with Gradle.
+    $GradleBuildText = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot 'app/build.gradle.kts'), [System.Text.Encoding]::UTF8)
+    $ApplicationIdMatch = [regex]::Match($GradleBuildText, '(?m)^\s*applicationId\s*=\s*"(?<value>[^"]+)"\s*$')
+    $ApplicationIdSuffixMatch = [regex]::Match($GradleBuildText, '(?m)^\s*applicationIdSuffix\s*=\s*"(?<value>[^"]*)"\s*$')
+    $NamespaceMatch = [regex]::Match($GradleBuildText, '(?m)^\s*namespace\s*=\s*"(?<value>[^"]+)"\s*$')
+    $VersionCodeMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionCode\s*=\s*(?<value>[1-9][0-9]*)\s*$')
+    $VersionNameMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionName\s*=\s*"(?<value>[^"]+)"\s*$')
+    if (-not $ApplicationIdMatch.Success -or -not $NamespaceMatch.Success -or
+        -not $VersionCodeMatch.Success -or -not $VersionNameMatch.Success) {
+        throw 'Cannot read applicationId/namespace/versionCode/versionName from app/build.gradle.kts.'
+    }
+    $ApplicationId = $ApplicationIdMatch.Groups['value'].Value
+    $ApplicationIdSuffix = if ($ApplicationIdSuffixMatch.Success) { $ApplicationIdSuffixMatch.Groups['value'].Value } else { '' }
+    $PackageName = $ApplicationId + $ApplicationIdSuffix
+    $Namespace = $NamespaceMatch.Groups['value'].Value
+    $VersionCode = $VersionCodeMatch.Groups['value'].Value
+    $VersionName = $VersionNameMatch.Groups['value'].Value
+
     $ManifestText = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot 'app/AndroidManifest.xml'), [System.Text.Encoding]::UTF8)
     $ManifestMatch = [regex]::Match($ManifestText, '(?s)<manifest\b[^>]*>')
     if (-not $ManifestMatch.Success) { throw 'Cannot locate the manifest root element.' }
     $Opening = $ManifestMatch.Value
     if ($Opening -match '\bpackage\s*=') { throw 'Source manifest must not define package; use Gradle namespace.' }
-    $Replacement = $Opening.Substring(0, $Opening.Length - 1) + ' package="dev.lsiwo.motionfg">'
+    $Replacement = $Opening.Substring(0, $Opening.Length - 1) + (' package="{0}">' -f $PackageName)
     $ManifestText = $ManifestText.Substring(0, $ManifestMatch.Index) + $Replacement + $ManifestText.Substring($ManifestMatch.Index + $ManifestMatch.Length)
     $Utf8NoBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
-    # Keep package metadata aligned with the Gradle source of truth for build parity.
-    $GradleBuildText = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot 'app/build.gradle.kts'), [System.Text.Encoding]::UTF8)
-    $VersionCodeMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionCode\s*=\s*(?<value>[1-9][0-9]*)\s*$')
-    $VersionNameMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionName\s*=\s*"(?<value>[^"]+)"\s*$')
-    if (-not $VersionCodeMatch.Success -or -not $VersionNameMatch.Success) {
-        throw 'Cannot read versionCode/versionName from app/build.gradle.kts.'
-    }
-    $VersionCode = $VersionCodeMatch.Groups['value'].Value
-    $VersionName = $VersionNameMatch.Groups['value'].Value
     [System.IO.File]::WriteAllText($StageManifest, $ManifestText, $Utf8NoBom)
     Copy-Item -LiteralPath $StageManifest -Destination $ManifestOutput -Force
 
     Invoke-Checked -FilePath $Aapt2 -Arguments @(
         'link', '-I', $AndroidJar, '--manifest', 'AndroidManifest.xml',
-        '--java', 'gen', '-A', 'assets',
+        '--java', 'gen', '--custom-package', $Namespace, '-A', 'assets',
         '--min-sdk-version', '34', '--target-sdk-version', '35',
         '--version-code', $VersionCode, '--version-name', $VersionName,
         '-o', 'resources.apk', 'compiled.zip'

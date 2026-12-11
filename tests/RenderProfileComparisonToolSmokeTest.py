@@ -91,3 +91,34 @@ with tempfile.TemporaryDirectory() as d:
         else:
             raise AssertionError("Invalid GPU frame accounting accepted")
 print("GPU frame accounting parser fixtures passed.")
+
+with tempfile.TemporaryDirectory() as d:
+    p = Path(d) / "engine14.log"
+    diag = ("engine14Diag{warmSubmit=1,warmDeferred=2,syntheticDraw=2,reuse=1,"
+            "latePresent=1,COST_MODEL_WARMING_UP=2,MANDATORY_WORK_EXCEEDS_BUDGET=1}")
+    p.write_text(legacy + prefix + paths + " " + diag + "\n"
+                 + "Pipeline heartbeat (5s): texture{" + diag + "} engine{engine14=1}\n",
+                 encoding="utf-8")
+    measured = parse_log(p)
+    assert measured["windows"] == 3
+    assert measured["engine14"] == {
+        "reported_windows": 2,
+        "counts": {"warmSubmit": 2, "warmDeferred": 4, "syntheticDraw": 4,
+                   "reuse": 2, "latePresent": 2},
+        "fallback": {"COST_MODEL_WARMING_UP": 4, "MANDATORY_WORK_EXCEEDS_BUDGET": 2},
+    }
+    p.write_text(legacy, encoding="utf-8")
+    assert compare(parse_log(p), measured)["engine14"]["baseline"] is None
+    for bad in (diag + " " + diag, diag.replace("reuse=1", "reuse=3"),
+                diag.replace("reuse=1", "reuse=1,reuse=1"),
+                diag.replace("latePresent=1,", ""),
+                diag.replace("COST_MODEL_WARMING_UP", "UNKNOWN"),
+                diag.replace("warmSubmit=1", "warmSubmit=-1"), diag[:-1]):
+        p.write_text(prefix + paths + " " + bad + "\n", encoding="utf-8")
+        try:
+            parse_log(p)
+        except ProfileError:
+            pass
+        else:
+            raise AssertionError("Invalid Engine 1.4 diagnostics accepted")
+print("Engine 1.4 telemetry fixtures passed (old logs, heartbeat, aggregation, malformed input).")

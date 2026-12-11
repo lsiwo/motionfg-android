@@ -13,7 +13,7 @@ checks = [
     ("capture geometry applies device pixel budget", "devicePixelBudget" in GEOMETRY and "Math.sqrt(pixelBudget / (w * h))" in GEOMETRY),
     ("three source slots preserve front/pair/new-capture pipeline", "int frameSlots(CaptureProfile profile)" in BUDGET and "return 3;" in BUDGET),
     ("no demo path references a stale slot constant", "captureSlot(slotCount)" in ENGINE and "captureSlot(SLOT_COUNT)" not in ENGINE),
-    ("luma pyramid is skipped without an interpolated phase or in source-only mode", "if (!sourceOnlyFallback && pacer.needsMotionAnalysis(factor))" in ENGINE),
+    ("luma pyramid is skipped without an interpolated phase or in source-only mode", "if (!sourceOnlyFallback && !gpu.experimentalEngineActive()\n                            && pacer.needsMotionAnalysis(factor))" in ENGINE),
     ("motion estimation uses a distinct active pair only on a real draw", "if (draw && !sourceOnlyFallback && motionTarget != FramePacer.NONE)" in ENGINE and "gpu.estimate(pacer.front, motionTarget);" in ENGINE and "gpu.estimate(pacer.front, pacer.target);" not in ENGINE and "startPair && front != NONE && pair != NONE && front != pair ? pair : NONE" in PACER),
     ("single long stalls do not change source cadence", "slowCadenceCandidateCount >= 2" in PACER),
     ("Performance keeps reduced diagonal edge sampling", "if (quality == 0)" in SHADER and "edge = max(max(difference(centerA, a0)" in SHADER),

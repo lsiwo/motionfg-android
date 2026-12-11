@@ -8,7 +8,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 78d5542c6bb6da41be98c78d26aa742b4c007201c827113479134459315bc8d6  app/java/dev/lsiwo/motionfg/FramePacer.java
-295ea609ca0bfcf6ebdf53115e4008b961f11ace3abf9724f462171080a56ae7  app/java/dev/lsiwo/motionfg/GlVideo.java
+9f3abbb8b577d3cb37e32d8418b7266fb275e18e6f8926cf6189d7a30a98fd42  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
@@ -33,8 +33,8 @@ fc8a887c1a6490f0244af4ec21597b91f2e6217a01fd13ff80ae29e74cf185e2  app/kotlin/dev
 c841c56d355614a77e969121157445370b7d0489453fdb01ee8f52786806097e  app/kotlin/dev/lsiwo/motionfg/MainActivity.kt
 804f1a775052ad9151a4ee8844558e7d45fd31779de66dad5da6265d5014c25a  app/java/dev/lsiwo/motionfg/CaptureSurfaceExclusion.java
 429699293175791719a6b39dd7c4da0765b07f11575b427f91620a84bfcef6ff  app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java
-c1ab766ab9175de7f85cbff2d36cd62b8fac666a6527ab9ba10e02e59b65eba2  app/java/dev/lsiwo/motionfg/MotionEngine.java
-f759c6394af3344553671398638b71596bc5353f7989a424f2ae62eb5afb9983  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
+c5e3400cca7d9e4a73ad6ac1248ff4f78567c1f9a7e6322e522fbc8b1d9b1834  app/java/dev/lsiwo/motionfg/MotionEngine.java
+87b66830e5a321901fbb9ecfab815bf4a6452b238ee92313d7e072c3a920e7b2  app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java
 
 # Motion FG Engine 1.4.0: isolated work planner and CPU reference motion solver.
 e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/lsiwo/motionfg/EngineWorkPlan.java
@@ -65,7 +65,7 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 0f0adf104627e88165dc69bc178e676db1b83a1eec06ccfeca62d83f6324f99f  app/java/dev/lsiwo/motionfg/EngineBidirectionalReconstruction.java
 
 # MotionFG Engine 1.4.0: isolated GLES bidirectional reconstruction pass.
-01ae9dfe12d0c67567e76309c57f18205364e7b03dba51d218ce541fe5a29193  app/assets/shaders/engine_reconstruct.frag
+fc41a86a55ae8b7280bd050f609aa3d7aa860bb33bb84782eda166084479d8dd  app/assets/shaders/engine_reconstruct.frag
 
 # MotionFG Engine 1.4.0: reusable GLES bidirectional reconstruction target owner.
 cfef3e61d9a836147884e01852a03199eea58a3ea5c730beed8d6aa583da5015  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
@@ -80,13 +80,13 @@ df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/l
 280ed8bf603f08be04a870392a2abfab6177e2acf8ac11da6555c1e13d788cf8  app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java
 
 # MotionFG Engine 1.4.0: optional non-blocking GLES disjoint timer-query adapter.
-1b72cdf01f429dbda9439547e9253a9d3c3e23e5ac24973f1cf0ffe667813681  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
+7875c3c36535ee04ead0620957f8856f562d7fa3a3609db5f5690aa447814f04  app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java
 
 # MotionFG Engine 1.4.0: measured bidirectional flow stage coordinator.
 ecc8473c887bdb9ad91a0981a4d21dc551a50b83756545d4cfba71d6a77233ae  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.5.2: deadline-gated top-level GPU frame coordinator that consumes the validated quality policy.
-ac164903fd6ed3468dc8a195bdfa387d180d41a205a0b38aade316a51b247426  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+bf4299a6cf759c317a1ddfa936a6982bd44b232475861670a875542984b8d8ad  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.5.2: single validated Native-max/Performance-bounded quality policy.
 e00c15d97d9a1ca87ead355bc29d4d91ed1265f7deb79d53f5c0a6d874eb5a76  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java

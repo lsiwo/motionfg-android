@@ -32,8 +32,8 @@ android {
         applicationId = "dev.lsiwo.motionfg"
         minSdk = 34
         targetSdk = 35
-        versionCode = 52
-        versionName = "1.5.2"
+        versionCode = 20001
+        versionName = "2.0.0-alpha.1"
         if (gpuProbe) {
             testApplicationId = "dev.lsiwo.motionfg.gpuprobe.test"
             testInstrumentationRunner = "dev.lsiwo.motionfg.EngineGpuProbeInstrumentation"
@@ -113,6 +113,10 @@ android {
     }
 
     buildTypes {
+        // Alpha debug package installs beside the stable release; it never overwrites it.
+        getByName("debug") {
+            applicationIdSuffix = ".alpha"
+        }
         if (learnedMotionPreview) {
             getByName("debug") {
                 applicationIdSuffix = ".learnedpreview"
@@ -126,6 +130,8 @@ android {
             }
         }
         getByName("release") {
+            // Alpha release stays beside stable Motion FG; do not overwrite its package.
+            applicationIdSuffix = ".alpha"
             // Keep shrinking disabled until device/instrumentation coverage is available.
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -64,6 +64,8 @@ final class GlVideo implements AutoCloseable {
     private final int[] scratch = new int[1], queries = new int[2];
     private final GlFramebufferState framebufferState = new GlFramebufferState();
     private final GlTextureMemoryStats textureMemoryStats = new GlTextureMemoryStats();
+    private final RenderPipelineProfiler.Engine14Window engine14Metrics =
+            new RenderPipelineProfiler.Engine14Window();
     private final GlTextureState textureState;
     private final GlProgramState programState;
     private final GlUniformState.Counters uniformCounters;
@@ -490,6 +492,7 @@ final class GlVideo implements AutoCloseable {
         String framebufferSummary = framebufferState.drainSummary();
         String memorySummary = textureMemoryStats.drainSummary();
         StringBuilder summary = new StringBuilder();
+        appendSummary(summary, engine14Metrics.drainSummary());
         appendSummary(summary, textureSummary);
         appendSummary(summary, programSummary);
         appendSummary(summary, uniformSummary);
@@ -991,9 +994,10 @@ final class GlVideo implements AutoCloseable {
                 }
                 // Warm-up uses non-blocking timer queries or a zero-timeout GLES 3.0
                 // fence poll. The generated calibration texture is deliberately discarded.
-                experimentalPipeline.calibratePairAndDiscardSynthetic(
+                boolean submitted = experimentalPipeline.calibratePairAndDiscardSynthetic(
                         colors[a], colors[b],
                         EngineQualityPolicy.forProfile(processingProfile), 0.5f);
+                engine14Metrics.recordWarmup(submitted);
                 experimentalCalibratedA = frameA;
                 experimentalCalibratedB = frameB;
                 return;
@@ -1510,6 +1514,7 @@ final class GlVideo implements AutoCloseable {
                     colors[prior], colors[slot], frameIds[prior], frameIds[slot],
                     EngineQualityPolicy.forProfile(processingProfile), phase);
             if (!result.syntheticOutputReady()) {
+                engine14Metrics.recordFallback(result.reason());
                 warpSubmitNs = System.nanoTime() - startedNs;
                 return 0;
             }
@@ -1539,6 +1544,7 @@ final class GlVideo implements AutoCloseable {
                     throw new IllegalStateException("MotionFG presentation preparation failed (GL 0x"
                             + Integer.toHexString(preparationError) + ")");
                 }
+                engine14Metrics.recordLatePresent();
                 warpSubmitNs = beforeDrawNs - startedNs;
                 return 0;
             }
@@ -1549,6 +1555,7 @@ final class GlVideo implements AutoCloseable {
                 throw new IllegalStateException("MotionFG 1.4 presentation failed (GL 0x"
                         + Integer.toHexString(error) + ")");
             }
+            engine14Metrics.recordDraw(result.pairAnalysisReused());
             warpSubmitNs = System.nanoTime() - startedNs;
             return 1;
         } catch (RuntimeException failure) {

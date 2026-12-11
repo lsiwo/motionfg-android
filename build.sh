@@ -89,19 +89,28 @@ mkdir -p "$(dirname -- "$output")"
 "$tools/aapt2" compile --dir "$project/app/res" -o "$build/compiled.zip"
 # The manifest package/version/SDK values are owned by Gradle in the migrated
 # project. Recreate those values in a temporary manifest for the legacy parity build.
-python3 - "$project/app/AndroidManifest.xml" "$build/AndroidManifest.xml" <<'PYMANIFEST'
+application_id=$(sed -nE 's/^[[:space:]]*applicationId[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' "$project/app/build.gradle.kts" | head -n1)
+namespace=$(sed -nE 's/^[[:space:]]*namespace[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' "$project/app/build.gradle.kts" | head -n1)
+debug_suffix=$(sed -nE 's/^[[:space:]]*applicationIdSuffix[[:space:]]*=[[:space:]]*"([^"]*)"[[:space:]]*$/\1/p' "$project/app/build.gradle.kts" | head -n1)
+if [[ -z "$application_id" || -z "$namespace" ]]; then
+    printf '%s\n' 'Cannot read applicationId/namespace from app/build.gradle.kts.' >&2
+    exit 1
+fi
+package_name="${application_id}${debug_suffix}"
+python3 - "$project/app/AndroidManifest.xml" "$build/AndroidManifest.xml" "$package_name" <<'PYMANIFEST'
 import re
 import sys
 from pathlib import Path
 
 source = Path(sys.argv[1]).read_text(encoding="utf-8")
+package_name = sys.argv[3]
 match = re.search(r"<manifest\b[^>]*>", source, flags=re.DOTALL)
 if not match:
     raise SystemExit("Cannot locate the manifest root element")
 opening = match.group(0)
 if re.search(r"\bpackage=", opening):
     raise SystemExit("Source manifest must not define package; use Gradle namespace")
-opening = opening[:-1] + ' package="dev.lsiwo.motionfg">'
+opening = opening[:-1] + f' package="{package_name}">'
 source = source[:match.start()] + opening + source[match.end():]
 Path(sys.argv[2]).write_text(source, encoding="utf-8")
 PYMANIFEST
@@ -115,7 +124,7 @@ if [[ -z "$version_code" || -z "$version_name" ]]; then
 fi
 
 "$tools/aapt2" link -I "$android_jar" --manifest "$build/AndroidManifest.xml" \
-    --java "$build/gen" -A "$project/app/assets" \
+    --java "$build/gen" --custom-package "$namespace" -A "$project/app/assets" \
     --min-sdk-version 34 --target-sdk-version 35 \
     --version-code "$version_code" --version-name "$version_name" \
     -o "$build/resources.apk" "$build/compiled.zip"

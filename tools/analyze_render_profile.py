@@ -29,6 +29,13 @@ PRESSURE_RE = re.compile(
 )
 FRAME_PATH_RE = re.compile(r"framePaths\{sub=(\d+:\d+:\d+:\d+),swap=(\d+:\d+:\d+:\d+),stageReplaced=(\d+),stageDiscarded=(\d+),swapFailed=(\d+)\}")
 FRAME_GPU_RE = re.compile(r"frameGpu\{signalled=(\d+:\d+:\d+:\d+),uncertain=(\d+:\d+:\d+:\d+)\}")
+HEARTBEAT_RE = re.compile(r"Pipeline heartbeat \(5s\):\s*(.*)")
+ENGINE14_RE = re.compile(r"engine14Diag\{([A-Za-z_]+=[0-9]+(?:,[A-Za-z_]+=[0-9]+)*)\}")
+ENGINE14_FIELDS = ("warmSubmit", "warmDeferred", "syntheticDraw", "reuse", "latePresent")
+ENGINE14_REASONS = (
+    "COST_MODEL_WARMING_UP", "DEADLINE_EXPIRED", "INVALID_SOURCE_TIMESTAMP",
+    "SOURCE_TOO_OLD", "MANDATORY_WORK_EXCEEDS_BUDGET", "QUEUE_DEBT_UNKNOWN",
+)
 FRAME_KINDS = ("source", "experimental_pass", "legacy_warp_pass", "fallback")
 P95_ORDER = {"<=0.25": 0, "<=0.5": 1, "<=1": 2, "<=2": 3,
              "<=4": 4, "<=8": 5, "<=16": 6, ">16": 7}
@@ -68,12 +75,30 @@ def parse_log(path: Path) -> dict[str, Any]:
     frame_paths = {"submission": dict.fromkeys(FRAME_KINDS, 0), "swap": dict.fromkeys(FRAME_KINDS, 0),
                    "stage_replaced": 0, "stage_discarded": 0, "swap_failed": 0, "reported_windows": 0}
     frame_gpu = {"signalled": dict.fromkeys(FRAME_KINDS, 0), "uncertain": dict.fromkeys(FRAME_KINDS, 0), "reported_windows": 0}
+    engine14 = {"counts": dict.fromkeys(ENGINE14_FIELDS, 0), "fallback": {}, "reported_windows": 0}
     for line_number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         profile = PROFILE_RE.search(line)
         if not profile:
-            continue
+            heartbeat = HEARTBEAT_RE.search(line)
+            if not heartbeat or "engine14Diag{" not in heartbeat.group(1):
+                continue
+            profile = heartbeat
         windows += 1
         payload = profile.group(1)
+        diag = ENGINE14_RE.search(payload)
+        if payload.count("engine14Diag{") != int(diag is not None):
+            raise ProfileError(f"Malformed or duplicate engine 1.4 diagnostics at {path}:{line_number}")
+        if diag:
+            pairs = [item.split("=", 1) for item in diag.group(1).split(",")]
+            fields = {key: int(count) for key, count in pairs}
+            if (len(pairs) != len(fields) or not set(ENGINE14_FIELDS) <= fields.keys()
+                    or fields.keys() - set(ENGINE14_FIELDS) - set(ENGINE14_REASONS)
+                    or fields["reuse"] > fields["syntheticDraw"]):
+                raise ProfileError(f"Invalid engine 1.4 counters at {path}:{line_number}")
+            engine14["reported_windows"] += 1
+            for key, count in fields.items():
+                target = engine14["counts"] if key in ENGINE14_FIELDS else engine14["fallback"]
+                target[key] = target.get(key, 0) + count
         parsed_stages = 0
         seen = set()
         for match in STAGE_RE.finditer(payload):
@@ -129,13 +154,13 @@ def parse_log(path: Path) -> dict[str, Any]:
                     frame_paths[key][kind] += int(count)
             for i, key in enumerate(("stage_replaced", "stage_discarded", "swap_failed"), 3):
                 frame_paths[key] += int(frames.group(i))
-        if parsed_stages != len(re.findall(r"[A-Za-z][A-Za-z0-9]*\{n=", payload)) or (parsed_stages == 0 and not pressure and not frames and not gpu_frames):
+        if parsed_stages != len(re.findall(r"[A-Za-z][A-Za-z0-9]*\{n=", payload)) or (parsed_stages == 0 and not pressure and not frames and not gpu_frames and not diag):
             raise ProfileError(f"Malformed profiler line at {path}:{line_number}")
         if pressure:
             missed += int(pressure.group("missed"))
             replaced += int(pressure.group("replaced"))
             fences_max = max(fences_max, int(pressure.group("fences")))
-    if windows == 0 or (not stage_totals and not frame_paths["reported_windows"] and not frame_gpu["reported_windows"]):
+    if windows == 0 or (not stage_totals and not frame_paths["reported_windows"] and not frame_gpu["reported_windows"] and not engine14["reported_windows"]):
         raise ProfileError(f"No MotionFG five-second profiler windows found in {path}")
     for entry in stage_totals.values():
         entry["avg_ms"] = entry["weighted_avg_ms"] / entry["samples"]
@@ -148,6 +173,7 @@ def parse_log(path: Path) -> dict[str, Any]:
         "file": str(path), "windows": windows, "stages": stage_totals,
         "frame_paths": frame_paths if frame_paths["reported_windows"] else None,
         "frame_gpu": frame_gpu if frame_gpu["reported_windows"] else None,
+        "engine14": engine14 if engine14["reported_windows"] else None,
         "pressure": {"missed": missed, "replaced": replaced, "fences_max": fences_max},
     }
 
@@ -192,6 +218,7 @@ def compare(baseline: dict[str, Any], candidate: dict[str, Any]) -> dict[str, An
         "stages": stages, "pressure": pressure,
         "frame_paths": {"baseline": baseline.get("frame_paths"), "candidate": candidate.get("frame_paths")},
         "frame_gpu": {"baseline": baseline.get("frame_gpu"), "candidate": candidate.get("frame_gpu")},
+        "engine14": {"baseline": baseline.get("engine14"), "candidate": candidate.get("engine14")},
     }
 
 
@@ -223,6 +250,9 @@ def render_text(result: dict[str, Any]) -> str:
     gpu_frames = result["frame_gpu"]
     if gpu_frames["baseline"] is not None or gpu_frames["candidate"] is not None:
         lines.append(f"GPU fence observations (not physical display): {gpu_frames}")
+    engine14 = result["engine14"]
+    if engine14["baseline"] is not None or engine14["candidate"] is not None:
+        lines.append(f"Engine 1.4 diagnostics (sampled windows, not physical scanout): {engine14}")
     lines.append("NOTE: CPU stage values are wall-time around calls/submissions, not isolated GPU execution.")
     lines.append("NOTE: gpuComplete is submit-to-fence completion latency, including queueing and polling.")
     lines.append("NOTE: averages use rounded per-window averages; p95 is the worst window bucket, not a global p95.")
