@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   rust-jni-android-reference:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -218,7 +218,7 @@ jobs:
           retention-days: 14
 
   rust-jni-host-reference:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -282,7 +282,7 @@ jobs:
           java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeCapturePlannerTest
           java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeBatchMailboxTest --native
   rust-motion-reference:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     strategy:
       fail-fast: false
       matrix:
@@ -417,7 +417,7 @@ jobs:
           retention-days: 14
 
   fg-transfer-reference:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -575,14 +575,14 @@ jobs:
 
 
       - name: Build optional Magisk diagnostics preview (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: |
           python3 tools/build_magisk_module.py --out out/magisk/MotionFG-Advanced-0.1.0.zip
           python3 tools/build_magisk_module.py --out out/magisk/repeat.zip
           cmp out/magisk/MotionFG-Advanced-0.1.0.zip out/magisk/repeat.zip
 
       - name: Upload optional Magisk diagnostics preview
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-Advanced-Magisk-0.1.0-preview
@@ -755,7 +755,7 @@ jobs:
           retention-days: 14
 
   rust-fractional-reference:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     strategy:
       fail-fast: false
       matrix:
@@ -787,7 +787,7 @@ jobs:
           retention-days: 14
 
   research-reconstruction:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -796,11 +796,11 @@ jobs:
         with:
           python-version: "3.12"
       - name: Quality-first spatial SR reference comparison (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_spatial_sr.py --out out/motionfg-spatial-sr-v1
 
       - name: Upload spatial SR reference comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-spatial-SR-v1
@@ -809,11 +809,11 @@ jobs:
           retention-days: 14
 
       - name: Quality-first registered temporal SR reference comparison (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_temporal_sr.py --out out/motionfg-temporal-sr-v1
 
       - name: Upload temporal SR reference comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-temporal-SR-v1
@@ -822,11 +822,11 @@ jobs:
           retention-days: 14
 
       - name: Quality-first estimated registration comparison (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_estimated_registration.py --out out/motionfg-estimated-registration-v2
 
       - name: Upload estimated registration comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-estimated-registration-v2
@@ -835,11 +835,11 @@ jobs:
           retention-days: 14
 
       - name: Quality-first native temporal AA reference comparison (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_temporal_aa.py --out out/motionfg-temporal-aa-v1
 
       - name: Upload native temporal AA reference comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-temporal-AA-v1
@@ -848,11 +848,11 @@ jobs:
           retention-days: 14
 
       - name: Quality-first RGB temporal AA reference comparison (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_rgb_temporal_aa.py --out out/motionfg-rgb-temporal-aa-v1
 
       - name: Upload RGB temporal AA reference comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-rgb-temporal-AA-v1
@@ -861,11 +861,11 @@ jobs:
           retention-days: 14
 
       - name: Quality-first RGB temporal SR reference comparison (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_rgb_temporal_sr.py --out out/motionfg-rgb-temporal-sr-v1
 
       - name: Upload RGB temporal SR reference comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-rgb-temporal-SR-v1
@@ -875,7 +875,7 @@ jobs:
 
 
   research-neural-sr:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -884,11 +884,11 @@ jobs:
         with:
           python-version: "3.12"
       - name: Train and compare independent neural SR reference (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_neural_sr.py --out out/motionfg-neural-sr-v1
 
       - name: Upload independent neural SR model and comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-neural-SR-v1
@@ -897,11 +897,11 @@ jobs:
           retention-days: 14
 
       - name: Train and compare deep residual SR reference (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_deep_sr.py --out out/motionfg-deep-sr-v1
 
       - name: Upload deep residual SR model and comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-deep-SR-v1
@@ -910,11 +910,11 @@ jobs:
           retention-days: 14
 
       - name: Train and compare neural temporal SR reference (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_neural_temporal_sr.py --out out/motionfg-neural-temporal-sr-v1
 
       - name: Upload neural temporal SR model and comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-neural-temporal-SR-v1
@@ -944,7 +944,7 @@ jobs:
           retention-days: 14
 
   research-neural-fg:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -957,11 +957,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Train and compare neural FG fusion reference (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_neural_fg.py --out out/motionfg-neural-fg-v1
 
       - name: Upload neural FG model and comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-neural-FG-v1
@@ -996,11 +996,11 @@ jobs:
           retention-days: 14
 
       - name: Train and compare FG coverage repair (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_fg_repair.py --out out/motionfg-fg-repair-v1
 
       - name: Upload FG coverage repair model and comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-FG-repair-v1
@@ -1009,11 +1009,11 @@ jobs:
           retention-days: 14
 
       - name: Compare joint MFG trajectories (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_joint_mfg.py --model out/motionfg-fg-repair-v1/model.json --out out/motionfg-joint-mfg-v1
 
       - name: Upload joint MFG sequence comparisons
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-joint-MFG-v1
@@ -1022,7 +1022,7 @@ jobs:
           retention-days: 14
 
       - name: Export trained neural weights and verify Java parity (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: |
           mkdir -p out/neural-reference-classes
           javac -encoding UTF-8 -d out/neural-reference-classes app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java app/java/dev/lsiwo/motionfg/EngineModelCatalog.java app/java/dev/lsiwo/motionfg/EngineInferenceGate.java app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java tests/EngineNeuralFusionReferenceTest.java app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java tests/EngineCoverageRepairReferenceTest.java
@@ -1033,11 +1033,11 @@ jobs:
           python3 tools/motionfg_coverage_java.py --classes out/neural-reference-classes --model out/motionfg-fg-repair-v1/model.json
 
       - name: Audit MFM1 final-frame quality against analytic SAD motion
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_learned_motion_image_audit.py --model out/motionfg-learned-motion-aug-v1/motion.json --out out/motionfg-learned-motion-aug-v1/mfm1-image-audit.json
 
       - name: Upload MFM1 final-frame quality audit
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-learned-motion-image-audit-v1
@@ -1046,27 +1046,27 @@ jobs:
           retention-days: 14
 
       - name: Train visibility-aware MFM1 candidate for thin foreground and occlusion
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_learned_motion_visibility.py --out out/motionfg-learned-motion-visibility-v1
 
       - name: Audit visibility-aware MFM1 motion EPE against analytic SAD
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_learned_motion_audit.py --model out/motionfg-learned-motion-visibility-v1/motion.json --out out/motionfg-learned-motion-visibility-v1/mfm1-motion-audit.json
 
       - name: Verify visibility-aware MFM1 Java parity
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_learned_motion_visibility.py --classes out/neural-reference-classes --fusion-model out/motionfg-neural-fg-v1/model.json --out out/motionfg-learned-motion-visibility-v1
 
       - name: Audit visibility-aware MFM1 final-frame quality
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_learned_motion_image_audit.py --model out/motionfg-learned-motion-visibility-v1/motion.json --out out/motionfg-learned-motion-visibility-v1/mfm1-image-audit.json
 
       - name: Calibrate confidence-gated MFM1 with analytic fallback on disjoint scenes
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_learned_motion_hybrid_audit.py --model out/motionfg-learned-motion-visibility-v1/motion.json --out out/motionfg-learned-motion-visibility-v1/mfm1-hybrid-audit.json
 
       - name: Upload visibility-aware MFM1 research candidate and audits
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-learned-motion-visibility-v1
@@ -1075,7 +1075,7 @@ jobs:
           retention-days: 14
 
       - name: Upload neural binary references and parity manifests
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         uses: actions/upload-artifact@v7
         with:
           name: MotionFG-neural-binary-reference-v1
@@ -1084,7 +1084,7 @@ jobs:
           retention-days: 14
 
       - name: Isolate FG reconstruction quality regression (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_fg_ablation.py --out out/motionfg-fg-ablation-v1
 
       - name: Upload FG reconstruction ablation
@@ -1097,11 +1097,11 @@ jobs:
           retention-days: 14
 
       - name: Verify sRGB transfer-function fixtures
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_fg_srgb_ablation.py --self-test
 
       - name: Audit FG reconstruction on sRGB-encoded synthetic inputs
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: python3 tools/motionfg_fg_srgb_ablation.py --out out/motionfg-fg-srgb-ablation-v1
 
       - name: Upload sRGB reconstruction ablation
@@ -1162,7 +1162,7 @@ jobs:
           retention-days: 14
 
   research-golden:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1175,7 +1175,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Generate CPU golden-frame comparison reports (research branches)
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
         run: |
           set -euo pipefail
           OUT="out/motionfg-benchmark-v0.9"
@@ -1279,7 +1279,7 @@ jobs:
 
 
   research-host-cost:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1305,7 +1305,7 @@ jobs:
           retention-days: 14
 
   research-neural-huber:
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/2.0.0-alpha.1' && github.head_ref != 'release/2.0.0-alpha.1'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
