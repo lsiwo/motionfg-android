@@ -130,6 +130,8 @@ android {
             }
         }
         getByName("release") {
+            // Alpha release stays beside stable Motion FG; do not overwrite its package.
+            applicationIdSuffix = ".alpha"
             // Keep shrinking disabled until device/instrumentation coverage is available.
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

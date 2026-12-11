@@ -1477,6 +1477,9 @@ jobs:
           ./gradlew --no-daemon --stacktrace :app:verifySource :app:test :app:lintRelease :app:assembleRelease
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/alpha-release-badging.txt"
+          grep -F "package: name='dev.lsiwo.motionfg.alpha' versionCode='20001' versionName='2.0.0-alpha.1'" "$RUNNER_TEMP/alpha-release-badging.txt"
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
 
@@ -1523,7 +1526,7 @@ jobs:
             cat "release-notes/v${VERSION}.ru.md"
           } > "/tmp/release-notes-v${VERSION}.md"
           RELEASE_FLAGS=()
-          if [[ "$VERSION" == *-rc.* ]]; then
+          if [[ "$VERSION" == *-alpha.* || "$VERSION" == *-beta.* || "$VERSION" == *-rc.* ]]; then
             RELEASE_FLAGS+=(--prerelease)
           fi
           gh release create "$RELEASE_TAG" "MotionFG-Android-${VERSION}.apk" \
