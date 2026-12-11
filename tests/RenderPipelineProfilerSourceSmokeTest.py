@@ -83,7 +83,7 @@ present_end = ENGINE.index("private void presentLatest()", present_start)
 present = ENGINE[present_start:present_end]
 if present.index("pipelineProfiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT") > present.index("long swapStartedNs"):
     raise SystemExit("Render submission timing must exclude the separate swap call")
-if present.index("pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL") > present.index("gpu.frameDrawn()"):
+if present.index("pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL") > present.index("gpu.frameDrawn(outputKind, pipelineProfiler)"):
     raise SystemExit("Swap call timing must be recorded before GPU fence insertion")
 
 report_start = ENGINE.index("private void reportPipelineHeartbeat()")
@@ -101,3 +101,33 @@ if "reportPipelineHeartbeat" in ENGINE[draw_start:draw_end]:
     raise SystemExit("Profiler heartbeat must not be invoked per rendered frame")
 
 print("Render pipeline profiler source guard passed: four motion passes measured separately as CPU submission times, swap split, GPU completion separation, fixed-cadence heartbeat and bounded summaries.")
+
+assert "RenderPipelineProfiler.GPU_PENDING_AGE" in ENGINE
+assert "static final int GPU_PENDING_AGE = 20" in PROFILER
+assert '"gpuPendingAge"' in PROFILER
+age_body = VIDEO.split("long oldestPendingRenderFenceAgeNs(long nowNs)", 1)[1].split("private void rebuildMotionAnalysis()", 1)[0]
+for token in ("renderFences[0] != 0L ? renderFenceSubmittedNs[0] : 0L", "renderFences[1] != 0L ? renderFenceSubmittedNs[1] : 0L"):
+    assert token in age_body
+for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync(", "pollRenderFence("):
+    assert forbidden not in age_body
+shared_poll = ENGINE.split("private void pollGpuCompletion(boolean resumeWhenReady)", 1)[1].split("private boolean present(", 1)[0]
+assert shared_poll.index("gpu.pollCompletedRenderFrames(pipelineProfiler);") < shared_poll.index("gpu.oldestPendingRenderFenceAgeNs(System.nanoTime())")
+
+assert "pipelineProfiler.recordFrameSubmission(outputKind);" in present
+assert present.index("if (!swapped)") < present.index("pipelineProfiler.recordFrameSwap(outputKind);")
+assert "if (stageDirty) pipelineProfiler.recordStageReplacement();" in present
+assert "stagedOutputKind = outputKind;" in present
+latest = ENGINE.split("private void presentLatest()", 1)[1].split("private void recordPresentedInterval()", 1)[0]
+assert latest.index("int outputKind = stagedOutputKind;") < latest.index("gpu.copyStage();")
+assert latest.index("if (swapped)") < latest.index("pipelineProfiler.recordFrameSwap(outputKind);")
+assert "if (stageDirty) pipelineProfiler.recordStageDiscard();" in ENGINE
+assert "lastOutputKind = RenderPipelineProfiler.FRAME_EXPERIMENTAL;" in VIDEO
+assert "lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;" in VIDEO
+assert "RenderPipelineProfiler.FRAME_LEGACY" in VIDEO
+
+assert present.index("pipelineProfiler.recordFrameSwap(outputKind);") < present.index("gpu.frameDrawn(outputKind, pipelineProfiler);")
+assert latest.index("if (!gpu.renderAvailable())") < latest.index("stageDirty = false;") < latest.index("gpu.copyStage();")
+assert "renderFenceKinds[renderFenceIndex] = outputKind;" in VIDEO
+assert "profiler.recordFrameGpuCompletion(renderFenceKinds[index], trustworthyCompletionSample);" in VIDEO
+assert "profiler.recordFrameGpuCompletion(outputKind, false);" in VIDEO
+assert "renderFenceKinds[i] = -1;" in VIDEO

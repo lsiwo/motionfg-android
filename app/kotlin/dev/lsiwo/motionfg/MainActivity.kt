@@ -36,6 +36,7 @@ internal data class MainScreenState(
     val lowLatency: Boolean = true,
     val vsync: Boolean = false,
     val experimentalEngine: Boolean = false,
+    val spatialSr: Boolean = false,
     val counter: Boolean = true,
     val running: Boolean = false,
     val overlayReady: Boolean = false,
@@ -56,10 +57,26 @@ internal data class MainScreenState(
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var sessionPrefs: android.content.SharedPreferences
     private var uiState by mutableStateOf(MainScreenState())
     private lateinit var captureLauncher: ActivityResultLauncher<Intent>
     private lateinit var notificationLauncher: ActivityResultLauncher<String>
     private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var rootAccess: RootAccessController
+    private var launcherResumed = false
+    private val sessionPoll = object : Runnable {
+        override fun run() {
+            if (!launcherResumed) return
+            // Read only inexpensive in-process session state. Rebuild the UI
+            // snapshot only on change; never poll while the game is foreground.
+            if (CaptureService.running != uiState.running ||
+                (MotionOverlay.getActive() != null) != uiState.overlayReady ||
+                sessionPrefs.getString("status", "").orEmpty() != uiState.lastStatus) {
+                refreshUi()
+            }
+            if (launcherResumed) mainHandler.postDelayed(this, 500L)
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -68,6 +85,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        sessionPrefs = getSharedPreferences("session", MODE_PRIVATE)
+        rootAccess = RootAccessController(this)
 
         captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val data = result.data
@@ -110,7 +129,8 @@ class MainActivity : ComponentActivity() {
                     },
                     onLanguage = ::applyLanguage,
                     onOpenProject = ::openProject,
-                    onCanvas = ::saveCanvas
+                    onCanvas = ::saveCanvas,
+                    onAccessMode = rootAccess::show
                 )
             }
         }
@@ -118,7 +138,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        launcherResumed = true
         refreshUi()
+        mainHandler.removeCallbacks(sessionPoll)
+        mainHandler.postDelayed(sessionPoll, 500L)
+    }
+
+    override fun onPause() {
+        launcherResumed = false
+        mainHandler.removeCallbacks(sessionPoll)
+        super.onPause()
     }
 
     private fun refreshUi() {
@@ -175,6 +204,7 @@ class MainActivity : ComponentActivity() {
             lowLatency = settings.lowLatency,
             vsync = settings.vsync,
             experimentalEngine = settings.experimentalEngine,
+            spatialSr = settings.spatialSr,
             counter = settings.counter,
             running = running,
             overlayReady = overlayReady,
@@ -195,7 +225,7 @@ class MainActivity : ComponentActivity() {
             overlayMessage = overlayMessage,
             launchLabel = if (running) getString(R.string.stop_processing)
                 else if (overlayReady) getString(R.string.select_game) else getString(R.string.enable_overlay),
-            lastStatus = getSharedPreferences("session", MODE_PRIVATE).getString("status", "").orEmpty(),
+            lastStatus = sessionPrefs.getString("status", "").orEmpty(),
             language = language,
             themeMode = prefs.getInt("theme_mode", 0).coerceIn(0, 1),
             captureScope = captureScope,
@@ -254,7 +284,7 @@ class MainActivity : ComponentActivity() {
     private fun launchOrStop() {
         if (CaptureService.running) {
             stopService(Intent(this, CaptureService::class.java))
-            mainHandler.postDelayed(::refreshUi, 180L)
+            refreshUi() // The foreground poll observes asynchronous service shutdown.
             return
         }
         if (MotionOverlay.getActive() == null) {
@@ -308,6 +338,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        launcherResumed = false
+        rootAccess.close()
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

@@ -27,8 +27,10 @@ required = (
     "texelFetch(previousLuma",
     "texelFetch(currentLuma",
     "texelFetch(coarseFlow",
-    "for (int candidateY = -8; candidateY <= 8; ++candidateY)",
-    "for (int candidateX = -8; candidateX <= 8; ++candidateX)",
+    "ivec2 candidateLo = max(ivec2(-safeSearchRadius), ivec2(-displacementLimit) - predicted);",
+    "ivec2 candidateHi = min(ivec2(safeSearchRadius), ivec2(displacementLimit) - predicted);",
+    "for (int candidateY = candidateLo.y; candidateY <= candidateHi.y; ++candidateY)",
+    "for (int candidateX = candidateLo.x; candidateX <= candidateHi.x; ++candidateX)",
     "for (int py = -2; py <= 2; ++py)",
     "for (int px = -2; px <= 2; ++px)",
     "coarseVector * 2.0",
@@ -39,7 +41,7 @@ required = (
     "float uniqueness = secondCost < 1.0e5",
     "float parabolicSubpixel(float minusCost, float centerCost, float plusCost)",
     "return clamp(0.5 * (minusCost - plusCost) / curvature, -0.5, 0.5)",
-    "if (confidence >= 0.15)",
+    "if (confidence >= 0.15 && matchingMode != 2)",
     "localX > -safeSearchRadius && localX < safeSearchRadius",
     "localY > -safeSearchRadius && localY < safeSearchRadius",
     "refinedOffset.x += parabolicSubpixel(minusCostX, bestCost, plusCostX)",
@@ -265,3 +267,84 @@ exhaustive = patch_match(previous, current, (30,24), radius=2,
 assert pruned[:3] == exhaustive, (pruned[:3], exhaustive)
 assert pruned[3] < pruned[4], (pruned[3], pruned[4])
 print("Engine flow exact SAD pruning passed: the best/second-best result is unchanged with fewer candidate texture fetches.")
+
+
+# MotionFG 2.0: independent host numerical checks for the new correlation cost.
+# This is not a GPU execution or driver certification.
+import math
+
+for token in (
+    "uniform int matchingMode;",
+    "float patchCorrelation(",
+    "any(lessThan(target + lo, ivec2(0)))",
+    "any(greaterThanEqual(target + hi, currentSize))",
+    "if (va < varianceFloor || vb < varianceFloor) return 1.0e6;",
+    "covariance * inversesqrt(va * vb)",
+    "return 0.5 * (1.0 - correlation);",
+    "return patchSad(center, offset, previousSize, currentSize, radius, cutoff);",
+    "float cost = matchingCost(center, candidate, previousSize,",
+    "minusCost >= 1.0e5 || plusCost >= 1.0e5",
+):
+    assert token in SOURCE, token
+
+def correlation_cost(a, b, center, offset, radius):
+    w, h = len(a[0]), len(a)
+    cx, cy = center
+    dx, dy = offset
+    lo_x, hi_x = max(-radius, -cx), min(radius, w - 1 - cx)
+    lo_y, hi_y = max(-radius, -cy), min(radius, h - 1 - cy)
+    if (cx + dx + lo_x < 0 or cx + dx + hi_x >= w
+            or cy + dy + lo_y < 0 or cy + dy + hi_y >= h):
+        return 1e6
+    pairs = [(a[cy+y][cx+x], b[cy+y+dy][cx+x+dx])
+             for y in range(lo_y, hi_y+1) for x in range(lo_x, hi_x+1)]
+    n = len(pairs)
+    if n < 4:
+        return 1e6
+    sa = sum(x for x, y in pairs)
+    sb = sum(y for x, y in pairs)
+    va = max(0, n*sum(x*x for x, y in pairs)-sa*sa)
+    vb = max(0, n*sum(y*y for x, y in pairs)-sb*sb)
+    if min(va, vb) < 4/65025*n*n:
+        return 1e6
+    cov = n*sum(x*y for x, y in pairs)-sa*sb
+    return .5*(1-clamp(cov/math.sqrt(va*vb), -1, 1))
+
+a, b = translated_pair(64, 48, 3, -2, seed=2020)
+b = [[0.55*x+0.38 for x in row] for row in b]
+scores = [(correlation_cost(a, b, (30,24), (dx,dy), 2), dx*dx+dy*dy, dx, dy)
+          for dy in range(-4,5) for dx in range(-4,5)]
+assert min(scores)[2:] == (3,-2)
+assert min(scores)[0] < 1e-8
+assert correlation_cost(a, b, (0,0), (-1,0), 2) == 1e6
+assert correlation_cost(flat, flat, (12,12), (0,0), 2) == 1e6
+assert correlation_cost(a, a, (30,24), (0,0), 2) < 1e-8
+print("MotionFG 2.0 correlation shader numerical contract passed: translation, gain/offset, flat rejection, border rejection and static match.")
+
+
+# MotionFG 2.0: exact ordered intersection of search and displacement bounds.
+# Exhaust every valid scalar prior, limit and radius; the 2D loop is the
+# Cartesian product with Y as its outer axis, so axis equality preserves ties.
+axis_checks = 0
+for limit in range(65):
+    for prior in range(-limit, limit + 1):
+        for radius in range(1, 9):
+            original = [d for d in range(-8, 9)
+                        if abs(d) <= radius and abs(prior + d) <= limit]
+            clipped = list(range(max(-radius, -limit - prior),
+                                 min(radius, limit - prior) + 1))
+            assert original == clipped and 1 <= len(clipped) <= 17
+            axis_checks += 1
+assert axis_checks == 33800
+for limit, prior, radius in [(0, (0, 0), 8), (2, (2, -2), 8),
+                             (64, (-64, 64), 1), (32, (0, 0), 2),
+                             (64, (17, -19), 8)]:
+    original = [(prior[0]+x, prior[1]+y)
+                for y in range(-8, 9) for x in range(-8, 9)
+                if abs(x) <= radius and abs(y) <= radius
+                and abs(prior[0]+x) <= limit and abs(prior[1]+y) <= limit]
+    clipped = [(prior[0]+x, prior[1]+y)
+               for y in range(max(-radius, -limit-prior[1]), min(radius, limit-prior[1])+1)
+               for x in range(max(-radius, -limit-prior[0]), min(radius, limit-prior[0])+1)]
+    assert original == clipped
+print(f"Exact ordered search bounds: {axis_checks} scalar cases and 5 two-dimensional cases passed.")

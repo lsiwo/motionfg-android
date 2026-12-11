@@ -1,0 +1,35 @@
+{
+  "scope": "exact CI-exported trained shader; local software GLES constant fixture only",
+  "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+  "version": "OpenGL ES 3.2 Mesa 25.0.7-2",
+  "model_sha256": "192cea29ef028974d4a06700fa41f62d4be239e33b24d0002018feb42fa929b7",
+  "shader_sha256": "3e259083cc9123a009f642849623e7d55895a5651d2206ecf9756464cf567149",
+  "width": 1920,
+  "height": 1080,
+  "pixels": 2073600,
+  "expected_code": 139,
+  "actual_codes": [
+    139
+  ],
+  "max_code_error": 0,
+  "output_sha256": "5da9490d77c02ca3f9240ff22bbac9953379a82b88ed64623317aa97f9f2920d",
+  "input_ci_run": 48333171279,
+  "input_artifact": 16300358685,
+  "source_commit": "a53e3cb341a4336b3bbdd00b6b56acfaf07d30c7",
+  "quality": {
+    "scope": "27 held-out synthetic frames per mode, means calculated from CI training report",
+    "analytic": {
+      "mae": 32.9676311728395,
+      "rmse": 44.403632957925076,
+      "ssim_global": 0.5894885595309035,
+      "psnr_db": 15.612476173190249
+    },
+    "learned": {
+      "mae": 32.967708333333334,
+      "rmse": 44.40334171120949,
+      "ssim_global": 0.5894644446170569,
+      "psnr_db": 15.612514149845111
+    }
+  },
+  "production_approved": false
+}

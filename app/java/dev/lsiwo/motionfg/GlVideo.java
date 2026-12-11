@@ -75,6 +75,7 @@ final class GlVideo implements AutoCloseable {
     private final long[] renderFences = new long[2];
     private long completedRenderFrames;
     private final long[] renderFenceSubmittedNs = new long[2];
+    private final int[] renderFenceKinds = {-1, -1};
     private float completedFenceLatencyMs = -1f;
     private int completedFenceLatencySamples;
     private final int[] stage = new int[1];
@@ -83,6 +84,17 @@ final class GlVideo implements AutoCloseable {
     private long experimentalCalibratedA, experimentalCalibratedB;
     private long experimentalContextGeneration;
     private boolean experimentalEngineRequested;
+    // Non-null only after the pinned payload and learned shader both succeeded.
+    private byte[] learnedFlowPayload;
+    private boolean spatialSrRequested,spatialSrFailed;
+    private GlProgram spatialBlock,spatialResolve;
+    private final int[] spatialTargets=new int[2];
+    private long spatialFrameId,srFirstFrameId=1,spatialHistoryArrivalNs;
+    private int spatialPresentedTexture;
+    private long spatialTemporalAttemptFrameId;
+    private boolean temporalSrFailed;
+    private GlProgram spatialTemporal,spatialScene;
+    private final int[] temporalTargets=new int[3]; // genuine previous spatial, temporal output, scene gate
     private EngineGpuFramePipeline experimentalPipeline;
     private GlProgram enginePyramidProgram, engineFlowProgram;
     private GlProgram engineConsistencyProgram, engineReconstructionProgram;
@@ -207,7 +219,11 @@ final class GlVideo implements AutoCloseable {
     }
 
     private GlProgram program(String fragment) throws IOException {
-        return new GlProgram(assets, vertex, colorFunctions, fragment, textureState, programState, uniformCounters);
+        return program(fragment, false);
+    }
+
+    private GlProgram program(String fragment, boolean learnedFlow) throws IOException {
+        return new GlProgram(assets, vertex, colorFunctions, fragment, textureState, programState, uniformCounters, learnedFlow);
     }
 
     int width() { return width; }
@@ -253,9 +269,78 @@ final class GlVideo implements AutoCloseable {
 
     private void ensureExperimentalPrograms() throws IOException {
         if (enginePyramidProgram == null) enginePyramidProgram = program("engine_pyramid.frag");
-        if (engineFlowProgram == null) engineFlowProgram = program("engine_flow.frag");
+        if (engineFlowProgram == null) {
+            learnedFlowPayload = null;
+            if (egl.mode == GlContext.SDR) {
+                try {
+                    byte[] model = readLearnedMotionResearch();
+                    if (model != null) {
+                        // Verify the complete checkpoint before choosing a shader variant.
+                        EngineNeuralFgFrameReference.LearnedMotion.loadResearch(
+                                model, learnedResearchDigest());
+                        engineFlowProgram = program("engine_flow.frag", true);
+                        learnedFlowPayload = model;
+                    }
+                } catch (IOException | RuntimeException failure) {
+                    if (failure instanceof RuntimeException) rethrowIfContextLost((RuntimeException) failure);
+                    clearGlErrorsAndInvalidateState();
+                    android.util.Log.w("MotionFG", "Learned preview unavailable; using analytic flow", failure);
+                }
+            }
+            if (engineFlowProgram == null) engineFlowProgram = program("engine_flow.frag");
+        }
         if (engineConsistencyProgram == null) engineConsistencyProgram = program("engine_consistency.frag");
         if (engineReconstructionProgram == null) engineReconstructionProgram = program("engine_reconstruct.frag");
+    }
+
+    // Only the explicit learned-preview debug source set contains this asset.
+    // The pinned digest is for the original procedural research checkpoint.
+    private static final String LEARNED_RESEARCH_ASSET="research/learned_motion.mfm.hex";
+    private static final String LEARNED_RESEARCH_SHA256="c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f";
+
+    private static int researchHexDigit(int c) throws IOException {
+        if(c>='0'&&c<='9')return c-'0';
+        if(c>='a'&&c<='f')return c-'a'+10;
+        throw new IOException("Invalid learned motion hex");
+    }
+
+    private static byte[] learnedResearchDigest() throws IOException {
+        byte[] hash = new byte[32];
+        for (int i = 0; i < hash.length; i++) {
+            hash[i] = (byte)((researchHexDigit(LEARNED_RESEARCH_SHA256.charAt(2 * i)) << 4)
+                    | researchHexDigit(LEARNED_RESEARCH_SHA256.charAt(2 * i + 1)));
+        }
+        return hash;
+    }
+
+    /** A missing asset is normal in standard packages; malformed contents are not. */
+    private byte[] readLearnedMotionResearch() throws IOException {
+        java.io.InputStream opened;
+        try {
+            opened = assets.open(LEARNED_RESEARCH_ASSET);
+        } catch (IOException absent) {
+            return null;
+        }
+        try (java.io.InputStream raw = opened) {
+            byte[] model = new byte[EngineNeuralFgFrameReference.LearnedMotion.BYTES];
+            for (int i = 0; i < model.length; i++) {
+                model[i] = (byte)((researchHexDigit(raw.read()) << 4) | researchHexDigit(raw.read()));
+            }
+            if (raw.read() != -1) throw new IOException("Trailing learned motion data");
+            return model;
+        }
+    }
+
+    private boolean attachLearnedMotionResearch(EngineGpuFramePipeline pipeline) {
+        if (learnedFlowPayload == null || egl.mode != GlContext.SDR) return false;
+        try {
+            // Reconfiguration reuses the exact private, verified payload selected
+            // with the shader. The pipeline independently validates its digest.
+            pipeline.configureLearnedMotionResearch(learnedFlowPayload, learnedResearchDigest());
+            return true;
+        } catch (IOException impossible) {
+            throw new IllegalStateException("Invalid pinned learned motion digest", impossible);
+        }
     }
 
     private boolean configureExperimentalPipeline() {
@@ -280,6 +365,7 @@ final class GlVideo implements AutoCloseable {
                     egl, memoryPlan, luma, enginePyramidProgram, engineFlowProgram,
                     engineConsistencyProgram, engineReconstructionProgram,
                     textureState, framebufferState, textureLimit, experimentalContextGeneration++);
+            boolean learnedMotion=attachLearnedMotionResearch(experimentalPipeline);
             if (!experimentalPipeline.canWarmupWithoutBlocking()) {
                 releaseExperimentalPipeline();
                 disableExperimentalEngine("driver lacks non-blocking GLES 3.0 synchronization support", null);
@@ -289,6 +375,7 @@ final class GlVideo implements AutoCloseable {
             android.util.Log.i("MotionFG", "Motion FG 1.4 engine active: "
                     + width + "x" + height + ", renderer=" + rendererName
                     + ", quality=" + quality.summary()
+                    + ", learnedResearch=" + learnedMotion
                     + ", allocatedTile=" + memoryPlan.tileSize
                     + ", allocatedPyramidLevels=" + memoryPlan.pyramidPlan.levelCount()
                     + ", gpuBudget=" + memoryPlan.totalBytes + "/" + memoryPlan.budgetBytes);
@@ -419,6 +506,14 @@ final class GlVideo implements AutoCloseable {
 
     int pendingRenderFenceCount() {
         return (renderFences[0] != 0L ? 1 : 0) + (renderFences[1] != 0L ? 1 : 0);
+    }
+
+    /** Age of the oldest still-owned render fence, after the shared poll.
+     * This observes pending submissions only, not the whole driver queue. */
+    long oldestPendingRenderFenceAgeNs(long nowNs) {
+        return RenderPipelineProfiler.oldestPendingAgeNs(nowNs,
+                renderFences[0] != 0L ? renderFenceSubmittedNs[0] : 0L,
+                renderFences[1] != 0L ? renderFenceSubmittedNs[1] : 0L);
     }
 
     private void rebuildMotionAnalysis() {
@@ -566,6 +661,7 @@ final class GlVideo implements AutoCloseable {
             openInput();
         }
         size(next.width, next.height);
+        resetSpatialHistory();
         geometry = next;
         if (stream != null) stream.setDefaultBufferSize(next.bufferWidth, next.bufferHeight);
         return true;
@@ -641,6 +737,7 @@ final class GlVideo implements AutoCloseable {
     }
 
     private void releaseSizeResources() {
+        releaseSpatialSr();spatialSrFailed=false;temporalSrFailed=false;
         releaseExperimentalPipeline();
         deleteTextures(colors);
         deleteTextures(fineLuma);
@@ -658,6 +755,7 @@ final class GlVideo implements AutoCloseable {
             if (renderFences[i] != 0L) glDeleteSync(renderFences[i]);
             renderFences[i] = 0L;
             renderFenceSubmittedNs[i] = 0L;
+            renderFenceKinds[i] = -1;
         }
         renderFenceIndex = 0;
         completedRenderFrames = 0L;
@@ -666,7 +764,7 @@ final class GlVideo implements AutoCloseable {
         motionA = motionB = 0;
         motionWidth = motionHeight = 0;
         fineW = fineH = coarseW = coarseH = fineGridW = fineGridH = coarseGridW = coarseGridH = 0;
-        sequence = 0;
+        sequence = 0;srFirstFrameId=1;
     }
 
     private void clearGlErrors() {
@@ -701,6 +799,7 @@ final class GlVideo implements AutoCloseable {
     int capture(int slot, ColorSignal supplied, boolean decoder) {
         int space = Build.VERSION.SDK_INT >= 33 ? Api33.getDataSpace(stream) : 0;
         if (space != lastDataspace) {
+            resetSpatialHistory();
             lastDataspace = space;
             lastSignal = ColorSignal.capture(space);
         }
@@ -1068,6 +1167,8 @@ final class GlVideo implements AutoCloseable {
         invalidateUniformState(engineFlowProgram);
         invalidateUniformState(engineConsistencyProgram);
         invalidateUniformState(engineReconstructionProgram);
+        invalidateUniformState(spatialBlock);invalidateUniformState(spatialResolve);
+        invalidateUniformState(spatialTemporal);invalidateUniformState(spatialScene);
     }
 
     private static void invalidateUniformState(GlProgram program) {
@@ -1111,8 +1212,13 @@ final class GlVideo implements AutoCloseable {
         motionUnavailable = true;
     }
 
+    // Classification of the last successful output path, not unique pixel content.
+    private int lastOutputKind = RenderPipelineProfiler.FRAME_SOURCE;
+    int lastOutputKind() { return lastOutputKind; }
+
     /** Draw the newest genuine captured frame if an interpolation shader/pass fails. */
     void outputSourceOnly(int slot, int w, int h, boolean staged) {
+        lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;
         clearGlErrors();
         if (staged) {
             if (stage[0] == 0) throw new IllegalStateException("Presentation stage is unavailable");
@@ -1160,13 +1266,22 @@ final class GlVideo implements AutoCloseable {
             bindDefaultFramebuffer(w, h);
         }
 
+        lastOutputKind = RenderPipelineProfiler.FRAME_SOURCE;
         boolean generated = phase < 1f && prior >= 0 && prior < colors.length;
         boolean legacyEstimateSubmitted = false;
         if (generated && experimentalEngineRequested && experimentalPipeline != null) {
             int engineResult = drawExperimentalSafely(prior, slot, phase, w, h, staged,
                     presentationDeadlineNs, maxSourceAgeNs);
-            if (engineResult == 1) return;
+            if (engineResult == 1) {
+                lastOutputKind = RenderPipelineProfiler.FRAME_EXPERIMENTAL;
+                return;
+            }
             if (engineResult == 0) {
+                lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;
+                // A late submission can leave the private reconstruction FBO
+                // bound even though the generated result was withheld.
+                if (staged) target(stage[0], w, h);
+                else bindDefaultFramebuffer(w, h);
                 prepareImage(colors[slot], egl.mode);
                 draw();
                 return;
@@ -1190,15 +1305,187 @@ final class GlVideo implements AutoCloseable {
             else bindDefaultFramebuffer(w, h);
         }
         if (generated) {
+            lastOutputKind = motionUnavailable ? RenderPipelineProfiler.FRAME_FALLBACK
+                    : RenderPipelineProfiler.FRAME_LEGACY;
             if (!drawWarpSafely(colors[prior], colors[slot], phase, egl.mode, immediate)) {
+                lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;
                 // A failed warp never poisons the session: show the latest real
                 // capture with the fixed-function linear sampler instead.
                 prepareImage(colors[slot], egl.mode);
                 draw();
             }
         } else {
-            prepareImage(colors[slot], egl.mode);
+            int source=spatialSource(slot,w,h,presentationDeadlineNs,maxSourceAgeNs);
+            if(staged)target(stage[0],w,h);else bindDefaultFramebuffer(w,h);
+            prepareImage(source, egl.mode);
             draw();
+        }
+    }
+
+    void setSpatialSrEnabled(boolean enabled) {
+        if(spatialSrRequested==enabled)return;
+        spatialSrRequested=enabled;spatialSrFailed=false;temporalSrFailed=false;
+        resetSpatialHistory();
+        if(!enabled)releaseSpatialSr();
+    }
+
+    private void releaseSpatialSr() {
+        if(!egl.isContextLost())deleteTextures(spatialTargets);
+        spatialTargets[0]=spatialTargets[1]=0;spatialFrameId=0;spatialPresentedTexture=0;
+        spatialTemporalAttemptFrameId=0;
+        releaseTemporalSr();
+    }
+
+    private void releaseTemporalSr() {
+        if(!egl.isContextLost())deleteTextures(temporalTargets);
+        java.util.Arrays.fill(temporalTargets,0);
+        spatialHistoryArrivalNs=0;
+    }
+
+    void resetSpatialHistory() {
+        spatialFrameId=0;spatialPresentedTexture=0;spatialHistoryArrivalNs=0;srFirstFrameId=sequence+1;
+        spatialTemporalAttemptFrameId=0;
+        if(experimentalPipeline!=null&&!egl.isContextLost())experimentalPipeline.resetSpatialHistoryMotion();
+    }
+
+    private void buildSpatial(int source,int output) {
+        target(spatialTargets[0],width,height);
+        if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR shift framebuffer");
+        spatialBlock.use();spatialBlock.texture("image",0,GL_TEXTURE_2D,source);
+        spatialBlock.integer("scale",2);draw();
+        if(!noGlError())throw new IllegalStateException("SR block pass");
+        target(output,width*2,height*2);
+        if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR output framebuffer");
+        spatialResolve.use();spatialResolve.texture("image",0,GL_TEXTURE_2D,source);
+        spatialResolve.texture("blockShift",1,GL_TEXTURE_2D,spatialTargets[0]);
+        spatialResolve.integer("scale",2);draw();
+        if(!noGlError())throw new IllegalStateException("SR resolve pass");
+    }
+
+    /** Alpha temporal pass: only a previously admitted exact genuine pair.
+     * Spatial fallback is independent of temporal allocation/analysis failure.
+     * No generated pixels are used as history; previous spatial image is
+     * rebuilt from the retained original capture.
+     */
+    private int temporalSource(int slot,long deadline,long maxAge) {
+        final int fallback=spatialTargets[1];
+        spatialHistoryArrivalNs=0;
+        long id=frameIds[slot],now=System.nanoTime();
+        if(temporalSrFailed||experimentalPipeline==null||id<=srFirstFrameId
+                ||deadline<=now||(long)width*height>(16L*1024*1024-1)/64L)return fallback;
+        int previous=-1;
+        for(int i=0;i<frameIds.length;i++)if(i!=slot&&frameIds[i]==id-1){previous=i;break;}
+        if(previous<0||frameArrivalNs[previous]<=0||frameArrivalNs[slot]<=frameArrivalNs[previous]
+                ||frameArrivalNs[slot]-frameArrivalNs[previous]>EngineTemporalHistoryPolicy.MAX_HISTORY_GAP_NANOS
+                ||now<frameArrivalNs[previous]||now-frameArrivalNs[previous]>=maxAge)return fallback;
+        if(spatialTemporalAttemptFrameId==id)return fallback;
+        try {
+            EngineGpuFramePipeline.SrMotion motion=experimentalPipeline.spatialHistoryMotion(
+                    colors[previous],colors[slot],frameIds[previous],id);
+            if(motion==null)return fallback;
+            // Exactly one temporal GPU attempt per original frame, even when
+            // a submitted pass misses its deadline. A missing pair is not an attempt.
+            spatialTemporalAttemptFrameId=id;
+            if(spatialTemporal==null)spatialTemporal=program("engine_sr_temporal.frag");
+            if(spatialScene==null)spatialScene=program("engine_sr_scene.frag");
+            if(temporalTargets[0]==0||temporalTargets[1]==0||temporalTargets[2]==0){
+                releaseTemporalSr();
+                temporalTargets[0]=texture(GL_RGBA8,width*2,height*2);
+                temporalTargets[1]=texture(GL_RGBA8,width*2,height*2);
+                temporalTargets[2]=texture(GL_R8,1,1);
+                if(temporalTargets[0]==0||temporalTargets[1]==0||temporalTargets[2]==0||!noGlError())
+                    throw new IllegalStateException("Temporal SR allocation");
+            }
+            buildSpatial(colors[previous],temporalTargets[0]);
+            target(temporalTargets[2],1,1);
+            if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("SR scene framebuffer");
+            spatialScene.use();spatialScene.texture("previousImage",0,GL_TEXTURE_2D,colors[previous]);
+            spatialScene.texture("currentImage",1,GL_TEXTURE_2D,colors[slot]);draw();
+            if(!noGlError())throw new IllegalStateException("SR scene pass");
+            if(System.nanoTime()>=deadline)return fallback;
+            target(temporalTargets[1],width*2,height*2);
+            if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("Temporal SR framebuffer");
+            spatialTemporal.use();
+            spatialTemporal.texture("lowImage",0,GL_TEXTURE_2D,colors[slot]);
+            spatialTemporal.texture("currentImage",1,GL_TEXTURE_2D,fallback);
+            spatialTemporal.texture("historyImage",2,GL_TEXTURE_2D,temporalTargets[0]);
+            spatialTemporal.texture("reverseFlow",3,GL_TEXTURE_2D,motion.reverse);
+            spatialTemporal.texture("reverseMask",4,GL_TEXTURE_2D,motion.mask);
+            spatialTemporal.texture("sceneGate",5,GL_TEXTURE_2D,temporalTargets[2]);
+            spatialTemporal.integer("scale",2);spatialTemporal.integer("tileSize",motion.tile);
+            spatialTemporal.integer("encoding",motion.encoding);spatialTemporal.scalar("flowRange",motion.range);
+            // Per-sample motion/residual guard in shader; small fixed upper weight.
+            spatialTemporal.scalar("weight",0.08f);draw();
+            if(!noGlError())throw new IllegalStateException("Temporal SR pass");
+            long submitted=System.nanoTime();
+            long historyArrival=frameArrivalNs[previous];
+            if(submitted>=deadline||submitted<historyArrival||submitted-historyArrival>=maxAge)return fallback;
+            spatialHistoryArrivalNs=historyArrival;
+            return temporalTargets[1];
+        } catch(IOException|RuntimeException failure){
+            if(egl.isContextLost())throw new IllegalStateException("Temporal SR context lost",failure);
+            temporalSrFailed=true;releaseTemporalSr();clearGlErrorsAndInvalidateState();
+            android.util.Log.w("MotionFG","Temporal SR unavailable; spatial fallback",failure);
+            return fallback;
+        }
+    }
+
+    // Repeated presentation of the same genuine frame must recheck the oldest
+    // source of a cached temporal result, not just the current frame timestamp.
+    private int cachedSpatialSource(long now,long maxAge) {
+        if(spatialPresentedTexture!=spatialTargets[1]&&(spatialHistoryArrivalNs<=0
+                ||now<spatialHistoryArrivalNs||now-spatialHistoryArrivalNs>=maxAge)){
+            spatialPresentedTexture=spatialTargets[1];spatialHistoryArrivalNs=0;
+        }
+        return spatialPresentedTexture;
+    }
+
+    /** Explicit alpha path: independent linear-light Lanczos/box projection.
+     * Same-context ordered commands; no readback or wait. Not latency qualified.
+     * Fallback never replaces a genuine input or feeds SR pixels into FG.
+     */
+    private int spatialSource(int slot,int outputWidth,int outputHeight,long deadline,long maxAge) {
+        int source=colors[slot];
+        long now=System.nanoTime();
+        if(!spatialSrRequested||spatialSrFailed||hdr||width<=0||height<=0
+                ||width>textureLimit/2||height>textureLimit/2
+                ||outputWidth/2<width||outputHeight/2<height
+                ||frameIds[slot]<=0||frameArrivalNs[slot]<=0||now<frameArrivalNs[slot]
+                ||maxAge<=0||now-frameArrivalNs[slot]>=maxAge||deadline<=now)return source;
+        if(spatialFrameId==frameIds[slot]&&spatialPresentedTexture!=0){
+            int cached=cachedSpatialSource(now,maxAge);
+            if(cached==spatialTargets[1]&&spatialTemporalAttemptFrameId!=frameIds[slot]){
+                // The first genuine presentation may precede FG pair preparation.
+                // Upgrade the cached spatial image only if exact history is now ready.
+                spatialPresentedTexture=temporalSource(slot,deadline,maxAge);
+                long submitted=System.nanoTime();
+                return submitted>=deadline||submitted-frameArrivalNs[slot]>=maxAge
+                        ?source:cachedSpatialSource(submitted,maxAge);
+            }
+            return cached;
+        }
+        // 16 bytes/LR shift + 4 bytes/HR output = 32 bytes/LR at 2x.
+        // Separate conservative alpha allocation cap; no real residency claim.
+        if((long)width*height>16L*1024*1024/32L)return source;
+        try {
+            if(spatialBlock==null)spatialBlock=program("engine_sr_block.frag");
+            if(spatialResolve==null)spatialResolve=program("engine_sr_resolve.frag");
+            if(spatialTargets[0]==0||spatialTargets[1]==0){
+                releaseSpatialSr();
+                spatialTargets[0]=texture(GL_RGBA32UI,width,height);
+                spatialTargets[1]=texture(GL_RGBA8,width*2,height*2);
+                if(spatialTargets[0]==0||spatialTargets[1]==0||!noGlError())throw new IllegalStateException("SR texture allocation");
+            }
+            buildSpatial(source,spatialTargets[1]);
+            spatialPresentedTexture=temporalSource(slot,deadline,maxAge);
+            spatialFrameId=frameIds[slot];
+            long submitted=System.nanoTime();
+            return submitted>=deadline||submitted-frameArrivalNs[slot]>=maxAge?source:cachedSpatialSource(submitted,maxAge);
+        } catch(IOException|RuntimeException failure){
+            if(egl.isContextLost())throw new IllegalStateException("SR context lost",failure);
+            spatialSrFailed=true;releaseSpatialSr();clearGlErrorsAndInvalidateState();
+            android.util.Log.w("MotionFG","Spatial SR alpha unavailable; genuine source fallback",failure);
+            return source;
         }
     }
 
@@ -1216,10 +1503,11 @@ final class GlVideo implements AutoCloseable {
             // The optical-flow pair is only as fresh as its older source frame.
             // Checking slot alone would admit a stale prior frame after capture stalls.
             long oldestSourceTimestampNs = Math.min(frameArrivalNs[prior], frameArrivalNs[slot]);
+            final long presentationReserveNs = 1_500_000L;
             EngineGpuFramePipeline.Result result = pipeline.buildRealtime(
                     startedNs, presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,
-                    1_500_000L, 1_500_000L,
-                    colors[prior], colors[slot],
+                    1_500_000L, presentationReserveNs,
+                    colors[prior], colors[slot], frameIds[prior], frameIds[slot],
                     EngineQualityPolicy.forProfile(processingProfile), phase);
             if (!result.syntheticOutputReady()) {
                 warpSubmitNs = System.nanoTime() - startedNs;
@@ -1238,6 +1526,22 @@ final class GlVideo implements AutoCloseable {
                 bindDefaultFramebuffer(w, h);
             }
             prepareImage(result.outputTexture(), egl.mode);
+            // Revalidate after the final framebuffer/program/texture preparation.
+            // No synthetic draw has been issued to the presentation target yet.
+            long beforeDrawNs = System.nanoTime();
+            if (!EngineDeadlineScheduler.presentationStillAdmissible(beforeDrawNs,
+                    presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,
+                    presentationReserveNs)) {
+                // Surface any GL/context error from preparation before fallback.
+                int preparationError = glGetError();
+                throwIfContextLost(preparationError);
+                if (preparationError != GL_NO_ERROR) {
+                    throw new IllegalStateException("MotionFG presentation preparation failed (GL 0x"
+                            + Integer.toHexString(preparationError) + ")");
+                }
+                warpSubmitNs = beforeDrawNs - startedNs;
+                return 0;
+            }
             draw();
             int error = glGetError();
             throwIfContextLost(error);
@@ -1280,7 +1584,7 @@ final class GlVideo implements AutoCloseable {
         return false;
     }
 
-    private boolean pollRenderFence(int index) {
+    private boolean pollRenderFence(int index, RenderPipelineProfiler profiler) {
         long fence = renderFences[index];
         if (fence == 0L) return true;
 
@@ -1306,6 +1610,8 @@ final class GlVideo implements AutoCloseable {
         glDeleteSync(fence);
         renderFences[index] = 0L;
         completedRenderFrames++;
+        profiler.recordFrameGpuCompletion(renderFenceKinds[index], trustworthyCompletionSample);
+        renderFenceKinds[index] = -1;
         long submittedNs = renderFenceSubmittedNs[index];
         renderFenceSubmittedNs[index] = 0L;
         if (trustworthyCompletionSample && submittedNs > 0L) {
@@ -1336,9 +1642,9 @@ final class GlVideo implements AutoCloseable {
     }
 
     /** Poll both in-flight slots so the FPS meter does not depend on another draw. */
-    void pollCompletedRenderFrames() {
-        pollRenderFence(0);
-        pollRenderFence(1);
+    void pollCompletedRenderFrames(RenderPipelineProfiler profiler) {
+        pollRenderFence(0, profiler);
+        pollRenderFence(1, profiler);
     }
 
     /** Number of render submissions whose GPU work has completed since the last drain. */
@@ -1348,7 +1654,8 @@ final class GlVideo implements AutoCloseable {
         return completed;
     }
 
-    void frameDrawn() {
+    void frameDrawn(int outputKind, RenderPipelineProfiler profiler) {
+        if (!renderAvailable()) throw new IllegalStateException("Render fence slot still owned");
         long fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (fence == 0L) {
             int error = glGetError();
@@ -1357,9 +1664,12 @@ final class GlVideo implements AutoCloseable {
                     + Integer.toHexString(error) + "); using a synchronous fallback");
             glFinish();
             renderFenceSubmittedNs[renderFenceIndex] = 0L;
+            renderFenceKinds[renderFenceIndex] = -1;
             completedRenderFrames++;
+            profiler.recordFrameGpuCompletion(outputKind, false);
         } else {
             renderFences[renderFenceIndex] = fence;
+            renderFenceKinds[renderFenceIndex] = outputKind;
             renderFenceSubmittedNs[renderFenceIndex] = System.nanoTime();
         }
         renderFenceIndex ^= 1;
@@ -1419,7 +1729,7 @@ final class GlVideo implements AutoCloseable {
         glGenTextures(1, scratch, 0);
         int id = scratch[0];
         if (id == 0) return 0;
-        parameters(GL_TEXTURE_2D, id);
+        parameters(GL_TEXTURE_2D, id, format==GL_RGBA32UI);
         glTexStorage2D(GL_TEXTURE_2D, 1, format, w, h);
         int bytesPerPixel = textureBytesPerPixel(format);
         if (bytesPerPixel > 0) textureMemoryStats.allocated2d(id, w, h, bytesPerPixel);
@@ -1434,11 +1744,14 @@ final class GlVideo implements AutoCloseable {
             case GL_RGBA8:
             case GL_RGB10_A2: return 4;
             case GL_RGBA16F: return 8;
+            case GL_RGBA32UI: return 16;
             default: return 0;
         }
     }
 
-    private void parameters(int type, int id) {
+    private void parameters(int type, int id) {parameters(type,id,false);}
+
+    private void parameters(int type, int id, boolean integerTexture) {
         if (textureState.needsActivate(0)) {
             glActiveTexture(GL_TEXTURE0);
             textureState.markActivated(0);
@@ -1447,8 +1760,13 @@ final class GlVideo implements AutoCloseable {
             glBindTexture(type, id);
             textureState.markBound(0, type, id);
         }
-        glTexParameteri(type, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(type, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        if(integerTexture) {
+            glTexParameteri(type, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(type, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        } else {
+            glTexParameteri(type, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(type, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        }
         glTexParameteri(type, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(type, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
@@ -1484,6 +1802,7 @@ final class GlVideo implements AutoCloseable {
                 egl.markContextLostFromGl();
             }
             releaseExperimentalPipeline();
+            releaseSpatialSr();
             if (egl.isContextLost()) {
                 // EGL_CONTEXT_LOST invalidates all GL objects owned by this context.
                 // Release Java/native Surface wrappers, but do not issue more GL commands.

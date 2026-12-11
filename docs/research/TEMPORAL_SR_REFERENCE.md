@@ -1,0 +1,21 @@
+# Temporal SR reference v1 — registered observations
+
+Quality-first owner decision. Independent CPU reference for a controlled known-registration contract, not a runtime backend and not a DLSS implementation. Existing spatial v1 Linux comparison and upload steps passed and Windows push job passed (run 47702925702); full prior CI was still executing at the time this experiment began.
+
+## Input and algorithm
+- Current LR grayscale 8-bit image, geometry, timestamp and history epoch. Up to 15 older observations with known integer offsets on the HR grid (e.g. 1 HR pixel = 1/scale LR pixel). Positive offset means sample footprint origin to the right/down in the current coordinate system. These are deliberately provided by a synthetic known-shift acquisition contract, not estimated from captured pixels. Real capture registration, arbitrary deformation, depth, camera jitter/exposure and true game disocclusion data are not supplied by MediaProjection.
+- Start from the spatial constrained projection. Build exact box-observation footprints, skip out-of-bounds rather than clamping or inventing samples. Minimize a weighted data residual plus weak spatial-prior regularizer. Current observation has quadratic weight 2; historical residuals have Huber influence clipped to 12 code values, weight 1. Iterate 48 simultaneous coverage-normalized back-projections, clamp intensities to [0,255]. This is an independently specified inverse problem, not known NVIDIA math. No detail can be recovered beyond information and assumptions in observations.
+- Fail closed to spatial result if no history accepted. Reject invalid metadata, stale/future, mismatched epoch, duplicate offset, inadequate overlap, or large photometric discontinuity; thresholds are provisional. Huber influence limits local mismatch, not a true occlusion mask. Local invalidity/scene-cut detection, dense motion registration and temporal anti-aliasing are future work. No HR target, ground-truth mask or scene label enters solve.
+- Quality reference work cap: 65536 HR pixels, 15 history frames and 48 iterations. Offline only; no optimization phase or Android runtime claims.
+
+## Evaluation
+Six analytic scenes, two phase variants, 2x/3x/4x = 36 references, five conditions (spatial only, registered history, wrong registration, local corruption, epoch reset) = 180 reconstructions. Report independent HR MAE/RMSE/PSNR/global SSIM/edge MAE, current-observation residual, accepted/rejected history, objective descent, and image hashes. Output PGM and historical LR inputs with report for inspection. Synthetic box model and known registration are favorable assumptions; no generalization claim. Wrong registration deliberately assigns each older input another phase, and local corruption is a synthetic occlusion proxy. Reset must be byte-identical to spatial fallback.
+
+Run `python3 tools/motionfg_temporal_sr.py --self-test --out out/motionfg-temporal-sr-v1`. Host self-tests verify objective descent, nontrivial registered reconstruction, reset, stale/duplicate/cut fallback, bounds and registration sign for all scales. Linux/Windows CI hooks added; numerical comparisons pending. No runtime promotion before tests, no changes to main/release. Next: derive registration from image-space history, temporal validity/reprojection and color/AA quality references.
+
+
+## Observed results for v1 (exact 2c986f18c5690c10f2e9d39a51d8aaefe7b503f0)
+
+Push CI 47703565078 passed Linux and Windows; PR CI 47703570268 Linux failed at Maven Central HTTP 429 downloading a Compose plugin marker artifact, Windows passed. Do not mark the PR run successful. Registered-history synthetic MAE vs same spatial control: 2x 6.5573 vs 17.4655, 3x 9.3622 vs 22.2851, 4x 12.3209 vs 26.4910. SSIM_global 2x 0.984829. Wrong-registration MAE 27.8517 / 29.7609 / 30.4121, worse than spatial for every scale. Local corruption MAE 11.3019 / 14.4991 / 17.9791. Reset bit-identical. These are known-offset grayscale synthetic outcomes, not general image-space or GLES performance.
+
+Next candidate [ESTIMATED_REGISTRATION.md](ESTIMATED_REGISTRATION.md) estimates offsets from LR pixels, retains known-registration reference unchanged and reports coverage and error as well as reconstructed quality.

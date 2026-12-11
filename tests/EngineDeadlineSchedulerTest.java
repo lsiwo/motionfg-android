@@ -16,7 +16,37 @@ final class EngineDeadlineSchedulerTest {
         invalidCostsAreRejectedAndDecisionIsReused();
         measuredPlanRequiresWarmGpuCostsAndSeparateReserves();
         aggregateCalibrationCanGateAWholePipelineWithoutTimerQueries();
+        preparedPolicyRequiresSeparateMeasuredCosts();
+        finalPresentationRechecksFreshnessAndReserve();
         System.out.println("EngineDeadlineScheduler tests passed.");
+    }
+
+    private static void finalPresentationRechecksFreshnessAndReserve() {
+        long reserve = 1_500_000L;
+        long deadline = NOW + reserve;
+        check(EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                SOURCE, MAX_AGE, reserve), "exact presentation reserve is admissible");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW + 1L, deadline,
+                SOURCE, MAX_AGE, reserve), "preparation consumed the presentation reserve");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(deadline, deadline,
+                SOURCE, MAX_AGE, reserve), "expired presentation deadline");
+        check(EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                NOW - MAX_AGE, MAX_AGE, reserve), "exact maximum source age is admissible");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                NOW - MAX_AGE - 1L, MAX_AGE, reserve), "older source expired during preparation");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                NOW + 1L, MAX_AGE, reserve), "future source timestamp");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                0L, MAX_AGE, reserve), "missing capture timestamp");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                SOURCE, MAX_AGE, 0L), "invalid reserve");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW, deadline,
+                SOURCE, 0L, reserve), "invalid source-age limit");
+        check(!EngineDeadlineScheduler.presentationStillAdmissible(Long.MIN_VALUE, Long.MAX_VALUE,
+                SOURCE, MAX_AGE, reserve), "invalid clock value must fail before subtraction");
+        check(EngineDeadlineScheduler.presentationStillAdmissible(Long.MAX_VALUE - reserve,
+                Long.MAX_VALUE, Long.MAX_VALUE - reserve, MAX_AGE, reserve),
+                "positive near-limit timestamps do not overflow");
     }
 
     private static void fullBudgetRunsAllPasses() {
@@ -175,6 +205,63 @@ final class EngineDeadlineSchedulerTest {
                 NOW, NOW + 6_500_001L, SOURCE, MAX_AGE, costs, 2_000_000L, 2_000_000L);
         check(!decision.syntheticAllowed(),
                 "aggregate plan must reject a deadline one nanosecond too early");
+    }
+
+    private static void preparedPolicyRequiresSeparateMeasuredCosts() {
+        EngineGpuStageCostModel model = new EngineGpuStageCostModel();
+        model.configure(1920, 1080, 0, 1L);
+        EngineDeadlineScheduler scheduler = new EngineDeadlineScheduler();
+        record(model, EngineGpuStageCostModel.BIDIRECTIONAL_FLOW, 8_000_000L);
+        record(model, EngineGpuStageCostModel.CONSISTENCY, 2_000_000L);
+        record(model, EngineGpuStageCostModel.RECONSTRUCTION, 4_000_000L);
+        EngineDeadlineScheduler.Decision d = scheduler.planPreparedMeasured(NOW, NOW + 30_000_000L,
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 0L);
+        check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.COST_MODEL_WARMING_UP,
+                "full-pair measurements cannot authorize the prepared policy");
+        record(model, EngineGpuStageCostModel.PREPARED_RECONSTRUCTION, 2_000_000L);
+        d = scheduler.planPreparedMeasured(NOW, NOW + 4_500_000L,
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 0L);
+        check(d.syntheticAllowed() && !d.runConsistency() && !d.runFineRefinement()
+                        && !d.runHoleFill() && d.estimatedWorkNanos() == 2_500_000L
+                        && d.workDeadlineNanos() == NOW + 2_500_000L && d.slackNanos() == 0L,
+                "exact prepared-work deadline and two reserves");
+        d = scheduler.planPreparedMeasured(NOW, NOW + 4_499_999L,
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 0L);
+        check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.MANDATORY_WORK_EXCEEDS_BUDGET,
+                "one nanosecond short rejects prepared work");
+        d = scheduler.planPreparedMeasured(NOW, NOW + 30_000_000L,
+                NOW-MAX_AGE-1L, MAX_AGE, model.estimate(), 1L, 1L, 0L);
+        check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.SOURCE_TOO_OLD,
+                "prepared state does not exempt stale sources");
+        d = scheduler.planPreparedMeasured(NOW, NOW, SOURCE, MAX_AGE, model.estimate(), 1L, 1L, 0L);
+        check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.DEADLINE_EXPIRED,
+                "prepared state does not exempt expired deadlines");
+        d = scheduler.planPreparedMeasured(NOW, Long.MAX_VALUE, SOURCE, MAX_AGE,
+                model.estimate(), Long.MAX_VALUE, Long.MAX_VALUE, 0L);
+        check(!d.syntheticAllowed(), "prepared reserves cannot overflow into admission");
+        d = scheduler.planPreparedMeasured(NOW, NOW + 30_000_000L,
+                SOURCE, MAX_AGE, model.estimate(), 1L, 1L, -1L);
+        check(!d.syntheticAllowed() && d.reason() == EngineDeadlineScheduler.Reason.QUEUE_DEBT_UNKNOWN,
+                "unknown predecessor queue debt fails closed");
+        d = scheduler.planPreparedMeasured(NOW, NOW + 7_500_000L,
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 3_000_000L);
+        check(d.syntheticAllowed() && d.slackNanos() == 0L,
+                "exact budget includes preceding GPU queue debt");
+        d = scheduler.planPreparedMeasured(NOW, NOW + 7_499_999L,
+                SOURCE, MAX_AGE, model.estimate(), 1_000_000L, 1_000_000L, 3_000_000L);
+        check(!d.syntheticAllowed(), "queue debt one nanosecond over budget rejects");
+        d = scheduler.planPreparedMeasured(NOW, Long.MAX_VALUE,
+                SOURCE, MAX_AGE, model.estimate(), 1L, 1L, Long.MAX_VALUE);
+        check(!d.syntheticAllowed(), "queue debt cannot overflow into admission");
+        model.recordGpuDurationNanos(EngineGpuStageCostModel.PREPARED_RECONSTRUCTION, 0L, true);
+        d = scheduler.planPreparedMeasured(NOW, NOW+30_000_000L, SOURCE, MAX_AGE,
+                model.estimate(), 1L, 1L, 0L);
+        check(!d.syntheticAllowed(), "disjoint invalidates prepared readiness");
+        for (int i=0;i<EngineGpuStageCostModel.MIN_SAMPLES;i++)
+            model.recordAggregatePipelineDurationNanos(2_000_000L);
+        d = scheduler.planPreparedMeasured(NOW, NOW+30_000_000L, SOURCE, MAX_AGE,
+                model.estimate(), 1L, 1L, 0L);
+        check(!d.syntheticAllowed(), "aggregate fallback cannot guess prepared reconstruction cost");
     }
 
     private static void record(EngineGpuStageCostModel model, int stage, long nanos) {

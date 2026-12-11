@@ -38,6 +38,9 @@ float relativeColorDisagreement(vec3 a, vec3 b) {
 }
 
 vec3 blendWorkingColor(vec3 a, vec3 b, float weightB) {
+    // Do not round-trip exact source codes through PQ/sRGB unnecessarily.
+    if (weightB <= 0.0 || all(equal(a, b))) return a;
+    if (weightB >= 1.0) return b;
     if (hdr == 0) {
         return fromLinearSrgb(mix(workingColor(a), workingColor(b), weightB));
     }
@@ -118,9 +121,29 @@ vec4 sampleFlow(sampler2D source, vec2 pixel, int encoding, float rangeValue) {
             clamp(blended.a, 0.0, 1.0));
 }
 
+// Captured RGB textures store nonlinear sRGB or PQ code values in ordinary
+// normalized formats (not sRGB-decode texture formats). Hardware GL_LINEAR
+// would average those code values before workingColor() can decode them.
+// Decode each contributing texel first, then reconstruct in linear light.
 vec3 sampleFrame(sampler2D source, vec2 pixel) {
-    vec2 uv = (pixel + vec2(0.5)) / imageSize;
-    return texture(source, uv).rgb;
+    ivec2 bounds = textureSize(source, 0);
+    vec2 bounded = clamp(pixel, vec2(0.0), vec2(bounds - ivec2(1)));
+    ivec2 p0 = ivec2(floor(bounded));
+    ivec2 p1 = min(p0 + ivec2(1), bounds - ivec2(1));
+    vec2 f = bounded - vec2(p0);
+    vec3 encoded00 = texelFetch(source, p0, 0).rgb;
+    // Exact integer/nearest-frame fallback preserves stored RGB code values.
+    if (f.x == 0.0 && f.y == 0.0) return encoded00;
+    vec3 encoded10 = texelFetch(source, ivec2(p1.x, p0.y), 0).rgb;
+    vec3 encoded01 = texelFetch(source, ivec2(p0.x, p1.y), 0).rgb;
+    vec3 encoded11 = texelFetch(source, p1, 0).rgb;
+    // Preserve a constant region exactly, including the PQ black code.
+    if (all(equal(encoded00, encoded10)) && all(equal(encoded00, encoded01))
+            && all(equal(encoded00, encoded11))) return encoded00;
+    vec3 top = mix(workingColor(encoded00), workingColor(encoded10), f.x);
+    vec3 bottom = mix(workingColor(encoded01), workingColor(encoded11), f.x);
+    vec3 linear = mix(top, bottom, f.y);
+    return hdr == 0 ? fromLinearSrgb(linear) : pqEncode(linear);
 }
 
 bool insideImage(vec2 pixel) {
@@ -144,8 +167,11 @@ void main() {
     bool validB = insideImage(sourceBPixel) && backward.z > 0.0;
     float reliabilityA = clamp(forward.z * consistencyAValue, 0.0, 1.0);
     float reliabilityB = clamp(backward.z * consistencyBValue, 0.0, 1.0);
-    validA = validA && reliabilityA > 0.0;
-    validB = validB && reliabilityB > 0.0;
+    // Reject effectively unsupported warps, including a lone unreliable
+    // direction. The existing nearest-real fallback owns empty coverage.
+    const float minimumReliability = 1.0e-5;
+    validA = validA && reliabilityA > minimumReliability;
+    validB = validB && reliabilityB > minimumReliability;
 
     vec3 colorA = vec3(0.0);
     vec3 colorB = vec3(0.0);
@@ -167,8 +193,12 @@ void main() {
         } else {
             reliabilityA *= agreement;
         }
-        float total = reliabilityA + reliabilityB;
-        float weightB = reliabilityB / max(total, 1.0e-5);
+        // Reliability is visibility evidence, not elapsed time. Apply the
+        // requested temporal phase after conflict gating. At least the
+        // selected direction retains nonzero reliability and phase weight.
+        float weightA = (1.0 - safePhase) * reliabilityA;
+        float temporalWeightB = safePhase * reliabilityB;
+        float weightB = temporalWeightB / (weightA + temporalWeightB);
         reconstructedFrame = vec4(
                 blendWorkingColor(colorA, colorB, weightB), 1.0);
     } else if (validA) {

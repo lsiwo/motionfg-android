@@ -31,10 +31,12 @@ public final class MainActivity extends Activity {
     private TextView overlayState, launch, lastStatus, goal, goalNote, syncBadge, advanced, canvas;
     private SharedPreferences prefs;
     private RenderSettings rendered;
+    private RootAccessController rootAccess;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("settings", MODE_PRIVATE);
+        rootAccess = new RootAccessController(this);
         RenderSettings active = rendered = RenderSettings.read(prefs);
         LinearLayout body = Ui.page(this, Ui.GAME);
 
@@ -163,10 +165,16 @@ public final class MainActivity extends Activity {
             startActivity(new Intent(this, DemoActivity.class));
         }), 12);
         LinearLayout app = Ui.card(this);
+        Ui.add(app, Ui.button(this, getString(R.string.access_mode), false, rootAccess::show), 0);
         Ui.add(app, Ui.button(this, getString(R.string.language), false, this::chooseLanguage), 0);
         Ui.add(app, Ui.button(this, getString(R.string.about), false, this::showAbout), 8);
         Ui.add(body, app, 12);
         updateGoal();
+    }
+
+    @Override protected void onDestroy() {
+        if (rootAccess != null) rootAccess.close();
+        super.onDestroy();
     }
 
     private static final String PROJECT_URL = "https://github.com/lsiwo/motionfg-android/tree/main";

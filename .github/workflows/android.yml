@@ -2,19 +2,496 @@ name: Motion FG Android CI
 
 on:
   push:
-    branches: ["**"]
+    # PR #33 is the full verification path for this open research branch.
+    # workflow_dispatch remains available if the PR is closed.
+    branches: ["**", "!research/dlss-reverse-engineering-2026-12-06"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full_gpu_backend:
+        description: Software driver for full and prepared GLES probes
+        type: choice
+        default: mesa-host
+        options: [mesa-host, lavapipe, swiftshader]
 
 permissions:
   contents: read
 
 concurrency:
   group: android-ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve active research verification across consecutive quality-first commits.
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  rust-jni-android-reference:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Verify native ELF and APK validators
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/verify_android_native.py --self-test
+          python3 tools/verify_android_native_apk.py --self-test
+          bash -n tools/build_android_native.sh
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK for native reference
+        uses: android-actions/setup-android@v4
+      - name: Install pinned Android NDK and Rust targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?Android SDK setup did not set ANDROID_HOME}"
+          command -v sdkmanager
+          sdkmanager --sdk_root="$ANDROID_HOME" "ndk;28.0.13004108"
+          test -f "$ANDROID_HOME/ndk/28.0.13004108/source.properties"
+          rustup toolchain install 1.85.1 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+      - name: Cross-build and verify all four Android ABI libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
+          bash tools/build_android_native.sh
+      - name: Upload verified Android native reference libraries
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-Android-native-reference-api34
+          path: out/android-native-reference
+          if-no-files-found: error
+          retention-days: 14
+      - name: Install Android SDK platform and build tools for native preview
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Bootstrap and verify Gradle wrapper for native preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 \
+            https://raw.githubusercontent.com/gradle/gradle/v9.6.0/gradle/wrapper/gradle-wrapper.jar \
+            -o gradle/wrapper/gradle-wrapper.jar
+          echo "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check --strict
+      - name: Set up Gradle for native preview
+        uses: gradle/actions/setup-gradle@v6
+      - name: Assemble and verify isolated native preview APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage=out/android-native-jniLibs
+          test ! -e "$stage"
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            install -D -m 0644 "out/android-native-reference/$abi/libmotionfg_motion_jni.so" "$stage/$abi/libmotionfg_motion_jni.so"
+          done
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug -PmotionfgNativeReference=true
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          python3 tools/verify_android_native_apk.py --apk "$apk" --manifest out/android-native-reference/manifest.json
+          "$bt/zipalign" -c -P 16 -v 4 "$apk"
+          "$bt/apksigner" verify --verbose --print-certs "$apk"
+          "$bt/aapt" dump badging "$apk" > out/native-preview-badging.txt
+          grep -F "package: name='dev.lsiwo.motionfg'" out/native-preview-badging.txt
+          grep -Fx "sdkVersion:'34'" out/native-preview-badging.txt
+          grep -Fx "application-debuggable" out/native-preview-badging.txt
+          mkdir -p out/native-preview
+          cp "$apk" out/native-preview/MotionFG-2.0-native-reference-debug.apk
+          cp out/android-native-reference/manifest.json out/native-preview/native-manifest.json
+          cp out/native-preview-badging.txt out/native-preview/badging.txt
+          (cd out/native-preview && sha256sum MotionFG-2.0-native-reference-debug.apk > APK-SHA256.txt)
+      - name: Upload optional native preview debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-2.0-native-reference-debug
+          path: out/native-preview
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Assemble combined full research debug APK (native + learned motion preview)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug -PmotionfgNativeReference=true -PmotionfgLearnedMotionPreview=true
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          python3 tools/verify_android_native_apk.py --apk "$apk" --manifest out/android-native-reference/manifest.json
+          "$bt/zipalign" -c -P 16 -v 4 "$apk"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > out/full-research-preview-signing.txt
+          "$bt/aapt" dump badging "$apk" > out/full-research-preview-badging.txt
+          grep -F "package: name='dev.lsiwo.motionfg.learnedpreview'" out/full-research-preview-badging.txt
+          grep -Fx "sdkVersion:'34'" out/full-research-preview-badging.txt
+          grep -Fx "application-debuggable" out/full-research-preview-badging.txt
+          mkdir -p out/full-research-preview
+          cp "$apk" out/full-research-preview/MotionFG-2.0-full-research-debug.apk
+          cp out/android-native-reference/manifest.json out/full-research-preview/native-manifest.json
+          cp out/full-research-preview-badging.txt out/full-research-preview/badging.txt
+          unzip -p "$apk" assets/research/learned_motion.mfm.hex > out/full-research-preview/learned_motion.mfm.hex
+          cmp app/src/learnedPreview/assets/research/learned_motion.mfm.hex out/full-research-preview/learned_motion.mfm.hex
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          raw = bytes.fromhex(Path("out/full-research-preview/learned_motion.mfm.hex").read_text(encoding="ascii"))
+          assert len(raw) == 4 + 97 * 8, f"unexpected learned checkpoint size: {len(raw)}"
+          expected = "c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f"
+          actual = hashlib.sha256(raw).hexdigest()
+          assert actual == expected, f"learned checkpoint digest mismatch: {actual}"
+          print(f"LEARNED_RESEARCH_CHECKPOINT: {len(raw)} bytes, SHA-256 {actual}")
+          PY
+          cat > out/full-research-preview/README.ru.md <<'EOF'
+          # MotionFG 2.0 — Full Research Debug Preview
+
+          Это отдельная от стабильной установки отладочная сборка ветки PR #33.
+
+          - Package ID: `dev.lsiwo.motionfg.learnedpreview`
+          - Android: API 34+
+          - Build: debug, не релиз
+          - Включены текущие Android Java/Kotlin-компоненты и GLES-шейдеры ветки.
+          - Включены четыре JNI-библиотеки native motion reference (arm64-v8a, armeabi-v7a, x86_64, x86).
+          - Включён исследовательский checkpoint learned-motion; он выбирается только при включении экспериментального GLES-движка. Без него/при отказе GPU сохраняется штатный fallback.
+          - Доступные в runtime экспериментальные SR-пути остаются ограниченными текущими реализациями (2x SDR, temporal history при наличии валидной пары); это не полноценная DLSS-эквивалентная система.
+
+          ## Что не следует считать готовой runtime-функцией
+
+          - Learned-motion checkpoint — процедурный исследовательский checkpoint, а не квалифицированная production-модель.
+          - Native JNI trajectory reference упакован, но его coordinator не подключён к активному realtime renderer.
+          - MFG1 residual bridge/shader и offline Python/Rust research experiments пока не имеют завершённого Android GLES transport и не активированы в renderer.
+          - Host/synthetic CI не заменяет проверку на физическом Adreno/Mali устройстве. На Poco F4 GT эта сборка не сертифицирована.
+
+          Эта сборка предназначена для отладки и сбора диагностик. Она не является Alpha/Release и не заменяет стабильную версию.
+          EOF
+          (cd out/full-research-preview && sha256sum MotionFG-2.0-full-research-debug.apk > APK-SHA256.txt)
+      - name: Upload combined full research debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-2.0-full-research-debug
+          path: out/full-research-preview
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Assemble isolated GPU probe target and instrumentation APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest -PmotionfgNativeReference=true -PmotionfgGpuProbe=true
+          target=app/build/outputs/apk/debug/app-debug.apk
+          apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          python3 tools/verify_android_native_apk.py --apk "$target" --manifest out/android-native-reference/manifest.json
+          "$bt/zipalign" -c -P 16 -v 4 "$target"
+          "$bt/apksigner" verify --verbose --print-certs "$target" > out/gpu-probe-target-signing.txt
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > out/gpu-probe-test-signing.txt
+          diff <(grep 'certificate SHA-256 digest:' out/gpu-probe-target-signing.txt) <(grep 'certificate SHA-256 digest:' out/gpu-probe-test-signing.txt)
+          "$bt/aapt" dump badging "$target" > out/gpu-probe-target-badging.txt
+          "$bt/aapt" dump badging "$apk" > out/gpu-probe-test-badging.txt
+          grep -F "package: name='dev.lsiwo.motionfg.gpuprobe'" out/gpu-probe-target-badging.txt
+          grep -F "package: name='dev.lsiwo.motionfg.gpuprobe.test'" out/gpu-probe-test-badging.txt
+          grep -Fx "sdkVersion:'34'" out/gpu-probe-target-badging.txt
+          "$bt/aapt" dump xmltree "$apk" AndroidManifest.xml > out/gpu-probe-manifest.txt
+          grep -F 'dev.lsiwo.motionfg.EngineGpuProbeInstrumentation' out/gpu-probe-manifest.txt
+          grep -E 'android:targetPackage.*"dev\.lsiwo\.motionfg\.gpuprobe"' out/gpu-probe-manifest.txt
+          "$bt/aapt" dump xmltree "$target" AndroidManifest.xml > out/gpu-probe-target-manifest.txt
+          mkdir -p out/gpu-probe
+          cp "$apk" out/gpu-probe/MotionFG-GPU-probe-test.apk
+          cp "$target" out/gpu-probe/MotionFG-GPU-probe-target.apk
+          cp out/gpu-probe-manifest.txt out/gpu-probe/manifest.txt
+          cp out/gpu-probe-target-manifest.txt out/gpu-probe/target-manifest.txt
+          cp out/gpu-probe-{target,test}-badging.txt out/gpu-probe/
+          cp out/gpu-probe-{target,test}-signing.txt out/gpu-probe/
+          (cd out/gpu-probe && sha256sum *.apk > APK-SHA256.txt)
+          python3 tools/motionfg_run_gpu_probe.py --self-test
+          python3 tools/motionfg_full_gpu_report.py --self-test
+          python3 tools/motionfg_prepared_gpu_report.py --self-test
+          python3 tools/motionfg_run_full_gpu.py --self-test
+          cp tools/motionfg_run_gpu_probe.py tools/motionfg_full_gpu_report.py tools/motionfg_prepared_gpu_report.py tools/motionfg_run_full_gpu.py out/gpu-probe/
+      - name: Upload optional GPU diagnostic APK pair
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-GPU-probe-debug
+          path: out/gpu-probe
+          if-no-files-found: error
+          retention-days: 14
+
+  rust-jni-host-reference:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Test FFI and link actual Rust JNI host library
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path native/motion-ffi/Cargo.toml --locked --offline
+          RUSTFLAGS="-C relocation-model=pic" cargo build --manifest-path native/motion-ffi/Cargo.toml --release --locked --offline
+          cargo build --manifest-path native/motion-reference/Cargo.toml --release --locked --offline
+          mkdir -p out/jni-host/{classes,empty,lib}
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -shared -Wl,--no-undefined \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            native/motion-ffi/motion_jni.c native/motion-ffi/target/release/libmotionfg_motion_ffi.a \
+            -ldl -lpthread -lm -lrt -lutil -o out/jni-host/lib/libmotionfg_motion_jni.so
+          javac --release 11 -d out/jni-host/classes app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java tests/EngineNativeMotionReferenceTest.java
+          java -Xcheck:jni -Djava.library.path=out/jni-host/empty -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeMotionReferenceTest
+          java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeMotionReferenceTest native/motion-reference/target/release/motionfg-motion-reference
+      - name: Compare Java RGB reconstruction with Python on Rust trajectory fields
+        shell: bash
+        run: |
+          set -euo pipefail
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java tests/EngineRgbReconstructionReferenceTest.java
+          python3 tools/motionfg_rgb_reconstruction_java.py --binary native/motion-reference/target/release/motionfg-motion-reference --classes out/jni-host/classes
+      - name: Compare Java paired visibility with Python on Rust trajectory and hybrid fields
+        shell: bash
+        run: |
+          set -euo pipefail
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes tests/EngineRgbPairedVisibilityTest.java
+          python3 tools/motionfg_rgb_paired_java.py --binary native/motion-reference/target/release/motionfg-motion-reference --classes out/jni-host/classes
+      - name: Verify native multi-phase batch with actual JNI solver
+        shell: bash
+        run: |
+          set -euo pipefail
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes app/java/dev/lsiwo/motionfg/EngineInferenceGate.java app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java tests/EngineNativeFrameBatchTest.java tests/EngineNativeMotionConfidenceTest.java tests/EngineNativeSpatialConfidenceTest.java app/java/dev/lsiwo/motionfg/EngineNativeSceneGuard.java tests/EngineNativeSceneGuardTest.java tests/EngineNativeSceneBatchTest.java
+          java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeFrameBatchTest --native
+          java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeMotionConfidenceTest --native
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeSpatialConfidenceTest
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeSceneGuardTest
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeSceneBatchTest
+      - name: Verify native adaptive MFG planning
+        shell: bash
+        run: |
+          set -euo pipefail
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java tests/EngineNativeMfgPolicyTest.java
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeMfgPolicyTest
+      - name: Verify bounded native batch mailbox and actual JNI phase delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes tests/research/EngineNativeBatchMailbox.java tests/research/EngineNativeBatchMailboxTest.java tests/research/EngineNativeCapturePair.java tests/research/EngineNativeCapturePairTest.java tests/research/EngineNativeCapturePlanner.java tests/research/EngineNativeCapturePlannerTest.java app/src/test/java/dev/lsiwo/motionfg/EngineNativeSdrUploadPacket.java tests/research/EngineNativeSdrUploadPacketTest.java
+          javac --release 11 -cp out/jni-host/classes -d out/jni-host/classes app/src/test/java/dev/lsiwo/motionfg/EngineNativeUploadSlots.java tests/research/EngineNativeUploadSlotsTest.java
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeUploadSlotsTest
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeSdrUploadPacketTest
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeCapturePairTest
+          java -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeCapturePlannerTest
+          java -Xcheck:jni -Djava.library.path=out/jni-host/lib -cp out/jni-host/classes dev.lsiwo.motionfg.EngineNativeBatchMailboxTest --native
+  rust-motion-reference:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Test dependency-free Rust motion reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --version
+          cargo test --manifest-path native/motion-reference/Cargo.toml --locked --offline
+      - name: Build dependency-free Rust motion reference
+        shell: bash
+        run: cargo build --manifest-path native/motion-reference/Cargo.toml --release --locked --offline
+      - name: Compare Rust and Python motion and coverage pixels
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rust_motion.py --binary "$EXE"
+      - name: Verify native RGB motion and compare color trajectories
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_motion.py --binary "$EXE" --out out/motionfg-rgb-motion-v1
+      - name: Compare multiscale RGB motion on small and large shifts
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_pyramid.py --binary "$EXE" --out out/motionfg-rgb-pyramid-v1
+      - name: Compare guarded hybrid RGB motion and held-out scenes
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_hybrid.py --binary "$EXE" --out out/motionfg-rgb-hybrid-v1
+      - name: Compare local reciprocal RGB motion and foreground errors
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_local.py --binary "$EXE" --out out/motionfg-rgb-local-v1
+      - name: Diagnose local rejection and compare independent 5x5 trajectories
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_trajectory.py --binary "$EXE" --out out/motionfg-rgb-trajectory-v1
+      - name: Compare paired trajectory visibility reconstruction
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_rgb_paired_visibility.py --self-test --binary "$EXE" --out out/motionfg-rgb-paired-visibility-v1
+      - name: Upload paired visibility comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-paired-visibility-${{ matrix.os }}
+          path: out/motionfg-rgb-paired-visibility-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload RGB trajectory comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-trajectory-${{ matrix.os }}
+          path: out/motionfg-rgb-trajectory-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload local RGB motion comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-local-${{ matrix.os }}
+          path: out/motionfg-rgb-local-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload hybrid RGB comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-hybrid-${{ matrix.os }}
+          path: out/motionfg-rgb-hybrid-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload multiscale RGB comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-pyramid-${{ matrix.os }}
+          path: out/motionfg-rgb-pyramid-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload RGB motion comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-motion-${{ matrix.os }}
+          path: out/motionfg-rgb-motion-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Train transfer-consistent coverage repair with Rust fields
+        if: runner.os == 'Linux'
+        run: python3 tools/motionfg_coverage_srgb.py --binary native/motion-reference/target/release/motionfg-motion-reference --out out/motionfg-coverage-srgb-v1
+      - name: Train and compare RGB and PQ coverage repair with Rust fields
+        if: runner.os == 'Linux'
+        run: python3 tools/motionfg_rgb_coverage.py --self-test --binary native/motion-reference/target/release/motionfg-motion-reference --out out/motionfg-rgb-coverage-v1
+      - name: Upload RGB and PQ coverage comparisons
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-coverage-v1
+          path: out/motionfg-rgb-coverage-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload sRGB coverage model and comparisons
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-coverage-sRGB-v1
+          path: out/motionfg-coverage-srgb-v1
+          if-no-files-found: warn
+          retention-days: 14
+
+  fg-transfer-reference:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Validate transfer-consistent FG fixtures
+        run: python3 tools/motionfg_fg_transfer.py --self-test
+      - name: Compare transfer-consistent FG on Native correlation-subpixel path
+        run: python3 tools/motionfg_fg_transfer.py --flow-mode correlation-fractional --out out/motionfg-fg-transfer-native-v1
+      - name: Compare transfer-consistent FG on Performance SAD-subpixel path
+        run: python3 tools/motionfg_fg_transfer.py --flow-mode reference --out out/motionfg-fg-transfer-performance-v1
+      - name: Compare sampled fractional flow on sRGB references
+        run: python3 tools/motionfg_fg_fractional.py --out out/motionfg-fg-fractional-v1
+      - name: Compare inverse source warp on sRGB references
+        run: python3 tools/motionfg_fg_inverse.py --out out/motionfg-fg-inverse-v1
+      - name: Compare directional cycle gating on sRGB references
+        run: python3 tools/motionfg_fg_cycle.py --out out/motionfg-fg-cycle-v1
+      - name: Compare local trajectories and foreground errors
+        run: python3 tools/motionfg_fg_local.py --out out/motionfg-fg-local-v1
+      - name: Upload local trajectory comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-local-v1
+          path: out/motionfg-fg-local-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload directional cycle comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-cycle-v1
+          path: out/motionfg-fg-cycle-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload inverse source warp comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-inverse-v1
+          path: out/motionfg-fg-inverse-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload sampled fractional flow comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-fractional-v1
+          path: out/motionfg-fg-fractional-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload Native transfer-consistent FG comparison
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-transfer-native-v1
+          path: out/motionfg-fg-transfer-native-v1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload Performance transfer-consistent FG comparison
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-transfer-performance-v1
+          path: out/motionfg-fg-transfer-performance-v1
+          if-no-files-found: warn
+          retention-days: 14
+
   verify-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -72,6 +549,792 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+
+      - name: Build optional Magisk diagnostics preview (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: |
+          python3 tools/build_magisk_module.py --out out/magisk/MotionFG-Advanced-0.1.0.zip
+          python3 tools/build_magisk_module.py --out out/magisk/repeat.zip
+          cmp out/magisk/MotionFG-Advanced-0.1.0.zip out/magisk/repeat.zip
+
+      - name: Upload optional Magisk diagnostics preview
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-Advanced-Magisk-0.1.0-preview
+          path: out/magisk/MotionFG-Advanced-0.1.0.zip
+          if-no-files-found: error
+          retention-days: 14
+
+
+  launcher-emulator-smoke:
+    # First device-like UI evidence, independent of the existing release gate.
+    if: github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06'
+    needs: [verify-and-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: android-actions/setup-android@v4
+      - name: Verify UI probe helpers
+        run: python3 tools/motionfg_launcher_smoke.py --self-test
+      - name: Download verified debug APK from this run
+        uses: actions/download-artifact@v8
+        with:
+          name: MotionFG-1.5.2-debug
+          path: out/launcher-apk
+      - name: Set up disposable Android 14 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          bash tools/install-emulator-sdk.sh out/launcher-sdk-install
+          echo no | avdmanager create avd --name motionfg-ci --package "system-images;android-34;google_apis;x86_64"
+      - name: Launch Android and collect real UI screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          "$ANDROID_HOME/emulator/emulator" -avd motionfg-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/launcher-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 240s adb -s emulator-5554 wait-for-device
+          ready=0
+          for i in $(seq 1 120); do
+            if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          timeout 15s adb -s emulator-5554 shell input keyevent 82
+          python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk out/launcher-apk/app-debug.apk --out out/launcher-ui
+      - name: Upload launcher UI evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-launcher-emulator-evidence
+          path: |
+            out/launcher-ui
+            out/launcher-emulator.log
+            out/launcher-sdk-install
+          if-no-files-found: warn
+          retention-days: 14
+
+  gpu-emulator-sequence:
+    # Execute JNI and GLES correctness independently of launcher evidence.
+    # Software GPU only: not a mobile performance or release qualification.
+    if: github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06'
+    needs: [rust-jni-android-reference]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        probe: [sequence, full, prepared, sr]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: android-actions/setup-android@v4
+      - name: Verify GPU probe runner
+        run: python3 tools/motionfg_run_gpu_probe.py --self-test
+      - name: Download verified isolated GPU APK pair from this run
+        uses: actions/download-artifact@v8
+        with:
+          name: MotionFG-GPU-probe-debug
+          path: out/gpu-probe
+      - name: Set up disposable Android 14 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          bash tools/install-emulator-sdk.sh out/gpu-emulator-evidence/sdk-install
+          echo no | avdmanager create avd --name motionfg-gpu-ci --package "system-images;android-34;google_apis;x86_64"
+      - name: Execute isolated Android GPU diagnostic
+        shell: bash
+        env:
+          PROBE_MODE: ${{ matrix.probe }}
+          GPU_BACKEND: ${{ matrix.probe == 'sequence' && 'swiftshader' || inputs.full_gpu_backend || 'mesa-host' }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/gpu-emulator-evidence
+          echo "Starting $PROBE_MODE probe with $GPU_BACKEND"
+          echo "$GPU_BACKEND" >out/gpu-emulator-evidence/requested-backend.txt
+          emulator=("$ANDROID_HOME/emulator/emulator")
+          gpu_mode="$GPU_BACKEND"
+          if [[ "$GPU_BACKEND" == mesa-host ]]; then
+            # The emulator's lavapipe option can still select ANGLE/SwiftShader for GLES.
+            # Use host OpenGL through a virtual X display and verify the actual renderer below.
+            emulator=(env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe xvfb-run -a "${emulator[@]}")
+            gpu_mode=host
+          fi
+          "${emulator[@]}" -avd motionfg-gpu-ci -port 5554 -accel on -gpu "$gpu_mode" -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/gpu-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 240s adb -s emulator-5554 wait-for-device
+          ready=0
+          for i in $(seq 1 120); do
+            if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          timeout 15s adb -s emulator-5554 shell input keyevent 82
+          test "$(adb -s emulator-5554 emu avd name | head -n 1 | tr -d '\r')" = motionfg-gpu-ci
+          test "$(adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          grep -E 'Graphics Adapter |Graphics API Version' out/gpu-emulator.log | tee out/gpu-emulator-evidence/renderer.txt
+          if [[ "$GPU_BACKEND" == mesa-host ]]; then
+            grep -Ei 'Graphics Adapter .*llvmpipe' out/gpu-emulator-evidence/renderer.txt
+          fi
+          case "$PROBE_MODE" in
+            sequence)
+              python3 tools/motionfg_run_gpu_probe.py --bundle out/gpu-probe --serial emulator-5554 --install-probe --prepared-sequence --out out/gpu-emulator-evidence/sequence
+              timeout 120s adb -s emulator-5554 shell am instrument -w -r -e mfg1Gpu true dev.lsiwo.motionfg.gpuprobe.test/dev.lsiwo.motionfg.EngineGpuProbeInstrumentation | tee out/gpu-emulator-evidence/mfg1-android.txt
+              ! grep -F 'MOTIONFG_MFG1_ANDROID: FAIL' out/gpu-emulator-evidence/mfg1-android.txt
+              grep -E 'MOTIONFG_MFG1_ANDROID: (PASS rows=8708 .*scope=synthetic-offscreen|UNSUPPORTED .+)' out/gpu-emulator-evidence/mfg1-android.txt
+              ;;
+            full|prepared)
+              python3 tools/motionfg_run_gpu_probe.py --bundle out/gpu-probe --serial emulator-5554 --install-probe --install-only --out out/gpu-emulator-evidence/install
+              python3 tools/motionfg_run_full_gpu.py --bundle out/gpu-probe --serial emulator-5554 --run-installed-probe --mode "$PROBE_MODE" --profile performance --out "out/gpu-emulator-evidence/$PROBE_MODE"
+              ;;
+            sr)
+              python3 tools/motionfg_run_gpu_probe.py --bundle out/gpu-probe --serial emulator-5554 --install-probe --install-only --out out/gpu-emulator-evidence/install
+              timeout 120s adb -s emulator-5554 shell am instrument -w -r -e srGpu true dev.lsiwo.motionfg.gpuprobe.test/dev.lsiwo.motionfg.EngineGpuProbeInstrumentation | tee out/gpu-emulator-evidence/sr-production.txt
+              grep -E 'MOTIONFG_SPATIAL_PRODUCTION_GPU: cases=15 rgb_channels=[0-9]+ max_code_error=[0-9]+ compiled_assets=4 executed_assets=2 scope=offscreen-production-shaders' out/gpu-emulator-evidence/sr-production.txt
+              grep -E 'MOTIONFG_TEMPORAL_PRODUCTION_GPU: adjacent_pair=PASS invalid_history=PASS scene_cut=PASS rgb_channels=180 max_code_error=[01] scope=offscreen-production-shaders out_of_bounds=PASS conflict_mask=PASS zero_weight=PASS exact_fallback_rgba=720 packed_translation=PASS moved_channels=108 border_channels=72 translation_max_error=[01]$' out/gpu-emulator-evidence/sr-production.txt
+              grep -F 'MOTIONFG_SR_PRODUCTION_GPU: PASS (offscreen production spatial and temporal shader execution; adjacent-pair, invalid-history and scene-cut fixtures)' out/gpu-emulator-evidence/sr-production.txt
+              grep -F 'INSTRUMENTATION_CODE: -1' out/gpu-emulator-evidence/sr-production.txt
+              ! grep -F 'MOTIONFG_SR_PRODUCTION_GPU: FAIL' out/gpu-emulator-evidence/sr-production.txt
+              ;;
+            *) exit 2 ;;
+          esac
+      - name: Upload Android GPU sequence and full-resolution evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-gpu-emulator-evidence-${{ matrix.probe }}
+          path: |
+            out/gpu-emulator-evidence
+            out/gpu-emulator.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  rust-fractional-reference:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build dependency-free Rust motion reference for fractional suite
+        shell: bash
+        run: cargo build --manifest-path native/motion-reference/Cargo.toml --release --locked --offline
+      - name: Verify fractional RGB motion and compare reconstruction
+        shell: bash
+        run: |
+          EXE=native/motion-reference/target/release/motionfg-motion-reference
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE="$EXE.exe"; fi
+          python tools/motionfg_parallel_stages.py --self-test
+          python tools/motionfg_rgb_fractional.py --binary "$EXE" --out out/motionfg-rgb-fractional-v1 --workers 4
+      - name: Upload fractional RGB comparisons
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-RGB-fractional-${{ matrix.os }}
+          path: out/motionfg-rgb-fractional-v1
+          if-no-files-found: warn
+          retention-days: 14
+
+  research-reconstruction:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Quality-first spatial SR reference comparison (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_spatial_sr.py --out out/motionfg-spatial-sr-v1
+
+      - name: Upload spatial SR reference comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-spatial-SR-v1
+          path: out/motionfg-spatial-sr-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Quality-first registered temporal SR reference comparison (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_temporal_sr.py --out out/motionfg-temporal-sr-v1
+
+      - name: Upload temporal SR reference comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-temporal-SR-v1
+          path: out/motionfg-temporal-sr-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Quality-first estimated registration comparison (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_estimated_registration.py --out out/motionfg-estimated-registration-v2
+
+      - name: Upload estimated registration comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-estimated-registration-v2
+          path: out/motionfg-estimated-registration-v2
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Quality-first native temporal AA reference comparison (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_temporal_aa.py --out out/motionfg-temporal-aa-v1
+
+      - name: Upload native temporal AA reference comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-temporal-AA-v1
+          path: out/motionfg-temporal-aa-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Quality-first RGB temporal AA reference comparison (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_rgb_temporal_aa.py --out out/motionfg-rgb-temporal-aa-v1
+
+      - name: Upload RGB temporal AA reference comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-rgb-temporal-AA-v1
+          path: out/motionfg-rgb-temporal-aa-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Quality-first RGB temporal SR reference comparison (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_rgb_temporal_sr.py --out out/motionfg-rgb-temporal-sr-v1
+
+      - name: Upload RGB temporal SR reference comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-rgb-temporal-SR-v1
+          path: out/motionfg-rgb-temporal-sr-v1
+          if-no-files-found: error
+          retention-days: 14
+
+
+  research-neural-sr:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Train and compare independent neural SR reference (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_neural_sr.py --out out/motionfg-neural-sr-v1
+
+      - name: Upload independent neural SR model and comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-neural-SR-v1
+          path: out/motionfg-neural-sr-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Train and compare deep residual SR reference (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_deep_sr.py --out out/motionfg-deep-sr-v1
+
+      - name: Upload deep residual SR model and comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-deep-SR-v1
+          path: out/motionfg-deep-sr-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Train and compare neural temporal SR reference (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_neural_temporal_sr.py --out out/motionfg-neural-temporal-sr-v1
+
+      - name: Upload neural temporal SR model and comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-neural-temporal-SR-v1
+          path: out/motionfg-neural-temporal-sr-v1
+          if-no-files-found: error
+          retention-days: 14
+
+
+      - name: Audit spatial and temporal neural SR quality
+        run: python3 tools/motionfg_neural_sr_quality.py --self-test --root out
+      - name: Upload neural SR quality report
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-neural-SR-quality-v1
+          path: out/neural-sr-quality.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Evaluate locally guarded deep SR correction
+        run: python3 tools/motionfg_deep_sr_guard.py --self-test --root out
+      - name: Upload guarded deep SR evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-deep-SR-guard-v1
+          path: out/deep-sr-guard-report.json
+          if-no-files-found: error
+          retention-days: 14
+
+  research-neural-fg:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Train and compare neural FG fusion reference (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_neural_fg.py --out out/motionfg-neural-fg-v1
+
+      - name: Upload neural FG model and comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-neural-FG-v1
+          path: out/motionfg-neural-fg-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Train independent learned motion and synthesize phases
+        run: python3 tools/motionfg_learned_motion.py --fusion-model out/motionfg-neural-fg-v1/model.json --out out/motionfg-learned-motion-v1
+      - name: Verify reproducible MFM1 checkpoint against pinned debug asset
+        run: python3 tests/LearnedMotionModelCardSmokeTest.py --trained out/motionfg-learned-motion-v1/motion.mfm
+      - name: Audit MFM1 motion EPE against analytic SAD baseline
+        run: python3 tools/motionfg_learned_motion_audit.py --model out/motionfg-learned-motion-v1/motion.json --out out/motionfg-learned-motion-v1/mfm1-motion-audit.json
+      - name: Train augmented MFM1 candidate with affine and blur examples
+        run: python3 tools/motionfg_learned_motion_augmented.py --out out/motionfg-learned-motion-aug-v1
+      - name: Audit augmented MFM1 candidate against analytic SAD baseline
+        run: python3 tools/motionfg_learned_motion_audit.py --model out/motionfg-learned-motion-aug-v1/motion.json --out out/motionfg-learned-motion-aug-v1/mfm1-motion-audit.json
+      - name: Upload augmented MFM1 candidate and evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-learned-motion-augmented-v1
+          path: out/motionfg-learned-motion-aug-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload learned motion checkpoint
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-learned-motion-v1
+          path: out/motionfg-learned-motion-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Train and compare FG coverage repair (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_fg_repair.py --out out/motionfg-fg-repair-v1
+
+      - name: Upload FG coverage repair model and comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-repair-v1
+          path: out/motionfg-fg-repair-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Compare joint MFG trajectories (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_joint_mfg.py --model out/motionfg-fg-repair-v1/model.json --out out/motionfg-joint-mfg-v1
+
+      - name: Upload joint MFG sequence comparisons
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-joint-MFG-v1
+          path: out/motionfg-joint-mfg-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Export trained neural weights and verify Java parity (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: |
+          mkdir -p out/neural-reference-classes
+          javac -encoding UTF-8 -d out/neural-reference-classes app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java app/java/dev/lsiwo/motionfg/EngineModelCatalog.java app/java/dev/lsiwo/motionfg/EngineInferenceGate.java app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java tests/EngineNeuralFusionReferenceTest.java app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java tests/EngineCoverageRepairReferenceTest.java
+          python3 tools/motionfg_neural_export.py --classes out/neural-reference-classes --model out/motionfg-neural-fg-v1/model.json --out out/motionfg-neural-binary/fg.mfg
+          python3 tools/motionfg_learned_motion.py --classes out/neural-reference-classes --fusion-model out/motionfg-neural-fg-v1/model.json --out out/motionfg-learned-motion-v1
+          python3 tools/motionfg_learned_motion_augmented.py --classes out/neural-reference-classes --fusion-model out/motionfg-neural-fg-v1/model.json --out out/motionfg-learned-motion-aug-v1
+          python3 tools/motionfg_neural_export.py --classes out/neural-reference-classes --model out/motionfg-fg-repair-v1/model.json --out out/motionfg-neural-binary/repair.mfg
+          python3 tools/motionfg_coverage_java.py --classes out/neural-reference-classes --model out/motionfg-fg-repair-v1/model.json
+
+      - name: Audit MFM1 final-frame quality against analytic SAD motion
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_learned_motion_image_audit.py --model out/motionfg-learned-motion-aug-v1/motion.json --out out/motionfg-learned-motion-aug-v1/mfm1-image-audit.json
+
+      - name: Upload MFM1 final-frame quality audit
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-learned-motion-image-audit-v1
+          path: out/motionfg-learned-motion-aug-v1/mfm1-image-audit.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Train visibility-aware MFM1 candidate for thin foreground and occlusion
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_learned_motion_visibility.py --out out/motionfg-learned-motion-visibility-v1
+
+      - name: Audit visibility-aware MFM1 motion EPE against analytic SAD
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_learned_motion_audit.py --model out/motionfg-learned-motion-visibility-v1/motion.json --out out/motionfg-learned-motion-visibility-v1/mfm1-motion-audit.json
+
+      - name: Verify visibility-aware MFM1 Java parity
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_learned_motion_visibility.py --classes out/neural-reference-classes --fusion-model out/motionfg-neural-fg-v1/model.json --out out/motionfg-learned-motion-visibility-v1
+
+      - name: Audit visibility-aware MFM1 final-frame quality
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_learned_motion_image_audit.py --model out/motionfg-learned-motion-visibility-v1/motion.json --out out/motionfg-learned-motion-visibility-v1/mfm1-image-audit.json
+
+      - name: Calibrate confidence-gated MFM1 with analytic fallback on disjoint scenes
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_learned_motion_hybrid_audit.py --model out/motionfg-learned-motion-visibility-v1/motion.json --out out/motionfg-learned-motion-visibility-v1/mfm1-hybrid-audit.json
+
+      - name: Upload visibility-aware MFM1 research candidate and audits
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-learned-motion-visibility-v1
+          path: out/motionfg-learned-motion-visibility-v1
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload neural binary references and parity manifests
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-neural-binary-reference-v1
+          path: out/motionfg-neural-binary
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Isolate FG reconstruction quality regression (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_fg_ablation.py --out out/motionfg-fg-ablation-v1
+
+      - name: Upload FG reconstruction ablation
+        if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-ablation-v1
+          path: out/motionfg-fg-ablation-v1/*.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Verify sRGB transfer-function fixtures
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_fg_srgb_ablation.py --self-test
+
+      - name: Audit FG reconstruction on sRGB-encoded synthetic inputs
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/motionfg_fg_srgb_ablation.py --out out/motionfg-fg-srgb-ablation-v1
+
+      - name: Upload sRGB reconstruction ablation
+        if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-FG-sRGB-ablation-v1
+          path: out/motionfg-fg-srgb-ablation-v1
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Audit neural FG and repair quality without production promotion
+        run: python3 tools/motionfg_neural_quality_audit.py --self-test --root out
+      - name: Upload neural admission report
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-neural-quality-audit-v1
+          path: out/neural-quality-audit.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Evaluate validation-selected neural correction strength
+        run: python3 tools/motionfg_neural_strength.py --self-test --root out
+      - name: Upload neural strength evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-neural-strength-v1
+          path: out/neural-strength-report.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Provision software GLES for gather research
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          python3 -c 'import ctypes; ctypes.CDLL("libEGL.so.1")'
+
+      - name: Train gather-domain fusion and export GPU-resident shader
+        run: |
+          set -euo pipefail
+          python3 tools/research/mfg1-residual/test_provider_bounds.py
+          python3 tools/motionfg_pull_fusion.py --out out/motionfg-pull-fusion-v1
+          MODEL=out/motionfg-pull-fusion-v1/model.json
+          SHA=$(python3 -c 'import json; print(json.load(open("out/motionfg-pull-fusion-v1/report.json"))["model_sha256"])')
+          python3 tools/research/mfg1-residual/export_gather_shader.py --model "$MODEL" --sha256 "$SHA" --out out/motionfg-gather-gles-v1
+          python3 tools/research/mfg1-residual/probe_gather_shader.py --model "$MODEL" --sha256 "$SHA" --out out/motionfg-gather-gles-v1/gpu-report.json --training-out out/motionfg-gather-gles-v1/observation-training
+
+      - name: Upload gather shader and matched-field evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-gather-GLES-research-v1
+          path: |
+            out/motionfg-pull-fusion-v1
+            out/motionfg-gather-gles-v1
+          if-no-files-found: warn
+          retention-days: 14
+
+  research-golden:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Generate CPU golden-frame comparison reports (research branches)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          OUT="out/motionfg-benchmark-v0.9"
+          python3 tools/motionfg_benchmark.py generate --out "$OUT/dataset" --width 96 --height 64
+          python3 tools/motionfg_benchmark.py verify --dataset "$OUT/dataset"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-reference" --photometric-mode none
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-reference" --out "$OUT/cpu-reference-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-edge-aware" --reconstruction-mode edge-aware-sdr
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-edge-aware" --out "$OUT/cpu-edge-aware-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-correlation" --reconstruction-mode edge-aware-sdr --flow-mode correlation
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-correlation" --out "$OUT/cpu-correlation-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-correlation-shortlist" --reconstruction-mode edge-aware-sdr --flow-mode correlation-shortlist
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-correlation-shortlist" --out "$OUT/cpu-correlation-shortlist-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-photometric" --photometric-mode auto-mean-std
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-photometric" --out "$OUT/cpu-photometric-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-photometric-gain" --photometric-mode auto-mean-gain
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-photometric-gain" --out "$OUT/cpu-photometric-gain-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-wide-patch" --photometric-mode none --tile-size 8 --patch-radius 5 --max-displacement 32
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-wide-patch" --out "$OUT/cpu-wide-patch-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-wide-search" --photometric-mode none --tile-size 8 --patch-radius 3 --max-displacement 48
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-wide-search" --out "$OUT/cpu-wide-search-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-coarse-grid" --photometric-mode none --tile-size 16 --patch-radius 4 --max-displacement 48
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-coarse-grid" --out "$OUT/cpu-coarse-grid-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-patch-r4" --photometric-mode none --tile-size 8 --patch-radius 4 --max-displacement 32
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-patch-r4" --out "$OUT/cpu-patch-r4-report.json"
+          python3 tools/motionfg_benchmark.py cpu-reference --dataset "$OUT/dataset" --out "$OUT/cpu-patch-r6" --photometric-mode none --tile-size 8 --patch-radius 6 --max-displacement 32
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/cpu-patch-r6" --out "$OUT/cpu-patch-r6-report.json"
+          python3 tools/motionfg_benchmark.py baseline --dataset "$OUT/dataset" --out "$OUT/nearest" --mode nearest
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/nearest" --out "$OUT/nearest-report.json"
+          python3 tools/motionfg_benchmark.py baseline --dataset "$OUT/dataset" --out "$OUT/blend" --mode blend
+          python3 tools/motionfg_benchmark.py evaluate --dataset "$OUT/dataset" --candidate "$OUT/blend" --out "$OUT/blend-report.json"
+          python3 tools/motionfg_benchmark.py generate --out "$OUT/repeat-dataset" --width 96 --height 64
+          cmp "$OUT/dataset/manifest.json" "$OUT/repeat-dataset/manifest.json"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("out/motionfg-benchmark-v0.9")
+          for name in ("cpu-reference", "cpu-edge-aware", "cpu-correlation", "cpu-correlation-shortlist", "cpu-photometric", "cpu-photometric-gain", "cpu-wide-patch", "cpu-wide-search", "cpu-coarse-grid", "cpu-patch-r4", "cpu-patch-r6", "nearest", "blend"):
+              report = json.loads((root / (name + "-report.json")).read_text(encoding="utf-8"))
+              aggregate = report["aggregate"]
+              print(
+                  "BENCHMARK", name,
+                  "count=" + str(aggregate["image_count"]),
+                  "MAE=" + str(aggregate["mae_mean"]),
+                  "RMSE=" + str(aggregate["rmse_mean"]),
+                  "PSNR_dB=" + str(aggregate["psnr_db_mean"]),
+                  "SSIM_global=" + str(aggregate["ssim_global_mean"]),
+                  "edge_MAE=" + str(aggregate["edge_mae_mean"]),
+              )
+              metadata = report.get("candidate_metadata") or {}
+              work = metadata.get("flow_work") or {}
+              if work:
+                  print("FLOW_WORK", name, json.dumps(work, sort_keys=True))
+              diagnostics = metadata.get("flow_diagnostics") or []
+              moving_flash = next((item for item in diagnostics if item["sequence_id"] == "flash_with_motion"), None)
+              if moving_flash:
+                  print(
+                      "FLOW_DIAG", name,
+                      "mean_dx=" + str(moving_flash["forward_mean_dx"]),
+                      "mean_dy=" + str(moving_flash["forward_mean_dy"]),
+                      "mean_EPE_px=" + str(moving_flash["forward_mean_epe_px"]),
+                      "confidence=" + str(moving_flash["forward_mean_confidence"]),
+                      "consistency_reject_ratio=" + str(moving_flash["consistency_rejection_ratio"]),
+                  )
+          print("BENCHMARK deterministic_manifest=verified")
+          PY
+
+      - name: Upload CPU golden-frame comparison reports
+        if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-golden-benchmark-v0.9
+          path: |
+            out/motionfg-benchmark-v0.9/dataset/manifest.json
+            out/motionfg-benchmark-v0.9/cpu-reference-report.json
+            out/motionfg-benchmark-v0.9/cpu-reference/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-edge-aware-report.json
+            out/motionfg-benchmark-v0.9/cpu-edge-aware/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-correlation-report.json
+            out/motionfg-benchmark-v0.9/cpu-correlation/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-correlation-shortlist-report.json
+            out/motionfg-benchmark-v0.9/cpu-correlation-shortlist/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-photometric-report.json
+            out/motionfg-benchmark-v0.9/cpu-photometric/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-photometric-gain-report.json
+            out/motionfg-benchmark-v0.9/cpu-photometric-gain/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-wide-patch-report.json
+            out/motionfg-benchmark-v0.9/cpu-wide-patch/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-wide-search-report.json
+            out/motionfg-benchmark-v0.9/cpu-wide-search/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-coarse-grid-report.json
+            out/motionfg-benchmark-v0.9/cpu-coarse-grid/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-patch-r4-report.json
+            out/motionfg-benchmark-v0.9/cpu-patch-r4/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/cpu-patch-r6-report.json
+            out/motionfg-benchmark-v0.9/cpu-patch-r6/flow-diagnostics.json
+            out/motionfg-benchmark-v0.9/nearest-report.json
+            out/motionfg-benchmark-v0.9/blend-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+
+  research-host-cost:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build native reference for isolated cost benchmark
+        run: cargo build --manifest-path native/motion-reference/Cargo.toml --release --locked --offline
+      - name: Verify display cadence trace accounting
+        run: |
+          python3 tools/motionfg_cadence_trace.py --self-test
+          python3 tools/motionfg_cadence_compare.py --self-test
+          python3 tools/motionfg_capture_frametimeline.py --self-test
+      - name: Measure host reference stage costs
+        run: python3 tools/motionfg_host_cost.py --binary native/motion-reference/target/release/motionfg-motion-reference --out out/motionfg-host-cost-v1
+      - name: Upload host cost baseline
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-host-cost-v1
+          path: out/motionfg-host-cost-v1
+          if-no-files-found: error
+          retention-days: 14
+
+  research-neural-huber:
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Train robust-loss deep SR reference
+        run: python3 tools/motionfg_deep_sr_huber.py --out out/motionfg-deep-sr-huber-v1
+      - name: Upload robust-loss model and report
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-deep-SR-Huber-v1
+          path: out/motionfg-deep-sr-huber-v1
+          if-no-files-found: error
+          retention-days: 14
+
+  research-quality-complete:
+    if: always() && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    needs: [verify-and-build, verify-windows, rust-jni-host-reference, rust-jni-android-reference, rust-motion-reference, rust-fractional-reference, fg-transfer-reference, research-reconstruction, research-neural-sr, research-neural-fg, research-golden, research-host-cost, research-neural-huber]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require successful independent research lanes
+        env:
+          RESEARCH_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          needs = json.loads(os.environ["RESEARCH_NEEDS"])
+          failed = {k:v["result"] for k,v in needs.items() if v["result"] != "success"}
+          if failed:
+              raise SystemExit("Incomplete research verification: " + str(failed))
+          print("All independent research jobs completed successfully (not release approval).")
+          PY
+
+  research-automated-complete:
+    # Separate branch-only aggregate includes the GPU matrix and launcher.
+    # This is not a physical-device or publication gate.
+    if: always() && (github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06')
+    needs: [research-quality-complete, gpu-emulator-sequence, launcher-emulator-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require all automated research and emulator lanes
+        env:
+          RESEARCH_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 tools/motionfg_ci_barrier.py --self-test
+          python3 tools/motionfg_knowledge_pack.py --self-test
+          python3 tools/motionfg_ci_barrier.py
 
   verify-windows:
     runs-on: windows-latest

@@ -26,7 +26,7 @@ for token in ('case 0: return 6', 'case 0: return 16',
     if token not in POLICY:
         raise SystemExit(f"GPU completion generation-mode policy guard failed: missing {token!r}")
 
-fence_start = VIDEO.index('private boolean pollRenderFence(int index)')
+fence_start = VIDEO.index('private boolean pollRenderFence(int index, RenderPipelineProfiler profiler)')
 fence_end = VIDEO.index('boolean renderAvailable()', fence_start)
 fence_poll = VIDEO[fence_start:fence_end]
 if 'glClientWaitSync(fence, 0, 0L)' not in fence_poll:
@@ -61,21 +61,21 @@ for fps, expected in ((30, 4), (60, 4), (120, 2), (240, 2)):
 present_start = ENGINE.index('private boolean present(')
 present_end = ENGINE.index('private void presentLatest()', present_start)
 present = ENGINE[present_start:present_end]
-if present.index('boolean swapped = swapWindow();') > present.index('gpu.frameDrawn();'):
+if present.index('boolean swapped = swapWindow();') > present.index('gpu.frameDrawn(outputKind, pipelineProfiler);'):
     raise SystemExit("Direct-output completion fence must be inserted after eglSwapBuffers")
-if present.index('if (!swapped) return false;') > present.index('gpu.frameDrawn();'):
+if present.index('if (!swapped) { pipelineProfiler.recordSwapFailure(); return false; }') > present.index('gpu.frameDrawn(outputKind, pipelineProfiler);'):
     raise SystemExit("Direct-output path must reject a failed swap before inserting a completion fence")
-if 'gpu.frameDrawn(staged)' in present:
+if present.count('gpu.frameDrawn(') != 1 or 'gpu.frameDrawn(staged)' in present:
     raise SystemExit("Direct/staged presentation must not timestamp a fence before swap")
 
 staged_start = ENGINE.index('private void presentLatest()')
 staged_end = ENGINE.index('private boolean markGpuBusy()', staged_start)
 staged_present = ENGINE[staged_start:staged_end]
-if staged_present.index('gpu.copyStage();') > staged_present.index('gpu.frameDrawn();'):
+if staged_present.index('gpu.copyStage();') > staged_present.index('gpu.frameDrawn(outputKind, pipelineProfiler);'):
     raise SystemExit("Staged completion fence must include the presentation copy")
-if staged_present.index('boolean swapped = swapWindow();') > staged_present.index('gpu.frameDrawn();'):
+if staged_present.index('boolean swapped = swapWindow();') > staged_present.index('gpu.frameDrawn(outputKind, pipelineProfiler);'):
     raise SystemExit("Staged completion fence must be inserted after swap")
-if staged_present.index('if (swapped)') > staged_present.index('gpu.frameDrawn();'):
+if staged_present.index('if (swapped)') > staged_present.index('gpu.frameDrawn(outputKind, pipelineProfiler);'):
     raise SystemExit("Staged path must insert a completion fence only after a successful swap")
 
 if 'renderFenceSubmittedNs[i] = 0L;' not in VIDEO:
@@ -109,3 +109,11 @@ if 'GL_TIME_ELAPSED_EXT' in VIDEO or 'glGetQueryObjectuiv(gpuTimer' in VIDEO:
     raise SystemExit("Do not use a truncated 32-bit timer-query result as GPU execution time")
 
 print("GPU completion/adaptive source guard passed: zero-timeout fence polling, bounded completion latency, hysteretic density control, and no truncated timer-query reads.")
+
+assert 'if (!renderAvailable()) throw new IllegalStateException' in VIDEO
+assert 'renderFenceKinds[index] = -1;' in fence_poll
+assert fence_poll.index('if (result == GL_TIMEOUT_EXPIRED) return false;') < fence_poll.index('profiler.recordFrameGpuCompletion(')
+assert 'profiler.recordFrameGpuCompletion(renderFenceKinds[index], trustworthyCompletionSample);' in fence_poll
+assert 'profiler.recordFrameGpuCompletion(outputKind, false);' in VIDEO
+assert staged_present.index('if (!gpu.renderAvailable())') < staged_present.index('gpu.copyStage();')
+assert 'gpu.frameDrawn(outputKind, pipelineProfiler);' in staged_present

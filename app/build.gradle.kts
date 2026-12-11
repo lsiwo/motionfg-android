@@ -9,6 +9,14 @@ val releaseKeyAlias = providers.environmentVariable("MOTION_FG_KEY_ALIAS").orNul
 val releaseKeyPassword = providers.environmentVariable("MOTION_FG_KEY_PASS").orNull
 val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 
+// Explicit, debug-only native preview. No library is bundled by default.
+val nativeReferencePreview = providers.gradleProperty("motionfgNativeReference").orNull == "true"
+val nativeReferenceDir = rootProject.file("out/android-native-jniLibs")
+val gpuProbe = providers.gradleProperty("motionfgGpuProbe").orNull == "true"
+val learnedMotionPreview = providers.gradleProperty("motionfgLearnedMotionPreview").orNull == "true"
+require(!gpuProbe || !learnedMotionPreview) { "Learned motion preview and GPU probe must be separate debug packages" }
+require(!gpuProbe || nativeReferencePreview) { "GPU probe requires the explicit native reference preview" }
+
 android {
     namespace = "dev.lsiwo.motionfg"
     // Compose BOM 2026.09.00 / Compose 1.12.1 require compileSdk 37.
@@ -26,6 +34,10 @@ android {
         targetSdk = 35
         versionCode = 52
         versionName = "1.5.2"
+        if (gpuProbe) {
+            testApplicationId = "dev.lsiwo.motionfg.gpuprobe.test"
+            testInstrumentationRunner = "dev.lsiwo.motionfg.EngineGpuProbeInstrumentation"
+        }
     }
 
     // The release keeps the verified source layout. Moving to app/src/main is
@@ -42,6 +54,38 @@ android {
             assets.directories.clear()
             assets.directories.add("assets")
         }
+    }
+
+    if (gpuProbe) {
+        // Isolate only this explicitly requested debug diagnostic target.
+        sourceSets.getByName("debug").manifest.srcFile("src/gpuProbe/AndroidManifest.xml")
+        // Only the opt-in instrumentation APK includes existing test sources.
+        sourceSets.getByName("androidTest").java.directories.add("src/gpuProbe/java")
+        // The model belongs only to the instrumentation APK in this mode.
+        sourceSets.getByName("androidTest").assets.directories.add("src/learnedPreview/assets")
+        sourceSets.getByName("androidTest").java.directories.add("src/test/java")
+        sourceSets.getByName("androidTest").java.directories.add(rootProject.file("tests/research").absolutePath)
+        // MFG1 Android research transport and its existing bridge, instrumentation only.
+        sourceSets.getByName("androidTest").java.directories.add(rootProject.file("tools/research/mfg1-residual").absolutePath)
+    }
+
+    if (learnedMotionPreview) {
+        sourceSets.getByName("debug").assets.directories.add("src/learnedPreview/assets")
+    }
+
+    if (nativeReferencePreview) {
+        val expected = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            .map { "$it/libmotionfg_motion_jni.so" }.toSet()
+        require(nativeReferenceDir.isDirectory &&
+            nativeReferenceDir.walkTopDown().filter { it.isFile }
+                .map { it.relativeTo(nativeReferenceDir).invariantSeparatorsPath }.toSet() == expected) {
+            "Native preview requires exactly four staged, verified JNI libraries"
+        }
+        sourceSets.getByName("debug").jniLibs.directories.add(nativeReferenceDir.absolutePath)
+        ndkVersion = "28.0.13004108"
+        packaging.jniLibs.useLegacyPackaging = false
+        // Preserve the cross-built bytes for the APK SHA-256 verification.
+        packaging.jniLibs.keepDebugSymbols.add("**/libmotionfg_motion_jni.so")
     }
 
     // Compose 1.12.x artifacts contain JVM 11 bytecode. AGP 9 built-in Kotlin
@@ -69,6 +113,18 @@ android {
     }
 
     buildTypes {
+        if (learnedMotionPreview) {
+            getByName("debug") {
+                applicationIdSuffix = ".learnedpreview"
+                versionNameSuffix = "-learned-motion-research"
+            }
+        }
+        if (gpuProbe) {
+            getByName("debug") {
+                applicationIdSuffix = ".gpuprobe"
+                versionNameSuffix = "-gpu-probe"
+            }
+        }
         getByName("release") {
             // Keep shrinking disabled until device/instrumentation coverage is available.
             isMinifyEnabled = false
@@ -127,6 +183,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    if (gpuProbe) androidTestImplementation("junit:junit:4.13.2")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.foundation:foundation")

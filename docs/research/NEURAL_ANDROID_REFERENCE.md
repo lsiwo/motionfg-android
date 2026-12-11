@@ -1,0 +1,87 @@
+# MotionFG portable neural execution reference v1
+
+The Python logistic fusion and coverage-repair models share 12 normalized features, 16 tanh units and one scalar logistic residual. Their semantics differ: schema/Kind 1 FG fusion versus Kind 2 context correction. Both remain experimental. No pretrained downloads, no NVIDIA weights, no device-vendor runtime, no root requirement. The new Java class is deliberately uncalled by GlVideo and MotionEngine; no checkpoint bundled in the APK.
+
+## Binary format
+
+Exactly 1805 bytes: ASCII MFG1, one kind byte, 225 IEEE754 binary64 big-endian coefficients (192 row-major hidden, 16 bias, 16 head, one offset). Export validates original JSON and records source/binary SHA256. Java requires an independently supplied 32-byte expected digest, copies bytes before checking, rejects wrong size/kind/magic/nonfinite/out-of-range coefficients and invalid normalized features/prior. Hash alone is not signature, quality approval, or provenance authentication. Future release manifests must pin accepted model, feature contract and backend; no arbitrary model import enabled. Both access modes can eventually use the same unprivileged computation.
+
+## Parity
+
+Same logistic formula as Python including clamped logit. Python generates 96 deterministic feature/prior cases per checkpoint and feeds Java test through binary stdin. Fixture checks four models (two kinds, zero/nonzero heads) = 384 planned comparisons with tolerance 2e-12, invalid/truncated/corrupt/wrong-schema inputs, nonfinite coefficients with matching hash, immutable model and invalid features. Actual trained checkpoints additionally exported and parity checked in research CI (192 more cases, if both training stages succeed). Java test runs through native Linux/Windows verification. Exports remain CI research artifacts. No proof of runtime quality, numerical GPU parity, Android performance, RGB/HDR support or frame pacing. Future step: admission gates tied to validated feature producer, signed/pinned models, device capabilities, resource limits and deadline fallback. Do not select neural backend merely because root is present.
+
+Main and releases unchanged. Historical baseline untouched; new runtime reference explicitly allow-listed and pinned. Full CI pending.
+
+## Coverage feature producer and frame parity
+
+The new [COVERAGE_ANDROID_REFERENCE.md](COVERAGE_ANDROID_REFERENCE.md) extends the scalar Java inference reference with full endpoint splat, analytic baseline, trusted context and learned output. No renderer activation. Prior scalar parity completed on both OSes; full frame parity pending.
+
+## Worker-side optional inference admission
+
+New pure Java EngineInferenceGate separates externally approved model/backend availability, generation/sequence identity, monotonic source freshness, measured preprocess/inference/postprocess costs and presentation reserve. Preflight subtracts costs one at a time to avoid integer overflow. Completion and pre-presentation checks reject stale, malformed or late output. The caller must enforce trusted model approval, provide measured costs, validate tensor/output contents, maintain generation and sequence snapshots, and repeat admission at presentation. No scheduler, worker, model loader change or renderer call is introduced. Non-READY means the caller must retain the existing analytic/GLES path. Timestamp contract uses nonnegative values in one clock domain. OBSERVED: local javac --release 11 and Java test passed 18 checks (exact budget, overflow, unapproved, unavailable, stale identity/age, invalid timestamps, deadline and invalid output). Both host verify scripts register the same test. Full CI pending; no device claim. This is a prerequisite for Gate 3, not completion of Gate 3. Rollback by reverting the isolated research commit.
+
+## Bounded CPU inference worker
+
+EngineInferenceWorker executes the existing SHA-256-checked 12→16→1 Java model on immutable feature/prior batches (1–4096 rows). The owner supplies an external worker thread and an approved model; no model bundled. One pending ticket, one running ticket, one consumable result; a fresh ticket on every accepted submit prevents an old result becoming valid when the same Job object is resubmitted. Monotonic generation/sequence advancement invalidates pending/ready output, running work cooperatively checks current ticket/freshness/deadline between rows, and close invalidates all outstanding results. Admission before execution and after completion, consume once, canPresent recheck immediately before actual presentation; owner must coordinate presentation with generation changes. No GL calls or model/clock callback under lock; not a hard real-time guarantee, not an internally scheduled thread, no model output connected to reconstruction. A failed or dropped batch must use existing analytic fallback. Caller owns clock, measured cost and trusted model approval. Local Java 11 target compilation and gate/worker tests passed, including a real deterministic model prediction, copied inputs/outputs, replacement, old-ticket rejection, in-flight context invalidation with two threads, deadline, malformed prior, oversized batch and shutdown. Prior Gate commit missed runtime freeze registration; explicitly pin both new runtime classes without changing baseline or weakening checks. Linux/Windows scripts updated. Full CI pending; no device/performance claim.
+
+## Source-owned model catalog and inference contract
+
+EngineModelCatalog distinguishes FG_GRAY8_SRGB_V1 and COVERAGE_GRAY8_SRGB_V1, pins the expected binary SHA-256, model kind and evidence reference. One immutable pin per feature contract, defensive copies, exact payload integrity and schema validation through the existing reference loader. Research admission is explicitly separate from production approval; production catalog contains zero pins until a reviewed source change authorizes a model. No user manifest parser, external model downloads or automatic CI promotion. Evidence strings are identifiers, not cryptographic proof of provenance or quality; the trusted code review must assess evidence and exact feature semantics. Worker now requires a catalog-issued approval instead of a raw model/boolean, and each Job names its feature contract. Research approval cannot instantiate the production worker. No renderer caller or weights packaged; no GPU/NPU backend yet. OBSERVED: local javac --release 11, 18 gate checks, 16 catalog checks and worker suite passed including mismatched job contract, research isolation and concurrent invalidation. Runtime manifest hashes updated for worker and new catalog; both host source suites register tests. CI pending. No device claim. This is a prerequisite, not closure of Gate 3.
+
+## Complete FG frame provider (research only)
+
+EngineNeuralFgFrameReference ports the grayscale dense SAD/splat feature pipeline of motionfg_neural_fg.py, using catalog-issued research approvals and actual 12→16→1 trained checkpoint inference (when supplied). Immutable original pair can render multiple phases without repeated matching. No arbitrary GLES tile features, no model bundle, no production deployment authorization. Max 4096 pixels, integer radius4, CPU, SDR grayscale only, synchronous, not real-time. Existing parity test now also invokes whole-frame provider and checks endpoint/reset/determinism; this is not yet independent full-frame numerical parity. No hardware provider, no Alpha admission or claimed neural live functionality.
+
+## Backend-neutral MFG1 ModelRuntime contract (research only)
+
+Implements the v1.2 §6.3 interface boundary with `EngineInferenceBackend` and a single-model `EngineModelRuntime`. Model bytes are still admitted only through the source-owned `EngineModelCatalog` SHA-256 + feature-contract pin (§6.4); this runtime retains one approved model/session per instance and makes `prepare` idempotent (initialize + warm-up). The caller supplies a cooperative current/deadline predicate to initialization, warm-up and inference. Cancellation invalidates an in-flight epoch; close defers backend destruction until active work drains. Inputs are capped at 4096 rows × 12 normalized features before copies; outputs are length/range/finite checked. Non-COMPLETED results mean caller retains the existing GLES/analytic path. `EngineResearchBatchBackend` adapts the existing portable MFG1 research batch provider; it is not XNNPACK, ONNX Runtime, LiteRT, QNN, a GPU/NPU delegate, nor a renderer integration. No production model pins, automatic delegate selection, performance claims or GlVideo caller are added. Host tests cover backend capability/approval, warm-up/cache, bounded input, output validation, cancellation, busy state, close races and failure fallback. Gate 3 remains open pending actual CPU/XNNPACK + one hardware delegate on reference hardware, quality/latency/energy comparison, measured preprocessing/synchronization/buffer costs, and GLES fallback qualification.
+
+## Research adapter callback isolation
+
+The research batch adapter now evaluates the caller-supplied cancellation/deadline predicate outside its monitor before committing the approved session. This avoids holding the backend lock while external code runs and prevents a cross-thread cancellation callback from waiting on a lock held by its own caller. A deterministic host regression starts cancellation on another thread from inside the predicate and requires it to complete before initialization returns. This is a lifecycle/concurrency correction only; no model, inference math, delegate, renderer integration or performance claim changes.
+
+## Java CPU reference backend (research only)
+
+Added \`EngineJavaCpuReferenceBackend\` as a concrete adapter for the already admitted MFG1 Java reference model. It uses the existing double-precision \`EngineNeuralFusionReference.predict\` path, performs a warm-up, checks cooperative cancellation between rows, and rejects stale work after cancellation or close. A host test compares batched runtime output exactly with direct reference calls and checks model reuse and lifecycle behavior. This is a deterministic CPU reference only: it is not XNNPACK, LiteRT, ONNX Runtime, QNN, an optimized production provider, or a hardware delegate. The MFG1 model remains research-approved only, with no production pin or GlVideo/MotionEngine integration. Gate 3 remains open.
+
+## MFM1 learned correspondence model card and reproducibility guard
+
+Added \`docs/research/LEARNED_MOTION_MFM1_MODEL_CARD.ru.md\` and a dependency-free verifier. The checked-in debug asset is a 780-byte MFM1 container: 4-byte magic + 97 big-endian FP64 values for a 6→12(tanh)→1 scalar candidate-ranking network. The model scores bounded integer patch-displacement candidates; it does not directly output optical flow vectors or frames. Training is deterministic and procedural (seed 89173; 3,072 training and 576 held-out synthetic rows). Successful CI artifact \`MotionFG-learned-motion-v1\` from run \`48389476532\` reports binary SHA-256 \`c5335b73e36abe085eaf481b6b6f9c001578e2d901da4b6a2d2289acfeadf62f\`, matching the pinned debug asset; held-out cross-entropy is synthetic-only and not a real-scene quality metric. Linux/Windows source verification now checks the model format, loader/shader contract and debug-only SDR boundary; neural-FG CI additionally compares a freshly trained \`motion.mfm\` byte-for-byte with the checked-in asset. The model remains research-only, opt-in debug, SDR-only, not production-approved, not XNNPACK/QNN/delegate, and not physically qualified.
+
+## MFM1 motion-estimator quality screen
+
+Added a separate deterministic CPU flow-EPE screen comparing the MFM1 learned patch ranker against the existing bounded analytic SAD matcher on the same known-translation synthetic pairs. It excludes low-texture, out-of-bounds and target-occluded pixels, and reports mean/p95 EPE plus exact-vector rate per scenario. Admission requires at least 1% mean EPE gain, no per-scenario mean or p95 regression beyond 5% slack, and no aggregate p95 regression; otherwise the result is \`KEEP_ANALYTIC\`. The report is synthetic CPU evidence only and cannot qualify the GLES shader, a physical GPU, real game scenes, latency, energy or thermal behavior. A passing result remains research-only.
+
+### MFM1 stress-set extension
+
+Extended the MFM1 CPU flow-EPE screen with synthetic 7° rotation, 1.08 scale and target-only blur. Audit texture generators and scenes are separate from training; gain/offset/noise ranges overlap the training augmentation in two cases. Affine/blur cases are explicitly out-of-distribution stress cases. The earlier narrow-screen result is not carried forward as an admission result for this expanded set. Exact-head CI must regenerate the report before any updated candidate decision.
+
+## MFM1 augmented training candidate
+
+The pinned MFM1 checkpoint failed the expanded synthetic CPU admission screen (KEEP_ANALYTIC) because target-only blur and 1.08 scale regressed. Added an isolated same-contract trainer with translation, affine rotation/scale and target-only blur augmentation. It emits a separate research artifact and is audited against the analytic SAD matcher using the same mean/p95 per-case admission policy. The pinned checkpoint, runtime asset and production behavior are unchanged; this is a research candidate only.
+
+Affine training and audit samples now share a strict 3×3 support-validity check: all nine inverse-warped target sample coordinates must map inside the source image. This prevents synthetic border fill from being mislabeled as a valid positive correspondence and excludes the same invalid support from EPE.
+
+## LiteRT / XNNPACK / QNN Gate 3 feasibility
+
+Added \`docs/research/LITERT_QNN_FEASIBILITY.ru.md\`. The current LiteRT upstream release reviewed is v2.4.1 (2026-11-28). The recommended new-inference API is CompiledModel; LiteRT provides the CPU/XNNPACK path, and upstream XNNPACK supports ARM64 Android, Fully Connected and Tanh. The MFM1 6→12→1 graph maps to these ops. LiteRT v2.4.1 Qualcomm support lists SM8450 / HTP V69, and its compiler maps FullyConnected and Tanh to QNN operations. This is feasibility, not device qualification.
+
+QNN blocker: LiteRT v2.4.1 pins QAIRT 2.52.0.261104; the SDK is obtained via Qualcomm Software Center, and the repackaged SDK wheel requires ~5.5 GB. No download, dependency, license acceptance or vendor binary bundling performed. Current project minSdk34 / compileSdk37 / NDK28; QNN reference environment uses Ubuntu22.04 / Clang17 / NDK r25c, so exact toolchain compatibility needs a build. Physical SM8450 HTP, latency, power and thermal tests require the actual device. CPU/XNNPACK research integration can proceed separately with analytic fallback.
+
+The MFM1 admission screen now also rejects a per-case exact integer-vector-rate drop greater than 2 percentage points. Added Java parity execution for the separate augmented checkpoint using the existing EngineNeuralFusionReferenceTest learned path after compiling the reference classes. This validates the model's FP64 MFM1 binary against the Java implementation, but still does not qualify GLES/device behavior.
+
+## MFM1 final-frame quality audit
+
+Added a CPU image-level audit comparing analytic SAD motion + analytic splat against MFM1 learned motion + the same analytic splat on the established nine-scene synthetic benchmark at phases 0.25/0.5/0.75. The MFG1 learned fusion head is intentionally excluded so the motion backend is isolated. Admission requires at least 1% mean MAE gain and no per-frame MAE, edge-MAE or temporal-delta-MAE regressions beyond 0.5% slack. A pass remains research-only; no GLES or device performance claim.
+
+## MFM1 final-frame quality result and visibility-aware follow-up
+
+Exact-head image audit on \`a5cc97454e945005e9b307dd8c7070ae08c29028\` / CI \`48400930452\` reports 10.12% aggregate mean-MAE gain for augmented MFM1 + analytic splat, but \`KEEP_ANALYTIC\` due to 18 metric regressions across 8/27 frames. Failures concentrate in thin foreground, occlusion foreground and HUD-over-motion. The audit is CPU synthetic only.
+
+Added a separate visibility-aware MFM1 fine-tuning candidate. It starts from augmented MFM1 and adds independently moving 1px/2px foreground lines, boundary patches, partial target occlusion and unmatched-source negative examples. The existing 6→12→1 / 97-parameter model contract is retained. The candidate is isolated and must pass flow-EPE, Java parity and final-frame image quality before any GLES preview. No production behavior or pinned asset changes.
+
+## Visibility-aware MFM1 and confidence-gated fallback
+
+The visibility-aware MFM1 candidate (binary SHA-256 \`cc727609fd822e0774fa22276e1c7454df908378ffd31437d3a46cf2f7483f78\`) passed synthetic flow-EPE (14.13% mean gain, no per-case mean/p95/exact-rate regressions) and Java parity. It still failed the final-frame image gate: 9.23% aggregate MAE gain but 17 metric regressions across 7/27 frames, mainly thin foreground and occlusion. Decision remains \`KEEP_ANALYTIC\`.
+
+Added a confidence-gated hybrid audit: choose one threshold on a disjoint synthetic calibration seed set, then evaluate it once on a separate held-out seed set. Per-pixel learned motion is used only above the threshold; otherwise the analytic SAD vector is retained. The confidence value is a ranking heuristic, not a calibrated probability. This is an offline research audit only; no runtime behavior or pinned model changes.

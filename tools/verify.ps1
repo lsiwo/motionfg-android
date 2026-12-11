@@ -76,6 +76,29 @@ try {
         'app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java',
         'app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java',
         'app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java',
+        'tests/research/EngineSrInputContinuity.java',
+        'app/java/dev/lsiwo/motionfg/EngineSpatialSrReference.java',
+        'app/java/dev/lsiwo/motionfg/EngineTemporalSrReference.java',
+        'app/src/gpuProbe/java/dev/lsiwo/motionfg/EngineProductionSrContractOracle.java',
+        'app/java/dev/lsiwo/motionfg/EngineTemporalSrMotionBridge.java',
+        'app/java/dev/lsiwo/motionfg/EngineSpatialHistorySlots.java',
+        'app/java/dev/lsiwo/motionfg/EngineSrGpuMemoryPlan.java',
+        'app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java',
+        'app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java',
+        'app/java/dev/lsiwo/motionfg/EngineInferenceGate.java',
+        'app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java',
+        'app/java/dev/lsiwo/motionfg/EngineModelCatalog.java',
+        'app/java/dev/lsiwo/motionfg/EngineInferenceBackend.java',
+        'app/java/dev/lsiwo/motionfg/EngineModelRuntime.java',
+        'app/java/dev/lsiwo/motionfg/EngineResearchBatchBackend.java',
+        'app/java/dev/lsiwo/motionfg/EngineJavaCpuReferenceBackend.java',
+        'app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java',
+        'app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java',
+        'app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java',
+        'app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java',
+        'app/java/dev/lsiwo/motionfg/EngineNativeSceneGuard.java',
+        'app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java',
+        'app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java',
         'app/java/dev/lsiwo/motionfg/RenderPipelineProfiler.java',
         'app/java/dev/lsiwo/motionfg/SwapBackpressurePolicy.java',
         'app/java/dev/lsiwo/motionfg/GlFramebufferState.java',
@@ -101,6 +124,29 @@ try {
         'tests/EngineGpuStageCostModelTest.java',
         'tests/EngineDeadlineSchedulerTest.java',
         'tests/EngineTemporalHistoryPolicyTest.java',
+        'tests/EngineSrInputContinuityTest.java',
+        'tests/EngineSpatialSrReferenceTest.java',
+        'tests/EngineTemporalSrReferenceTest.java',
+        'tests/EngineProductionSrContractOracleTest.java',
+        'tests/EngineTemporalSrMotionBridgeTest.java',
+        'tests/EngineSpatialHistorySlotsTest.java',
+        'tests/EngineSrGpuMemoryPlanTest.java',
+        'tests/EngineNeuralFusionReferenceTest.java',
+        'tests/EngineInferenceGateTest.java',
+        'tests/EngineInferenceWorkerTest.java',
+        'tests/EngineModelCatalogTest.java',
+        'tests/EngineModelRuntimeTest.java',
+        'tests/EngineResearchBatchBackendTest.java',
+        'tests/EngineJavaCpuReferenceBackendTest.java',
+        'tests/EngineRgbReconstructionReferenceTest.java',
+        'tests/EngineRgbPairedVisibilityTest.java',
+        'tests/EngineNativeFrameBatchTest.java',
+        'tests/EngineNativeMotionConfidenceTest.java',
+        'tests/EngineNativeSpatialConfidenceTest.java',
+        'tests/EngineNativeSceneGuardTest.java',
+        'tests/EngineNativeSceneBatchTest.java',
+        'tests/EngineNativeMfgPolicyTest.java',
+        'tests/EngineCoverageRepairReferenceTest.java',
         'tests/RenderPipelineProfilerSmokeTest.java',
         'tests/SwapBackpressurePolicySmokeTest.java',
         'tests/GlFramebufferStateSmokeTest.java',
@@ -147,7 +193,28 @@ try {
         'EngineBidirectionalReconstructionTest',
         'EngineGpuStageCostModelTest',
         'EngineDeadlineSchedulerTest',
+        'EngineInferenceGateTest',
+        'EngineInferenceWorkerTest',
+        'EngineModelCatalogTest',
+        'EngineModelRuntimeTest',
+        'EngineResearchBatchBackendTest',
+        'EngineJavaCpuReferenceBackendTest',
+        'EngineRgbReconstructionReferenceTest',
+        'EngineRgbPairedVisibilityTest',
+        'EngineNativeFrameBatchTest',
+        'EngineNativeMotionConfidenceTest',
+        'EngineNativeSpatialConfidenceTest',
+        'EngineNativeSceneGuardTest',
+        'EngineNativeSceneBatchTest',
+        'EngineNativeMfgPolicyTest',
         'EngineTemporalHistoryPolicyTest',
+        'EngineSrInputContinuityTest',
+        'EngineSpatialSrReferenceTest',
+        'EngineTemporalSrReferenceTest',
+        'EngineProductionSrContractOracleTest',
+        'EngineTemporalSrMotionBridgeTest',
+        'EngineSpatialHistorySlotsTest',
+        'EngineSrGpuMemoryPlanTest',
         'RenderPipelineProfilerSmokeTest',
         'SwapBackpressurePolicySmokeTest',
         'GlFramebufferStateSmokeTest',
@@ -163,6 +230,7 @@ try {
     }
 
     $PythonTests = @(
+        'MotionFGBenchmarkHarnessSmokeTest.py',
         'PhotometricMetricSmokeTest.py',
         'InterpolationColorSmokeTest.py',
         'FlowRangeSmokeTest.py',
@@ -197,10 +265,17 @@ try {
         'CaptureProfileFallbackSourceSmokeTest.py',
         'RenderProfileSetValidationSmokeTest.py',
         'M4_28RuntimeFreezeSmokeTest.py',
+        'LearnedMotionModelCardSmokeTest.py',
+        'LearnedMotionAuditSmokeTest.py',
+        'LearnedMotionAugmentedTrainerSmokeTest.py',
+        'LearnedMotionVisibilityTrainerSmokeTest.py',
+        'LearnedMotionHybridAuditSmokeTest.py',
+        'LearnedMotionImageAuditSmokeTest.py',
         'EnginePyramidShaderSmokeTest.py',
         'EngineGpuPyramidSourceSmokeTest.py',
         'EngineFlowShaderSmokeTest.py',
         'EngineGpuFlowSourceSmokeTest.py',
+        'EngineLocalHistoryMaskGpuProbeSourceSmokeTest.py',
         'EngineGpuConsistencySourceSmokeTest.py',
         'EngineReconstructionShaderSmokeTest.py',
         'EngineGpuReconstructionSourceSmokeTest.py',
@@ -250,6 +325,7 @@ try {
         'EglContextRecoverySourceSmokeTest.py',
         'CaptureServiceStateMachineSourceSmokeTest.py',
         'ComposeMigrationSourceSmokeTest.py',
+        'LauncherGlassSourceSmokeTest.py',
         'DemoActivityLifecycleSourceSmokeTest.py',
         'VideoExportLifecycleSourceSmokeTest.py',
         'VideoExportTimelineSourceSmokeTest.py',
@@ -257,8 +333,25 @@ try {
         'BuildParityCompilerTargetSmokeTest.py',
         'AndroidJdkImageSmokeTest.py',
         'AndroidPlatformResolutionSmokeTest.py',
-        'BuildParityClassRootSmokeTest.py'
+        'BuildParityClassRootSmokeTest.py',
+        'EngineGlesOutputCaptureAdapterSourceSmokeTest.py'
     )
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_spatial_sr.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_temporal_sr.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_estimated_registration.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_temporal_aa.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_rgb_temporal_aa.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_rgb_temporal_sr.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_sr.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_deep_sr.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_temporal_sr.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_fg.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_fg_repair.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_rgb_coverage.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_joint_mfg.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_fg_transfer.py', '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_neural_export.py', '--classes', $Classes, '--java', $JavaPath, '--self-test'))
+    Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @('tools/motionfg_coverage_java.py', '--classes', $Classes, '--java', $JavaPath))
     foreach ($test in $PythonTests) {
         Invoke-Checked -FilePath $PythonPath -Arguments ($PythonPrefix + @(Join-Path 'tests' $test))
     }

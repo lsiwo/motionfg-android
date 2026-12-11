@@ -66,7 +66,7 @@ final class MotionEngine {
     private int appliedAdaptiveTier;
     private int pendingAdaptiveTier = -1;
     private final boolean demo;
-    private boolean showFps, adaptive, experimentalEngineEnabled;
+    private boolean showFps, adaptive, experimentalEngineEnabled, spatialSrEnabled;
     private int targetFps;
     private final Choreographer.FrameCallback displayFrame = ignored -> presentLatest();
     // Adaptive output is clocked from the display's vsync callbacks rather than
@@ -96,6 +96,7 @@ final class MotionEngine {
     private long demoStart, demoNext, lastLatched;
     private long timerDue;
     private long lastAdaptiveVsyncNs, lastPresentedSwapNs;
+    private int stagedOutputKind = RenderPipelineProfiler.FRAME_SOURCE;
     private float capacity;
     private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
     private boolean reportFps, panelMetrics;
@@ -142,6 +143,7 @@ final class MotionEngine {
         lowLatency = settings.lowLatency;
         vsyncEnabled = settings.vsync;
         experimentalEngineEnabled = settings.experimentalEngine && !demo;
+        spatialSrEnabled = settings.spatialSr && !demo;
         pacer = new FramePacer(demo ? 30 : settings.fps);
         pacer.setLowLatency(lowLatency);
         pacer.setAdaptive(adaptive, targetFps);
@@ -366,6 +368,8 @@ final class MotionEngine {
                 if (listener != null) listener.degraded(AppText.get(R.string.experimental_engine_unavailable));
             }
         }
+        spatialSrEnabled=changed.spatialSr&&!demo;
+        if(gpu!=null)gpu.setSpatialSrEnabled(spatialSrEnabled);
         if (vsyncChanged && gpu != null && window != null) {
             updateSwapMode();
             updatePresentationMode(Math.max(1, pacer.factor()));
@@ -568,6 +572,7 @@ final class MotionEngine {
                         Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                 gpu.setDeviceBudget(deviceBudget);
                 gpu.setProcessingMode(motionQuality, profile);
+                gpu.setSpatialSrEnabled(spatialSrEnabled);
                 if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
                     experimentalEngineEnabled = false;
                     Log.w(TAG, "Motion FG 1.4 could not be enabled; retaining the stable renderer");
@@ -675,6 +680,7 @@ final class MotionEngine {
 
     private void cancelDisplayFrame() {
         if (displayQueued && choreographer != null) choreographer.removeFrameCallback(displayFrame);
+        if (stageDirty) pipelineProfiler.recordStageDiscard();
         displayQueued = stageDirty = false;
     }
 
@@ -750,7 +756,7 @@ final class MotionEngine {
                     // Build luma only when this pending interval will actually need
                     // interpolation. On 1x playback or a source already meeting the
                     // adaptive target, two downsample passes per frame are pure waste.
-                    if (pacer.needsMotionAnalysis(factor)) {
+                    if (!sourceOnlyFallback && pacer.needsMotionAnalysis(factor)) {
                         long motionStartedNs = System.nanoTime();
                         int reference = pacer.motionReferenceSlot();
                         if (reference != FramePacer.NONE && reference != slot) {
@@ -902,9 +908,10 @@ final class MotionEngine {
                 int pacingFactor = Math.max(1, pacer.factor());
                 updatePresentationMode(pacingFactor);
                 boolean staged = stageFree && gpu.ensureStage(outputWidth, outputHeight);
-                if (pacer.startPair) {
+                int motionTarget = pacer.motionPairTarget();
+                if (draw && !sourceOnlyFallback && motionTarget != FramePacer.NONE) {
                     long motionStartedNs = System.nanoTime();
-                    gpu.estimate(pacer.front, pacer.target);
+                    gpu.estimate(pacer.front, motionTarget);
                     pipelineProfiler.recordNs(RenderPipelineProfiler.FLOW_ESTIMATE,
                             System.nanoTime() - motionStartedNs);
                     pipelineProfiler.recordNs(RenderPipelineProfiler.FLOW_COARSE_SUBMIT,
@@ -1086,13 +1093,15 @@ final class MotionEngine {
         try {
             boolean renderWasBlocked = !gpu.renderAvailable();
             long fencePollStartedNs = System.nanoTime();
-            gpu.pollCompletedRenderFrames();
+            gpu.pollCompletedRenderFrames(pipelineProfiler);
             pipelineProfiler.recordNs(RenderPipelineProfiler.FENCE_POLL,
                     System.nanoTime() - fencePollStartedNs);
             boolean renderAvailable = gpu.renderAvailable();
             float completionLatencyMs = gpu.takeRenderCompletionLatencyMs();
             pipelineProfiler.recordMillis(RenderPipelineProfiler.GPU_COMPLETION, completionLatencyMs);
             pipelineProfiler.recordPendingFences(gpu.pendingRenderFenceCount());
+            pipelineProfiler.recordNs(RenderPipelineProfiler.GPU_PENDING_AGE,
+                    gpu.oldestPendingRenderFenceAgeNs(System.nanoTime()));
             long missedDeadlines = pacer.takeMissedOutputDeadlines();
             long replacedSourceFrames = pacer.takeReplacedPendingSourceFrames();
             pipelineProfiler.recordPressure(missedDeadlines, replacedSourceFrames);
@@ -1137,6 +1146,8 @@ final class MotionEngine {
         pipelineProfiler.recordNs(RenderPipelineProfiler.WARP_SUBMIT, gpu.takeWarpSubmitNs());
         pipelineProfiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT,
                 System.nanoTime() - renderStartedNs);
+        int outputKind = gpu.lastOutputKind();
+        pipelineProfiler.recordFrameSubmission(outputKind);
         if (!staged) {
             // Put the fence after eglSwapBuffers so a blocking vsync wait is not
             // misclassified as GPU completion latency.
@@ -1144,13 +1155,16 @@ final class MotionEngine {
             boolean swapped = swapWindow();
             long swapDurationNs = System.nanoTime() - swapStartedNs;
             pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
-            if (!swapped) return false;
+            if (!swapped) { pipelineProfiler.recordSwapFailure(); return false; }
+            pipelineProfiler.recordFrameSwap(outputKind);
             recordPresentedInterval();
-            gpu.frameDrawn();
+            gpu.frameDrawn(outputKind, pipelineProfiler);
             scheduleGpuFencePoll();
             observeSwapBackpressure(swapDurationNs);
             return true;
         }
+        if (stageDirty) pipelineProfiler.recordStageReplacement();
+        stagedOutputKind = outputKind;
         stageDirty = true;
         if (!displayQueued) {
             displayQueued = true;
@@ -1162,6 +1176,15 @@ final class MotionEngine {
     private void presentLatest() {
         displayQueued = false;
         if (closed || !surfaceActive || suspended || window == null || !stageDirty) return;
+        // A staged callback runs independently of drawTick. Do not overwrite an
+        // outstanding fence; keep the latest stage and retry on the next display tick.
+        if (!gpu.renderAvailable()) {
+            scheduleGpuFencePoll();
+            displayQueued = true;
+            choreographer.postFrameCallback(displayFrame);
+            return;
+        }
+        int outputKind = stagedOutputKind;
         stageDirty = false;
         markGpuBusy();
         try {
@@ -1174,12 +1197,15 @@ final class MotionEngine {
             long swapDurationNs = System.nanoTime() - swapStartedNs;
             pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (swapped) {
+                pipelineProfiler.recordFrameSwap(outputKind);
                 recordPresentedInterval();
                 // Include the staged presentation copy, but exclude eglSwapBuffers'
                 // possible vsync wait from the completion-latency signal.
-                gpu.frameDrawn();
+                gpu.frameDrawn(outputKind, pipelineProfiler);
                 scheduleGpuFencePoll();
                 observeSwapBackpressure(swapDurationNs);
+            } else {
+                pipelineProfiler.recordSwapFailure();
             }
         } catch (RuntimeException e) {
             handleFailure(e);
@@ -1198,9 +1224,9 @@ final class MotionEngine {
         long presentedAtNs = System.nanoTime();
         if (lastPresentedSwapNs > 0L && presentedAtNs > lastPresentedSwapNs) {
             long intervalNs = presentedAtNs - lastPresentedSwapNs;
-            if (intervalNs <= 500_000_000L) {
-                pipelineProfiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL, intervalNs);
-            }
+            // Keep long gaps too. This is a successful-swap interval, not physical
+            // scanout cadence: a long gap can also mean the source was idle.
+            pipelineProfiler.recordNs(RenderPipelineProfiler.PRESENT_INTERVAL, intervalNs);
         }
         lastPresentedSwapNs = presentedAtNs;
     }
@@ -1316,6 +1342,7 @@ final class MotionEngine {
                             Runtime.getRuntime().availableProcessors(), gpu.maxTextureSize(), gpu.rendererName());
                     gpu.setDeviceBudget(deviceBudget);
                     gpu.setProcessingMode(motionQuality, profile);
+                gpu.setSpatialSrEnabled(spatialSrEnabled);
                     if (experimentalEngineEnabled && !gpu.setExperimentalEngineEnabled(true)) {
                         experimentalEngineEnabled = false;
                         Log.w(TAG, "Motion FG 1.4 could not be enabled; retaining the stable renderer");
@@ -1427,6 +1454,7 @@ final class MotionEngine {
         lastColor = null;
         if (gpu != null) {
             gpu.discardProbe();
+            gpu.resetSpatialHistory();
         }
         handler.removeCallbacks(meter);
         handler.removeCallbacks(probePoll);

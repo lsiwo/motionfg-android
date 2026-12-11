@@ -1,0 +1,17 @@
+# MotionFG neural temporal SR v1
+
+Independent offline 2x grayscale temporal reconstruction experiment. Quality-first, not DLSS architecture, not imported weights, not a production or transformer backend.
+
+## Method
+Reuse the guarded registered temporal inverse problem and existing three-layer MLP arithmetic (54→48→32→4, 4256 weights); separate checkpoint schema, fresh training. The 54 inputs are 25 centered LR neighbors, 16 centered reconstructed HR samples, 4 backprojected residuals from accepted historical observations, 4 normalized local coverage values, 4 temporal-minus-spatial values, and 1 accepted-history fraction. No actual HR reference or visibility labels enter inference. Skip correction with no accepted history, no local coverage or a fully agreeing constant neighborhood. Zero-initialized head preserves the existing baseline. Learn zero-mean four-phase residuals relative to temporal output. Quantization/clipping can change the block mean. Compare spatial, guarded analytic temporal, unguarded neural residual and a neural variant that tries correction factors 1, .5, .25, .125 and falls back when none reduce or preserve the existing robust measurement-plus-prior objective on quantized output. This objective is NOT true visual error; a converged solver may reject essentially all refinements, and wrong history can still satisfy it.
+
+## Evaluation
+16 procedural training seeds, 6 separate validation seeds, registered/corrupted/wrong-registration conditions. Only patches with accepted and locally supported history are included (actual counts in report). Fixed eight epochs, no test-set selection. Independent evaluation on 12 development scenes and 8 unused procedural seeds, four conditions (registered, local occlusion proxy, wrong registration, epoch reset), four modes, 320 reconstructions. Known shifts only; wrong-registration ablation uses intentionally swapped metadata. Measure MAE/RMSE/PSNR/global SSIM/edge/observation error, objective and fraction of changed images. No real-world generalization, RGB/HDR, dense flow, temporal flicker measurement, neural FG, or Android runtime integration claimed. No full model quality claim before CI. Tests cover initialized identity, nonzero learned head, objective guard, constant/reset exact fallback and distinct checkpoint schema. Existing deep gradient checks preserved. No imported weights or datasets.
+
+Run `python3 tools/motionfg_neural_temporal_sr.py --self-test --out out/motionfg-neural-temporal-sr-v1`. Linux/Windows source self-tests and Linux training/report/artifact step added; pending. Main/release unchanged.
+
+Next independent experiment: [NEURAL_FG_REFERENCE.md](NEURAL_FG_REFERENCE.md), endpoint-derived dense matching and learned fusion at fractional phases. This is separate from known-registration temporal SR.
+
+## Verified training outcome
+
+Head fa6757eb0f5d40ec6a122e0bc7befa63016503b0 push 47715489652 and PR 47715494541 succeeded Linux/Windows. Train MSE .0072369565 -> .0026524846; validation .0062264832 -> .0026667615. Registered development MAE 6.5573 analytic vs 13.3815 neural; corrupted 9.8235 vs 14.3867; wrong registration 27.6651 vs 21.4975 (spatial 17.4655). Guard rejected every correction on both evaluation sets. No neural promotion. Wrong-registration failure persists; measurement objective is not an adequate visual quality criterion. Model SHA256 c303ee3b378d86f9311310a61e5e0bfae90c3eaf0818eb5c3a01de8fa6745547.

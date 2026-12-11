@@ -40,8 +40,18 @@ hero = main_screen.split('item(key = "session-hero")', 1)[1].split(
     'item(key = "generation-controls")', 1)[0]
 advanced = main_screen.split('item(key = "advanced-controls")', 1)[1].split(
     'item(key = "app-preferences")', 1)[0]
-require("onCaptureAction" in hero and "state.launchLabel" in hero,
-        "The start/stop action must remain in the session hero")
+launcher_frame = COMPOSE.split("private fun LauncherFrame(", 1)[1].split(
+    "private fun LauncherMetric(", 1)[0]
+require("LauncherFrame(page, { page = it }, onOpenVideo, state, onCaptureAction)" in main_screen,
+        "MainScreen must pass the existing capture action to the launcher")
+require("Button(onClick = onCaptureAction" in launcher_frame
+        and "Text(state.launchLabel" in launcher_frame,
+        "The persistent launch button must invoke the original start/stop action and label")
+dock = launcher_frame.split("bottomBar = {", 1)[1].split(") { padding ->", 1)[0]
+require("if (compactDock)" in dock
+        and "launch(Modifier.weight(1f))" in dock
+        and "launch(Modifier.fillMaxWidth())" in dock,
+        "Both responsive docks must retain the launch action on every page")
 require("state.goalText" in hero and "state.lastStatus" in hero,
         "Session output target and failure status must stay visible")
 require("rememberSaveable { mutableStateOf(false) }" in main_screen,

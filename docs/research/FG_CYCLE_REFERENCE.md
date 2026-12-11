@@ -1,0 +1,11 @@
+# MotionFG directional cycle conflict gate v1
+
+Independent host-only candidate. Prior tile-centre consistency can be interpolated across motion boundaries, and a conflict winner based only on interpolated reliability/phase may be wrong. The new edge-cycle-sdr mode retains the baseline source coordinates, linear-light color, phase and confidence policy. It does NOT combine with inverse correction, which showed a small spatial regression.
+
+When both directions are valid and relative linear color disagreement exceeds .08, independently sample each direction's field at its actual source coordinate p, then the opposite field at p+F(p). Out-of-bounds trajectories or reciprocal confidence below .15 provide zero evidence. Score is min(forward,reverse confidence) times max(0,1-cycle_error/(.5+.01*sum_magnitude)), divided by 1+normalized_projection_residual_squared. Projection residual checks p+tF(p) against output coordinate. Prefer a direction only if evidence >=.10, >1.5 times opposite evidence and reliability-weighted evidence >1.25 times opposite. Otherwise retain exact original conflict preference. The existing agreement function still determines suppression; no color, motion or visibility is fabricated, no source is made valid by this gate. Gates are provisional, not calibrated; repeated textures can be reciprocal but incorrect, and a truly visible occluded pixel may have no reciprocal support. No claim to solve physical visibility.
+
+Tests: reciprocal translation, invalid reverse and bounds, missing confidence, symmetric preference and ambiguity fallback, agreeing color and static identity. Compare 90 outputs on the same sRGB dataset with identical fractional flow and reference hashes, baseline MAE 15.55672743 required. Report per-scene, edge, linear and temporal metrics. No automatic promotion, no runtime or GPU change. Full results pending. Run `python3 tools/motionfg_fg_cycle.py --out out/motionfg-fg-cycle-v1`. Main/release unchanged.
+
+Next independent candidate: [FG_LOCAL_REFERENCE.md](FG_LOCAL_REFERENCE.md), local common-trajectory search and phase-specific foreground scoring. Directional cycle CI was pending at preparation; no result assumed.
+
+Observed: same dedicated job 146322185752 passed 90 comparisons, MAE 15.55672743 -> 15.55457538, temporal MAE 18.72947591 -> 18.72692600. Negligible improvement; no promotion.

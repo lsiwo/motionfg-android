@@ -76,3 +76,14 @@ for source, method, end_marker in (
             raise SystemExit(f"Per-frame GPU stage wrapper allocates an array: {method}")
 
 print("GPU stage timing source checks passed: both flow directions and both luma pyramids are grouped; consistency and reconstruction are measured separately with exception-safe query closure.")
+
+assert "timerQueries.begin(EngineGpuStageCostModel.PREPARED_RECONSTRUCTION)" in RECONSTRUCTION
+pipeline = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java").read_text(encoding="utf-8")
+assert "context.mode != GlContext.SDR, timerQueries, reuse)" in pipeline
+live = pipeline.split("Result buildRealtime(", 1)[1].split("private int runMeasuredStages(", 1)[0]
+assert "scheduler.planMeasured(" in live and "scheduler.planPreparedMeasured(" not in live
+diagnostic = pipeline.split("Result buildPreparedForDiagnostic(", 1)[1].split("boolean diagnosticPreparedTimersSupported()", 1)[0]
+assert "scheduler.planPreparedMeasured(" in diagnostic
+assert "precedingGpuDebtBoundNanos" in diagnostic
+assert diagnostic.index("preparedFrameA != frameIdA") < diagnostic.index("scheduler.planPreparedMeasured(") < diagnostic.index("runMeasuredStages(")
+print("Retained-pair measurement guard: independent query stage; live admission remains conservative.")

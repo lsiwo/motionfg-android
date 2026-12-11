@@ -1,0 +1,6 @@
+id=motionfg_advanced
+name=MotionFG Advanced (diagnostic preview)
+version=0.1.0
+versionCode=1
+author=MotionFG
+description=Optional read-only diagnostics compatibility module for MotionFG 2.0; no boot scripts or system modifications.

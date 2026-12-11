@@ -359,6 +359,178 @@ private fun outputLabels(): List<String> = Ui.OUTPUT_RATES.map { "$it FPS" }
 private fun inputLabels(): List<String> = listOf(stringResource(R.string.auto), "24", "30", "45", "60", "90", "120")
     .mapIndexed { index, label -> if (index == 0) label else "$label FPS" }
 
+/** Launcher-only glass treatment. Static compositing, no backdrop capture or blur. */
+@Composable
+private fun LauncherGlass(
+    modifier: Modifier = Modifier,
+    highlight: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(28.dp)
+    val palette = LocalMotionPalette.current
+    Surface(
+        modifier = modifier,
+        color = Color.Transparent,
+        shape = shape,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, Brush.linearGradient(listOf(palette.border, palette.mint.copy(alpha = 0.24f), palette.border.copy(alpha = 0.35f)))
+        )
+    ) {
+        Column(
+            modifier = Modifier.background(
+                Brush.linearGradient(
+                    if (highlight) listOf(palette.highlight, palette.card, palette.control.copy(alpha = 0.74f))
+                    else listOf(palette.card, palette.control.copy(alpha = 0.66f), palette.card)
+                ), shape
+            ).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun LauncherGlyph(index: Int, modifier: Modifier = Modifier) {
+    val color = androidx.compose.material3.LocalContentColor.current
+    androidx.compose.foundation.Canvas(modifier.size(24.dp)) {
+        val scale = size.width / 24f
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(
+            color, androidx.compose.ui.geometry.Offset(x1 * scale, y1 * scale),
+            androidx.compose.ui.geometry.Offset(x2 * scale, y2 * scale),
+            strokeWidth = 1.8f * scale, cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        when (index) {
+            0 -> { line(3f, 11f, 12f, 4f); line(12f, 4f, 21f, 11f); line(5f, 10f, 5f, 20f); line(19f, 10f, 19f, 20f); line(5f, 20f, 19f, 20f) }
+            1 -> { line(3f, 13f, 7f, 13f); line(7f, 13f, 10f, 5f); line(10f, 5f, 14f, 19f); line(14f, 19f, 17f, 11f); line(17f, 11f, 21f, 11f) }
+            2 -> { line(8f, 5f, 8f, 19f); line(8f, 5f, 19f, 12f); line(19f, 12f, 8f, 19f) }
+            else -> {
+                listOf(6f, 12f, 18f).forEachIndexed { i, y ->
+                    line(3f, y, 21f, y)
+                    drawCircle(color, radius = 2.4f * scale, center = androidx.compose.ui.geometry.Offset((if (i == 1) 15f else 9f) * scale, y * scale))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherFrame(
+    page: Int,
+    onPage: (Int) -> Unit,
+    onVideo: () -> Unit,
+    state: MainScreenState,
+    onCaptureAction: () -> Unit,
+    content: LazyListScope.() -> Unit
+) {
+    val palette = LocalMotionPalette.current
+    val labels = listOf(
+        stringResource(R.string.launcher_home), stringResource(R.string.launcher_engine),
+        stringResource(R.string.video), stringResource(R.string.launcher_settings)
+    )
+    val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    androidx.activity.compose.BackHandler(enabled = page != 0) { onPage(0) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(MotionBackground)) {
+        // Wide, short windows use a single action/navigation row instead of
+        // consuming two stacked rows of the scarce vertical space.
+        val compactDock = maxHeight < 420.dp && maxWidth >= 560.dp
+        val launch: @Composable (Modifier) -> Unit = { modifier ->
+            Button(onClick = onCaptureAction, modifier = modifier.heightIn(min = 54.dp),
+                shape = RoundedCornerShape(26.dp)) {
+                Text(state.launchLabel, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 5.dp))
+            }
+        }
+        val navigation: @Composable (Modifier) -> Unit = { modifier ->
+            Surface(
+                modifier = modifier,
+                shape = RoundedCornerShape(30.dp),
+                color = palette.navigation,
+                border = androidx.compose.foundation.BorderStroke(1.dp, palette.border)
+            ) {
+                NavigationBar(containerColor = Color.Transparent, windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    labels.forEachIndexed { index, label ->
+                        NavigationBarItem(
+                            selected = page == index,
+                            onClick = { if (index == 2) onVideo() else onPage(index) },
+                            icon = { LauncherGlyph(index) },
+                            label = { Text(label, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
+                }
+            }
+        }
+        // Atmospheric gradient drawn only in this activity, no per-frame animation.
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.radialGradient(
+                listOf(palette.mint.copy(alpha = 0.19f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.14f),
+                radius = size.width * 0.85f
+            ))
+            drawRect(Brush.radialGradient(
+                listOf(palette.highlight.copy(alpha = 0.50f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.68f),
+                radius = size.width
+            ))
+        }
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.systemBars,
+            bottomBar = {
+                Box(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (compactDock) {
+                        Row(
+                            Modifier.widthIn(max = 920.dp).fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            launch(Modifier.weight(1f))
+                            navigation(Modifier.weight(2f))
+                        }
+                    } else {
+                        Column(
+                            Modifier.widthIn(max = 620.dp).fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            launch(Modifier.fillMaxWidth())
+                            navigation(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 620.dp).fillMaxSize()) {
+                    holder.SaveableStateProvider(page) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            // Scroll the header with content so large text and
+                            // landscape do not consume the entire viewport.
+                            item(key = "launcher-header") { HeaderBar() }
+                            content()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, color = MotionControl.copy(alpha = 0.82f), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(label, color = MotionSoft, fontSize = 12.sp)
+            Text(value, color = MotionInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
 @Composable
 internal fun MainScreen(
     state: MainScreenState,
@@ -369,14 +541,17 @@ internal fun MainScreen(
     onOpenVideo: () -> Unit,
     onLanguage: (String) -> Unit,
     onOpenProject: () -> Unit,
-    onCanvas: (Int, Int) -> Unit
+    onCanvas: (Int, Int) -> Unit,
+    onAccessMode: () -> Unit
 ) {
+    var page by rememberSaveable { mutableStateOf(0) }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var showCanvas by rememberSaveable { mutableStateOf(false) }
     var showLanguage by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
 
-    AppFrame(selectedTab = 0, onGame = {}, onVideo = onOpenVideo) {
+    LauncherFrame(page, { page = it }, onOpenVideo, state, onCaptureAction) {
+        if (page == 0) {
         item(key = "session-heading") {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -428,76 +603,46 @@ internal fun MainScreen(
         }
 
         item(key = "session-hero") {
-            SectionCard(highlight = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.output_target).uppercase(),
-                        color = MotionMint,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.1.sp
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        state.syncLabel.uppercase(),
-                        color = MotionSoft,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        state.goalText,
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MotionInk,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = (-1.2).sp
-                    )
-                    Text(
-                        stringResource(R.string.frame_rate_label),
-                        color = MotionSoft,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 7.dp)
-                    )
-                }
+            LauncherGlass(Modifier.fillMaxWidth(), highlight = true) {
+                Text(stringResource(R.string.output_target), color = MotionMint, fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
+                Text(state.goalText, color = MotionInk, fontSize = 44.sp, lineHeight = 48.sp,
+                    letterSpacing = (-1.6).sp, fontWeight = FontWeight.Bold)
+                Text(state.syncLabel, color = MotionSoft, fontSize = 15.sp)
                 Description(state.goalNote)
-                HorizontalDivider(color = MotionBorder)
-                Text(
-                    state.captureNote,
-                    color = MotionSoft,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
-                )
-                Text(
-                    state.overlayMessage,
-                    color = MotionSoft,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
-                )
-                Button(
-                    onClick = onCaptureAction,
-                    modifier = Modifier.fillMaxWidth().height(54.dp)
-                ) {
-                    Text(state.launchLabel, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
-                }
-                if (state.lastStatus.isNotBlank()) {
-                    Surface(color = MotionControl, shape = RoundedCornerShape(12.dp)) {
-                        Text(
-                            state.lastStatus,
-                            modifier = Modifier.fillMaxWidth().padding(11.dp),
-                            color = MotionSoft,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp
-                        )
-                    }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LauncherMetric(stringResource(R.string.launcher_display), "${state.displayLimit} Hz", Modifier.weight(1f))
+                    LauncherMetric(stringResource(R.string.capture_profile),
+                        stringResource(if (state.profile == CaptureProfile.NATIVE_ID) R.string.native_profile else R.string.performance),
+                        Modifier.weight(1f))
                 }
             }
         }
-
+        item(key = "session-readiness") {
+            LauncherGlass(Modifier.fillMaxWidth()) {
+                SectionTitle(stringResource(R.string.launcher_session))
+                Description(state.captureNote)
+                Description(state.overlayMessage)
+                if (state.lastStatus.isNotBlank()) {
+                    HorizontalDivider(color = MotionBorder)
+                    Description(state.lastStatus)
+                }
+                OutlinedButton(onClick = { page = 1 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.launcher_engine))
+                }
+                OutlinedButton(onClick = onOpenDemo, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.open_test_scene))
+                }
+            }
+        }
+        }
+        if (page == 1) {
+            item(key = "engine-title") {
+                Text(stringResource(R.string.launcher_engine), color = MotionInk,
+                    fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
+            }
         item(key = "generation-controls") {
-            SectionCard {
+            LauncherGlass(Modifier.fillMaxWidth()) {
                 SectionTitle(stringResource(R.string.frame_generation))
                 SwitchRow(
                     stringResource(R.string.adaptive_generation),
@@ -532,7 +677,7 @@ internal fun MainScreen(
         }
 
         item(key = "quality-controls") {
-            SectionCard {
+            LauncherGlass(Modifier.fillMaxWidth()) {
                 SectionTitle(stringResource(R.string.quality))
                 ChoiceRow(
                     stringResource(R.string.capture_profile),
@@ -552,7 +697,7 @@ internal fun MainScreen(
         }
 
         item(key = "advanced-controls") {
-            SectionCard {
+            LauncherGlass(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         SectionTitle(stringResource(R.string.performance_settings))
@@ -634,6 +779,12 @@ internal fun MainScreen(
                         state.experimentalEngine
                     ) { onBooleanSetting(RenderSettings.EXPERIMENTAL_ENGINE, it) }
 
+                    SwitchRow(
+                        stringResource(R.string.spatial_sr_preview),
+                        stringResource(R.string.spatial_sr_preview_hint),
+                        state.spatialSr
+                    ) { onBooleanSetting(RenderSettings.SPATIAL_SR, it) }
+
                     OutlinedButton(
                         onClick = onOpenDemo,
                         modifier = Modifier.fillMaxWidth()
@@ -642,9 +793,18 @@ internal fun MainScreen(
             }
         }
 
+        }
+        if (page == 3) {
+        item(key = "settings-title") {
+            Text(stringResource(R.string.launcher_settings), color = MotionInk,
+                fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
+        }
         item(key = "app-preferences") {
-            SectionCard {
+            LauncherGlass(Modifier.fillMaxWidth()) {
                 SectionTitle(stringResource(R.string.app_section))
+                OutlinedButton(onClick = onAccessMode, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.access_mode))
+                }
                 ChoiceRow(
                     stringResource(R.string.appearance),
                     listOf(stringResource(R.string.theme_amoled), stringResource(R.string.theme_light)),
@@ -662,6 +822,7 @@ internal fun MainScreen(
                     ) { Text(stringResource(R.string.about)) }
                 }
             }
+        }
         }
     }
 

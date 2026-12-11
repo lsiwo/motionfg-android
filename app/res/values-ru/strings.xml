@@ -227,4 +227,27 @@
     <string name="game_panel_stop_now">Остановить</string>
     <string name="game_panel_keep_running">Продолжить работу</string>
     <string name="game_panel_low_latency_hint">Приоритет свежих кадров. Часть промежуточных кадров может пропускаться.</string>
+    <string name="access_mode">Режим доступа</string>
+    <string name="access_description">Стандартный режим использует все поддерживаемые возможности движка без root. Advanced подключает дополнительный модуль Magisk для диагностики только на чтение. Экспериментальные функции рендера требуют отдельной проверки.</string>
+    <string name="access_connect">Подключить / проверить Magisk</string>
+    <string name="access_standard">Обычный режим</string>
+    <string name="access_standard_active">Активен обычный режим без root.</string>
+    <string name="access_checking">Проверка root и модуля. Разрешайте доступ только если доверяете приложению.</string>
+    <string name="access_ready">Advanced-диагностика подтверждена для этого сеанса лаунчера. Постоянный root-процесс не запускается.</string>
+    <string name="access_no_root">Root недоступен или отклонён.</string>
+    <string name="access_no_magisk">Версия демона Magisk недоступна.</string>
+    <string name="access_module_missing">Установите модуль MotionFG Advanced через Magisk, перезагрузите устройство и повторите проверку.</string>
+    <string name="access_module_inactive">Модуль MotionFG Advanced отключён или ожидает удаления.</string>
+    <string name="access_incompatible">Несовместимый протокол модуля.</string>
+    <string name="access_timeout">Время ожидания root-доступа истекло.</string>
+    <string name="access_failed">Не удалось проверить возможности.</string>
+    <string name="access_magisk_version">Код версии Magisk: %1$d</string>
+    <string name="access_gpu_clock">Снимок частоты GPU KGSL (если доступен): %1$s Гц</string>
+    <string name="launcher_home">Главная</string>
+    <string name="launcher_engine">Движок</string>
+    <string name="launcher_settings">Настройки</string>
+    <string name="launcher_display">Частота экрана</string>
+    <string name="launcher_session">Подготовка сеанса</string>
+    <string name="spatial_sr_preview">Spatial + Temporal SR ×2 (альфа)</string>
+    <string name="spatial_sr_preview_hint">Только исходные SDR-кадры при выходном разрешении от 2×. Temporal SR использует совпадающую пару движения FG, иначе — Spatial SR или исходный кадр. Возможна потеря FPS.</string>
 </resources>

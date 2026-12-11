@@ -16,17 +16,34 @@ final class GlProgram {
     private final GlProgramState programState;
     private final GlUniformState uniformState;
     private final Map<String, Integer> locations = new HashMap<>();
+    private float[] learnedMotionSnapshot;
 
     GlProgram(AssetManager assets, int vertex, String colorFunctions, String fragmentFile,
             GlTextureState textureState, GlProgramState programState,
             GlUniformState.Counters uniformCounters) throws IOException {
+        this(assets, vertex, colorFunctions, fragmentFile, textureState, programState, uniformCounters, false);
+    }
+
+    GlProgram(AssetManager assets, int vertex, String colorFunctions, String fragmentFile,
+            GlTextureState textureState, GlProgramState programState,
+            GlUniformState.Counters uniformCounters, boolean learnedFlow) throws IOException {
+        if (learnedFlow && !"engine_flow.frag".equals(fragmentFile))
+            throw new IllegalArgumentException("Learned variant requires the flow shader");
         if (textureState == null) throw new IllegalArgumentException("Texture state cache is required");
         if (programState == null) throw new IllegalArgumentException("Program state cache is required");
         if (uniformCounters == null) throw new IllegalArgumentException("Uniform counters are required");
         this.textureState = textureState;
         this.programState = programState;
         this.uniformState = new GlUniformState(uniformCounters);
+        // Ordinary GLES/diagnostic sessions do not compile learned inference.
         String fragment = load(assets, fragmentFile);
+        if (learnedFlow) {
+            String version = "#version 300 es\n";
+            if (!fragment.startsWith(version)) throw new IOException("Unexpected flow shader version");
+            fragment = alignLearnedParentGeometry(fragment);
+            fragment = version + "#define MOTIONFG_LEARNED_RESEARCH 1\n"
+                    + fragment.substring(version.length());
+        }
         if (fragment.contains("/* COLOR_FUNCTIONS */")) {
             fragment = fragment.replace("/* COLOR_FUNCTIONS */", colorFunctions);
         }
@@ -46,6 +63,22 @@ final class GlProgram {
             glDeleteProgram(program);
             throw new IllegalStateException(fragmentFile + ": " + log);
         }
+    }
+
+    private static String alignLearnedParentGeometry(String fragment) throws IOException {
+        String anchor = "        vec4 coarseSample = texelFetch(coarseFlow, coarseTile, 0);";
+        String correction = "#ifdef MOTIONFG_LEARNED_RESEARCH\n"
+                + "        // Pyramid reduction maps destination pixel p to source pixel 2*p.\n"
+                + "        // Assign the actual child center to its parent tile; normalized\n"
+                + "        // grid indices can select the next tile too early on odd grids.\n"
+                + "        coarseTile = clamp(center / (2 * safeTileSize), ivec2(0), coarseSize - ivec2(1));\n"
+                + "#endif\n";
+        int start = fragment.indexOf(anchor);
+        if (start < 0 || fragment.indexOf(anchor, start + anchor.length()) >= 0
+                || fragment.contains(correction)) {
+            throw new IOException("Unexpected learned flow parent geometry contract");
+        }
+        return fragment.substring(0, start) + correction + fragment.substring(start);
     }
 
     static String load(AssetManager assets, String file) throws IOException {
@@ -84,6 +117,7 @@ final class GlProgram {
     /** Clear cached uniform values after a failed GL pass may have left driver state uncertain. */
     void invalidateUniformState() {
         uniformState.invalidateAll();
+        learnedMotionSnapshot = null;
     }
 
     int location(String name) {
@@ -124,6 +158,26 @@ final class GlProgram {
             glUniform2f(uniformLocation, x, y);
             uniformState.markVec2Written(uniformLocation, x, y);
         }
+    }
+
+    /** Dedicated MFM1 array writer. Snapshot belongs to the linked program,
+     * not either direction's flow owner; reset invalidates it with other uniforms.
+     */
+    void learnedMotionWeights(float[] values) {
+        if (values == null || values.length != 97)
+            throw new IllegalArgumentException("Invalid MFM1 uniform count");
+        if (java.util.Arrays.equals(learnedMotionSnapshot, values)) return;
+        for (float value : values) {
+            if (!Float.isFinite(value) || Math.abs(value) > 100f)
+                throw new IllegalArgumentException("Invalid MFM1 uniform coefficient");
+        }
+        int uniformLocation = location("motionWeights[0]");
+        if (uniformLocation < 0) throw new IllegalStateException("Learned flow shader unavailable");
+        float[] snapshot = values.clone();
+        learnedMotionSnapshot = null;
+        glUniform1fv(uniformLocation, snapshot.length, snapshot, 0);
+        GlContext.checkGlError(glGetError(), "learned motion uniform upload");
+        learnedMotionSnapshot = snapshot;
     }
 
     void matrix4(String name, float[] values, int offset) {

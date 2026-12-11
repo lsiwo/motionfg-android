@@ -43,8 +43,8 @@ require(ENGINE, "presentStartedNs + frameBudgetNs, maxSourceAgeNs", "absolute ou
 require(VIDEO, "Math.min(frameArrivalNs[prior], frameArrivalNs[slot])", "source-pair age uses the oldest capture timestamp")
 require(VIDEO, "oldestSourceTimestampNs, maxSourceAgeNs", "reject a stale prior frame even when the current slot is fresh")
 require(SERVICE, "changed.experimentalEngine", "persist preview state during live settings updates")
-require(SERVICE, "settings.vsync, settings.experimentalEngine)", "retain preview setting on counter updates")
-require(SERVICE, "changed.vsync,\n                    changed.experimentalEngine)", "retain preview setting when capture resource changes are deferred")
+require(SERVICE, "settings.vsync, settings.experimentalEngine, settings.spatialSr)", "retain preview setting on counter updates")
+require(SERVICE, "changed.vsync,\n                    changed.experimentalEngine, changed.spatialSr)", "retain preview setting when capture resource changes are deferred")
 require(SERVICE, ".putBoolean(RenderSettings.EXPERIMENTAL_ENGINE, changed.experimentalEngine)", "persist engine on/off choice for the next session")
 
 # GlVideo owns all experimental GL resources and keeps the 1.3.0 renderer as rollback.
@@ -88,6 +88,15 @@ require(VIDEO, "releaseExperimentalPipeline();", "resource teardown on resize/cl
 live_start = VIDEO.index("private int drawExperimentalSafely(")
 live_end = VIDEO.index("boolean ensureStage(", live_start)
 live_output = VIDEO[live_start:live_end]
+# Check the actual final draw path, not merely an isolated scheduler helper.
+prepare = live_output.index("prepareImage(result.outputTexture(), egl.mode);")
+recheck = live_output.index("EngineDeadlineScheduler.presentationStillAdmissible(", prepare)
+withhold = live_output.index("return 0;", recheck)
+submit = live_output.index("draw();", withhold)
+assert prepare < recheck < withhold < submit, "Late synthetic output must be withheld before its draw"
+require(live_output, "1_500_000L, presentationReserveNs,", "shared presentation reserve")
+require(live_output, "presentationDeadlineNs, oldestSourceTimestampNs, maxSourceAgeNs,", "same deadline and oldest source")
+require(live_output[recheck:withhold], "throwIfContextLost(preparationError)", "late fallback must surface preparation context loss")
 for forbidden in ("glClientWaitSync(", "glFinish(", "glFenceSync("):
     if forbidden in live_output:
         raise SystemExit(f"Live MotionFG 1.4 output must not block on GPU completion: {forbidden}")
@@ -107,3 +116,9 @@ require(VIDEO, 'luma.integer("engineHdr", 0)', "legacy luma state reset")
 require(FACTORY, "context.mode == GlContext.PQ", "PQ transfer selection")
 
 print("Motion FG 1.4 production-engine source checks passed: default-on persistence, startup/live/recovery wiring, deadline gate, non-blocking hot path, automatic legacy fallback and PQ luminance.")
+
+# Deadline fallback after submitted GPU work must restore the real output target.
+source_fallback = dispatch.split("if (engineResult == 0) {", 1)[1].split("return;", 1)[0]
+ordered_fallback = ("if (staged) target(stage[0], w, h);", "else bindDefaultFramebuffer(w, h);", "prepareImage(colors[slot], egl.mode);", "draw();")
+positions = [source_fallback.index(token) for token in ordered_fallback]
+assert positions == sorted(positions), "Late generated output fallback must draw the real source into the actual presentation target"

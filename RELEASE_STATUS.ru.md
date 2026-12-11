@@ -1,6 +1,29 @@
 # Статус Motion FG
 
-## Версия 1.5.1 — опубликована 5 декабря 2026 года
+## Версия 1.5.2 — опубликована 5 декабря 2026 года
+
+Стабильный релиз **Motion FG 1.5.2** опубликован: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.5.2>
+
+- APK: <https://github.com/lsiwo/motionfg-android/releases/download/v1.5.2/MotionFG-Android-1.5.2.apk>
+- SHA-256 APK: `5844dff90b3f73d15fbed7a1857f1722f908e60e53af64f6841a7d29aeea7631`.
+- Размер APK: 23 344 967 байт.
+- Версия приложения: `1.5.2`; `versionCode`: 52.
+- Исходный код: <https://github.com/lsiwo/motionfg-android/commit/55c41be7daaffa5baf07e0e71d52a9f7f7a38fe4>.
+- GitHub Actions: <https://github.com/lsiwo/motionfg-android/actions/runs/47519994594> — Linux и Windows verification, Android tests, lint, build parity и signed release build завершились успешно.
+- Минимальная ОС: Android 14 (API 34); графический API: OpenGL ES 3.0. Root и Magisk не требуются.
+- Заметки о выпуске: <https://github.com/lsiwo/motionfg-android/blob/main/release-notes/v1.5.2.ru.md>.
+
+### Что изменилось в 1.5.2
+- Native использует пять уровней пирамиды, базовое смещение до 64 пикселей, радиусы поиска 8/4 и патч 5×5.
+- EngineQualityPolicy стала единым источником настроек Native/Performance для preflight, warm-up и realtime dispatch.
+- Performance сохраняет прежний ограниченный бюджет.
+- Fallback на genuine source frame и GLES 3.0 сохранены.
+
+Улучшения FPS, latency, thermal behaviour и энергопотребления не заявляются: release notes прямо указывают, что эти показатели не измерялись. Физическая проверка на POCO F4 GT и устройстве с другой GPU family остаётся обязательной для дальнейших claims.
+
+---
+
+## Архивный релиз 1.5.1 — опубликован 5 декабря 2026 года
 
 Стабильный релиз **Motion FG 1.5.1** опубликован: <https://github.com/lsiwo/motionfg-android/releases/tag/v1.5.1>
 

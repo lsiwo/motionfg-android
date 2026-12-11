@@ -31,6 +31,29 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/app/java/dev/lsiwo/motionfg/EngineGpuStageCostModel.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineDeadlineScheduler.java" \
   "$project/app/java/dev/lsiwo/motionfg/EngineTemporalHistoryPolicy.java" \
+  "$project/tests/research/EngineSrInputContinuity.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineSpatialSrReference.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineTemporalSrReference.java" \
+  "$project/app/src/gpuProbe/java/dev/lsiwo/motionfg/EngineProductionSrContractOracle.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineTemporalSrMotionBridge.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineSpatialHistorySlots.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineSrGpuMemoryPlan.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNeuralFusionReference.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNeuralFgFrameReference.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineInferenceGate.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineInferenceWorker.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineModelCatalog.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineInferenceBackend.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineModelRuntime.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineResearchBatchBackend.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineJavaCpuReferenceBackend.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNativeMotionReference.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineRgbReconstructionReference.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNativeFrameBatch.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNativeMotionConfidence.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNativeSceneGuard.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineNativeMfgPolicy.java" \
+  "$project/app/java/dev/lsiwo/motionfg/EngineCoverageRepairReference.java" \
   "$project/app/java/dev/lsiwo/motionfg/CaptureProfile.java" \
   "$project/app/java/dev/lsiwo/motionfg/GenerationModePolicy.java" \
   "$project/app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java" \
@@ -66,6 +89,29 @@ javac -encoding UTF-8 -d "$tmp" \
   "$project/tests/EngineGpuStageCostModelTest.java" \
   "$project/tests/EngineDeadlineSchedulerTest.java" \
   "$project/tests/EngineTemporalHistoryPolicyTest.java" \
+  "$project/tests/EngineSrInputContinuityTest.java" \
+  "$project/tests/EngineSpatialSrReferenceTest.java" \
+  "$project/tests/EngineTemporalSrReferenceTest.java" \
+  "$project/tests/EngineProductionSrContractOracleTest.java" \
+  "$project/tests/EngineTemporalSrMotionBridgeTest.java" \
+  "$project/tests/EngineSpatialHistorySlotsTest.java" \
+  "$project/tests/EngineSrGpuMemoryPlanTest.java" \
+  "$project/tests/EngineNeuralFusionReferenceTest.java" \
+  "$project/tests/EngineInferenceGateTest.java" \
+  "$project/tests/EngineInferenceWorkerTest.java" \
+  "$project/tests/EngineModelCatalogTest.java" \
+  "$project/tests/EngineModelRuntimeTest.java" \
+  "$project/tests/EngineResearchBatchBackendTest.java" \
+  "$project/tests/EngineJavaCpuReferenceBackendTest.java" \
+  "$project/tests/EngineRgbReconstructionReferenceTest.java" \
+  "$project/tests/EngineRgbPairedVisibilityTest.java" \
+  "$project/tests/EngineNativeFrameBatchTest.java" \
+  "$project/tests/EngineNativeMotionConfidenceTest.java" \
+  "$project/tests/EngineNativeSpatialConfidenceTest.java" \
+  "$project/tests/EngineNativeSceneGuardTest.java" \
+  "$project/tests/EngineNativeSceneBatchTest.java" \
+  "$project/tests/EngineNativeMfgPolicyTest.java" \
+  "$project/tests/EngineCoverageRepairReferenceTest.java" \
   "$project/tests/GenerationModePolicySmokeTest.java" \
   "$project/tests/DeviceRenderBudgetSmokeTest.java" \
   "$project/tests/FramePacerSmokeTest.java" \
@@ -96,7 +142,28 @@ java -cp "$tmp" dev.lsiwo.motionfg.EngineFlowConsistencyTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineBidirectionalReconstructionTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineGpuStageCostModelTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineDeadlineSchedulerTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineInferenceGateTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineInferenceWorkerTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineModelCatalogTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineModelRuntimeTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineResearchBatchBackendTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineJavaCpuReferenceBackendTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineRgbReconstructionReferenceTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineRgbPairedVisibilityTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeFrameBatchTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeMotionConfidenceTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeSpatialConfidenceTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeSceneGuardTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeSceneBatchTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineNativeMfgPolicyTest
 java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalHistoryPolicyTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineSrInputContinuityTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineSpatialSrReferenceTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalSrReferenceTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineProductionSrContractOracleTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineTemporalSrMotionBridgeTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineSpatialHistorySlotsTest
+java -cp "$tmp" dev.lsiwo.motionfg.EngineSrGpuMemoryPlanTest
 java -cp "$tmp" dev.lsiwo.motionfg.GenerationModePolicySmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.DeviceRenderBudgetSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.RenderPipelineProfilerSmokeTest
@@ -107,6 +174,7 @@ java -cp "$tmp" dev.lsiwo.motionfg.GlProgramStateSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.GlUniformStateSmokeTest
 java -cp "$tmp" dev.lsiwo.motionfg.GlTextureAllocationLifecycleSmokeTest
 python3 "$project/tests/PhotometricMetricSmokeTest.py"
+python3 "$project/tests/MotionFGBenchmarkHarnessSmokeTest.py"
 python3 "$project/tests/InterpolationColorSmokeTest.py"
 python3 "$project/tests/FlowRangeSmokeTest.py"
 python3 "$project/tests/ArtifactGuardSmokeTest.py"
@@ -139,10 +207,17 @@ python3 "$project/tests/AngleBackendToggleSourceSmokeTest.py"
 python3 "$project/tests/CaptureProfileFallbackSourceSmokeTest.py"
 python3 "$project/tests/RenderProfileSetValidationSmokeTest.py"
 python3 "$project/tests/M4_28RuntimeFreezeSmokeTest.py"
+python3 "$project/tests/LearnedMotionModelCardSmokeTest.py"
+python3 "$project/tests/LearnedMotionAuditSmokeTest.py"
+python3 "$project/tests/LearnedMotionAugmentedTrainerSmokeTest.py"
+python3 "$project/tests/LearnedMotionVisibilityTrainerSmokeTest.py"
+python3 "$project/tests/LearnedMotionHybridAuditSmokeTest.py"
+python3 "$project/tests/LearnedMotionImageAuditSmokeTest.py"
 python3 "$project/tests/EnginePyramidShaderSmokeTest.py"
 python3 "$project/tests/EngineGpuPyramidSourceSmokeTest.py"
 python3 "$project/tests/EngineFlowShaderSmokeTest.py"
 python3 "$project/tests/EngineGpuFlowSourceSmokeTest.py"
+python3 "$project/tests/EngineLocalHistoryMaskGpuProbeSourceSmokeTest.py"
 python3 "$project/tests/EngineGpuConsistencySourceSmokeTest.py"
 python3 "$project/tests/EngineReconstructionShaderSmokeTest.py"
 python3 "$project/tests/EngineGpuReconstructionSourceSmokeTest.py"
@@ -192,6 +267,7 @@ python3 "$project/tests/MotionEngineSurfaceDetachSourceSmokeTest.py"
 python3 "$project/tests/EglContextRecoverySourceSmokeTest.py"
 python3 "$project/tests/CaptureServiceStateMachineSourceSmokeTest.py"
 python3 "$project/tests/ComposeMigrationSourceSmokeTest.py"
+python3 "$project/tests/LauncherGlassSourceSmokeTest.py"
 python3 "$project/tests/DemoActivityLifecycleSourceSmokeTest.py"
 python3 "$project/tests/VideoExportLifecycleSourceSmokeTest.py"
 python3 "$project/tests/VideoExportTimelineSourceSmokeTest.py"
@@ -200,3 +276,20 @@ python3 "$project/tests/BuildParityCompilerTargetSmokeTest.py"
 python3 "$project/tests/AndroidJdkImageSmokeTest.py"
 python3 "$project/tests/AndroidPlatformResolutionSmokeTest.py"
 python3 "$project/tests/BuildParityClassRootSmokeTest.py"
+python3 "$project/tests/EngineGlesOutputCaptureAdapterSourceSmokeTest.py"
+python3 "$project/tools/motionfg_spatial_sr.py" --self-test
+python3 "$project/tools/motionfg_temporal_sr.py" --self-test
+python3 "$project/tools/motionfg_estimated_registration.py" --self-test
+python3 "$project/tools/motionfg_temporal_aa.py" --self-test
+python3 "$project/tools/motionfg_rgb_temporal_aa.py" --self-test
+python3 "$project/tools/motionfg_rgb_temporal_sr.py" --self-test
+python3 "$project/tools/motionfg_neural_sr.py" --self-test
+python3 "$project/tools/motionfg_deep_sr.py" --self-test
+python3 "$project/tools/motionfg_neural_temporal_sr.py" --self-test
+python3 "$project/tools/motionfg_neural_fg.py" --self-test
+python3 "$project/tools/motionfg_fg_repair.py" --self-test
+python3 "$project/tools/motionfg_rgb_coverage.py" --self-test
+python3 "$project/tools/motionfg_joint_mfg.py" --self-test
+python3 "$project/tools/motionfg_fg_transfer.py" --self-test
+python3 "$project/tools/motionfg_neural_export.py" --classes "$tmp" --self-test
+python3 "$project/tools/motionfg_coverage_java.py" --classes "$tmp"
