@@ -40,6 +40,11 @@ assert "if (!probing && canProbe)" in inputs, (
     "A second signature pass must not be queued while one is still in flight")
 assert inputs.index("accept(slot, candidateTime,") < inputs.index("gpu.prefetchLuma(slot);"), (
     "Luminance prefetch must follow the scheduler hand-off")
+assert "if (!sourceOnlyFallback && !gpu.experimentalEngineActive()" in inputs, (
+    "Engine 1.4 must not submit the separate legacy luma pyramid")
+legacy_estimate = region(VIDEO, "private void estimateLegacy(", "storeLuma(b);")
+assert "storeLuma(a);" in legacy_estimate, (
+    "The legacy estimate must prepare source luma on demand")
 
 # Preview/decoder call sites must not issue the removed blocking signature.
 assert "private void consumeInput()" in ENGINE

@@ -104,6 +104,15 @@ final class EngineGlesTimerQueryAdapter implements AutoCloseable {
         return supported;
     }
 
+    /** True when a timed calibration still owns at least one result slot. */
+    boolean hasPendingSamples() {
+        ensureOpen();
+        for (boolean samplePending : pending) {
+            if (samplePending) return true;
+        }
+        return false;
+    }
+
     boolean usesCostModel(EngineGpuStageCostModel expectedModel) {
         ensureOpen();
         return expectedModel != null && costModel == expectedModel;

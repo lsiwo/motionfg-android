@@ -235,7 +235,11 @@ final class EngineGpuFramePipeline implements AutoCloseable {
         clearPreparedPair(); // calibration always measures the complete chain
         timerQueries.poll();
         if (timerQueries.isSupported()) {
-            runMeasuredStages(frameA, frameB, quality, phase);
+            // Do not queue another full reconstruction while the previous
+            // measurement is still on the GPU. Keep showing source frames.
+            if (!timerQueries.hasPendingSamples()) {
+                runMeasuredStages(frameA, frameB, quality, phase);
+            }
         } else {
             pollAggregateWarmupFence();
             if (aggregateWarmupFence == 0L) {

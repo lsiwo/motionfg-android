@@ -53,7 +53,7 @@ assert "presentedAtNs > lastPresentedSwapNs" in interval
 assert "lastPresentedSwapNs = presentedAtNs;" in interval
 
 # Source-only sessions must not submit unused optical flow or luma work.
-assert "if (!sourceOnlyFallback && pacer.needsMotionAnalysis(factor))" in ENGINE
+assert "if (!sourceOnlyFallback && !gpu.experimentalEngineActive()\n                            && pacer.needsMotionAnalysis(factor))" in ENGINE
 assert "int motionTarget = pacer.motionPairTarget();" in ENGINE
 assert "if (draw && !sourceOnlyFallback && motionTarget != FramePacer.NONE)" in ENGINE
 assert "gpu.estimate(pacer.front, motionTarget);" in ENGINE

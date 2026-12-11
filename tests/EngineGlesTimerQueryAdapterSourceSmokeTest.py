@@ -7,6 +7,12 @@ SOURCE = (ROOT / "app/java/dev/lsiwo/motionfg/EngineGlesTimerQueryAdapter.java")
     encoding="utf-8"
 )
 
+pending_check = SOURCE.split("boolean hasPendingSamples() {", 1)[1].split(
+    "boolean usesCostModel", 1)[0]
+assert "for (boolean samplePending : pending)" in pending_check
+assert "if (samplePending) return true;" in pending_check
+assert "glGet" not in pending_check and "glWait" not in pending_check
+
 for token in (
     'private static final String TIMER_EXTENSION = "GL_EXT_disjoint_timer_query"',
     "TIME_ELAPSED_EXT = 0x88BF",
