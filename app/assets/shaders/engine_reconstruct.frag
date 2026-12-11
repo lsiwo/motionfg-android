@@ -158,15 +158,17 @@ void main() {
             forwardEncoding, forwardRange);
     vec4 backward = sampleFlow(backwardFlow, pixel,
             backwardEncoding, backwardRange);
-    float consistencyAValue = sampleGrid(consistencyA, pixel).r;
-    float consistencyBValue = sampleGrid(consistencyB, pixel).r;
-
     vec2 sourceAPixel = pixel - safePhase * forward.xy;
     vec2 sourceBPixel = pixel - (1.0 - safePhase) * backward.xy;
     bool validA = insideImage(sourceAPixel) && forward.z > 0.0;
     bool validB = insideImage(sourceBPixel) && backward.z > 0.0;
-    float reliabilityA = clamp(forward.z * consistencyAValue, 0.0, 1.0);
-    float reliabilityB = clamp(backward.z * consistencyBValue, 0.0, 1.0);
+    // Each consistency mask belongs to its source frame. Read visibility
+    // where the warp samples color, not at the output pixel; across moving
+    // edges these locations can belong to different surfaces.
+    float reliabilityA = validA
+            ? clamp(forward.z * sampleGrid(consistencyA, sourceAPixel).r, 0.0, 1.0) : 0.0;
+    float reliabilityB = validB
+            ? clamp(backward.z * sampleGrid(consistencyB, sourceBPixel).r, 0.0, 1.0) : 0.0;
     // Reject effectively unsupported warps, including a lone unreliable
     // direction. The existing nearest-real fallback owns empty coverage.
     const float minimumReliability = 1.0e-5;
