@@ -217,3 +217,10 @@ Added source-contract assertions in `tests/LauncherGlassSourceSmokeTest.py` cove
 ### 2026-12-11 — launcher accessibility-node test added (pending validation)
 
 Added UIAutomator hierarchy audit to `tools/motionfg_launcher_smoke.py`: each captured launcher screen records enabled clickable/focusable node names, class, bounds and selected/checked state; unnamed actionable nodes and clickable nodes without valid bounds fail. Added offline positive/negative fixtures. This is a test-only change; it does not change production UI. Exact-head CI and actual emulator artifact are pending, so no pass is claimed. TalkBack, keyboard/D-pad traversal, contrast and physical-device accessibility remain open. Details: [LAUNCHER_ACCESSIBILITY_AUDIT.ru.md](LAUNCHER_ACCESSIBILITY_AUDIT.ru.md).
+
+
+## 2026-12-11 — exact-head accessibility and hybrid quality results
+
+Android CI [48667996179](https://github.com/lsiwo/motionfg-android/actions/runs/48667996179) on `139db210c25e50f4cf03e32a0b613f65a6aa3861`: 22 successful jobs, publication skipped. Launcher job 149591912196 passed the offline accessibility fixtures and emulator smoke including the new node assertions; artifact 16467282273 exists (archive contents not independently inspected in this session). Native Cost run 48667996189 succeeded. TalkBack, traversal, contrast and physical accessibility remain open.
+
+Neural FG job 149589464647 logs: augmented MFM1 image MAE gain 10.1243% with 18 regressions; visibility MFM1 gain 9.2263% with 17 regressions. Confidence-gated hybrid selected threshold 0.9, NO_CALIBRATION_THRESHOLD_PASSED, test gain 0.005963% with zero regressions, final KEEP_ANALYTIC. Neural fusion gain 0.2367% with 22 regressions, KEEP_ANALYTIC. No provider or model promotion. Avoid repeating equivalent threshold sweeps without a materially different hypothesis. Gate 3 remains open. No change to rubric or release criteria.
