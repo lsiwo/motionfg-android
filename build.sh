@@ -90,9 +90,10 @@ mkdir -p "$(dirname -- "$output")"
 # The manifest package/version/SDK values are owned by Gradle in the migrated
 # project. Recreate those values in a temporary manifest for the legacy parity build.
 application_id=$(sed -nE 's/^[[:space:]]*applicationId[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' "$project/app/build.gradle.kts" | head -n1)
+namespace=$(sed -nE 's/^[[:space:]]*namespace[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' "$project/app/build.gradle.kts" | head -n1)
 debug_suffix=$(sed -nE 's/^[[:space:]]*applicationIdSuffix[[:space:]]*=[[:space:]]*"([^"]*)"[[:space:]]*$/\1/p' "$project/app/build.gradle.kts" | head -n1)
-if [[ -z "$application_id" ]]; then
-    printf '%s\n' 'Cannot read applicationId from app/build.gradle.kts.' >&2
+if [[ -z "$application_id" || -z "$namespace" ]]; then
+    printf '%s\n' 'Cannot read applicationId/namespace from app/build.gradle.kts.' >&2
     exit 1
 fi
 package_name="${application_id}${debug_suffix}"
@@ -123,7 +124,7 @@ if [[ -z "$version_code" || -z "$version_name" ]]; then
 fi
 
 "$tools/aapt2" link -I "$android_jar" --manifest "$build/AndroidManifest.xml" \
-    --java "$build/gen" -A "$project/app/assets" \
+    --java "$build/gen" --custom-package "$namespace" -A "$project/app/assets" \
     --min-sdk-version 34 --target-sdk-version 35 \
     --version-code "$version_code" --version-name "$version_name" \
     -o "$build/resources.apk" "$build/compiled.zip"
