@@ -139,23 +139,622 @@ try {
 
     Invoke-Checked -FilePath $Aapt2 -Arguments @('compile', '--dir', 'res', '-o', 'compiled.zip') -WorkingDirectory $StageRoot
 
+    # Keep package metadata and generated R.java namespace aligned with Gradle.
+    $GradleBuildText = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot 'app/build.gradle.kts'), [System.Text.Encoding]::UTF8)
+    $ApplicationIdMatch = [regex]::Match($GradleBuildText, '(?m)^\s*applicationId\s*=\s*"(?<value>[^"]+)"\s*
+    [System.IO.File]::WriteAllText($StageManifest, $ManifestText, $Utf8NoBom)
+    Copy-Item -LiteralPath $StageManifest -Destination $ManifestOutput -Force
+
+    Invoke-Checked -FilePath $Aapt2 -Arguments @(
+        'link', '-I', $AndroidJar, '--manifest', 'AndroidManifest.xml',
+        '--java', 'gen', '--custom-package', $Namespace, '-A', 'assets',
+        '--min-sdk-version', '34', '--target-sdk-version', '35',
+        '--version-code', $VersionCode, '--version-name', $VersionName,
+        '-o', 'resources.apk', 'compiled.zip'
+    ) -WorkingDirectory $StageRoot
+    Copy-Item -LiteralPath (Join-Path $StageRoot 'resources.apk') -Destination $ResourcesApk -Force
+    Copy-Item -Path (Join-Path $StageRoot 'gen/*') -Destination $GeneratedJava -Recurse -Force
+
+    $SourceFiles = @(
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'app/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'legacy/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath $GeneratedJava -Filter '*.java' -File -Recurse
+    ) | Sort-Object -Property FullName | ForEach-Object { Get-ProjectRelativePath $_.FullName }
+    if ($SourceFiles.Count -eq 0) { throw 'No Java source files were found for the legacy build.' }
+    $AndroidJdkImage = Join-Path $BuildRoot 'android-jdk-image'
+    $JdkImageBuilder = Join-Path $PSScriptRoot 'build_android_jdk_image.py'
+    Invoke-Checked -FilePath $Python -Arguments @(
+        $JdkImageBuilder, '--system-modules-jar', $SystemModulesJar,
+        '--javac', $Javac, '--output', (Get-ProjectRelativePath $AndroidJdkImage)
+    )
+    $JavacArgs = @(
+        '-source', '11', '-target', '11', '--system', (Get-ProjectRelativePath $AndroidJdkImage),
+        '-classpath', $AndroidJar, '-encoding', 'UTF-8', '-proc:none',
+        '-d', (Get-ProjectRelativePath $ClassesDir)
+    ) + $SourceFiles
+    Invoke-Checked -FilePath $Javac -Arguments $JavacArgs
+
+    Invoke-Checked -FilePath $Jar -Arguments @('-cf', (Get-ProjectRelativePath $JavaJar),
+        '-C', (Get-ProjectRelativePath $ClassesDir), '.')
+    Invoke-Checked -FilePath $D8 -Arguments @('--release', '--min-api', '34', '--lib', $AndroidJar,
+        '--output', (Get-ProjectRelativePath $DexDir), (Get-ProjectRelativePath $JavaJar))
+
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $Archive = [System.IO.Compression.ZipFile]::Open($ResourcesApk, [System.IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $DexFiles = @(Get-ChildItem -LiteralPath $DexDir -Filter 'classes*.dex' -File | Sort-Object -Property Name)
+        if ($DexFiles.Count -eq 0) { throw 'D8 produced no classes*.dex files.' }
+        foreach ($DexFile in $DexFiles) {
+            $Entry = $Archive.CreateEntry($DexFile.Name, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = [System.IO.File]::OpenRead($DexFile.FullName)
+            $OutputStream = $Entry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+        }
+
+        # AAPT2 on Windows can serialize relative asset paths with backslashes.
+        # AssetManager.open() uses slash-separated names, so normalize these ZIP
+        # entry names before alignment and signing. The asset bytes stay unchanged.
+        $AssetEntries = @($Archive.Entries | Where-Object {
+            ($_.FullName.StartsWith('assets/', [System.StringComparison]::Ordinal) -or
+             $_.FullName.StartsWith('assets\', [System.StringComparison]::Ordinal)) -and
+            $_.FullName.Contains('\')
+        })
+        foreach ($AssetEntry in $AssetEntries) {
+            $NormalizedName = $AssetEntry.FullName.Replace('\', '/')
+            if ($null -ne $Archive.GetEntry($NormalizedName)) {
+                throw "Asset path normalization would create a duplicate ZIP entry: $NormalizedName"
+            }
+            $NormalizedEntry = $Archive.CreateEntry($NormalizedName, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = $AssetEntry.Open()
+            $OutputStream = $NormalizedEntry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+            $AssetEntry.Delete()
+        }
+    }
+    finally { $Archive.Dispose() }
+
+    Invoke-Checked -FilePath $Zipalign -Arguments @('4', (Get-ProjectRelativePath $ResourcesApk),
+        (Get-ProjectRelativePath $AlignedApk))
+    $KeyStoreArg = $KeyStore
+    if ([System.IO.Path]::GetFullPath($KeyStore).StartsWith($ProjectRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $KeyStoreArg = Get-ProjectRelativePath $KeyStore
+    }
+    if (-not (Test-Path -LiteralPath $KeyStore)) {
+        if (-not $env:MOTION_FG_KEYSTORE) { New-Item -ItemType Directory -Path (Split-Path -Parent $KeyStore) -Force | Out-Null }
+        Invoke-Checked -FilePath $Keytool -Arguments @(
+            '-genkeypair', '-noprompt', '-storetype', 'PKCS12', '-keystore', $KeyStoreArg,
+            '-storepass:env', 'MOTION_FG_STORE_PASS', '-keypass:env', 'MOTION_FG_KEY_PASS', '-alias', $KeyAlias,
+            '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
+            '-dname', 'CN=Motion FG Local Build'
+        )
+    }
+    $SignedApk = Join-Path $OutDir ('.motionfg-' + [guid]::NewGuid().ToString('N') + '.apk')
+    try {
+        Invoke-Checked -FilePath $ApkSigner -Arguments @(
+            'sign', '--ks', $KeyStoreArg, '--ks-key-alias', $KeyAlias,
+            '--ks-pass', 'env:MOTION_FG_STORE_PASS', '--key-pass', 'env:MOTION_FG_KEY_PASS',
+            '--debuggable-apk-permitted', 'false', '--v4-signing-enabled', 'false',
+            '--out', (Get-ProjectRelativePath $SignedApk), (Get-ProjectRelativePath $AlignedApk)
+        )
+        Invoke-Checked -FilePath $ApkSigner -Arguments @('verify', (Get-ProjectRelativePath $SignedApk))
+        Move-Item -LiteralPath $SignedApk -Destination $OutputApk -Force
+    }
+    finally {
+        if (Test-Path -LiteralPath $SignedApk) { Remove-Item -LiteralPath $SignedApk -Force }
+    }
+
+    Write-Host "Legacy Windows APK created: $OutputApk" -ForegroundColor Green
+    Write-Host "Intermediate files retained at: $BuildRoot"
+}
+catch {
+    Write-Host ($_.ToString()) -ForegroundColor Red
+    Write-Host "Legacy build intermediate files (if created) remain in: $BuildRoot" -ForegroundColor Yellow
+    throw
+}
+finally {
+    if (Test-Path -LiteralPath $StageRoot) {
+        Remove-Item -LiteralPath $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+)
+    $ApplicationIdSuffixMatch = [regex]::Match($GradleBuildText, '(?m)^\s*applicationIdSuffix\s*=\s*"(?<value>[^"]*)"\s*
+    [System.IO.File]::WriteAllText($StageManifest, $ManifestText, $Utf8NoBom)
+    Copy-Item -LiteralPath $StageManifest -Destination $ManifestOutput -Force
+
+    Invoke-Checked -FilePath $Aapt2 -Arguments @(
+        'link', '-I', $AndroidJar, '--manifest', 'AndroidManifest.xml',
+        '--java', 'gen', '-A', 'assets',
+        '--min-sdk-version', '34', '--target-sdk-version', '35',
+        '--version-code', $VersionCode, '--version-name', $VersionName,
+        '-o', 'resources.apk', 'compiled.zip'
+    ) -WorkingDirectory $StageRoot
+    Copy-Item -LiteralPath (Join-Path $StageRoot 'resources.apk') -Destination $ResourcesApk -Force
+    Copy-Item -Path (Join-Path $StageRoot 'gen/*') -Destination $GeneratedJava -Recurse -Force
+
+    $SourceFiles = @(
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'app/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'legacy/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath $GeneratedJava -Filter '*.java' -File -Recurse
+    ) | Sort-Object -Property FullName | ForEach-Object { Get-ProjectRelativePath $_.FullName }
+    if ($SourceFiles.Count -eq 0) { throw 'No Java source files were found for the legacy build.' }
+    $AndroidJdkImage = Join-Path $BuildRoot 'android-jdk-image'
+    $JdkImageBuilder = Join-Path $PSScriptRoot 'build_android_jdk_image.py'
+    Invoke-Checked -FilePath $Python -Arguments @(
+        $JdkImageBuilder, '--system-modules-jar', $SystemModulesJar,
+        '--javac', $Javac, '--output', (Get-ProjectRelativePath $AndroidJdkImage)
+    )
+    $JavacArgs = @(
+        '-source', '11', '-target', '11', '--system', (Get-ProjectRelativePath $AndroidJdkImage),
+        '-classpath', $AndroidJar, '-encoding', 'UTF-8', '-proc:none',
+        '-d', (Get-ProjectRelativePath $ClassesDir)
+    ) + $SourceFiles
+    Invoke-Checked -FilePath $Javac -Arguments $JavacArgs
+
+    Invoke-Checked -FilePath $Jar -Arguments @('-cf', (Get-ProjectRelativePath $JavaJar),
+        '-C', (Get-ProjectRelativePath $ClassesDir), '.')
+    Invoke-Checked -FilePath $D8 -Arguments @('--release', '--min-api', '34', '--lib', $AndroidJar,
+        '--output', (Get-ProjectRelativePath $DexDir), (Get-ProjectRelativePath $JavaJar))
+
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $Archive = [System.IO.Compression.ZipFile]::Open($ResourcesApk, [System.IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $DexFiles = @(Get-ChildItem -LiteralPath $DexDir -Filter 'classes*.dex' -File | Sort-Object -Property Name)
+        if ($DexFiles.Count -eq 0) { throw 'D8 produced no classes*.dex files.' }
+        foreach ($DexFile in $DexFiles) {
+            $Entry = $Archive.CreateEntry($DexFile.Name, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = [System.IO.File]::OpenRead($DexFile.FullName)
+            $OutputStream = $Entry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+        }
+
+        # AAPT2 on Windows can serialize relative asset paths with backslashes.
+        # AssetManager.open() uses slash-separated names, so normalize these ZIP
+        # entry names before alignment and signing. The asset bytes stay unchanged.
+        $AssetEntries = @($Archive.Entries | Where-Object {
+            ($_.FullName.StartsWith('assets/', [System.StringComparison]::Ordinal) -or
+             $_.FullName.StartsWith('assets\', [System.StringComparison]::Ordinal)) -and
+            $_.FullName.Contains('\')
+        })
+        foreach ($AssetEntry in $AssetEntries) {
+            $NormalizedName = $AssetEntry.FullName.Replace('\', '/')
+            if ($null -ne $Archive.GetEntry($NormalizedName)) {
+                throw "Asset path normalization would create a duplicate ZIP entry: $NormalizedName"
+            }
+            $NormalizedEntry = $Archive.CreateEntry($NormalizedName, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = $AssetEntry.Open()
+            $OutputStream = $NormalizedEntry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+            $AssetEntry.Delete()
+        }
+    }
+    finally { $Archive.Dispose() }
+
+    Invoke-Checked -FilePath $Zipalign -Arguments @('4', (Get-ProjectRelativePath $ResourcesApk),
+        (Get-ProjectRelativePath $AlignedApk))
+    $KeyStoreArg = $KeyStore
+    if ([System.IO.Path]::GetFullPath($KeyStore).StartsWith($ProjectRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $KeyStoreArg = Get-ProjectRelativePath $KeyStore
+    }
+    if (-not (Test-Path -LiteralPath $KeyStore)) {
+        if (-not $env:MOTION_FG_KEYSTORE) { New-Item -ItemType Directory -Path (Split-Path -Parent $KeyStore) -Force | Out-Null }
+        Invoke-Checked -FilePath $Keytool -Arguments @(
+            '-genkeypair', '-noprompt', '-storetype', 'PKCS12', '-keystore', $KeyStoreArg,
+            '-storepass:env', 'MOTION_FG_STORE_PASS', '-keypass:env', 'MOTION_FG_KEY_PASS', '-alias', $KeyAlias,
+            '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
+            '-dname', 'CN=Motion FG Local Build'
+        )
+    }
+    $SignedApk = Join-Path $OutDir ('.motionfg-' + [guid]::NewGuid().ToString('N') + '.apk')
+    try {
+        Invoke-Checked -FilePath $ApkSigner -Arguments @(
+            'sign', '--ks', $KeyStoreArg, '--ks-key-alias', $KeyAlias,
+            '--ks-pass', 'env:MOTION_FG_STORE_PASS', '--key-pass', 'env:MOTION_FG_KEY_PASS',
+            '--debuggable-apk-permitted', 'false', '--v4-signing-enabled', 'false',
+            '--out', (Get-ProjectRelativePath $SignedApk), (Get-ProjectRelativePath $AlignedApk)
+        )
+        Invoke-Checked -FilePath $ApkSigner -Arguments @('verify', (Get-ProjectRelativePath $SignedApk))
+        Move-Item -LiteralPath $SignedApk -Destination $OutputApk -Force
+    }
+    finally {
+        if (Test-Path -LiteralPath $SignedApk) { Remove-Item -LiteralPath $SignedApk -Force }
+    }
+
+    Write-Host "Legacy Windows APK created: $OutputApk" -ForegroundColor Green
+    Write-Host "Intermediate files retained at: $BuildRoot"
+}
+catch {
+    Write-Host ($_.ToString()) -ForegroundColor Red
+    Write-Host "Legacy build intermediate files (if created) remain in: $BuildRoot" -ForegroundColor Yellow
+    throw
+}
+finally {
+    if (Test-Path -LiteralPath $StageRoot) {
+        Remove-Item -LiteralPath $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+)
+    $NamespaceMatch = [regex]::Match($GradleBuildText, '(?m)^\s*namespace\s*=\s*"(?<value>[^"]+)"\s*
+    [System.IO.File]::WriteAllText($StageManifest, $ManifestText, $Utf8NoBom)
+    Copy-Item -LiteralPath $StageManifest -Destination $ManifestOutput -Force
+
+    Invoke-Checked -FilePath $Aapt2 -Arguments @(
+        'link', '-I', $AndroidJar, '--manifest', 'AndroidManifest.xml',
+        '--java', 'gen', '-A', 'assets',
+        '--min-sdk-version', '34', '--target-sdk-version', '35',
+        '--version-code', $VersionCode, '--version-name', $VersionName,
+        '-o', 'resources.apk', 'compiled.zip'
+    ) -WorkingDirectory $StageRoot
+    Copy-Item -LiteralPath (Join-Path $StageRoot 'resources.apk') -Destination $ResourcesApk -Force
+    Copy-Item -Path (Join-Path $StageRoot 'gen/*') -Destination $GeneratedJava -Recurse -Force
+
+    $SourceFiles = @(
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'app/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'legacy/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath $GeneratedJava -Filter '*.java' -File -Recurse
+    ) | Sort-Object -Property FullName | ForEach-Object { Get-ProjectRelativePath $_.FullName }
+    if ($SourceFiles.Count -eq 0) { throw 'No Java source files were found for the legacy build.' }
+    $AndroidJdkImage = Join-Path $BuildRoot 'android-jdk-image'
+    $JdkImageBuilder = Join-Path $PSScriptRoot 'build_android_jdk_image.py'
+    Invoke-Checked -FilePath $Python -Arguments @(
+        $JdkImageBuilder, '--system-modules-jar', $SystemModulesJar,
+        '--javac', $Javac, '--output', (Get-ProjectRelativePath $AndroidJdkImage)
+    )
+    $JavacArgs = @(
+        '-source', '11', '-target', '11', '--system', (Get-ProjectRelativePath $AndroidJdkImage),
+        '-classpath', $AndroidJar, '-encoding', 'UTF-8', '-proc:none',
+        '-d', (Get-ProjectRelativePath $ClassesDir)
+    ) + $SourceFiles
+    Invoke-Checked -FilePath $Javac -Arguments $JavacArgs
+
+    Invoke-Checked -FilePath $Jar -Arguments @('-cf', (Get-ProjectRelativePath $JavaJar),
+        '-C', (Get-ProjectRelativePath $ClassesDir), '.')
+    Invoke-Checked -FilePath $D8 -Arguments @('--release', '--min-api', '34', '--lib', $AndroidJar,
+        '--output', (Get-ProjectRelativePath $DexDir), (Get-ProjectRelativePath $JavaJar))
+
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $Archive = [System.IO.Compression.ZipFile]::Open($ResourcesApk, [System.IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $DexFiles = @(Get-ChildItem -LiteralPath $DexDir -Filter 'classes*.dex' -File | Sort-Object -Property Name)
+        if ($DexFiles.Count -eq 0) { throw 'D8 produced no classes*.dex files.' }
+        foreach ($DexFile in $DexFiles) {
+            $Entry = $Archive.CreateEntry($DexFile.Name, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = [System.IO.File]::OpenRead($DexFile.FullName)
+            $OutputStream = $Entry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+        }
+
+        # AAPT2 on Windows can serialize relative asset paths with backslashes.
+        # AssetManager.open() uses slash-separated names, so normalize these ZIP
+        # entry names before alignment and signing. The asset bytes stay unchanged.
+        $AssetEntries = @($Archive.Entries | Where-Object {
+            ($_.FullName.StartsWith('assets/', [System.StringComparison]::Ordinal) -or
+             $_.FullName.StartsWith('assets\', [System.StringComparison]::Ordinal)) -and
+            $_.FullName.Contains('\')
+        })
+        foreach ($AssetEntry in $AssetEntries) {
+            $NormalizedName = $AssetEntry.FullName.Replace('\', '/')
+            if ($null -ne $Archive.GetEntry($NormalizedName)) {
+                throw "Asset path normalization would create a duplicate ZIP entry: $NormalizedName"
+            }
+            $NormalizedEntry = $Archive.CreateEntry($NormalizedName, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = $AssetEntry.Open()
+            $OutputStream = $NormalizedEntry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+            $AssetEntry.Delete()
+        }
+    }
+    finally { $Archive.Dispose() }
+
+    Invoke-Checked -FilePath $Zipalign -Arguments @('4', (Get-ProjectRelativePath $ResourcesApk),
+        (Get-ProjectRelativePath $AlignedApk))
+    $KeyStoreArg = $KeyStore
+    if ([System.IO.Path]::GetFullPath($KeyStore).StartsWith($ProjectRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $KeyStoreArg = Get-ProjectRelativePath $KeyStore
+    }
+    if (-not (Test-Path -LiteralPath $KeyStore)) {
+        if (-not $env:MOTION_FG_KEYSTORE) { New-Item -ItemType Directory -Path (Split-Path -Parent $KeyStore) -Force | Out-Null }
+        Invoke-Checked -FilePath $Keytool -Arguments @(
+            '-genkeypair', '-noprompt', '-storetype', 'PKCS12', '-keystore', $KeyStoreArg,
+            '-storepass:env', 'MOTION_FG_STORE_PASS', '-keypass:env', 'MOTION_FG_KEY_PASS', '-alias', $KeyAlias,
+            '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
+            '-dname', 'CN=Motion FG Local Build'
+        )
+    }
+    $SignedApk = Join-Path $OutDir ('.motionfg-' + [guid]::NewGuid().ToString('N') + '.apk')
+    try {
+        Invoke-Checked -FilePath $ApkSigner -Arguments @(
+            'sign', '--ks', $KeyStoreArg, '--ks-key-alias', $KeyAlias,
+            '--ks-pass', 'env:MOTION_FG_STORE_PASS', '--key-pass', 'env:MOTION_FG_KEY_PASS',
+            '--debuggable-apk-permitted', 'false', '--v4-signing-enabled', 'false',
+            '--out', (Get-ProjectRelativePath $SignedApk), (Get-ProjectRelativePath $AlignedApk)
+        )
+        Invoke-Checked -FilePath $ApkSigner -Arguments @('verify', (Get-ProjectRelativePath $SignedApk))
+        Move-Item -LiteralPath $SignedApk -Destination $OutputApk -Force
+    }
+    finally {
+        if (Test-Path -LiteralPath $SignedApk) { Remove-Item -LiteralPath $SignedApk -Force }
+    }
+
+    Write-Host "Legacy Windows APK created: $OutputApk" -ForegroundColor Green
+    Write-Host "Intermediate files retained at: $BuildRoot"
+}
+catch {
+    Write-Host ($_.ToString()) -ForegroundColor Red
+    Write-Host "Legacy build intermediate files (if created) remain in: $BuildRoot" -ForegroundColor Yellow
+    throw
+}
+finally {
+    if (Test-Path -LiteralPath $StageRoot) {
+        Remove-Item -LiteralPath $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+)
+    $VersionCodeMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionCode\s*=\s*(?<value>[1-9][0-9]*)\s*
+    [System.IO.File]::WriteAllText($StageManifest, $ManifestText, $Utf8NoBom)
+    Copy-Item -LiteralPath $StageManifest -Destination $ManifestOutput -Force
+
+    Invoke-Checked -FilePath $Aapt2 -Arguments @(
+        'link', '-I', $AndroidJar, '--manifest', 'AndroidManifest.xml',
+        '--java', 'gen', '-A', 'assets',
+        '--min-sdk-version', '34', '--target-sdk-version', '35',
+        '--version-code', $VersionCode, '--version-name', $VersionName,
+        '-o', 'resources.apk', 'compiled.zip'
+    ) -WorkingDirectory $StageRoot
+    Copy-Item -LiteralPath (Join-Path $StageRoot 'resources.apk') -Destination $ResourcesApk -Force
+    Copy-Item -Path (Join-Path $StageRoot 'gen/*') -Destination $GeneratedJava -Recurse -Force
+
+    $SourceFiles = @(
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'app/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'legacy/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath $GeneratedJava -Filter '*.java' -File -Recurse
+    ) | Sort-Object -Property FullName | ForEach-Object { Get-ProjectRelativePath $_.FullName }
+    if ($SourceFiles.Count -eq 0) { throw 'No Java source files were found for the legacy build.' }
+    $AndroidJdkImage = Join-Path $BuildRoot 'android-jdk-image'
+    $JdkImageBuilder = Join-Path $PSScriptRoot 'build_android_jdk_image.py'
+    Invoke-Checked -FilePath $Python -Arguments @(
+        $JdkImageBuilder, '--system-modules-jar', $SystemModulesJar,
+        '--javac', $Javac, '--output', (Get-ProjectRelativePath $AndroidJdkImage)
+    )
+    $JavacArgs = @(
+        '-source', '11', '-target', '11', '--system', (Get-ProjectRelativePath $AndroidJdkImage),
+        '-classpath', $AndroidJar, '-encoding', 'UTF-8', '-proc:none',
+        '-d', (Get-ProjectRelativePath $ClassesDir)
+    ) + $SourceFiles
+    Invoke-Checked -FilePath $Javac -Arguments $JavacArgs
+
+    Invoke-Checked -FilePath $Jar -Arguments @('-cf', (Get-ProjectRelativePath $JavaJar),
+        '-C', (Get-ProjectRelativePath $ClassesDir), '.')
+    Invoke-Checked -FilePath $D8 -Arguments @('--release', '--min-api', '34', '--lib', $AndroidJar,
+        '--output', (Get-ProjectRelativePath $DexDir), (Get-ProjectRelativePath $JavaJar))
+
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $Archive = [System.IO.Compression.ZipFile]::Open($ResourcesApk, [System.IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $DexFiles = @(Get-ChildItem -LiteralPath $DexDir -Filter 'classes*.dex' -File | Sort-Object -Property Name)
+        if ($DexFiles.Count -eq 0) { throw 'D8 produced no classes*.dex files.' }
+        foreach ($DexFile in $DexFiles) {
+            $Entry = $Archive.CreateEntry($DexFile.Name, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = [System.IO.File]::OpenRead($DexFile.FullName)
+            $OutputStream = $Entry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+        }
+
+        # AAPT2 on Windows can serialize relative asset paths with backslashes.
+        # AssetManager.open() uses slash-separated names, so normalize these ZIP
+        # entry names before alignment and signing. The asset bytes stay unchanged.
+        $AssetEntries = @($Archive.Entries | Where-Object {
+            ($_.FullName.StartsWith('assets/', [System.StringComparison]::Ordinal) -or
+             $_.FullName.StartsWith('assets\', [System.StringComparison]::Ordinal)) -and
+            $_.FullName.Contains('\')
+        })
+        foreach ($AssetEntry in $AssetEntries) {
+            $NormalizedName = $AssetEntry.FullName.Replace('\', '/')
+            if ($null -ne $Archive.GetEntry($NormalizedName)) {
+                throw "Asset path normalization would create a duplicate ZIP entry: $NormalizedName"
+            }
+            $NormalizedEntry = $Archive.CreateEntry($NormalizedName, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = $AssetEntry.Open()
+            $OutputStream = $NormalizedEntry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+            $AssetEntry.Delete()
+        }
+    }
+    finally { $Archive.Dispose() }
+
+    Invoke-Checked -FilePath $Zipalign -Arguments @('4', (Get-ProjectRelativePath $ResourcesApk),
+        (Get-ProjectRelativePath $AlignedApk))
+    $KeyStoreArg = $KeyStore
+    if ([System.IO.Path]::GetFullPath($KeyStore).StartsWith($ProjectRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $KeyStoreArg = Get-ProjectRelativePath $KeyStore
+    }
+    if (-not (Test-Path -LiteralPath $KeyStore)) {
+        if (-not $env:MOTION_FG_KEYSTORE) { New-Item -ItemType Directory -Path (Split-Path -Parent $KeyStore) -Force | Out-Null }
+        Invoke-Checked -FilePath $Keytool -Arguments @(
+            '-genkeypair', '-noprompt', '-storetype', 'PKCS12', '-keystore', $KeyStoreArg,
+            '-storepass:env', 'MOTION_FG_STORE_PASS', '-keypass:env', 'MOTION_FG_KEY_PASS', '-alias', $KeyAlias,
+            '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
+            '-dname', 'CN=Motion FG Local Build'
+        )
+    }
+    $SignedApk = Join-Path $OutDir ('.motionfg-' + [guid]::NewGuid().ToString('N') + '.apk')
+    try {
+        Invoke-Checked -FilePath $ApkSigner -Arguments @(
+            'sign', '--ks', $KeyStoreArg, '--ks-key-alias', $KeyAlias,
+            '--ks-pass', 'env:MOTION_FG_STORE_PASS', '--key-pass', 'env:MOTION_FG_KEY_PASS',
+            '--debuggable-apk-permitted', 'false', '--v4-signing-enabled', 'false',
+            '--out', (Get-ProjectRelativePath $SignedApk), (Get-ProjectRelativePath $AlignedApk)
+        )
+        Invoke-Checked -FilePath $ApkSigner -Arguments @('verify', (Get-ProjectRelativePath $SignedApk))
+        Move-Item -LiteralPath $SignedApk -Destination $OutputApk -Force
+    }
+    finally {
+        if (Test-Path -LiteralPath $SignedApk) { Remove-Item -LiteralPath $SignedApk -Force }
+    }
+
+    Write-Host "Legacy Windows APK created: $OutputApk" -ForegroundColor Green
+    Write-Host "Intermediate files retained at: $BuildRoot"
+}
+catch {
+    Write-Host ($_.ToString()) -ForegroundColor Red
+    Write-Host "Legacy build intermediate files (if created) remain in: $BuildRoot" -ForegroundColor Yellow
+    throw
+}
+finally {
+    if (Test-Path -LiteralPath $StageRoot) {
+        Remove-Item -LiteralPath $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+)
+    $VersionNameMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionName\s*=\s*"(?<value>[^"]+)"\s*
+    [System.IO.File]::WriteAllText($StageManifest, $ManifestText, $Utf8NoBom)
+    Copy-Item -LiteralPath $StageManifest -Destination $ManifestOutput -Force
+
+    Invoke-Checked -FilePath $Aapt2 -Arguments @(
+        'link', '-I', $AndroidJar, '--manifest', 'AndroidManifest.xml',
+        '--java', 'gen', '-A', 'assets',
+        '--min-sdk-version', '34', '--target-sdk-version', '35',
+        '--version-code', $VersionCode, '--version-name', $VersionName,
+        '-o', 'resources.apk', 'compiled.zip'
+    ) -WorkingDirectory $StageRoot
+    Copy-Item -LiteralPath (Join-Path $StageRoot 'resources.apk') -Destination $ResourcesApk -Force
+    Copy-Item -Path (Join-Path $StageRoot 'gen/*') -Destination $GeneratedJava -Recurse -Force
+
+    $SourceFiles = @(
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'app/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'legacy/java') -Filter '*.java' -File -Recurse
+        Get-ChildItem -LiteralPath $GeneratedJava -Filter '*.java' -File -Recurse
+    ) | Sort-Object -Property FullName | ForEach-Object { Get-ProjectRelativePath $_.FullName }
+    if ($SourceFiles.Count -eq 0) { throw 'No Java source files were found for the legacy build.' }
+    $AndroidJdkImage = Join-Path $BuildRoot 'android-jdk-image'
+    $JdkImageBuilder = Join-Path $PSScriptRoot 'build_android_jdk_image.py'
+    Invoke-Checked -FilePath $Python -Arguments @(
+        $JdkImageBuilder, '--system-modules-jar', $SystemModulesJar,
+        '--javac', $Javac, '--output', (Get-ProjectRelativePath $AndroidJdkImage)
+    )
+    $JavacArgs = @(
+        '-source', '11', '-target', '11', '--system', (Get-ProjectRelativePath $AndroidJdkImage),
+        '-classpath', $AndroidJar, '-encoding', 'UTF-8', '-proc:none',
+        '-d', (Get-ProjectRelativePath $ClassesDir)
+    ) + $SourceFiles
+    Invoke-Checked -FilePath $Javac -Arguments $JavacArgs
+
+    Invoke-Checked -FilePath $Jar -Arguments @('-cf', (Get-ProjectRelativePath $JavaJar),
+        '-C', (Get-ProjectRelativePath $ClassesDir), '.')
+    Invoke-Checked -FilePath $D8 -Arguments @('--release', '--min-api', '34', '--lib', $AndroidJar,
+        '--output', (Get-ProjectRelativePath $DexDir), (Get-ProjectRelativePath $JavaJar))
+
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $Archive = [System.IO.Compression.ZipFile]::Open($ResourcesApk, [System.IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $DexFiles = @(Get-ChildItem -LiteralPath $DexDir -Filter 'classes*.dex' -File | Sort-Object -Property Name)
+        if ($DexFiles.Count -eq 0) { throw 'D8 produced no classes*.dex files.' }
+        foreach ($DexFile in $DexFiles) {
+            $Entry = $Archive.CreateEntry($DexFile.Name, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = [System.IO.File]::OpenRead($DexFile.FullName)
+            $OutputStream = $Entry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+        }
+
+        # AAPT2 on Windows can serialize relative asset paths with backslashes.
+        # AssetManager.open() uses slash-separated names, so normalize these ZIP
+        # entry names before alignment and signing. The asset bytes stay unchanged.
+        $AssetEntries = @($Archive.Entries | Where-Object {
+            ($_.FullName.StartsWith('assets/', [System.StringComparison]::Ordinal) -or
+             $_.FullName.StartsWith('assets\', [System.StringComparison]::Ordinal)) -and
+            $_.FullName.Contains('\')
+        })
+        foreach ($AssetEntry in $AssetEntries) {
+            $NormalizedName = $AssetEntry.FullName.Replace('\', '/')
+            if ($null -ne $Archive.GetEntry($NormalizedName)) {
+                throw "Asset path normalization would create a duplicate ZIP entry: $NormalizedName"
+            }
+            $NormalizedEntry = $Archive.CreateEntry($NormalizedName, [System.IO.Compression.CompressionLevel]::Optimal)
+            $InputStream = $AssetEntry.Open()
+            $OutputStream = $NormalizedEntry.Open()
+            try { $InputStream.CopyTo($OutputStream) }
+            finally { $OutputStream.Dispose(); $InputStream.Dispose() }
+            $AssetEntry.Delete()
+        }
+    }
+    finally { $Archive.Dispose() }
+
+    Invoke-Checked -FilePath $Zipalign -Arguments @('4', (Get-ProjectRelativePath $ResourcesApk),
+        (Get-ProjectRelativePath $AlignedApk))
+    $KeyStoreArg = $KeyStore
+    if ([System.IO.Path]::GetFullPath($KeyStore).StartsWith($ProjectRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $KeyStoreArg = Get-ProjectRelativePath $KeyStore
+    }
+    if (-not (Test-Path -LiteralPath $KeyStore)) {
+        if (-not $env:MOTION_FG_KEYSTORE) { New-Item -ItemType Directory -Path (Split-Path -Parent $KeyStore) -Force | Out-Null }
+        Invoke-Checked -FilePath $Keytool -Arguments @(
+            '-genkeypair', '-noprompt', '-storetype', 'PKCS12', '-keystore', $KeyStoreArg,
+            '-storepass:env', 'MOTION_FG_STORE_PASS', '-keypass:env', 'MOTION_FG_KEY_PASS', '-alias', $KeyAlias,
+            '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
+            '-dname', 'CN=Motion FG Local Build'
+        )
+    }
+    $SignedApk = Join-Path $OutDir ('.motionfg-' + [guid]::NewGuid().ToString('N') + '.apk')
+    try {
+        Invoke-Checked -FilePath $ApkSigner -Arguments @(
+            'sign', '--ks', $KeyStoreArg, '--ks-key-alias', $KeyAlias,
+            '--ks-pass', 'env:MOTION_FG_STORE_PASS', '--key-pass', 'env:MOTION_FG_KEY_PASS',
+            '--debuggable-apk-permitted', 'false', '--v4-signing-enabled', 'false',
+            '--out', (Get-ProjectRelativePath $SignedApk), (Get-ProjectRelativePath $AlignedApk)
+        )
+        Invoke-Checked -FilePath $ApkSigner -Arguments @('verify', (Get-ProjectRelativePath $SignedApk))
+        Move-Item -LiteralPath $SignedApk -Destination $OutputApk -Force
+    }
+    finally {
+        if (Test-Path -LiteralPath $SignedApk) { Remove-Item -LiteralPath $SignedApk -Force }
+    }
+
+    Write-Host "Legacy Windows APK created: $OutputApk" -ForegroundColor Green
+    Write-Host "Intermediate files retained at: $BuildRoot"
+}
+catch {
+    Write-Host ($_.ToString()) -ForegroundColor Red
+    Write-Host "Legacy build intermediate files (if created) remain in: $BuildRoot" -ForegroundColor Yellow
+    throw
+}
+finally {
+    if (Test-Path -LiteralPath $StageRoot) {
+        Remove-Item -LiteralPath $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+)
+    if (-not $ApplicationIdMatch.Success -or -not $NamespaceMatch.Success -or
+        -not $VersionCodeMatch.Success -or -not $VersionNameMatch.Success) {
+        throw 'Cannot read applicationId/namespace/versionCode/versionName from app/build.gradle.kts.'
+    }
+    $ApplicationId = $ApplicationIdMatch.Groups['value'].Value
+    $ApplicationIdSuffix = if ($ApplicationIdSuffixMatch.Success) { $ApplicationIdSuffixMatch.Groups['value'].Value } else { '' }
+    $PackageName = $ApplicationId + $ApplicationIdSuffix
+    $Namespace = $NamespaceMatch.Groups['value'].Value
+    $VersionCode = $VersionCodeMatch.Groups['value'].Value
+    $VersionName = $VersionNameMatch.Groups['value'].Value
+
     $ManifestText = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot 'app/AndroidManifest.xml'), [System.Text.Encoding]::UTF8)
     $ManifestMatch = [regex]::Match($ManifestText, '(?s)<manifest\b[^>]*>')
     if (-not $ManifestMatch.Success) { throw 'Cannot locate the manifest root element.' }
     $Opening = $ManifestMatch.Value
     if ($Opening -match '\bpackage\s*=') { throw 'Source manifest must not define package; use Gradle namespace.' }
-    $Replacement = $Opening.Substring(0, $Opening.Length - 1) + ' package="dev.lsiwo.motionfg">'
+    $Replacement = $Opening.Substring(0, $Opening.Length - 1) + (' package="{0}">' -f $PackageName)
     $ManifestText = $ManifestText.Substring(0, $ManifestMatch.Index) + $Replacement + $ManifestText.Substring($ManifestMatch.Index + $ManifestMatch.Length)
     $Utf8NoBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
-    # Keep package metadata aligned with the Gradle source of truth for build parity.
-    $GradleBuildText = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot 'app/build.gradle.kts'), [System.Text.Encoding]::UTF8)
-    $VersionCodeMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionCode\s*=\s*(?<value>[1-9][0-9]*)\s*$')
-    $VersionNameMatch = [regex]::Match($GradleBuildText, '(?m)^\s*versionName\s*=\s*"(?<value>[^"]+)"\s*$')
-    if (-not $VersionCodeMatch.Success -or -not $VersionNameMatch.Success) {
-        throw 'Cannot read versionCode/versionName from app/build.gradle.kts.'
-    }
-    $VersionCode = $VersionCodeMatch.Groups['value'].Value
-    $VersionName = $VersionNameMatch.Groups['value'].Value
     [System.IO.File]::WriteAllText($StageManifest, $ManifestText, $Utf8NoBom)
     Copy-Item -LiteralPath $StageManifest -Destination $ManifestOutput -Force
 

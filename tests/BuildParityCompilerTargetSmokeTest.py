@@ -27,6 +27,8 @@ assert "-source 8 -target 8" not in UNIX
 assert "ANDROID_API_LEVEL:-37" in UNIX
 assert "resolve_android_platform.py" in WINDOWS
 assert "ANDROID_API_LEVEL=37" in PARITY_UNIX
+assert "$ApplicationIdMatch" in WINDOWS and "$ApplicationIdSuffixMatch" in WINDOWS
+assert "'--custom-package', $Namespace" in WINDOWS
 assert "resolve_android_platform.py" in UNIX
 assert "'-source', '8', '-target', '8'" not in WINDOWS
 
