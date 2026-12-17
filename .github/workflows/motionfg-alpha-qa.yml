@@ -1,0 +1,77 @@
+name: MotionFG v4 Android QA
+on:
+  push:
+    branches:
+      - qa/motionfg-v4-android-2026-12-17
+permissions:
+  contents: read
+jobs:
+  alpha-android-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Configure SDK and verified Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/gradle.zip" https://downloads.gradle.org/distributions/gradle-9.8.0-bin.zip
+          echo "bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+      - name: Build debug-signed QA input and run package and fixture checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/gradle-9.8.0/bin/gradle" --no-daemon --console=plain :app:verifySource :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='dev.lsiwo.motionfg.alpha'"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
+          python3 tools/verify_alpha_rootless.py "$APK"
+          python3 tools/motionfg_launcher_smoke.py --self-test
+          sha256sum "$APK"
+      - name: Run launcher on a clean API 34 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          bash tools/install-emulator-sdk.sh out/qa-sdk-install
+          echo no | avdmanager create avd --name motionfg-ci --package 'system-images;android-34;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd motionfg-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -no-metrics >out/qa-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 240s adb -s emulator-5554 wait-for-device
+          ready=0
+          for i in $(seq 1 120); do
+            if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          timeout 15s adb -s emulator-5554 shell input keyevent 82
+          if ! python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk app/build/outputs/apk/debug/app-debug.apk --out out/launcher-ui; then
+            if test -f out/launcher-ui/report.json; then
+              python3 -c 'import json; d=json.load(open("out/launcher-ui/report.json")); print(d["status"], [s["name"] for s in d["screens"]])'
+            fi
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          with open('out/launcher-ui/report.json') as f:
+              d = json.load(f)
+          assert d['status'] == 'UI_SMOKE_ONLY' and d['release_qualified'] is False
+          assert len(d['screens']) == 13
+          print('ALPHA_API34_UI_SMOKE_PASS', len(d['screens']), 'screens', d['apk_sha256'])
+          for s in d['screens']:
+              print(s['name'], s['width'], s['height'])
+          PY

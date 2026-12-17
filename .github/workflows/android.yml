@@ -2,18 +2,10 @@ name: Motion FG Android CI
 
 on:
   push:
-    # PR #33 is the full verification path for this open research branch.
-    # workflow_dispatch remains available if the PR is closed.
-    branches: ["**", "!research/dlss-reverse-engineering-2026-12-06"]
+    branches: ["**", "!research/dlss-reverse-engineering-2026-12-06", "!qa/motionfg-v4-android-2026-12-17"]
     tags: ["v*"]
   pull_request:
-  workflow_dispatch:
-    inputs:
-      full_gpu_backend:
-        description: Software driver for full and prepared GLES probes
-        type: choice
-        default: mesa-host
-        options: [mesa-host, lavapipe, swiftshader]
+    branches: ["**", "!qa/motionfg-v4-android-2026-12-17"]
 
 permissions:
   contents: read
@@ -542,6 +534,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Run real GLES shader regression for Alpha pre-build
+        if: github.ref_name == 'release/2.0.0-alpha.1'
+        env:
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          MESA_SHADER_CACHE_DISABLE: "true"
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          mkdir -p out/alpha-prebuild
+          python3 tests/EngineWarpVisibilityGlesTest.py | tee out/alpha-prebuild/gles-reconstruction.txt
+
       - name: Verify and stage MotionFG 2.0 Alpha pre-build
         run: |
           set -euo pipefail
@@ -552,6 +557,7 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" > "$OUT/badging.txt"
           grep -F "package: name='dev.lsiwo.motionfg.alpha' versionCode='20001' versionName='2.0.0-alpha.1'" "$OUT/badging.txt"
           "$TOOLS/apksigner" verify --verbose "$APK"
+          python3 tools/verify_alpha_rootless.py "$APK"
           cp "$APK" "$OUT/MotionFG-2.0.0-alpha.1-debug.apk"
           sha256sum "$OUT/MotionFG-2.0.0-alpha.1-debug.apk" > "$OUT/SHA256SUMS.txt"
           cat > "$OUT/README.ru.md" <<'EOF'
@@ -563,7 +569,7 @@ jobs:
           - Runtime: current research-branch Android/GLES implementation with the original-frame fallback retained.
           - Experimental SR remains opt-in and limited to the implemented SDR ×2 path.
           - Neural candidates and the native JNI reference are not presented as production runtime features.
-          - The project owner reports that physical-device testing has been completed; detailed device matrix and raw measurements are not embedded in this CI artifact.
+          - Software GLES evidence, when included, covers deterministic shaders under Mesa; hardware validation, frame pacing and thermal performance are not established by this CI artifact.
           EOF
       - name: Upload MotionFG 2.0 Alpha pre-build
         uses: actions/upload-artifact@v7
@@ -608,7 +614,7 @@ jobs:
       - name: Download verified debug APK from this run
         uses: actions/download-artifact@v8
         with:
-          name: MotionFG-1.5.2-debug
+          name: MotionFG-2.0.0-alpha.1-prebuild
           path: out/launcher-apk
       - name: Set up disposable Android 14 emulator
         shell: bash
@@ -637,7 +643,7 @@ jobs:
           done
           test "$ready" = 1
           timeout 15s adb -s emulator-5554 shell input keyevent 82
-          python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk out/launcher-apk/app-debug.apk --out out/launcher-ui
+          python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk out/launcher-apk/MotionFG-2.0.0-alpha.1-debug.apk --out out/launcher-ui
       - name: Upload launcher UI evidence
         if: always()
         uses: actions/upload-artifact@v7

@@ -114,20 +114,47 @@ shared_poll = ENGINE.split("private void pollGpuCompletion(boolean resumeWhenRea
 assert shared_poll.index("gpu.pollCompletedRenderFrames(pipelineProfiler);") < shared_poll.index("gpu.oldestPendingRenderFenceAgeNs(System.nanoTime())")
 
 assert "pipelineProfiler.recordFrameSubmission(outputKind);" in present
-assert present.index("if (!swapped)") < present.index("pipelineProfiler.recordFrameSwap(outputKind);")
+assert present.index("if (!swapped)") < present.index("recordSuccessfulSwap(outputKind, fallbackCause, sourceArrivalNs);")
 assert "if (stageDirty) pipelineProfiler.recordStageReplacement();" in present
 assert "stagedOutputKind = outputKind;" in present
 latest = ENGINE.split("private void presentLatest()", 1)[1].split("private void recordPresentedInterval()", 1)[0]
 assert latest.index("int outputKind = stagedOutputKind;") < latest.index("gpu.copyStage();")
-assert latest.index("if (swapped)") < latest.index("pipelineProfiler.recordFrameSwap(outputKind);")
+assert latest.index("if (swapped)") < latest.index("recordSuccessfulSwap(outputKind, fallbackCause, sourceArrivalNs);")
 assert "if (stageDirty) pipelineProfiler.recordStageDiscard();" in ENGINE
 assert "lastOutputKind = RenderPipelineProfiler.FRAME_EXPERIMENTAL;" in VIDEO
 assert "lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;" in VIDEO
 assert "RenderPipelineProfiler.FRAME_LEGACY" in VIDEO
 
-assert present.index("pipelineProfiler.recordFrameSwap(outputKind);") < present.index("gpu.frameDrawn(outputKind, pipelineProfiler);")
+assert present.index("recordSuccessfulSwap(outputKind, fallbackCause, sourceArrivalNs);") < present.index("gpu.frameDrawn(outputKind, pipelineProfiler);")
 assert latest.index("if (!gpu.renderAvailable())") < latest.index("stageDirty = false;") < latest.index("gpu.copyStage();")
 assert "renderFenceKinds[renderFenceIndex] = outputKind;" in VIDEO
 assert "profiler.recordFrameGpuCompletion(renderFenceKinds[index], trustworthyCompletionSample);" in VIDEO
 assert "profiler.recordFrameGpuCompletion(outputKind, false);" in VIDEO
 assert "renderFenceKinds[i] = -1;" in VIDEO
+
+# New UI window represents swap acceptance, never submissions or physical display.
+staged = ENGINE[ENGINE.index("private void presentLatest()"):ENGINE.index("private void recordSuccessfulSwap(")]
+assert "stagedFallbackCause = fallbackCause;" in present
+assert "fallbackCause = stagedFallbackCause;" in staged
+assert ENGINE.count("swapWindowMetrics.record(kind, cause, queueAge)") == 1
+assert "listener.swapMetrics(active ? swapWindowMetrics.drain(elapsed) : null)" in ENGINE
+overlay = (ROOT / "app/java/dev/lsiwo/motionfg/MotionOverlay.java").read_text(encoding="utf-8")
+assert "swapMetrics.rate()" in overlay and "stats_scanout_unavailable" in overlay
+assert "stagedSourceArrivalNs = sourceArrivalNs;" in present and "sourceArrivalNs = stagedSourceArrivalNs;" in staged
+
+# Deferred swap revalidates the captured *older* endpoint and deadline.
+assert "stagedOldestSourceNs = oldestSourceNs;" in present
+assert "Math.min(sourceArrivalNs, gpu.frameArrivalForMetrics(previous))" in present
+assert present.index("if (syntheticExpired(outputKind, deadlineNs") < present.index("swapWindow()")
+assert staged.count("syntheticExpired(outputKind, stagedDeadlineNs,") == 2
+assert staged.index("syntheticExpired(outputKind, stagedDeadlineNs,") < staged.index("gpu.copyStage();")
+assert staged.index("int original = pacer.newestSourceSlot();") < staged.index("gpu.outputSourceOnly(original")
+assert staged.index("gpu.outputSourceOnly(original") < staged.index("swapWindow()")
+assert staged.index("fallbackCause = RenderPipelineProfiler.FallbackCause.LATE_OR_STALE;") < staged.index("swapWindow()")
+assert staged.index("sourceArrivalNs = gpu.frameArrivalForMetrics(original);") < staged.index("swapWindow()")
+cancel = ENGINE.split("private void cancelDisplayFrame()", 1)[1].split("private void onFrame()", 1)[0]
+assert "stagedSourceArrivalNs = stagedOldestSourceNs = stagedDeadlineNs = stagedMaxSourceAgeNs = 0L;" in cancel
+for name, end in (("resizeOutput(", "void "), ("recoverEglContext(", "handleFailure("),
+                  ("restartStream(", "detach(")):
+    body = ENGINE.split("void " + name if name != "recoverEglContext(" else "boolean " + name, 1)[1]
+    assert "cancelDisplayFrame();" in body.split(end, 1)[0]

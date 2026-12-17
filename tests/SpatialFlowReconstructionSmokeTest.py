@@ -123,3 +123,11 @@ assert "float reliableSide = step(confA, confB);" in SHADER
 assert "weightB = mix(weightB, preferredSide, bias);" in SHADER
 
 print("Spatial flow reconstruction smoke test passed: edge-aware flow, coherent motion and one-sided disocclusion resolve.")
+
+# Pressure handling may disable an optional pass; it never forces SR on.
+_engine = (ROOT / "app/java/dev/lsiwo/motionfg/MotionEngine.java").read_text(encoding="utf-8")
+_video = (ROOT / "app/java/dev/lsiwo/motionfg/GlVideo.java").read_text(encoding="utf-8")
+assert _engine.index("gpu.setSpatialSrPressure(gpuBudget.tier(), thermalBudget.tier());") < _engine.index("int selected = gpu != null ? gpu.setAdaptiveTier(combined)")
+assert "if(srPressure==EngineSrGpuMemoryPlan.PressureMode.SOURCE_ONLY)releaseSpatialSr();" in _video
+assert "else if(srPressure==EngineSrGpuMemoryPlan.PressureMode.SPATIAL_ONLY)releaseTemporalSr();" in _video
+assert "if(srPressure!=EngineSrGpuMemoryPlan.PressureMode.TEMPORAL_ALLOWED" in _video

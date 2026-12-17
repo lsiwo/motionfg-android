@@ -11,6 +11,16 @@ final class EngineSrGpuMemoryPlan {
     static final int HIGH_BYTES_PER_PIXEL=68; // 2 exact history + motion + Lanczos cache + RGBA8 output
     static final int COMPARATOR_BYTES_PER_PIXEL=36; // 2 exact rebuilds + RGBA8 control
 
+    /** Additional opt-in SR pass policy; independent of the prepared motion-grid range. */
+    enum PressureMode {
+        TEMPORAL_ALLOWED, SPATIAL_ONLY, SOURCE_ONLY;
+        static PressureMode choose(int gpuTier, int thermalTier) {
+            if (gpuTier < 0 || thermalTier < 0) return SOURCE_ONLY;
+            int pressure = Math.max(gpuTier, thermalTier);
+            return pressure >= 2 ? SOURCE_ONLY : pressure == 1 ? SPATIAL_ONLY : TEMPORAL_ALLOWED;
+        }
+    }
+
     final int width,height,scale,outputWidth,outputHeight;
     final long sourcePixels,outputPixels,workingBytes,comparatorBytes,flowReserveBytes,totalBytes,budgetBytes;
     private EngineSrGpuMemoryPlan(int width,int height,int scale,int ow,int oh,long source,long output,

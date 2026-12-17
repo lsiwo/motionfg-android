@@ -190,6 +190,12 @@ public final class CaptureService extends Service {
                         if (!closing && overlay != null) overlay.updateRates(game, output);
                     });
                 }
+                @Override public void swapMetrics(RenderPipelineProfiler.SwapSnapshot snapshot) {
+                    main.post(() -> {
+                        MotionOverlay overlay = MotionOverlay.getActive();
+                        if (!closing && overlay != null) overlay.updateSwapMetrics(snapshot);
+                    });
+                }
                 @Override public void outputChanged() {
                     main.post(CaptureService.this::updateOverlayOutput);
                 }

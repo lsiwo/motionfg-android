@@ -19,7 +19,8 @@ required = [
     ("texture(image, uv).rgb", present),
     ("displayColor(source, hdr, hdrWindow)", present),
     ("gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false,", engine),
-    ("presentStartedNs + frameBudgetNs, maxSourceAgeNs", engine),
+    ("long deadlineNs = renderStartedNs + frameBudgetNs;", engine),
+    ("deadlineNs, maxSourceAgeNs", engine),
     ("sourceOnlyFallback", engine),
 ]
 for needle, source in required:

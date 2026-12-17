@@ -76,7 +76,8 @@ final class RenderPipelineProfiler {
     static final int VSYNC_PERIOD = 18;
     static final int PRESENT_INTERVAL = 19;
     static final int GPU_PENDING_AGE = 20;
-    private static final int STAGE_COUNT = 21;
+    static final int CAPTURE_TO_QUEUE = 21;
+    private static final int STAGE_COUNT = 22;
 
     private static final long[] BUCKET_LIMITS_NS = {
             250_000L, 500_000L, 1_000_000L, 2_000_000L,
@@ -87,7 +88,7 @@ final class RenderPipelineProfiler {
             "latch", "probe", "capture", "lumaPrefetch", "flowEstimate", "render",
             "stageCopy", "swap", "fencePoll", "tick", "late", "gpuComplete",
             "flowCoarse", "sceneCut", "flowFine", "motionValidate", "warpSubmit",
-            "vsyncDispatch", "vsyncPeriod", "presentInterval", "gpuPendingAge"
+            "vsyncDispatch", "vsyncPeriod", "presentInterval", "gpuPendingAge", "captureToQueue"
     };
     private static final String[] P95_LIMITS = {
             "<=0.25", "<=0.5", "<=1", "<=2", "<=4", "<=8", "<=16", ">16"
@@ -101,6 +102,98 @@ final class RenderPipelineProfiler {
     private long replacedSourceFrames;
     private int maxPendingFences;
     static final int FRAME_SOURCE = 0, FRAME_EXPERIMENTAL = 1, FRAME_LEGACY = 2, FRAME_FALLBACK = 3;
+    enum FallbackCause {
+        NONE, WARMING_UP, DEADLINE_OR_BUDGET, INVALID_OR_STALE_SOURCE, QUEUE_UNKNOWN,
+        LATE_OR_STALE, RECONSTRUCTION_FAILED;
+
+        static FallbackCause fromScheduler(EngineDeadlineScheduler.Reason reason) {
+            if (reason == null) return RECONSTRUCTION_FAILED;
+            switch (reason) {
+                case COST_MODEL_WARMING_UP: return WARMING_UP;
+                case DEADLINE_EXPIRED:
+                case MANDATORY_WORK_EXCEEDS_BUDGET: return DEADLINE_OR_BUDGET;
+                case INVALID_SOURCE_TIMESTAMP:
+                case SOURCE_TOO_OLD: return INVALID_OR_STALE_SOURCE;
+                case QUEUE_DEBT_UNKNOWN: return QUEUE_UNKNOWN;
+                default: return RECONSTRUCTION_FAILED;
+            }
+        }
+    }
+
+    /** App-side counts only. Swap acceptance does not prove display scanout. */
+    static final class SwapWindow {
+        private static final FallbackCause[] CAUSES = FallbackCause.values();
+        private final long[] counts = new long[4];
+        private final long[] fallback = new long[CAUSES.length];
+        private final long[] queueAge = new long[BUCKET_LIMITS_NS.length + 1];
+        private long ageSamples;
+
+        void record(int kind, FallbackCause cause, long captureToQueueNs) {
+            if (kind < 0 || kind >= counts.length) return;
+            incrementFrameKind(counts, kind);
+            if (captureToQueueNs > 0) {
+                int bucket = bucket(captureToQueueNs);
+                queueAge[bucket] = saturatingAdd(queueAge[bucket], 1L);
+                ageSamples = saturatingAdd(ageSamples, 1L);
+            }
+            if (kind == FRAME_FALLBACK) {
+                if (cause == null || cause == FallbackCause.NONE) cause = FallbackCause.RECONSTRUCTION_FAILED;
+                fallback[cause.ordinal()] = saturatingAdd(fallback[cause.ordinal()], 1L);
+            }
+        }
+
+        boolean hasSwaps() {
+            for (long n : counts) if (n != 0L) return true;
+            return false;
+        }
+
+        SwapSnapshot drain(long elapsedNs) {
+            int dominant = 0;
+            for (int i = 1; i < fallback.length; i++) {
+                if (fallback[i] > fallback[dominant]) dominant = i;
+            }
+            SwapSnapshot result = new SwapSnapshot(elapsedNs, counts[FRAME_SOURCE],
+                    counts[FRAME_EXPERIMENTAL], counts[FRAME_LEGACY], counts[FRAME_FALLBACK],
+                    CAUSES[dominant], ageSamples, percentileCeilingNs(queueAge, ageSamples, 50),
+                    percentileCeilingNs(queueAge, ageSamples, 95), percentileCeilingNs(queueAge, ageSamples, 99));
+            reset();
+            return result;
+        }
+
+        void reset() {
+            java.util.Arrays.fill(counts, 0L);
+            java.util.Arrays.fill(fallback, 0L);
+            java.util.Arrays.fill(queueAge, 0L);
+            ageSamples = 0L;
+        }
+    }
+
+    static final class SwapSnapshot {
+        final long elapsedNs, source, experimental, legacy, fallback;
+        final long ageSamples, p50AgeNs, p95AgeNs, p99AgeNs;
+        final FallbackCause cause;
+
+        SwapSnapshot(long elapsedNs, long source, long experimental, long legacy, long fallback,
+                FallbackCause cause, long ageSamples, long p50AgeNs, long p95AgeNs, long p99AgeNs) {
+            this.ageSamples = ageSamples;
+            this.p50AgeNs = p50AgeNs;
+            this.p95AgeNs = p95AgeNs;
+            this.p99AgeNs = p99AgeNs;
+            this.elapsedNs = elapsedNs;
+            this.source = source;
+            this.experimental = experimental;
+            this.legacy = legacy;
+            this.fallback = fallback;
+            this.cause = cause;
+        }
+
+        int rate() {
+            if (elapsedNs <= 0L) return 0;
+            return (int) Math.min(Integer.MAX_VALUE,
+                    Math.round((source + (double) experimental + legacy + fallback) * 1_000_000_000d / elapsedNs));
+        }
+    }
+
     private final long[] frameSubmissions = new long[4], frameSwaps = new long[4];
     private long stageReplacements, stageDiscards, failedSwaps;
     private final long[] frameGpuSignalled = new long[4], frameGpuUncertain = new long[4];
@@ -134,8 +227,7 @@ final class RenderPipelineProfiler {
         counts[stage] = saturatingAdd(counts[stage], 1L);
         totalNs[stage] = saturatingAdd(totalNs[stage], durationNs);
         if (durationNs > maxNs[stage]) maxNs[stage] = durationNs;
-        int bucket = 0;
-        while (bucket < BUCKET_LIMITS_NS.length && durationNs > BUCKET_LIMITS_NS[bucket]) bucket++;
+        int bucket = bucket(durationNs);
         histogram[stage][bucket] = saturatingAdd(histogram[stage][bucket], 1L);
     }
 
@@ -253,6 +345,26 @@ final class RenderPipelineProfiler {
         for (int i = 0; i < frameSubmissions.length; i++) frameSubmissions[i] = frameSwaps[i] = 0L;
         stageReplacements = stageDiscards = failedSwaps = 0L;
         for (int i = 0; i < frameGpuSignalled.length; i++) frameGpuSignalled[i] = frameGpuUncertain[i] = 0L;
+    }
+
+    private static int bucket(long durationNs) {
+        int i = 0;
+        while (i < BUCKET_LIMITS_NS.length && durationNs > BUCKET_LIMITS_NS[i]) i++;
+        return i;
+    }
+
+    /** -1 means no sample, MAX_VALUE denotes the open upper bucket. */
+    private static long percentileCeilingNs(long[] histogram, long count, int percentile) {
+        if (count <= 0L) return -1L;
+        long complement = 100L - percentile;
+        long target = count - (count / 100L * complement + count % 100L * complement / 100L);
+        long cumulative = 0L;
+        for (int i = 0; i < histogram.length; i++) {
+            cumulative = saturatingAdd(cumulative, histogram[i]);
+            if (cumulative >= target) return i < BUCKET_LIMITS_NS.length
+                    ? BUCKET_LIMITS_NS[i] : Long.MAX_VALUE;
+        }
+        return -1L;
     }
 
     private static long saturatingAdd(long a, long b) {

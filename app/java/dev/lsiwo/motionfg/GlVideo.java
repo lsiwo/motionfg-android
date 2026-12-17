@@ -89,6 +89,9 @@ final class GlVideo implements AutoCloseable {
     // Non-null only after the pinned payload and learned shader both succeeded.
     private byte[] learnedFlowPayload;
     private boolean spatialSrRequested,spatialSrFailed;
+    private EngineSrGpuMemoryPlan.PressureMode srPressure =
+            EngineSrGpuMemoryPlan.PressureMode.TEMPORAL_ALLOWED;
+    private boolean srPressureChanged;
     private GlProgram spatialBlock,spatialResolve;
     private final int[] spatialTargets=new int[2];
     private long spatialFrameId,srFirstFrameId=1,spatialHistoryArrivalNs;
@@ -1219,10 +1222,16 @@ final class GlVideo implements AutoCloseable {
     // Classification of the last successful output path, not unique pixel content.
     private int lastOutputKind = RenderPipelineProfiler.FRAME_SOURCE;
     int lastOutputKind() { return lastOutputKind; }
+    long frameArrivalForMetrics(int slot) {
+        return slot >= 0 && slot < frameArrivalNs.length ? frameArrivalNs[slot] : 0L;
+    }
+    private RenderPipelineProfiler.FallbackCause lastFallbackCause = RenderPipelineProfiler.FallbackCause.NONE;
+    RenderPipelineProfiler.FallbackCause lastFallbackCause() { return lastFallbackCause; }
 
     /** Draw the newest genuine captured frame if an interpolation shader/pass fails. */
     void outputSourceOnly(int slot, int w, int h, boolean staged) {
         lastOutputKind = RenderPipelineProfiler.FRAME_FALLBACK;
+        lastFallbackCause = RenderPipelineProfiler.FallbackCause.RECONSTRUCTION_FAILED;
         clearGlErrors();
         if (staged) {
             if (stage[0] == 0) throw new IllegalStateException("Presentation stage is unavailable");
@@ -1271,6 +1280,7 @@ final class GlVideo implements AutoCloseable {
         }
 
         lastOutputKind = RenderPipelineProfiler.FRAME_SOURCE;
+        lastFallbackCause = RenderPipelineProfiler.FallbackCause.NONE;
         boolean generated = phase < 1f && prior >= 0 && prior < colors.length;
         boolean legacyEstimateSubmitted = false;
         if (generated && experimentalEngineRequested && experimentalPipeline != null) {
@@ -1333,6 +1343,23 @@ final class GlVideo implements AutoCloseable {
         if(!enabled)releaseSpatialSr();
     }
 
+    /** Called on the GL owner. Changes are applied only in the next SR draw. */
+    void setSpatialSrPressure(int gpuTier,int thermalTier) {
+        EngineSrGpuMemoryPlan.PressureMode desired =
+                EngineSrGpuMemoryPlan.PressureMode.choose(gpuTier, thermalTier);
+        if(srPressure!=desired){srPressure=desired;srPressureChanged=true;}
+    }
+
+    private void reconcileSpatialSrPressure() {
+        if(!srPressureChanged)return;
+        srPressureChanged=false;
+        if(!spatialSrRequested)return;
+        if(srPressure==EngineSrGpuMemoryPlan.PressureMode.SOURCE_ONLY)releaseSpatialSr();
+        else if(srPressure==EngineSrGpuMemoryPlan.PressureMode.SPATIAL_ONLY)releaseTemporalSr();
+        // Both de-escalation and recovery start with no cached temporal result.
+        resetSpatialHistory();
+    }
+
     private void releaseSpatialSr() {
         if(!egl.isContextLost())deleteTextures(spatialTargets);
         spatialTargets[0]=spatialTargets[1]=0;spatialFrameId=0;spatialPresentedTexture=0;
@@ -1375,7 +1402,8 @@ final class GlVideo implements AutoCloseable {
         final int fallback=spatialTargets[1];
         spatialHistoryArrivalNs=0;
         long id=frameIds[slot],now=System.nanoTime();
-        if(temporalSrFailed||experimentalPipeline==null||id<=srFirstFrameId
+        if(srPressure!=EngineSrGpuMemoryPlan.PressureMode.TEMPORAL_ALLOWED
+                ||temporalSrFailed||experimentalPipeline==null||id<=srFirstFrameId
                 ||deadline<=now||(long)width*height>(16L*1024*1024-1)/64L)return fallback;
         int previous=-1;
         for(int i=0;i<frameIds.length;i++)if(i!=slot&&frameIds[i]==id-1){previous=i;break;}
@@ -1450,8 +1478,10 @@ final class GlVideo implements AutoCloseable {
      */
     private int spatialSource(int slot,int outputWidth,int outputHeight,long deadline,long maxAge) {
         int source=colors[slot];
+        reconcileSpatialSrPressure();
         long now=System.nanoTime();
-        if(!spatialSrRequested||spatialSrFailed||hdr||width<=0||height<=0
+        if(srPressure==EngineSrGpuMemoryPlan.PressureMode.SOURCE_ONLY
+                ||!spatialSrRequested||spatialSrFailed||hdr||width<=0||height<=0
                 ||width>textureLimit/2||height>textureLimit/2
                 ||outputWidth/2<width||outputHeight/2<height
                 ||frameIds[slot]<=0||frameArrivalNs[slot]<=0||now<frameArrivalNs[slot]
@@ -1515,6 +1545,7 @@ final class GlVideo implements AutoCloseable {
                     EngineQualityPolicy.forProfile(processingProfile), phase);
             if (!result.syntheticOutputReady()) {
                 engine14Metrics.recordFallback(result.reason());
+                lastFallbackCause = RenderPipelineProfiler.FallbackCause.fromScheduler(result.reason());
                 warpSubmitNs = System.nanoTime() - startedNs;
                 return 0;
             }
@@ -1545,6 +1576,7 @@ final class GlVideo implements AutoCloseable {
                             + Integer.toHexString(preparationError) + ")");
                 }
                 engine14Metrics.recordLatePresent();
+                lastFallbackCause = RenderPipelineProfiler.FallbackCause.LATE_OR_STALE;
                 warpSubmitNs = beforeDrawNs - startedNs;
                 return 0;
             }

@@ -35,7 +35,7 @@ scroll = frame.split("LazyColumn(", 1)[1]
 assert 'item(key = "launcher-header") { HeaderBar() }' in scroll and "content()" in scroll
 assert frame.count("HeaderBar()") == 1
 assert "WindowInsets.navigationBars" in frame and "WindowInsets.systemBars" in frame
-for key in ("onCanvas", "onLanguage", "onOpenProject", "onOpenDemo", "onAccessMode"):
+for key in ("onCanvas", "onLanguage", "onOpenProject", "onOpenDemo"):
     assert main.count(key) >= 2, key
 for folder in ("values", "values-ru"):
     resource = ET.parse(ROOT / "app/res" / folder / "strings.xml").getroot()
@@ -63,6 +63,8 @@ assert "launcherResumed = false" in pause and "removeCallbacks(sessionPoll)" in 
 assert "launcherResumed = false" in destroy and "removeCallbacksAndMessages(null)" in destroy
 assert 'sessionPrefs = getSharedPreferences("session", MODE_PRIVATE)' in activity
 assert "postDelayed(::refreshUi, 180L)" not in activity
+assert "RootAccess" not in activity and "onAccessMode" not in main
+assert "CaptureService.CONSENT" in activity and "startForegroundService" in activity
 assert hashlib.sha256((ROOT / activity_path).read_bytes()).hexdigest() == pins[activity_path]
 print("Launcher glass source contract: PASS (settings, navigation, localization, lifecycle, exact pins)")
 

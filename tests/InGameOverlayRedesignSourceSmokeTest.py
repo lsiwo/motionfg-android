@@ -18,7 +18,7 @@ def require(ok: bool, message: str) -> None:
 for token in (
     "quickStatus", "inputRateValue", "outputRateValue", "displayRateValue",
     "R.string.game_panel_input", "R.string.game_panel_output", "R.string.game_panel_display",
-    "gameFps > 0", "outputFps > 0", "d.getRefreshRate()",
+    "gameFps > 0", "swapMetrics.rate()", "stats_scanout_unavailable", "d.getRefreshRate()",
 ):
     require(token in OVERLAY, f"Live game-panel metric is missing: {token}")
 meter_update = OVERLAY.split("private void updateMeter()", 1)[1].split(

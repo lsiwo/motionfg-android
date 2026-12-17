@@ -99,6 +99,8 @@ public final class MotionOverlay extends AccessibilityService {
     private boolean outputExcludedFromCapture = Build.VERSION.SDK_INT >= 34;
     private boolean outputExclusionWarningShown;
     private int gameFps, outputFps, edgeTop, edgeBottom;
+    private TextView swapDetails;
+    private RenderPipelineProfiler.SwapSnapshot swapMetrics;
     private CaptureGeometry captureGeometry;
     private int bubbleX = -1, bubbleY = -1;
     private int meterX = -1, meterY = -1;
@@ -432,6 +434,11 @@ public final class MotionOverlay extends AccessibilityService {
         updateMeter();
     }
 
+    void updateSwapMetrics(RenderPipelineProfiler.SwapSnapshot snapshot) {
+        swapMetrics = snapshot;
+        updateMeter();
+    }
+
     void updateColorStatus(String line) {
         colorStatus = line;
         updateMeter();
@@ -465,6 +472,10 @@ public final class MotionOverlay extends AccessibilityService {
         }
         if (quickStatus != null) {
             String state = comparing ? AppText.get(R.string.original_game)
+                    : swapMetrics != null && swapMetrics.fallback > 0
+                            && swapMetrics.experimental == 0 && swapMetrics.legacy == 0
+                    ? AppText.get(swapMetrics.cause == RenderPipelineProfiler.FallbackCause.WARMING_UP
+                            ? R.string.stats_warm_up : R.string.stats_fallback)
                     : outputReady ? AppText.get(R.string.status_live)
                     : AppText.get(R.string.waiting_for_first_frame);
             setTextIfChanged(quickStatus, state);
@@ -473,12 +484,28 @@ public final class MotionOverlay extends AccessibilityService {
             setTextIfChanged(inputRateValue, gameFps > 0 ? Integer.toString(gameFps) : "—");
         }
         if (outputRateValue != null) {
-            setTextIfChanged(outputRateValue, outputFps > 0 ? Integer.toString(outputFps) : "—");
+            setTextIfChanged(outputRateValue, !comparing && swapMetrics != null
+                    ? Integer.toString(swapMetrics.rate()) : "—");
         }
         if (displayRateValue != null) {
             Display d = display();
             setTextIfChanged(displayRateValue,
                     d == null ? "—" : Integer.toString(Math.round(d.getRefreshRate())));
+        }
+        if (swapDetails != null) {
+            RenderPipelineProfiler.SwapSnapshot s = swapMetrics;
+            String detail = AppText.get(R.string.stats_scanout_unavailable);
+            if (s != null && !comparing && outputReady) {
+                detail = AppText.get(R.string.stats_original) + " " + s.source + " · "
+                        + AppText.get(R.string.stats_generated) + " " + (s.experimental + s.legacy) + " · "
+                        + AppText.get(R.string.stats_fallback) + " " + s.fallback + "\n" + detail;
+                if (s.ageSamples > 0L) {
+                    detail += "\n" + AppText.get(R.string.stats_queue_age) + " p50/p95/p99: "
+                            + ageLabel(s.p50AgeNs) + " / " + ageLabel(s.p95AgeNs) + " / " + ageLabel(s.p99AgeNs);
+                }
+                if (s.fallback > 0) detail += "\n" + AppText.get(fallbackText(s.cause));
+            }
+            setTextIfChanged(swapDetails, detail);
         }
         if (sessionSummary != null) {
             String mode = Ui.profileLabels()[profile.profile == CaptureProfile.PERFORMANCE ? 1 : 0];
@@ -501,6 +528,24 @@ public final class MotionOverlay extends AccessibilityService {
             }
             if (!colorStatus.isEmpty()) signal += (signal.isEmpty() ? "" : "  ·  ") + colorStatus;
             setTextIfChanged(quickColor, signal);
+        }
+    }
+
+    private static String ageLabel(long ns) {
+        if (ns < 0L) return "—";
+        if (ns == Long.MAX_VALUE) return ">512 ms";
+        return "≤" + (ns >= 1_000_000L ? Long.toString(ns / 1_000_000L)
+                : ns == 250_000L ? "0.25" : "0.5") + " ms";
+    }
+
+    private static int fallbackText(RenderPipelineProfiler.FallbackCause cause) {
+        switch (cause) {
+            case WARMING_UP: return R.string.stats_warm_up;
+            case DEADLINE_OR_BUDGET: return R.string.stats_budget;
+            case INVALID_OR_STALE_SOURCE: return R.string.stats_source_stale;
+            case QUEUE_UNKNOWN: return R.string.stats_queue;
+            case LATE_OR_STALE: return R.string.stats_late;
+            default: return R.string.stats_backend;
         }
     }
 
@@ -605,7 +650,7 @@ public final class MotionOverlay extends AccessibilityService {
             Context c = target.getContext();
             int previousScrollY = target.getScrollY();
             target.removeAllViews();
-            quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = null;
+            quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = swapDetails = null;
             multiplierControl = null;
             multiplierWarning = null;
             targetControl = null;
@@ -662,6 +707,8 @@ public final class MotionOverlay extends AccessibilityService {
         outputRateValue = metricCell(metrics, c, R.string.game_panel_output);
         displayRateValue = metricCell(metrics, c, R.string.game_panel_display);
         Ui.add(readout, metrics, 11);
+        swapDetails = Ui.note(c, "");
+        Ui.add(readout, swapDetails, 9);
         quickColor = Ui.note(c, "");
         Ui.add(readout, quickColor, 9);
         Ui.add(content, readout, 10);
@@ -905,7 +952,7 @@ public final class MotionOverlay extends AccessibilityService {
             }
             panel = null;
             panelLayout = null;
-            quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = null;
+            quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = swapDetails = null;
             multiplierControl = null;
             multiplierWarning = null;
             targetControl = null;
@@ -1182,7 +1229,7 @@ public final class MotionOverlay extends AccessibilityService {
         multiplierWarning = null;
         targetControl = null;
         targetLabel = null;
-        quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = null;
+        quickStatus = inputRateValue = outputRateValue = displayRateValue = sessionSummary = quickColor = swapDetails = null;
         stopConfirmationVisible = false;
         if (engine != null) engine.setPanelMetricsEnabled(false);
         engine = null;
@@ -1190,6 +1237,7 @@ public final class MotionOverlay extends AccessibilityService {
         profile = null;
         comparing = shadeOpening = outputReady = false;
         gameFps = outputFps = 0;
+        swapMetrics = null;
         edgeTop = edgeBottom = 0;
         captureGeometry = null;
         safe = Insets.NONE;

@@ -14,8 +14,6 @@ TRACKED_DIRS = ("app/java", "app/kotlin", "app/assets")
 # New runtime code is allowed only through this explicit additive allow-list;
 # all pre-existing paths still require the historical baseline + patch digest.
 APPROVED_ADDED_RUNTIME_PATHS = {
-    "app/java/dev/lsiwo/motionfg/RootAccessProbe.java",
-    "app/java/dev/lsiwo/motionfg/RootAccessController.java",
     "app/java/dev/lsiwo/motionfg/GenerationModePolicy.java",
     "app/java/dev/lsiwo/motionfg/DeviceRenderBudget.java",
     "app/java/dev/lsiwo/motionfg/CaptureScope.java",
@@ -73,6 +71,9 @@ APPROVED_ADDED_RUNTIME_PATHS = {
     "app/assets/shaders/engine_sr_scene.frag",
 }
 REMOVED_RUNTIME_PATHS = {
+    # Alpha v1.2 §12.2: old opt-in Advanced diagnostics must not ship.
+    "app/java/dev/lsiwo/motionfg/RootAccessProbe.java",
+    "app/java/dev/lsiwo/motionfg/RootAccessController.java",
     "app/assets/shaders/fsr_easu.frag",
     "app/assets/shaders/fsr_easu_gather.frag",
     "app/assets/shaders/fsr_rcas.frag",
@@ -128,7 +129,7 @@ def main() -> int:
     if not APPROVED_ADDED_RUNTIME_PATHS.issubset(patch):
         return fail("An approved additive runtime path is missing from the post-M4.28 patch manifest")
     if set(patch) & REMOVED_RUNTIME_PATHS:
-        return fail("A retired scaler path must not be reintroduced by the patch manifest")
+        return fail("A retired runtime path must not be reintroduced by the patch manifest")
     for path in REMOVED_RUNTIME_PATHS:
         expected.pop(path, None)
     expected.update(patch)
@@ -149,7 +150,7 @@ def main() -> int:
     changed = sorted(name for name in set(expected) & set(actual) if expected[name] != actual[name])
     if present_retired or missing or added or changed:
         details = []
-        if present_retired: details.append(f"retired_scalers_present={present_retired}")
+        if present_retired: details.append(f"retired_runtime_present={present_retired}")
         if missing: details.append(f"missing={missing}")
         if added: details.append(f"added={added}")
         if changed: details.append("changed=" + repr([(name, expected[name], actual[name]) for name in changed]))

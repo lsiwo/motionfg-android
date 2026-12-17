@@ -216,6 +216,18 @@ final class FramePacer {
 
     boolean hasFreshSource() { return pending != NONE; }
 
+    /** Latest retained genuine frame; a deferred presentation may outlive its pair. */
+    int newestSourceSlot() {
+        int latest = front;
+        long latestTime = frontTime;
+        if (pair != NONE && (latest == NONE || pairTime >= latestTime)) {
+            latest = pair;
+            latestTime = pairTime;
+        }
+        if (pending != NONE && (latest == NONE || pendingTime >= latestTime)) latest = pending;
+        return latest;
+    }
+
     /** True while an input pair is being used for interpolation. */
     boolean hasActivePair() { return pair != NONE; }
 

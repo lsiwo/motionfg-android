@@ -65,7 +65,37 @@ public final class RenderPipelineProfilerSmokeTest {
         verifyFramePaths(profiler);
         verifyGpuFramePaths(profiler);
         verifyEngine14Window();
+        verifySwapMeter();
         System.out.println("Render pipeline profiler smoke test passed: bounded stage metrics, approximate p95 buckets, pressure counters, and clean interval reset.");
+    }
+
+    private static void verifySwapMeter() {
+        RenderPipelineProfiler.SwapWindow window = new RenderPipelineProfiler.SwapWindow();
+        RenderPipelineProfiler.FallbackCause budget = RenderPipelineProfiler.FallbackCause.fromScheduler(
+                EngineDeadlineScheduler.Reason.MANDATORY_WORK_EXCEEDS_BUDGET);
+        check(budget == RenderPipelineProfiler.FallbackCause.DEADLINE_OR_BUDGET, "budget fallback is explicit");
+        window.record(RenderPipelineProfiler.FRAME_SOURCE, RenderPipelineProfiler.FallbackCause.WARMING_UP, 250_000L);
+        window.record(RenderPipelineProfiler.FRAME_EXPERIMENTAL, RenderPipelineProfiler.FallbackCause.NONE, 8_000_000L);
+        window.record(RenderPipelineProfiler.FRAME_LEGACY, RenderPipelineProfiler.FallbackCause.NONE, 8_000_000L);
+        window.record(RenderPipelineProfiler.FRAME_FALLBACK, budget, 9_000_000L);
+        window.record(RenderPipelineProfiler.FRAME_FALLBACK, budget, 9_000_000L);
+        window.record(RenderPipelineProfiler.FRAME_FALLBACK, null, 513_000_000L);
+        window.record(-1, budget, 1L);
+        check(window.hasSwaps(), "valid output is counted");
+        RenderPipelineProfiler.SwapSnapshot s = window.drain(500_000_000L);
+        check(s.rate() == 12 && s.source == 1 && s.experimental == 1 && s.legacy == 1 && s.fallback == 3,
+                "time-normalized counts, history is not counted twice");
+        check(s.ageSamples==6 && s.p50AgeNs==8_000_000L && s.p95AgeNs==Long.MAX_VALUE
+                && s.p99AgeNs==Long.MAX_VALUE, "quantiles use queued samples, zero and invalid kind excluded");
+        check(s.cause == budget, "only dominant fallback cause is exposed");
+        check(!window.hasSwaps() && window.drain(0L).cause == RenderPipelineProfiler.FallbackCause.NONE,
+                "drain clears causes and counts including invalid interval");
+        window.record(RenderPipelineProfiler.FRAME_FALLBACK, null, 513_000_000L);
+        check(window.drain(1_000_000_000L).cause == RenderPipelineProfiler.FallbackCause.RECONSTRUCTION_FAILED,
+                "unknown engine failure has a safe generic reason");
+        window.record(RenderPipelineProfiler.FRAME_SOURCE, null, 0L);
+        window.reset();
+        check(!window.hasSwaps(), "stop, suspend and EGL recreation can clear the interval");
     }
 
     private static void verifyPendingFenceAge(RenderPipelineProfiler profiler) {

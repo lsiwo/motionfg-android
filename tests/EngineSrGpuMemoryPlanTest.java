@@ -7,6 +7,8 @@ final class EngineSrGpuMemoryPlanTest {
         throw new AssertionError("Invalid memory plan accepted");
     }
     public static void main(String[] args){
+        verifyPressureModes();
+
         int cases=0;
         for(int w=8;w<=32;w++)for(int h=8;h<=24;h++)for(int s=2;s<=4;s++){
             final int scale=s;
@@ -36,5 +38,18 @@ final class EngineSrGpuMemoryPlanTest {
         reject(()->EngineSrGpuMemoryPlan.create(flow,2,4096,0,Long.MAX_VALUE,false));
         reject(()->EngineSrGpuMemoryPlan.create(flow,2,4096,Long.MAX_VALUE,0,false));
         System.out.println("SR_GPU_MEMORY_PLAN: "+cases+" geometries and exact budget/limit boundaries passed");
+    }
+    private static void verifyPressureModes() {
+        EngineSrGpuMemoryPlan.PressureMode[] want={
+                EngineSrGpuMemoryPlan.PressureMode.TEMPORAL_ALLOWED,
+                EngineSrGpuMemoryPlan.PressureMode.SPATIAL_ONLY,
+                EngineSrGpuMemoryPlan.PressureMode.SOURCE_ONLY,
+                EngineSrGpuMemoryPlan.PressureMode.SOURCE_ONLY};
+        for(int gpu=0;gpu<4;gpu++)for(int thermal=0;thermal<4;thermal++)
+            if(EngineSrGpuMemoryPlan.PressureMode.choose(gpu,thermal)!=want[Math.max(gpu,thermal)])
+                throw new AssertionError("SR must honor the stricter GPU/thermal pressure");
+        if(EngineSrGpuMemoryPlan.PressureMode.choose(-1,0)!=want[2]
+                ||EngineSrGpuMemoryPlan.PressureMode.choose(0,-1)!=want[2])
+            throw new AssertionError("invalid input must not enable an SR pass");
     }
 }

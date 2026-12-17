@@ -62,7 +62,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var captureLauncher: ActivityResultLauncher<Intent>
     private lateinit var notificationLauncher: ActivityResultLauncher<String>
     private val mainHandler = Handler(Looper.getMainLooper())
-    private lateinit var rootAccess: RootAccessController
     private var launcherResumed = false
     private val sessionPoll = object : Runnable {
         override fun run() {
@@ -86,7 +85,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("settings", MODE_PRIVATE)
         sessionPrefs = getSharedPreferences("session", MODE_PRIVATE)
-        rootAccess = RootAccessController(this)
 
         captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val data = result.data
@@ -129,8 +127,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onLanguage = ::applyLanguage,
                     onOpenProject = ::openProject,
-                    onCanvas = ::saveCanvas,
-                    onAccessMode = rootAccess::show
+                    onCanvas = ::saveCanvas
                 )
             }
         }
@@ -339,7 +336,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         launcherResumed = false
-        rootAccess.close()
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

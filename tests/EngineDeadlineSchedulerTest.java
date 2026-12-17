@@ -18,7 +18,96 @@ final class EngineDeadlineSchedulerTest {
         aggregateCalibrationCanGateAWholePipelineWithoutTimerQueries();
         preparedPolicyRequiresSeparateMeasuredCosts();
         finalPresentationRechecksFreshnessAndReserve();
+        fixedMultipliersNeverReplayExpiredPhases();
+        blockedSwapAndGeometryRestartCannotReplaySynthetic();
         System.out.println("EngineDeadlineScheduler tests passed.");
+    }
+
+    /** Exercises the real Java pacer and budget policy with controlled capture timestamps.
+     * This tests admission and diagnostics, not GPU completion or physical output. */
+    private static void fixedMultipliersNeverReplayExpiredPhases() {
+        final long capturePeriod = 40_000_000L; // 25 FPS, the primary ToR input range.
+        final long reserve = 1_000_000L;
+        for (int factor = 2; factor <= 4; factor++) {
+            FramePacer pacer = new FramePacer(25);
+            pacer.setLowLatency(true);
+            pacer.submit(0, NOW, NOW);
+            check(pacer.advanceFree(NOW, factor) && pacer.time == 1f, "initial genuine frame");
+            pacer.presented();
+
+            long arrival = NOW + capturePeriod;
+            long slot = capturePeriod / factor;
+            pacer.submit(1, arrival, arrival);
+            EngineDeadlineScheduler gate = new EngineDeadlineScheduler();
+            for (int phase = 1; phase <= factor; phase++) {
+                long tick = arrival + (phase - 1L) * slot;
+                check(pacer.advanceFree(tick, factor), "missing phase " + phase + "/" + factor);
+                check(Math.abs(pacer.time - (float) phase / factor) < 1e-6f,
+                        "phase out of order " + phase + "/" + factor);
+                if (phase < factor) {
+                    var ready = gate.plan(tick, tick + slot, arrival, MAX_AGE,
+                            2L, 2L, 3L, 0L, 0L, reserve);
+                    check(ready.syntheticAllowed()
+                            && ready.reason() == EngineDeadlineScheduler.Reason.READY,
+                            "phase with a near-term deadline must be admitted");
+                    var missed = gate.plan(tick, tick + reserve + 6L, arrival, MAX_AGE,
+                            2L, 2L, 3L, 0L, 0L, reserve);
+                    check(!missed.syntheticAllowed() && missed.reason()
+                            == EngineDeadlineScheduler.Reason.MANDATORY_WORK_EXCEEDS_BUDGET,
+                            "phase without budget must report original fallback");
+                    check(!EngineDeadlineScheduler.presentationStillAdmissible(
+                            tick + slot - reserve + 1L, tick + slot, arrival, MAX_AGE, reserve),
+                            "a phase that became late during preparation must fail final admission");
+                }
+                pacer.presented();
+            }
+            check(pacer.front == 1, "final genuine endpoint must be promoted");
+
+            arrival += capturePeriod;
+            pacer.submit(2, arrival, arrival);
+            check(pacer.advanceFree(arrival, factor) && pacer.time < 1f, "next pair starts");
+            pacer.presented();
+            check(!pacer.advanceFree(arrival + capturePeriod, factor),
+                    "late wake must not replay forecast phases");
+            check(pacer.front == 2, "expiry still advances to the newest genuine source");
+        }
+    }
+
+    /** CPU-pacer/clock contract of a staged phase; actual EGL isn't run here. */
+    private static void blockedSwapAndGeometryRestartCannotReplaySynthetic() {
+        for (int factor = 2; factor <= 4; factor++) {
+            FramePacer pacer = new FramePacer(25);
+            pacer.setLowLatency(true);
+            long interval = 40_000_000L;
+            long stage = NOW + interval;
+            long expiry = stage + interval / factor;
+            pacer.submit(0, NOW, NOW);
+            check(pacer.advanceFree(NOW, factor) && pacer.time == 1f, "first original");
+            pacer.presented();
+            pacer.submit(1, stage, stage);
+            check(pacer.advanceFree(stage, factor) && pacer.time < 1f, "synthetic staged");
+            check(EngineDeadlineScheduler.presentationStillAdmissible(expiry - 1L, expiry,
+                    NOW, MAX_AGE, 1L), "stage within deadline");
+            check(!EngineDeadlineScheduler.presentationStillAdmissible(expiry, expiry,
+                    NOW, MAX_AGE, 1L), "stage invalid at swap deadline");
+            check(!EngineDeadlineScheduler.presentationStillAdmissible(NOW + MAX_AGE + 1L,
+                    NOW + 2 * MAX_AGE, NOW, MAX_AGE, 1L), "old endpoint invalidates delayed stage");
+            pacer.presented();
+            int newest = pacer.captureSlot(3);
+            check(newest == 2, "third original slot");
+            pacer.submit(newest, stage + interval, stage + interval);
+            check(pacer.newestSourceSlot() == newest, "fallback selects latest retained original");
+            // Resize/context-recovery restartStream resets this same pacer.
+            pacer.reset();
+            check(pacer.newestSourceSlot() == FramePacer.NONE && !pacer.hasWork(),
+                    "no pre-reset pair, queued work or original is reusable");
+            long firstAfterReset = stage + 2 * interval;
+            int first = pacer.captureSlot(3);
+            pacer.submit(first, firstAfterReset, firstAfterReset);
+            check(pacer.advanceFree(firstAfterReset, factor) && pacer.time == 1f
+                    && pacer.target == first && pacer.newestSourceSlot() == first,
+                    "first after reset must be real");
+        }
     }
 
     private static void finalPresentationRechecksFreshnessAndReserve() {

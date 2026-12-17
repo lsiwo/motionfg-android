@@ -15,7 +15,8 @@ import java.io.IOException;
 final class MotionEngine {
     interface Listener {
         void failed(String message);
-        void rates(int game, int output);
+        void rates(int capture, int gpuCompleted);
+        default void swapMetrics(RenderPipelineProfiler.SwapSnapshot snapshot) { }
         void colorMode(int mode);
         default void outputChanged() { }
         default void inputColor(ColorSignal signal) { }
@@ -97,6 +98,9 @@ final class MotionEngine {
     private long timerDue;
     private long lastAdaptiveVsyncNs, lastPresentedSwapNs;
     private int stagedOutputKind = RenderPipelineProfiler.FRAME_SOURCE;
+    private long stagedSourceArrivalNs, stagedOldestSourceNs, stagedDeadlineNs, stagedMaxSourceAgeNs;
+    private RenderPipelineProfiler.FallbackCause stagedFallbackCause = RenderPipelineProfiler.FallbackCause.NONE;
+    private final RenderPipelineProfiler.SwapWindow swapWindowMetrics = new RenderPipelineProfiler.SwapWindow();
     private float capacity;
     private boolean requested, blackInput, pendingPoll, fencePollPending, inputQueued, probing, suspended, repaint;
     private boolean reportFps, panelMetrics;
@@ -682,6 +686,7 @@ final class MotionEngine {
         if (displayQueued && choreographer != null) choreographer.removeFrameCallback(displayFrame);
         if (stageDirty) pipelineProfiler.recordStageDiscard();
         displayQueued = stageDirty = false;
+        stagedSourceArrivalNs = stagedOldestSourceNs = stagedDeadlineNs = stagedMaxSourceAgeNs = 0L;
     }
 
     private void onFrame() {
@@ -821,6 +826,8 @@ final class MotionEngine {
             handler.removeCallbacks(meter);
             statsStart = 0;
             inputFrames = outputFrames = 0;
+            swapWindowMetrics.reset();
+            listener.swapMetrics(null);
             if (gpu != null) gpu.takeCompletedRenderFrames();
         }
     }
@@ -848,7 +855,8 @@ final class MotionEngine {
         }
         long now = System.nanoTime();
         long elapsed = Math.max(1, now - statsStart);
-        boolean active = inputFrames != 0 || outputFrames != 0;
+        boolean active = inputFrames != 0 || outputFrames != 0 || swapWindowMetrics.hasSwaps();
+        listener.swapMetrics(active ? swapWindowMetrics.drain(elapsed) : null);
         if (active) {
             listener.rates(Math.round(inputFrames * (float) SECOND / elapsed),
                     Math.round(outputFrames * (float) SECOND / elapsed));
@@ -1032,6 +1040,9 @@ final class MotionEngine {
 
     private void applyCombinedAdaptiveTier(boolean force, String reason) {
         int combined = Math.max(gpuBudget.tier(), thermalBudget.tier());
+        // SR must shed optional work immediately on a pressure event. A motion
+        // grid tier may be clamped or postponed until the next source pair.
+        if (gpu != null) gpu.setSpatialSrPressure(gpuBudget.tier(), thermalBudget.tier());
         if (gpu != null) combined = Math.max(gpu.minPreparedAdaptiveTier(),
                 Math.min(combined, gpu.maxPreparedAdaptiveTier()));
         if (!force && combined == appliedAdaptiveTier && pendingAdaptiveTier < 0) return;
@@ -1122,6 +1133,13 @@ final class MotionEngine {
 
     private boolean present(int previous, int current, float phase, boolean staged) {
         long renderStartedNs = System.nanoTime();
+        long frameBudgetNs = SECOND / Math.max(15, effectiveTargetFps());
+        int inputRate = captureFps > 0 ? captureFps : 30;
+        long inputIntervalNs = SECOND / Math.max(10, inputRate);
+        long maxSourceAgeNs = Math.min(250_000_000L, Math.max(120_000_000L, inputIntervalNs * 3L));
+        long deadlineNs = renderStartedNs + frameBudgetNs;
+        long sourceArrivalNs = gpu.frameArrivalForMetrics(current);
+        long oldestSourceNs = Math.min(sourceArrivalNs, gpu.frameArrivalForMetrics(previous));
         if (sourceOnlyFallback) {
             gpu.outputSourceOnly(current, outputWidth, outputHeight, staged);
         } else {
@@ -1129,13 +1147,8 @@ final class MotionEngine {
                 // Predicting beyond the newest captured frame creates large silhouette
                 // ghosts on camera pans, particles and occlusions. Low-latency mode now
                 // changes scheduling only; reconstruction always stays between two real frames.
-                long presentStartedNs = System.nanoTime();
-                long frameBudgetNs = SECOND / Math.max(15, effectiveTargetFps());
-                int inputRate = captureFps > 0 ? captureFps : 30;
-                long inputIntervalNs = SECOND / Math.max(10, inputRate);
-                long maxSourceAgeNs = Math.min(250_000_000L, Math.max(120_000_000L, inputIntervalNs * 3L));
                 gpu.output(previous, current, phase, outputWidth, outputHeight, staged, false,
-                        presentStartedNs + frameBudgetNs, maxSourceAgeNs);
+                        deadlineNs, maxSourceAgeNs);
             } catch (RuntimeException generationFailure) {
                 sourceOnlyFallback = true;
                 gpu.disableMotionForSession();
@@ -1148,8 +1161,17 @@ final class MotionEngine {
         pipelineProfiler.recordNs(RenderPipelineProfiler.RENDER_SUBMIT,
                 System.nanoTime() - renderStartedNs);
         int outputKind = gpu.lastOutputKind();
+        RenderPipelineProfiler.FallbackCause fallbackCause = gpu.lastFallbackCause();
+        // Queue age is measured from the newest contributing captured frame on
+        // the app's monotonic clock, not the capture signal or physical display.
         pipelineProfiler.recordFrameSubmission(outputKind);
         if (!staged) {
+            if (syntheticExpired(outputKind, deadlineNs, oldestSourceNs, maxSourceAgeNs)) {
+                gpu.outputSourceOnly(current, outputWidth, outputHeight, false);
+                outputKind = RenderPipelineProfiler.FRAME_FALLBACK;
+                fallbackCause = RenderPipelineProfiler.FallbackCause.LATE_OR_STALE;
+                pipelineProfiler.recordFrameSubmission(outputKind);
+            }
             // Put the fence after eglSwapBuffers so a blocking vsync wait is not
             // misclassified as GPU completion latency.
             long swapStartedNs = System.nanoTime();
@@ -1157,7 +1179,7 @@ final class MotionEngine {
             long swapDurationNs = System.nanoTime() - swapStartedNs;
             pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (!swapped) { pipelineProfiler.recordSwapFailure(); return false; }
-            pipelineProfiler.recordFrameSwap(outputKind);
+            recordSuccessfulSwap(outputKind, fallbackCause, sourceArrivalNs);
             recordPresentedInterval();
             gpu.frameDrawn(outputKind, pipelineProfiler);
             scheduleGpuFencePoll();
@@ -1166,12 +1188,25 @@ final class MotionEngine {
         }
         if (stageDirty) pipelineProfiler.recordStageReplacement();
         stagedOutputKind = outputKind;
+        stagedFallbackCause = fallbackCause;
+        stagedSourceArrivalNs = sourceArrivalNs;
+        stagedOldestSourceNs = oldestSourceNs;
+        stagedDeadlineNs = deadlineNs;
+        stagedMaxSourceAgeNs = maxSourceAgeNs;
         stageDirty = true;
         if (!displayQueued) {
             displayQueued = true;
             choreographer.postFrameCallback(displayFrame);
         }
         return true;
+    }
+
+    private static boolean syntheticExpired(int kind, long deadlineNs, long oldestSourceNs,
+            long maxSourceAgeNs) {
+        return (kind == RenderPipelineProfiler.FRAME_EXPERIMENTAL
+                || kind == RenderPipelineProfiler.FRAME_LEGACY)
+                && !EngineDeadlineScheduler.presentationStillAdmissible(System.nanoTime(),
+                        deadlineNs, oldestSourceNs, maxSourceAgeNs, 1L);
     }
 
     private void presentLatest() {
@@ -1186,19 +1221,39 @@ final class MotionEngine {
             return;
         }
         int outputKind = stagedOutputKind;
+        RenderPipelineProfiler.FallbackCause fallbackCause = stagedFallbackCause;
+        long sourceArrivalNs = stagedSourceArrivalNs;
         stageDirty = false;
         markGpuBusy();
         try {
-            long copyStartedNs = System.nanoTime();
-            gpu.copyStage();
-            pipelineProfiler.recordNs(RenderPipelineProfiler.STAGE_COPY_SUBMIT,
-                    System.nanoTime() - copyStartedNs);
+            boolean expired = syntheticExpired(outputKind, stagedDeadlineNs,
+                    stagedOldestSourceNs, stagedMaxSourceAgeNs);
+            if (!expired) {
+                long copyStartedNs = System.nanoTime();
+                gpu.copyStage();
+                pipelineProfiler.recordNs(RenderPipelineProfiler.STAGE_COPY_SUBMIT,
+                        System.nanoTime() - copyStartedNs);
+                expired = syntheticExpired(outputKind, stagedDeadlineNs,
+                        stagedOldestSourceNs, stagedMaxSourceAgeNs);
+            }
+            if (expired) {
+                pipelineProfiler.recordStageDiscard();
+                int original = pacer.newestSourceSlot();
+                if (original == FramePacer.NONE) return;
+                // Read a retained genuine slot, never the source slot of a
+                // discarded stage: that slot may already have been replaced.
+                gpu.outputSourceOnly(original, outputWidth, outputHeight, false);
+                outputKind = RenderPipelineProfiler.FRAME_FALLBACK;
+                fallbackCause = RenderPipelineProfiler.FallbackCause.LATE_OR_STALE;
+                sourceArrivalNs = gpu.frameArrivalForMetrics(original);
+                pipelineProfiler.recordFrameSubmission(outputKind);
+            }
             long swapStartedNs = System.nanoTime();
             boolean swapped = swapWindow();
             long swapDurationNs = System.nanoTime() - swapStartedNs;
             pipelineProfiler.recordNs(RenderPipelineProfiler.SWAP_CALL, swapDurationNs);
             if (swapped) {
-                pipelineProfiler.recordFrameSwap(outputKind);
+                recordSuccessfulSwap(outputKind, fallbackCause, sourceArrivalNs);
                 recordPresentedInterval();
                 // Include the staged presentation copy, but exclude eglSwapBuffers'
                 // possible vsync wait from the completion-latency signal.
@@ -1215,12 +1270,18 @@ final class MotionEngine {
         }
     }
 
-    /**
-     * Switches to Choreographer-paced staging after sustained eglSwapBuffers
-     * backpressure. This prevents the timer-driven producer from repeatedly
-     * entering a blocked BufferQueue path when the compositor cannot consume
-     * buffers at the requested cadence.
-     */
+    private void recordSuccessfulSwap(int kind, RenderPipelineProfiler.FallbackCause cause,
+            long sourceArrivalNs) {
+        pipelineProfiler.recordFrameSwap(kind);
+        long now = System.nanoTime();
+        long queueAge = sourceArrivalNs > 0L && now > sourceArrivalNs ? now - sourceArrivalNs : 0L;
+        pipelineProfiler.recordNs(RenderPipelineProfiler.CAPTURE_TO_QUEUE, queueAge);
+        if (reportFps) {
+            beginMeter(now);
+            swapWindowMetrics.record(kind, cause, queueAge);
+        }
+    }
+
     private void recordPresentedInterval() {
         long presentedAtNs = System.nanoTime();
         if (lastPresentedSwapNs > 0L && presentedAtNs > lastPresentedSwapNs) {
@@ -1232,6 +1293,12 @@ final class MotionEngine {
         lastPresentedSwapNs = presentedAtNs;
     }
 
+    /**
+     * Switches to Choreographer-paced staging after sustained eglSwapBuffers
+     * backpressure. This prevents the timer-driven producer from repeatedly
+     * entering a blocked BufferQueue path when the compositor cannot consume
+     * buffers at the requested cadence.
+     */
     private void observeSwapBackpressure(long swapDurationNs) {
         boolean wasStaging = swapBackpressure.requiresStaging();
         boolean requiresStaging = swapBackpressure.observe(
@@ -1464,6 +1531,8 @@ final class MotionEngine {
         sourceFrameUsable = false;
         demoStart = demoNext = statsStart = 0;
         inputFrames = outputFrames = 0;
+        swapWindowMetrics.reset();
+        listener.swapMetrics(null);
         blackInput = false;
         setOutputReady(false);
         repaint = false;
