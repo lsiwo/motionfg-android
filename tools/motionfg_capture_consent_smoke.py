@@ -72,15 +72,21 @@ class ConsentProbe(Probe):
         if PACKAGE in self.shell('dumpsys', 'media_projection'):
             raise RuntimeError('Projection exists after denying consent')
 
-    def test_denial(self):
+    def test_denial(self, apk):
         if self.adb('emu', 'avd', 'name').decode().splitlines() != [AVD, 'OK']:
             raise RuntimeError('Not the dedicated CI AVD')
         if self.shell('getprop', 'ro.kernel.qemu') != '1' or self.shell('getprop', 'ro.build.version.sdk') != '34':
             raise RuntimeError('Expected Android 14 emulator')
-        if not self.shell('pm', 'path', PACKAGE).startswith('package:'):
-            raise RuntimeError('Run the exact alpha launcher smoke first')
-        self.shell('am', 'force-stop', PACKAGE)
-        self.shell('cmd', 'locale', 'set-app-locales', PACKAGE, '--user', '0', '--locales', 'en-US')
+        # The launcher smoke rotates the device, changes font scale and sets ru
+        # on the app. Purge only this dedicated test app, not any machine settings
+        # or permissions. Reinstall the exact APK, then use the normal Settings UI.
+        if self.shell('pm', 'path', PACKAGE, check=False).startswith('package:'):
+            if self.adb('uninstall', PACKAGE).decode().strip() != 'Success':
+                raise RuntimeError('Could not reset the disposable alpha app')
+        self.adb('install', '-t', str(apk), timeout=120)
+        self.shell('wm', 'user-rotation', 'lock', '0')
+        self.shell('settings', 'put', 'system', 'font_scale', '1.0')
+        self.adb('logcat', '-c')
         self.shell('am', 'start', '-W', '-n', LAUNCHER)
         self.tap(LAUNCH)
         self.click_system(SETTINGS, (ACCESS_LABEL, 'Motion FG'))
@@ -98,7 +104,13 @@ class ConsentProbe(Probe):
             known = {LAUNCH, SELECT_LABEL, 'Stop processing'}
             actions = sorted({n.get('text') for n in root.iter('node')
                               if n.get('package') == PACKAGE and n.get('text') in known})
-            raise RuntimeError(f'Launcher action did not become ready; packages={packages!r}, actions={actions!r}') from None
+            pid = self.shell('pidof', PACKAGE, check=False)
+            logs = self.adb('logcat', '-d', '-s', 'MotionFG:I', 'AndroidRuntime:E').decode('utf-8', 'replace')
+            connections = re.findall(r'(?m)^\S+\s+\S+\s+(\d+)\s+\d+\s+I\s+MotionFG\s*:\s*Accessibility overlay service connected\s*$', logs)
+            crashed = bool(re.search(r'Process: '+re.escape(PACKAGE)+r'(?:,|\s|$)', logs))
+            raise RuntimeError(f'Launcher not ready: packages={packages!r}, actions={actions!r}, '
+                               f'overlayConnectionSeen={bool(connections)}, '
+                               f'connectedInLauncherProcess={pid in connections}, alphaCrashLogged={crashed}') from None
         self.assert_idle()
         for attempt in (1, 2):
             self.tap(SELECT_LABEL)
@@ -135,11 +147,12 @@ if __name__ == '__main__':
     mode.add_argument('--self-test', action='store_true')
     mode.add_argument('--ci-emulator', action='store_true')
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--apk', type=Path)
     args = parser.parse_args()
     if args.self_test:
         self_test()
-    elif args.out is None:
-        parser.error('--ci-emulator requires --out')
+    elif args.out is None or args.apk is None or not args.apk.is_file():
+        parser.error('--ci-emulator requires --out and --apk')
     else:
         args.out.mkdir(parents=True, exist_ok=False)
-        ConsentProbe(args.out).test_denial()
+        ConsentProbe(args.out).test_denial(args.apk)
