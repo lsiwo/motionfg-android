@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The local probe has immutable APK assets and needs no WorkManager,
+         downloadable packs, permissions or app entry points. -->
+    <uses-permission tools:node="removeAll" />
+    <uses-permission-sdk-23 tools:node="removeAll" />
+    <application android:label="MotionFG research probe" android:allowBackup="false"
+        android:hasCode="true">
+        <activity tools:node="removeAll" />
+        <activity-alias tools:node="removeAll" />
+        <service tools:node="removeAll" />
+        <receiver tools:node="removeAll" />
+        <provider tools:node="removeAll" />
+    </application>
+    <instrumentation android:name="dev.lsiwo.motionfg.research.ProbeInstrumentation"
+        android:targetPackage="dev.lsiwo.motionfg.research.probe"
+        android:label="LiteRT CPU parity (research)" />
+</manifest>

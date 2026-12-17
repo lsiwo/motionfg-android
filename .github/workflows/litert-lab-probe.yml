@@ -1,0 +1,63 @@
+name: MotionFG LiteRT CPU laboratory probe
+on:
+  push:
+    branches: ['qa/litert-cpu-probe-2026-12-17']
+    paths:
+      - '.github/workflows/litert-lab-probe.yml'
+      - 'tools/research/litert-lab-probe/**'
+permissions:
+  contents: read
+jobs:
+  cpu-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Build standalone lab package
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          curl --retry 3 -fsSL https://downloads.gradle.org/distributions/gradle-9.8.0-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c  $RUNNER_TEMP/gradle.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          cd tools/research/litert-lab-probe
+          "$RUNNER_TEMP/gradle-9.8.0/bin/gradle" --no-daemon --console=plain --max-workers=2 :assembleDebug
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/outputs/apk/debug/MotionFG-LiteRT-Lab-Probe-debug.apk
+      - name: Provision API 34 x86_64 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          bash tools/install-emulator-sdk.sh "$RUNNER_TEMP/motionfg-sdk"
+          avdmanager create avd --name motionfg-litert-lab --package 'system-images;android-34;google_apis;x86_64' <<< 'no'
+      - name: Run Android CPU parity test
+        shell: bash
+        run: |
+          set -euo pipefail
+          emulator -avd motionfg-litert-lab -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > "$RUNNER_TEMP/litert-emulator.log" 2>&1 &
+          emu=$!
+          trap 'kill "$emu" 2>/dev/null || true' EXIT
+          timeout 240s adb -s emulator-5554 wait-for-device || { tail -60 "$RUNNER_TEMP/litert-emulator.log"; exit 1; }
+          ok=0
+          for i in $(seq 1 60); do
+            if [[ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ok" != 1 ]]; then tail -60 "$RUNNER_TEMP/litert-emulator.log"; exit 1; fi
+          cd tools/research/litert-lab-probe
+          if ! timeout 180s bash run-on-emulator.sh emulator-5554; then
+            adb -s emulator-5554 logcat -d -t 150 | grep -Ei 'LiteRt|AndroidRuntime|instrumentation' || true
+            exit 1
+          fi
