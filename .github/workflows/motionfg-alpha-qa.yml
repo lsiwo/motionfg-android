@@ -75,3 +75,5 @@ jobs:
           for s in d['screens']:
               print(s['name'], s['width'], s['height'])
           PY
+          python3 tools/motionfg_capture_consent_smoke.py --self-test
+          python3 tools/motionfg_capture_consent_smoke.py --ci-emulator --out out/capture-consent

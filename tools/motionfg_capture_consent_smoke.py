@@ -1,0 +1,120 @@
+"""MediaProjection consent denial/retry smoke on the dedicated API 34 CI AVD."""
+import argparse
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from motionfg_launcher_smoke import AVD, LAUNCH, LAUNCHER, PACKAGE, Probe, bounds
+
+SETTINGS = 'com.android.settings'
+SYSUI = 'com.android.systemui'
+PERMISSION = 'com.google.android.permissioncontroller'
+ACCESS_LABEL = 'Motion FG overlay'
+SELECT_LABEL = 'Select game'
+
+
+def find_click(root, package, texts=(), ids=()):
+    parents = {child: parent for parent in root.iter() for child in parent}
+    for node in root.iter('node'):
+        if (node.get('package') != package or not
+                (node.get('text') in texts or node.get('content-desc') in texts or
+                 node.get('resource-id') in ids)):
+            continue
+        while node is not None and node.get('package') == package:
+            if node.get('enabled') == 'true' and node.get('clickable') == 'true':
+                if box := bounds(node):
+                    return box
+            node = parents.get(node)
+    return None
+
+
+class ConsentProbe(Probe):
+    def click_system(self, package, labels, ids=(), seconds=30):
+        deadline = time.monotonic() + seconds
+        last = None
+        while time.monotonic() < deadline:
+            try:
+                root, _ = self.dump()
+                last = root
+            except (subprocess.SubprocessError, ET.ParseError):
+                continue
+            if box := find_click(root, package, labels, ids):
+                left, top, right, bottom = box
+                self.shell('input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+                return
+            time.sleep(.25)
+        identifiers = []
+        if last is not None:
+            identifiers = sorted({n.get('resource-id') for n in last.iter('node')
+                                  if n.get('package') == package and n.get('resource-id')})
+        raise RuntimeError(f'Missing expected control in {package}: {labels!r}, resources={identifiers!r}')
+
+    def assert_idle(self):
+        services = self.shell('dumpsys', 'activity', 'services', PACKAGE)
+        if re.search(r'ServiceRecord[^\n]*CaptureService', services):
+            raise RuntimeError('CaptureService exists after denying consent')
+        if PACKAGE in self.shell('dumpsys', 'media_projection'):
+            raise RuntimeError('Projection exists after denying consent')
+
+    def test_denial(self):
+        if self.adb('emu', 'avd', 'name').decode().splitlines() != [AVD, 'OK']:
+            raise RuntimeError('Not the dedicated CI AVD')
+        if self.shell('getprop', 'ro.kernel.qemu') != '1' or self.shell('getprop', 'ro.build.version.sdk') != '34':
+            raise RuntimeError('Expected Android 14 emulator')
+        if not self.shell('pm', 'path', PACKAGE).startswith('package:'):
+            raise RuntimeError('Run the exact alpha launcher smoke first')
+        self.shell('am', 'force-stop', PACKAGE)
+        self.shell('cmd', 'locale', 'set-app-locales', PACKAGE, '--user', '0', '--locales', 'en-US')
+        self.shell('am', 'start', '-W', '-n', LAUNCHER)
+        self.tap(LAUNCH)
+        self.click_system(SETTINGS, (ACCESS_LABEL, 'Motion FG'))
+        self.click_system(SETTINGS, ('Use Motion FG overlay', 'Use Motion FG'))
+        self.click_system(SETTINGS, ('Allow',), ('android:id/button1',))
+        self.shell('am', 'start', '-W', '-n', LAUNCHER)
+        self.wait((), (SELECT_LABEL,))
+        self.assert_idle()
+        for attempt in (1, 2):
+            self.tap(SELECT_LABEL)
+            if attempt == 1:
+                self.click_system(PERMISSION, ('Allow',), (
+                    f'{PERMISSION}:id/permission_allow_button',
+                ))
+            self.click_system(SYSUI, ('Cancel', 'Don’t allow', "Don't allow"),
+                              ('android:id/button2',))
+            self.wait((), (SELECT_LABEL,))
+            self.assert_idle()
+            # Independent confirmation: a second tap brings up a new system prompt
+            # after denial instead of reusing any projection token.
+            print(f'CAPTURE_CONSENT_DENIED_IDLE attempt={attempt}', flush=True)
+        print('ALPHA_API34_CAPTURE_CONSENT_DENIAL_PASS 2 attempts', flush=True)
+
+
+def self_test():
+    sample = ET.fromstring(f'''<hierarchy>
+      <node package="{SYSUI}" clickable="true" enabled="true" bounds="[1,2][3,4]">
+      <node package="{SYSUI}" text="Cancel" /></node>
+      <node package="other" text="Cancel" clickable="true" enabled="true" bounds="[5,6][7,8]" />
+    </hierarchy>''')
+    assert find_click(sample, SYSUI, ('Cancel',)) == (1, 2, 3, 4)
+    assert find_click(sample, SETTINGS, ('Cancel',)) is None
+    assert find_click(sample, SYSUI, ('Allow',)) is None
+    assert find_click(sample, SYSUI, ('Start now',)) is None
+    print('CAPTURE_CONSENT_TEST_HELPERS_PASS')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--self-test', action='store_true')
+    mode.add_argument('--ci-emulator', action='store_true')
+    parser.add_argument('--out', type=Path)
+    args = parser.parse_args()
+    if args.self_test:
+        self_test()
+    elif args.out is None:
+        parser.error('--ci-emulator requires --out')
+    else:
+        args.out.mkdir(parents=True, exist_ok=False)
+        ConsentProbe(args.out).test_denial()
