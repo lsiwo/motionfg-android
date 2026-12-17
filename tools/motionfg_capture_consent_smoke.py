@@ -51,6 +51,20 @@ class ConsentProbe(Probe):
                                   if n.get('package') == package and n.get('resource-id')})
         raise RuntimeError(f'Missing expected control in {package}: {labels!r}, resources={identifiers!r}')
 
+    def wait_overlay_binding(self):
+        component = PACKAGE + '/dev.lsiwo.motionfg.MotionOverlay'
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            enabled = component in self.shell('settings', 'get', 'secure', 'enabled_accessibility_services').split(':')
+            # ActivityManager lists running service records separately from Settings' enabled list.
+            services = self.shell('dumpsys', 'activity', 'services', PACKAGE)
+            running = bool(re.search(r'ServiceRecord[^\n]*MotionOverlay', services))
+            if enabled and running:
+                print('CAPTURE_QA_OVERLAY_ENABLED_AND_RUNNING', flush=True)
+                return
+            time.sleep(.5)
+        raise RuntimeError(f'Accessibility consent did not activate MotionOverlay (enabled={enabled}, running={running})')
+
     def assert_idle(self):
         services = self.shell('dumpsys', 'activity', 'services', PACKAGE)
         if re.search(r'ServiceRecord[^\n]*CaptureService', services):
@@ -71,9 +85,20 @@ class ConsentProbe(Probe):
         self.tap(LAUNCH)
         self.click_system(SETTINGS, (ACCESS_LABEL, 'Motion FG'))
         self.click_system(SETTINGS, ('Use Motion FG overlay', 'Use Motion FG'))
-        self.click_system(SETTINGS, ('Allow',), ('android:id/button1',))
-        self.shell('am', 'start', '-W', '-n', LAUNCHER)
-        self.wait((), (SELECT_LABEL,))
+        self.click_system(SETTINGS, ('Allow',), ('android:id/accessibility_permission_enable_allow_button',))
+        self.wait_overlay_binding()
+        # Accessibility Settings is launched from MainActivity. Clear its activity
+        # and any detail screens above MainActivity in the same task.
+        self.shell('am', 'start', '-W', '--activity-clear-top', '--activity-single-top', '-n', LAUNCHER)
+        try:
+            self.wait((), (SELECT_LABEL,))
+        except RuntimeError:
+            root, _ = self.dump()
+            packages = sorted({n.get('package') for n in root.iter('node') if n.get('package')})
+            known = {LAUNCH, SELECT_LABEL, 'Stop processing'}
+            actions = sorted({n.get('text') for n in root.iter('node')
+                              if n.get('package') == PACKAGE and n.get('text') in known})
+            raise RuntimeError(f'Launcher action did not become ready; packages={packages!r}, actions={actions!r}') from None
         self.assert_idle()
         for attempt in (1, 2):
             self.tap(SELECT_LABEL)
