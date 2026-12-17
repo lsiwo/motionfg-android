@@ -31,6 +31,11 @@ jobs:
           cd tools/research/litert-lab-probe
           "$RUNNER_TEMP/gradle-9.8.0/bin/gradle" --no-daemon --console=plain --max-workers=2 :assembleDebug
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/outputs/apk/debug/MotionFG-LiteRT-Lab-Probe-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions build/outputs/apk/debug/MotionFG-LiteRT-Lab-Probe-debug.apk > "$RUNNER_TEMP/litert-probe-permissions.txt"
+          if grep -q "^uses-permission" "$RUNNER_TEMP/litert-probe-permissions.txt"; then
+            cat "$RUNNER_TEMP/litert-probe-permissions.txt"
+            exit 1
+          fi
       - name: Provision API 34 x86_64 emulator
         shell: bash
         run: |
