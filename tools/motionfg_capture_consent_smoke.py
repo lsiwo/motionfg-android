@@ -31,6 +31,32 @@ def find_click(root, package, texts=(), ids=()):
 
 
 class ConsentProbe(Probe):
+    def start_launcher(self):
+        # AVD cold starts can stall ActivityManager even after the previous UI
+        # screenshot suite passed. Do not turn that into an unhelpful bare timeout.
+        command = ('am', 'start', '-W', '-n', LAUNCHER)
+        try:
+            self.shell(*command, timeout=60)
+        except subprocess.TimeoutExpired as error:
+            evidence = []
+            for label, args in (
+                    ('adb-state', ('get-state',)),
+                    ('activity', ('shell', 'dumpsys', 'activity', 'activities')),
+                    ('process', ('shell', 'pidof', PACKAGE)),
+                    ('crashes', ('logcat', '-d', '-t', '300', '-s',
+                                 'AndroidRuntime:E', 'ActivityTaskManager:W'))):
+                try:
+                    raw = self.adb(*args, timeout=8, check=False)
+                    path = self.out / ('launcher-timeout-' + label + '.txt')
+                    path.write_bytes(raw[-65536:])
+                    evidence.append(str(path))
+                except (subprocess.SubprocessError, OSError):
+                    evidence.append(label + ':unavailable')
+            raise RuntimeError(
+                'ActivityManager launch timed out on disposable emulator; '
+                'diagnostics=' + ','.join(evidence)
+            ) from error
+
     def click_system(self, package, labels, ids=(), seconds=30):
         deadline = time.monotonic() + seconds
         last = None
@@ -87,7 +113,7 @@ class ConsentProbe(Probe):
         self.shell('wm', 'user-rotation', 'lock', '0')
         self.shell('settings', 'put', 'system', 'font_scale', '1.0')
         self.adb('logcat', '-c')
-        self.shell('am', 'start', '-W', '-n', LAUNCHER)
+        self.start_launcher()
         self.tap(LAUNCH)
         self.click_system(SETTINGS, (ACCESS_LABEL, 'Motion FG'))
         self.click_system(SETTINGS, ('Use Motion FG overlay', 'Use Motion FG'))
@@ -95,7 +121,7 @@ class ConsentProbe(Probe):
         self.wait_overlay_binding()
         # Accessibility Settings is launched from MainActivity. Clear its activity
         # and any detail screens above MainActivity in the same task.
-        self.shell('am', 'start', '-W', '--activity-clear-top', '--activity-single-top', '-n', LAUNCHER)
+        self.shell('am', 'start', '-W', '--activity-clear-top', '--activity-single-top', '-n', LAUNCHER, timeout=60)
         try:
             self.wait((), (SELECT_LABEL,))
         except RuntimeError:
@@ -138,6 +164,7 @@ def self_test():
     assert find_click(sample, SETTINGS, ('Cancel',)) is None
     assert find_click(sample, SYSUI, ('Allow',)) is None
     assert find_click(sample, SYSUI, ('Start now',)) is None
+    assert hasattr(ConsentProbe, 'start_launcher')
     print('CAPTURE_CONSENT_TEST_HELPERS_PASS')
 
 
