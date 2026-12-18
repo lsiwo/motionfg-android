@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - qa/motionfg-v4-android-2026-12-17
+  pull_request:
+    branches:
+      - qa/motionfg-v4-android-2026-12-17
 permissions:
   contents: read
 jobs:
