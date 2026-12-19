@@ -79,6 +79,8 @@ jobs:
               print(s['name'], s['width'], s['height'])
           PY
           python3 tools/motionfg_capture_consent_smoke.py --self-test
+          bash tools/build_ci_ui_probe.sh out/motionfg-ci-ui-probe.apk
+          adb -s emulator-5554 install -t out/motionfg-ci-ui-probe.apk
           # Both trials use the same APK; the harness reinstalls only its
           # disposable package before each trial. Keep both outcomes if one fails.
           consent_failed=0

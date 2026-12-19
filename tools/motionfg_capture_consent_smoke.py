@@ -1,5 +1,7 @@
 """MediaProjection consent denial/retry smoke on the dedicated API 34 CI AVD."""
 import argparse
+import base64
+import binascii
 import re
 import subprocess
 import time
@@ -13,6 +15,18 @@ SYSUI = 'com.android.systemui'
 PERMISSION = 'com.google.android.permissioncontroller'
 ACCESS_LABEL = 'Motion FG overlay'
 SELECT_LABEL = 'Select game'
+PROBE = 'dev.lsiwo.motionfg.qauiprobe/.HierarchyInstrumentation'
+
+
+def snapshot_result(result):
+    status = re.search(rb'(?m)^INSTRUMENTATION_CODE: -1\r?$', result)
+    blob = re.search(rb'(?m)^INSTRUMENTATION_RESULT: snapshot=([A-Za-z0-9+/=]+)\r?$', result)
+    if not status or not blob or len(blob[1]) > 306000:
+        raise ET.ParseError('CI hierarchy instrumentation failed or exceeded byte limit')
+    try:
+        return base64.b64decode(blob[1], validate=True)
+    except binascii.Error as error:
+        raise ET.ParseError('Malformed CI hierarchy snapshot') from error
 
 
 def find_click(root, package, texts=(), ids=()):
@@ -31,6 +45,15 @@ def find_click(root, package, texts=(), ids=()):
 
 
 class ConsentProbe(Probe):
+    def dump(self):
+        # Android's shell UI hierarchy dumper suppresses third-party accessibility
+        # services while connected. Observe from an independent instrumentation APK
+        # with FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES instead.
+        result = self.adb('shell', 'am', 'instrument', '-w', '-r', PROBE, timeout=18)
+        raw = snapshot_result(result)
+        (self.out / 'last-ui.xml').write_bytes(raw)
+        return ET.fromstring(raw), raw
+
     def start_launcher(self):
         # AVD cold starts can stall ActivityManager even after the previous UI
         # screenshot suite passed. Do not turn that into an unhelpful bare timeout.
@@ -210,6 +233,17 @@ def self_test():
     assert find_click(sample, SYSUI, ('Allow',)) is None
     assert find_click(sample, SYSUI, ('Start now',)) is None
     assert hasattr(ConsentProbe, 'start_launcher')
+    doc = b'<hierarchy />'
+    valid = b'INSTRUMENTATION_RESULT: snapshot=' + base64.b64encode(doc) + b'\r\nINSTRUMENTATION_CODE: -1\r\n'
+    assert snapshot_result(valid) == doc
+    for invalid in (b'INSTRUMENTATION_CODE: -1', valid.replace(b': -1', b': 0'),
+                    b'INSTRUMENTATION_RESULT: snapshot=abc==\nINSTRUMENTATION_CODE: -1'):
+        try:
+            snapshot_result(invalid)
+        except ET.ParseError:
+            continue
+        raise AssertionError('Invalid hierarchy arguments must fail closed')
+
     class FakeNavigation(ConsentProbe):
         def __init__(self, packages):
             self.packages = iter(packages)
