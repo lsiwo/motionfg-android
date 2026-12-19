@@ -536,6 +536,11 @@ if not (ROOT / "legacy/java/dev/lsiwo/motionfg/MainActivity.java").is_file():
     fail("Legacy Java screen sources must remain available to the build.sh parity path")
 if not (ROOT / "legacy/java/dev/lsiwo/motionfg/VideoActivity.java").is_file() or not (ROOT / "legacy/java/dev/lsiwo/motionfg/DemoActivity.java").is_file():
     fail("All three retained Java screen sources are required by the legacy parity build")
+legacy_java = ROOT / "legacy/java/dev/lsiwo/motionfg"
+for source in sorted(legacy_java.glob("*.java")):
+    text = source.read_text(encoding="utf-8")
+    if any(api in text for api in ("RootAccessController", "RootAccessProbe", "R.string.access_mode")):
+        fail(f"Legacy Java parity path must not use removed root-access APIs: {source.name}")
 parity_script = (ROOT / "tools/compare_build_parity.py").read_text(encoding="utf-8")
 if 'class_stem = path.stem' not in parity_script or 'dex_defined_classes' not in parity_script:
     fail("Build parity must identify Java class files correctly and compare application DEX descriptors")
