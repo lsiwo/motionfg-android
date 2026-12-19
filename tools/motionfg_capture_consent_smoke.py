@@ -91,6 +91,49 @@ class ConsentProbe(Probe):
             time.sleep(.5)
         raise RuntimeError(f'Accessibility consent did not activate MotionOverlay (enabled={enabled}, running={running})')
 
+    def snapshot_overlay(self, stage):
+        # The CI AVD contains only fixture apps. A running service record is not
+        # proof of an accessibility binding; retain both system views and the
+        # event timeline at the same transition. Capture no screenshot contents.
+        probes = (
+            ('enabled', ('shell', 'settings', 'get', 'secure', 'enabled_accessibility_services')),
+            ('accessibility', ('shell', 'dumpsys', 'accessibility')),
+            ('services', ('shell', 'dumpsys', 'activity', 'services', PACKAGE)),
+            ('activities', ('shell', 'dumpsys', 'activity', 'activities')),
+            ('pid', ('shell', 'pidof', PACKAGE)),
+            ('logcat', ('logcat', '-d', '-s', 'MotionFG:I', 'AndroidRuntime:E')),
+        )
+        for label, args in probes:
+            path = self.out / f'overlay-{stage}-{label}.txt'
+            try:
+                output = self.adb(*args, timeout=6, check=False)
+            except (subprocess.SubprocessError, OSError) as error:
+                output = f'diagnostic unavailable: {type(error).__name__}\n'.encode()
+            path.write_bytes(output[-65536:])
+
+    def return_from_settings(self, method):
+        if method == 'relaunch':
+            self.shell('am', 'start', '-W', '--activity-clear-top', '--activity-single-top',
+                       '-n', LAUNCHER, timeout=60)
+            return
+        if method != 'back':
+            raise ValueError(f'Unsupported return method: {method}')
+        # Model the user's default navigation. Do not inject Back into a
+        # permission dialog, the launcher itself, or another application's task.
+        for _ in range(5):
+            root, _ = self.dump()
+            packages = {n.get('package') for n in root.iter('node') if n.get('package')}
+            if PACKAGE in packages and SETTINGS not in packages and PERMISSION not in packages:
+                return
+            if SETTINGS not in packages or PACKAGE in packages or PERMISSION in packages:
+                raise RuntimeError(f'Unexpected screen when returning from Settings: {sorted(packages)!r}')
+            self.shell('input', 'keyevent', '4')
+            time.sleep(.4)
+        root, _ = self.dump()
+        packages = {n.get('package') for n in root.iter('node') if n.get('package')}
+        if PACKAGE not in packages or SETTINGS in packages or PERMISSION in packages:
+            raise RuntimeError(f'Back did not return to the alpha launcher: {sorted(packages)!r}')
+
     def assert_idle(self):
         services = self.shell('dumpsys', 'activity', 'services', PACKAGE)
         if re.search(r'ServiceRecord[^\n]*CaptureService', services):
@@ -98,7 +141,7 @@ class ConsentProbe(Probe):
         if PACKAGE in self.shell('dumpsys', 'media_projection'):
             raise RuntimeError('Projection exists after denying consent')
 
-    def test_denial(self, apk):
+    def test_denial(self, apk, return_method):
         if self.adb('emu', 'avd', 'name').decode().splitlines() != [AVD, 'OK']:
             raise RuntimeError('Not the dedicated CI AVD')
         if self.shell('getprop', 'ro.kernel.qemu') != '1' or self.shell('getprop', 'ro.build.version.sdk') != '34':
@@ -119,12 +162,14 @@ class ConsentProbe(Probe):
         self.click_system(SETTINGS, ('Use Motion FG overlay', 'Use Motion FG'))
         self.click_system(SETTINGS, ('Allow',), ('android:id/accessibility_permission_enable_allow_button',))
         self.wait_overlay_binding()
-        # Accessibility Settings is launched from MainActivity. Clear its activity
-        # and any detail screens above MainActivity in the same task.
-        self.shell('am', 'start', '-W', '--activity-clear-top', '--activity-single-top', '-n', LAUNCHER, timeout=60)
+        print(f'CAPTURE_QA_RETURN_FROM_SETTINGS method={return_method}', flush=True)
+        self.snapshot_overlay('before-return')
         try:
+            self.return_from_settings(return_method)
+            self.snapshot_overlay('after-return')
             self.wait((), (SELECT_LABEL,))
-        except RuntimeError:
+        except (RuntimeError, subprocess.SubprocessError):
+            self.snapshot_overlay('timeout')
             root, _ = self.dump()
             packages = sorted({n.get('package') for n in root.iter('node') if n.get('package')})
             known = {LAUNCH, SELECT_LABEL, 'Stop processing'}
@@ -165,6 +210,34 @@ def self_test():
     assert find_click(sample, SYSUI, ('Allow',)) is None
     assert find_click(sample, SYSUI, ('Start now',)) is None
     assert hasattr(ConsentProbe, 'start_launcher')
+    class FakeNavigation(ConsentProbe):
+        def __init__(self, packages):
+            self.packages = iter(packages)
+            self.commands = []
+
+        def dump(self):
+            root = ET.Element('hierarchy')
+            for package in next(self.packages):
+                ET.SubElement(root, 'node', {'package': package})
+            return root, None
+
+        def shell(self, *args, **kwargs):
+            self.commands.append(args)
+
+    back = FakeNavigation([(SETTINGS,), (PACKAGE, 'com.android.systemui')])
+    back.return_from_settings('back')
+    assert back.commands == [('input', 'keyevent', '4')]
+    relaunch = FakeNavigation([])
+    relaunch.return_from_settings('relaunch')
+    assert relaunch.commands == [('am', 'start', '-W', '--activity-clear-top',
+                                  '--activity-single-top', '-n', LAUNCHER)]
+    unexpected = FakeNavigation([(PERMISSION,)])
+    try:
+        unexpected.return_from_settings('back')
+    except RuntimeError:
+        assert not unexpected.commands
+    else:
+        raise AssertionError('Back must not dismiss a permission dialog')
     print('CAPTURE_CONSENT_TEST_HELPERS_PASS')
 
 
@@ -175,6 +248,7 @@ if __name__ == '__main__':
     mode.add_argument('--ci-emulator', action='store_true')
     parser.add_argument('--out', type=Path)
     parser.add_argument('--apk', type=Path)
+    parser.add_argument('--return-method', choices=('back', 'relaunch'), default='relaunch')
     args = parser.parse_args()
     if args.self_test:
         self_test()
@@ -182,4 +256,4 @@ if __name__ == '__main__':
         parser.error('--ci-emulator requires --out and --apk')
     else:
         args.out.mkdir(parents=True, exist_ok=False)
-        ConsentProbe(args.out).test_denial(args.apk)
+        ConsentProbe(args.out).test_denial(args.apk, args.return_method)

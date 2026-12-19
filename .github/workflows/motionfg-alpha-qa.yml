@@ -79,7 +79,18 @@ jobs:
               print(s['name'], s['width'], s['height'])
           PY
           python3 tools/motionfg_capture_consent_smoke.py --self-test
-          python3 tools/motionfg_capture_consent_smoke.py --ci-emulator --apk app/build/outputs/apk/debug/app-debug.apk --out out/capture-consent
+          # Both trials use the same APK; the harness reinstalls only its
+          # disposable package before each trial. Keep both outcomes if one fails.
+          consent_failed=0
+          for method in back relaunch; do
+            if ! python3 tools/motionfg_capture_consent_smoke.py --ci-emulator \
+              --apk app/build/outputs/apk/debug/app-debug.apk \
+              --return-method "$method" --out "out/capture-consent-$method"; then
+              echo "::error::Android 14 MediaProjection denial/retry failed via $method"
+              consent_failed=1
+            fi
+          done
+          test "$consent_failed" -eq 0
       - name: Upload Android QA failure diagnostics
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
@@ -88,6 +99,7 @@ jobs:
           path: |
             out/qa-emulator.log
             out/launcher-ui/
-            out/capture-consent/
+            out/capture-consent-back/
+            out/capture-consent-relaunch/
           if-no-files-found: warn
           retention-days: 7
