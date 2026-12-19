@@ -67,9 +67,16 @@ final class EngineDeadlineSchedulerTest {
             pacer.submit(2, arrival, arrival);
             check(pacer.advanceFree(arrival, factor) && pacer.time < 1f, "next pair starts");
             pacer.presented();
-            check(!pacer.advanceFree(arrival + capturePeriod, factor),
-                    "late wake must not replay forecast phases");
-            check(pacer.front == 2, "expiry still advances to the newest genuine source");
+            check(pacer.advanceFree(arrival + capturePeriod, factor)
+                    && pacer.holdFrame && pacer.target == 2 && pacer.time == 1f,
+                    "late wake must output only the genuine endpoint, never a forecast phase");
+            check(pacer.front == 1 && pacer.hasActivePair(),
+                    "late endpoint is not committed before output acceptance");
+            pacer.presented();
+            check(pacer.front == 2 && !pacer.hasWork(),
+                    "accepted genuine endpoint commits and retires the pair");
+            check(pacer.takeMissedOutputDeadlines() == factor - 2,
+                    "only unresolved synthetic phases count as missed");
         }
     }
 
