@@ -271,7 +271,15 @@ final class FramePacer {
         holdFrame = false;
         if (pair == NONE && pending == NONE) return false;
         if (!beginPair(now, requested) || now + TIMER_TOLERANCE < nextFreePhase(now)) return false;
-        if (expireForecasts(now)) return false;
+        if (lowLatency && step > 0 && now - start >= pairDuration) {
+            // Drop expired intermediate phases, not the newest genuine endpoint.
+            // MotionEngine uses holdFrame to avoid blending and only commits the
+            // endpoint after the output path accepts it.
+            holdFrame = true;
+            target = pair;
+            time = 1f;
+            return true;
+        }
         int desired = phasePeriod == 0 ? factor
                 : (int) Math.min(factor, 1 + Math.max(0, now + TIMER_TOLERANCE - start) / phasePeriod);
         if (desired > step + 1) {
@@ -471,12 +479,6 @@ final class FramePacer {
         return true;
     }
 
-    private boolean expireForecasts(long now) {
-        if (!lowLatency || step == 0 || now - start < pairDuration) return false;
-        commitPair();
-        return true;
-    }
-
     private boolean phase(long now, int desired) {
         step = desired;
         target = pair;
@@ -504,7 +506,10 @@ final class FramePacer {
             return;
         }
         if (holdFrame) {
+            missedOutputDeadlines = saturatingAdd(missedOutputDeadlines,
+                    Math.max(0L, factor - step - 1L));
             holdFrame = false;
+            commitPair();
             return;
         }
         if (step == factor) commitPair();

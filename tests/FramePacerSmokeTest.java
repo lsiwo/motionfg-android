@@ -36,6 +36,7 @@ public final class FramePacerSmokeTest {
         pacer.presented();
 
         verifyQueuedInputDoesNotBusySpin();
+        for (int multiplier : new int[] {2, 3, 4}) verifyExpiredEndpoint(multiplier);
 
         pacer.reset();
         pacer.setLimit(120);
@@ -51,7 +52,53 @@ public final class FramePacerSmokeTest {
             throw new AssertionError("120 FPS limiter rejected the next scheduled frame");
         }
         System.out.println("FramePacer smoke test passed; generated phases=" + presented
-                + ", input limiter=120 FPS");
+                + ", input limiter=120 FPS; 2x/3x/4x expired endpoint, retry and recovery");
+    }
+
+    private static void verifyExpiredEndpoint(int multiplier) {
+        FramePacer clock = new FramePacer(30);
+        clock.setLowLatency(true);
+        final long sourcePeriod = 33_333_333L;
+        final long a = 5_000_000_000L;
+        final long b = a + sourcePeriod;
+        clock.submit(0, a);
+        require(clock.advanceFree(a, multiplier), "initial genuine frame", multiplier);
+        clock.presented();
+
+        clock.submit(1, b);
+        require(clock.advanceFree(b, multiplier), "first phase", multiplier);
+        require(clock.target == 1 && !clock.holdFrame && clock.time > 0f && clock.time < 1f,
+                "fresh pair must generate an intermediate", multiplier);
+        clock.presented();
+
+        // Force a slow display callback with no new capture waiting. The last
+        // genuine endpoint is still useful even though its synthetic phases aren't.
+        long late = b + sourcePeriod + 4_000_000L;
+        require(clock.advanceFree(late, multiplier), "expired pair lost its genuine endpoint", multiplier);
+        require(clock.target == 1 && clock.time == 1f && clock.holdFrame,
+                "expired pair must send the original without blending", multiplier);
+        require(clock.front == 0 && clock.hasActivePair() && clock.takeMissedOutputDeadlines() == 0,
+                "failed submission must not consume the frame or count misses", multiplier);
+        require(clock.advanceFree(late + 1_000_000L, multiplier) && clock.target == 1 && clock.holdFrame,
+                "retry must still publish the genuine endpoint", multiplier);
+        clock.presented();
+        require(clock.front == 1 && !clock.hasWork()
+                && clock.takeMissedOutputDeadlines() == multiplier - 2,
+                "retire the pair and count only missed synthetic phases", multiplier);
+        require(!clock.advanceFree(late + 2_000_000L, multiplier)
+                && clock.takeMissedOutputDeadlines() == 0,
+                "endpoint or misses were reported twice", multiplier);
+
+        long c = late + 6_000_000L;
+        clock.submit(2, c);
+        require(clock.advanceFree(c, multiplier) && !clock.holdFrame && clock.target == 2
+                && clock.time > 0f && clock.time < 1f,
+                "next fresh pair must resume frame generation", multiplier);
+        clock.presented();
+    }
+
+    private static void require(boolean ok, String label, int multiplier) {
+        if (!ok) throw new AssertionError(multiplier + "x: " + label);
     }
 
     private static void verifyQueuedInputDoesNotBusySpin() {
