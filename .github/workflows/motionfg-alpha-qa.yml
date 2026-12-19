@@ -48,20 +48,32 @@ jobs:
           sudo chmod a+rw /dev/kvm
           bash tools/install-emulator-sdk.sh out/qa-sdk-install
           echo no | avdmanager create avd --name motionfg-ci --package 'system-images;android-34;google_apis;x86_64'
-          "$ANDROID_HOME/emulator/emulator" -avd motionfg-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -no-metrics >out/qa-emulator.log 2>&1 &
-          emulator_pid=$!
-          trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 240s adb -s emulator-5554 wait-for-device
-          ready=0
-          for i in $(seq 1 120); do
-            if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
-              ready=1
-              break
+          emulator_pid=''
+          stop_emulator() {
+            if [[ -n "$emulator_pid" ]]; then
+              timeout 15s adb -s emulator-5554 emu kill || true
+              kill "$emulator_pid" 2>/dev/null || true
+              wait "$emulator_pid" 2>/dev/null || true
+              emulator_pid=''
             fi
-            sleep 2
-          done
-          test "$ready" = 1
-          timeout 15s adb -s emulator-5554 shell input keyevent 82
+          }
+          boot_emulator() {
+            local log=$1 ready=0 i
+            "$ANDROID_HOME/emulator/emulator" -avd motionfg-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -no-metrics >"$log" 2>&1 &
+            emulator_pid=$!
+            timeout 240s adb -s emulator-5554 wait-for-device
+            for i in $(seq 1 120); do
+              if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
+                ready=1
+                break
+              fi
+              sleep 2
+            done
+            test "$ready" = 1
+            timeout 15s adb -s emulator-5554 shell input keyevent 82
+          }
+          trap stop_emulator EXIT
+          boot_emulator out/qa-emulator-launcher.log
           if ! python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk app/build/outputs/apk/debug/app-debug.apk --out out/launcher-ui; then
             if test -f out/launcher-ui/report.json; then
               python3 -c 'import json; d=json.load(open("out/launcher-ui/report.json")); print(d["status"], [s["name"] for s in d["screens"]])'
@@ -80,11 +92,13 @@ jobs:
           PY
           python3 tools/motionfg_capture_consent_smoke.py --self-test
           bash tools/build_ci_ui_probe.sh out/motionfg-ci-ui-probe.apk
-          adb -s emulator-5554 install -t out/motionfg-ci-ui-probe.apk
-          # Both trials use the same APK; the harness reinstalls only its
-          # disposable package before each trial. Keep both outcomes if one fails.
+          # Same APK bytes, clean system state for each trial. The earlier
+          # second cold launch stalled on the splash after reinstall in the live AVD.
           consent_failed=0
           for method in back relaunch; do
+            stop_emulator
+            boot_emulator "out/qa-emulator-$method.log"
+            adb -s emulator-5554 install -t out/motionfg-ci-ui-probe.apk
             if ! python3 tools/motionfg_capture_consent_smoke.py --ci-emulator \
               --apk app/build/outputs/apk/debug/app-debug.apk \
               --return-method "$method" --out "out/capture-consent-$method"; then
@@ -99,7 +113,7 @@ jobs:
         with:
           name: motionfg-api34-qa-failure
           path: |
-            out/qa-emulator.log
+            out/qa-emulator-*.log
             out/launcher-ui/
             out/capture-consent-back/
             out/capture-consent-relaunch/
