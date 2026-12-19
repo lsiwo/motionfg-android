@@ -25,8 +25,8 @@ def assess(rows,scenes,modes,expected_holds):
             raise ValueError('Invalid timeline cardinality')
         if boundary and boundary[0]!=edges[-1]:
             raise ValueError('Invalid capture boundary edge')
-        if any(not isinstance(v,(int,float)) or not math.isfinite(v) or v<0
-               for v in [r['linear_rgb_mae'],*edges]):
+        if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or v<0
+            for v in [r['linear_rgb_mae'],*edges,*boundary]):
             raise ValueError('Invalid sequence metric')
         if type(r['real_hold']) is not bool or (mode=='integer' and r['real_hold']):
             raise ValueError('Invalid hold accounting')
