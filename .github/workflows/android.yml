@@ -664,7 +664,14 @@ jobs:
   gpu-emulator-sequence:
     # Execute JNI and GLES correctness independently of launcher evidence.
     # Software GPU only: not a mobile performance or release qualification.
-    if: github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06'
+    # Run once on the render candidate PR, not again on its branch push.
+    if: >-
+      github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' ||
+      github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'perf/2.0-present-target-once' &&
+       github.base_ref == 'release/2.0.0-alpha.1')
     needs: [rust-jni-android-reference]
     runs-on: ubuntu-latest
     timeout-minutes: 30
