@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - qa/motionfg-v4-android-2026-12-17
+  pull_request:
+    branches:
+      - qa/motionfg-v4-android-2026-12-17
 permissions:
   contents: read
 jobs:
@@ -45,20 +48,32 @@ jobs:
           sudo chmod a+rw /dev/kvm
           bash tools/install-emulator-sdk.sh out/qa-sdk-install
           echo no | avdmanager create avd --name motionfg-ci --package 'system-images;android-34;google_apis;x86_64'
-          "$ANDROID_HOME/emulator/emulator" -avd motionfg-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -no-metrics >out/qa-emulator.log 2>&1 &
-          emulator_pid=$!
-          trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 240s adb -s emulator-5554 wait-for-device
-          ready=0
-          for i in $(seq 1 120); do
-            if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
-              ready=1
-              break
+          emulator_pid=''
+          stop_emulator() {
+            if [[ -n "$emulator_pid" ]]; then
+              timeout 15s adb -s emulator-5554 emu kill || true
+              kill "$emulator_pid" 2>/dev/null || true
+              wait "$emulator_pid" 2>/dev/null || true
+              emulator_pid=''
             fi
-            sleep 2
-          done
-          test "$ready" = 1
-          timeout 15s adb -s emulator-5554 shell input keyevent 82
+          }
+          boot_emulator() {
+            local log=$1 ready=0 i
+            "$ANDROID_HOME/emulator/emulator" -avd motionfg-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -no-metrics >"$log" 2>&1 &
+            emulator_pid=$!
+            timeout 240s adb -s emulator-5554 wait-for-device
+            for i in $(seq 1 120); do
+              if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
+                ready=1
+                break
+              fi
+              sleep 2
+            done
+            test "$ready" = 1
+            timeout 15s adb -s emulator-5554 shell input keyevent 82
+          }
+          trap stop_emulator EXIT
+          boot_emulator out/qa-emulator-launcher.log
           if ! python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk app/build/outputs/apk/debug/app-debug.apk --out out/launcher-ui; then
             if test -f out/launcher-ui/report.json; then
               python3 -c 'import json; d=json.load(open("out/launcher-ui/report.json")); print(d["status"], [s["name"] for s in d["screens"]])'
@@ -76,4 +91,31 @@ jobs:
               print(s['name'], s['width'], s['height'])
           PY
           python3 tools/motionfg_capture_consent_smoke.py --self-test
-          python3 tools/motionfg_capture_consent_smoke.py --ci-emulator --apk app/build/outputs/apk/debug/app-debug.apk --out out/capture-consent
+          bash tools/build_ci_ui_probe.sh out/motionfg-ci-ui-probe.apk
+          # Same APK bytes, clean system state for each trial. The earlier
+          # second cold launch stalled on the splash after reinstall in the live AVD.
+          consent_failed=0
+          for method in back relaunch; do
+            stop_emulator
+            boot_emulator "out/qa-emulator-$method.log"
+            adb -s emulator-5554 install -t out/motionfg-ci-ui-probe.apk
+            if ! python3 tools/motionfg_capture_consent_smoke.py --ci-emulator \
+              --apk app/build/outputs/apk/debug/app-debug.apk \
+              --return-method "$method" --out "out/capture-consent-$method"; then
+              echo "::error::Android 14 MediaProjection denial/retry failed via $method"
+              consent_failed=1
+            fi
+          done
+          test "$consent_failed" -eq 0
+      - name: Upload Android QA failure diagnostics
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: motionfg-api34-qa-failure
+          path: |
+            out/qa-emulator-*.log
+            out/launcher-ui/
+            out/capture-consent-back/
+            out/capture-consent-relaunch/
+          if-no-files-found: warn
+          retention-days: 7
