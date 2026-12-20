@@ -20,7 +20,8 @@ import motionfg_pull_fusion as pull
 
 BASE = ROOT / "app/assets/shaders/engine_reconstruct.frag"
 COLOR = ROOT / "app/assets/shaders/color.glsl"
-BASE_BLOB = "7808939511276bdb4d0a11396ae60f9de52a0ec1"
+# Reviewed source-space visibility sampling (1261b48); preserve the fail-closed pin.
+BASE_BLOB = "f367d20a65de7361bfe7ed7ae424536ca416f239"
 COLOR_BLOB = "f33c2662ced15d2a394758a0602acb94ab160a11"
 SCHEMA = "motionfg-gles-pull-fusion-research-v1"
 
