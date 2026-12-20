@@ -510,6 +510,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify motion-edge visibility with deterministic GLES pixels
+        shell: bash
+        env:
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
+          python3 tests/EngineWarpVisibilityGlesTest.py
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
@@ -563,7 +574,7 @@ jobs:
           - Runtime: current research-branch Android/GLES implementation with the original-frame fallback retained.
           - Experimental SR remains opt-in and limited to the implemented SDR ×2 path.
           - Neural candidates and the native JNI reference are not presented as production runtime features.
-          - The project owner reports that physical-device testing has been completed; detailed device matrix and raw measurements are not embedded in this CI artifact.
+          - Software CI does not certify performance or quality on physical devices; device results are not part of this artifact.
           EOF
       - name: Upload MotionFG 2.0 Alpha pre-build
         uses: actions/upload-artifact@v7
