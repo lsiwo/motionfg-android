@@ -9,7 +9,9 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = 'dev.lsiwo.motionfg'
+PACKAGE = 'dev.lsiwo.motionfg.alpha'
+# The suffix changes the application ID, not the Java/Kotlin class namespace.
+LAUNCHER = PACKAGE+'/dev.lsiwo.motionfg.MainActivity'
 SERIAL = 'emulator-5554'
 AVD = 'motionfg-ci'
 NAV = ('Home', 'Engine', 'Video', 'Settings')
@@ -191,17 +193,19 @@ class Probe:
         if self.shell('pm', 'path', PACKAGE, check=False):
             raise RuntimeError('Expected a clean emulator without MotionFG')
         self.adb('install', '-t', str(apk), timeout=120)
+        if not self.shell('pm', 'path', PACKAGE, check=False).startswith('package:'):
+            raise RuntimeError('Expected the MotionFG alpha APK, not the stable application')
         self.shell('wm', 'size', '720x1280')
         self.shell('wm', 'density', '320')
         self.shell('wm', 'fixed-to-user-rotation', 'enabled')
         self.shell('wm', 'user-rotation', 'lock', '0')
         self.shell('settings', 'put', 'system', 'font_scale', '1.0')
-        self.shell('am', 'start', '-W', '-n', PACKAGE+'/.MainActivity')
+        self.shell('am', 'start', '-W', '-n', LAUNCHER)
         self.capture('01-home-dark', ('OUTPUT TARGET',))
         self.tap('Engine')
         self.capture('02-engine-dark', ('Frame generation',), page='Engine')
         self.tap('Settings')
-        self.capture('03-settings-dark', ('Access mode',), page='Settings')
+        self.capture('03-settings-dark', ('Appearance',), page='Settings')
         self.tap('Light')
         until = time.monotonic()+15
         while True:
@@ -213,7 +217,7 @@ class Probe:
             if time.monotonic() >= until:
                 raise RuntimeError('Theme preference was not saved')
             time.sleep(.5)
-        self.capture('04-settings-light', ('Access mode',), page='Settings')
+        self.capture('04-settings-light', ('Appearance',), page='Settings')
         self.shell('input', 'keyevent', 'KEYCODE_BACK')
         normal = self.capture('05-home-light', ('OUTPUT TARGET',))
         normal_label = target(normal, LAUNCH)
@@ -233,17 +237,21 @@ class Probe:
         self.shell('settings', 'put', 'system', 'font_scale', '1.0')
         self.shell('cmd', 'locale', 'set-app-locales', PACKAGE, '--user', '0', '--locales', 'ru')
         self.shell('am', 'force-stop', PACKAGE)
-        self.shell('am', 'start', '-W', '-n', PACKAGE+'/.MainActivity')
+        self.shell('am', 'start', '-W', '-n', LAUNCHER)
         self.capture('10-home-russian', ('ЦЕЛЕВАЯ ЧАСТОТА',), page=RU_NAV[0], nav=RU_NAV, launch=RU_LAUNCH)
         self.tap(RU_NAV[1])
         self.capture('11-engine-russian', ('Генерация кадров',), page=RU_NAV[1], nav=RU_NAV, launch=RU_LAUNCH)
         self.tap(RU_NAV[3])
-        self.capture('12-settings-russian', ('Режим доступа',), page=RU_NAV[3], nav=RU_NAV, launch=RU_LAUNCH)
+        self.capture('12-settings-russian', ('Оформление',), page=RU_NAV[3], nav=RU_NAV, launch=RU_LAUNCH)
         self.shell('input', 'keyevent', 'KEYCODE_BACK')
         self.capture('13-back-russian', ('ЦЕЛЕВАЯ ЧАСТОТА',), page=RU_NAV[0], nav=RU_NAV, launch=RU_LAUNCH)
 
 
 def self_test():
+    assert LAUNCHER == 'dev.lsiwo.motionfg.alpha/dev.lsiwo.motionfg.MainActivity'
+    stable = ET.fromstring('<hierarchy><node package="dev.lsiwo.motionfg" text="Engine" enabled="true" clickable="true" bounds="[0,0][100,50]"/></hierarchy>')
+    assert target(stable, 'Engine', True) is None
+    assert accessibility_snapshot(stable)['actionable_node_count'] == 0
     xml = f'''<hierarchy><node package="{PACKAGE}" text="Engine" enabled="true" bounds="[0,0][100,50]"/>
     <node package="{PACKAGE}" clickable="true" enabled="true" bounds="[0,100][100,150]"><node package="{PACKAGE}" text="Engine" enabled="true" bounds="[0,100][100,150]"/></node>
     <node package="other" clickable="true" enabled="true" text="Engine" bounds="[0,200][100,250]"/>

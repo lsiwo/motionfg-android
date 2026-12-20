@@ -604,7 +604,13 @@ jobs:
 
   launcher-emulator-smoke:
     # First device-like UI evidence, independent of the existing release gate.
-    if: github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06'
+    if: >-
+      github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' ||
+      github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'perf/2.0-present-target-once' &&
+       github.base_ref == 'release/2.0.0-alpha.1')
     needs: [verify-and-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -619,7 +625,7 @@ jobs:
       - name: Download verified debug APK from this run
         uses: actions/download-artifact@v8
         with:
-          name: MotionFG-1.5.2-debug
+          name: MotionFG-2.0.0-alpha.1-prebuild
           path: out/launcher-apk
       - name: Set up disposable Android 14 emulator
         shell: bash
@@ -648,7 +654,7 @@ jobs:
           done
           test "$ready" = 1
           timeout 15s adb -s emulator-5554 shell input keyevent 82
-          python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk out/launcher-apk/app-debug.apk --out out/launcher-ui
+          python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk out/launcher-apk/MotionFG-2.0.0-alpha.1-debug.apk --out out/launcher-ui
       - name: Upload launcher UI evidence
         if: always()
         uses: actions/upload-artifact@v7
