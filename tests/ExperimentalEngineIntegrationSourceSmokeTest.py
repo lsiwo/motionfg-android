@@ -69,18 +69,24 @@ require(VIDEO, "return -1;", "legacy renderer fallback after a backend fault")
 require(VIDEO, "estimateLegacy(prior, slot)", "legacy flow reconstruction remains available")
 require(VIDEO, "motionA != frameIds[prior] || motionB != frameIds[slot]", "rebuild legacy flow after opt-out or preview fallback")
 require(VIDEO, "estimateLegacy(prior, slot);", "refresh exact source pair before legacy reconstruction")
-require(VIDEO, "boolean legacyEstimateSubmitted = false;", "track legacy flow refresh before output")
-require(VIDEO, "if (legacyEstimateSubmitted)", "restore presentation target after legacy flow refresh")
 dispatch_start = VIDEO.index("private void outputInternal(")
-dispatch_end = VIDEO.index("private int drawExperimentalSafely(", dispatch_start)
+dispatch_end = VIDEO.index("void setSpatialSrEnabled(", dispatch_start)
 dispatch = VIDEO[dispatch_start:dispatch_end]
+experimental = dispatch.index("int engineResult = drawExperimentalSafely(")
+prefix = dispatch[:experimental]
+assert "target(stage[0]" not in prefix and "bindDefaultFramebuffer(" not in prefix
+fallback = dispatch.index("if (engineResult == 0)")
+fallback_bind = dispatch.index("if (staged) target(stage[0], w, h);", fallback)
+fallback_image = dispatch.index("prepareImage(colors[slot], egl.mode);", fallback_bind)
+assert fallback < fallback_bind < fallback_image
 refresh = dispatch.index("if (generated && (motionA != frameIds[prior] || motionB != frameIds[slot]))")
 legacy = dispatch.index("estimateLegacy(prior, slot);", refresh)
-restore = dispatch.index("if (legacyEstimateSubmitted)", legacy)
-target = dispatch.index("if (staged) target(stage[0], w, h);", restore)
+target = dispatch.index("if (staged) target(stage[0], w, h);", legacy)
 warp = dispatch.index("drawWarpSafely(colors[prior], colors[slot]", target)
-if not (refresh < legacy < restore < target < warp):
-    raise SystemExit("Legacy fallback must refresh the exact pair, restore the presentation framebuffer, then draw the warp")
+source = dispatch.index("int source=spatialSource(", warp)
+source_target = dispatch.index("if(staged)target(stage[0],w,h);else bindDefaultFramebuffer(w,h);", source)
+source_draw = dispatch.index("prepareImage(source, egl.mode);", source_target)
+assert refresh < legacy < target < warp < source < source_target < source_draw
 require(VIDEO, "frameArrivalNs[slot] = System.nanoTime()", "monotonic source timestamp")
 require(VIDEO, "releaseExperimentalPipeline();", "resource teardown on resize/close")
 
