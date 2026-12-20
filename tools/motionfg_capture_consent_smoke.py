@@ -13,6 +13,7 @@ from motionfg_launcher_smoke import AVD, LAUNCH, LAUNCHER, PACKAGE, Probe, bound
 SETTINGS = 'com.android.settings'
 SYSUI = 'com.android.systemui'
 PERMISSION = 'com.google.android.permissioncontroller'
+NOTIFICATION_PERMISSION = 'android.permission.POST_NOTIFICATIONS'
 ACCESS_LABEL = 'Motion FG overlay'
 SELECT_LABEL = 'Select game'
 PROBE = 'dev.lsiwo.motionfg.qauiprobe/.HierarchyInstrumentation'
@@ -164,6 +165,12 @@ class ConsentProbe(Probe):
         if PACKAGE in self.shell('dumpsys', 'media_projection'):
             raise RuntimeError('Projection exists after denying consent')
 
+    def install_consent_fixture(self, apk):
+        self.adb('install', '-t', str(apk), timeout=120)
+        # On the disposable API 34 AVD isolate the capture test from the
+        # unrelated notification prompt. Never grant MediaProjection consent.
+        self.shell('pm', 'grant', PACKAGE, NOTIFICATION_PERMISSION)
+
     def test_denial(self, apk, return_method):
         if self.adb('emu', 'avd', 'name').decode().splitlines() != [AVD, 'OK']:
             raise RuntimeError('Not the dedicated CI AVD')
@@ -171,11 +178,11 @@ class ConsentProbe(Probe):
             raise RuntimeError('Expected Android 14 emulator')
         # The launcher smoke rotates the device, changes font scale and sets ru
         # on the app. Purge only this dedicated test app, not any machine settings
-        # or permissions. Reinstall the exact APK, then use the normal Settings UI.
+        # or system-wide permissions. Reinstall only the exact disposable APK.
         if self.shell('pm', 'path', PACKAGE, check=False).startswith('package:'):
             if self.adb('uninstall', PACKAGE).decode().strip() != 'Success':
                 raise RuntimeError('Could not reset the disposable alpha app')
-        self.adb('install', '-t', str(apk), timeout=120)
+        self.install_consent_fixture(apk)
         self.shell('wm', 'user-rotation', 'lock', '0')
         self.shell('settings', 'put', 'system', 'font_scale', '1.0')
         self.adb('logcat', '-c')
@@ -208,10 +215,6 @@ class ConsentProbe(Probe):
         self.assert_idle()
         for attempt in (1, 2):
             self.tap(SELECT_LABEL)
-            if attempt == 1:
-                self.click_system(PERMISSION, ('Allow',), (
-                    f'{PERMISSION}:id/permission_allow_button',
-                ))
             self.click_system(SYSUI, ('Cancel', 'Don’t allow', "Don't allow"),
                               ('android:id/button2',))
             self.wait((), (SELECT_LABEL,))
@@ -257,6 +260,26 @@ def self_test():
 
         def shell(self, *args, **kwargs):
             self.commands.append(args)
+
+    class FakeInstall(ConsentProbe):
+        def __init__(self):
+            self.commands = []
+
+        def adb(self, *args, **kwargs):
+            self.commands.append(args)
+
+        shell = adb
+
+    fixture = FakeInstall()
+    fixture.install_consent_fixture(Path('alpha.apk'))
+    assert fixture.commands == [
+        ('install', '-t', 'alpha.apk'),
+        ('pm', 'grant', PACKAGE, 'android.permission.POST_NOTIFICATIONS'),
+    ]
+    n = ET.fromstring(f'<hierarchy><node package="{PERMISSION}" '
+                      'text="Don’t allow" enabled="true" clickable="true" '
+                      'bounds="[1,2][3,4]" /></hierarchy>')
+    assert find_click(n, SYSUI, ('Don’t allow',)) is None
 
     back = FakeNavigation([(SETTINGS,), (PACKAGE, 'com.android.systemui')])
     back.return_from_settings('back')
