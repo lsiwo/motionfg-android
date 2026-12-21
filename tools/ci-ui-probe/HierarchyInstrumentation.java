@@ -1,0 +1,95 @@
+package dev.lsiwo.motionfg.qauiprobe;
+
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.app.UiAutomation;
+import android.graphics.Rect;
+import android.os.Bundle;
+import android.util.Base64;
+import android.util.Xml;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.io.IOException;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import org.xmlpull.v1.XmlSerializer;
+
+/** A test-only node snapshot, in its own process, without suppressing accessibility services. */
+public final class HierarchyInstrumentation extends Instrumentation {
+    private static final int MAX_NODES = 2048;
+    private static final int MAX_DEPTH = 80;
+    private static final int MAX_BYTES = 224 * 1024;
+    private int count;
+
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        start();
+    }
+
+    @Override public void onStart() {
+        Bundle result = new Bundle();
+        try {
+            UiAutomation ui = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+            AccessibilityServiceInfo info = ui.getServiceInfo();
+            info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+            ui.setServiceInfo(info);
+            AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            if (root == null) throw new IOException("No active accessibility window");
+            StringWriter out = new StringWriter();
+            XmlSerializer serializer = Xml.newSerializer();
+            serializer.setOutput(out);
+            serializer.startDocument("UTF-8", true);
+            serializer.startTag(null, "hierarchy");
+            writeNode(serializer, root, 0);
+            serializer.endTag(null, "hierarchy");
+            serializer.endDocument();
+            byte[] snapshot = out.toString().getBytes(StandardCharsets.UTF_8);
+            if (snapshot.length > MAX_BYTES) throw new IOException("Hierarchy exceeds byte limit");
+            result.putString("snapshot", Base64.encodeToString(snapshot, Base64.NO_WRAP));
+            finish(Activity.RESULT_OK, result);
+        } catch (IOException | RuntimeException e) {
+            result.putString("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+
+    private static void attr(XmlSerializer out, String key, CharSequence value) throws IOException {
+        if (value == null) return;
+        StringBuilder clean = new StringBuilder();
+        for (int offset = 0; offset < value.length();) {
+            int c = Character.codePointAt(value, offset);
+            offset += Character.charCount(c);
+            if (c == 9 || c == 10 || c == 13 || (c >= 32 && c <= 0xD7FF)
+                    || (c >= 0xE000 && c <= 0xFFFD) || (c >= 0x10000 && c <= 0x10FFFF)) {
+                clean.appendCodePoint(c);
+            }
+        }
+        out.attribute(null, key, clean.toString());
+    }
+
+    private void writeNode(XmlSerializer out, AccessibilityNodeInfo node, int depth) throws IOException {
+        if (++count > MAX_NODES || depth > MAX_DEPTH) throw new IOException("Hierarchy exceeds node limit");
+        try {
+            out.startTag(null, "node");
+            attr(out, "package", node.getPackageName());
+            attr(out, "text", node.getText());
+            attr(out, "content-desc", node.getContentDescription());
+            attr(out, "resource-id", node.getViewIdResourceName());
+            attr(out, "class", node.getClassName());
+            attr(out, "enabled", Boolean.toString(node.isEnabled()));
+            attr(out, "clickable", Boolean.toString(node.isClickable()));
+            attr(out, "selected", Boolean.toString(node.isSelected()));
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            attr(out, "bounds", "[" + bounds.left + "," + bounds.top + "]["
+                    + bounds.right + "," + bounds.bottom + "]");
+            for (int i = 0; i < node.getChildCount(); ++i) {
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child != null) writeNode(out, child, depth + 1);
+            }
+            out.endTag(null, "node");
+        } finally {
+            node.recycle();
+        }
+    }
+}
