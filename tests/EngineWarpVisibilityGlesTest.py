@@ -124,11 +124,13 @@ def golden_rgba(offset_x, offset_y):
         else (21, 36, 64, 255)))
 
 
-def render_golden(phase, dx, dy, encoding, *, source_b=None, coverage=1, hdr=0):
+def render_golden(phase, dx, dy, encoding, *, source_a=None, source_b=None, coverage=1, hdr=0):
     uni("hdr", hdr)
     if source_b is None:
         source_b = golden_rgba(12,0)
-    sources = [tex(0,W,H,golden_rgba(0,0)), tex(1,W,H,source_b)]
+    if source_a is None:
+        source_a = golden_rgba(0,0)
+    sources = [tex(0,W,H,source_a), tex(1,W,H,source_b)]
     for n,sign in ((2,1),(3,-1)):
         prefix = "forward" if n == 2 else "backward"
         uni(prefix+"Encoding",encoding)
@@ -185,6 +187,45 @@ for encoding in (0,1):
             actual=render_golden(phase,12,0,encoding,source_b=source_b,coverage=0,hdr=hdr)
             results.append(actual==(static if phase<0.5 else source_b))
             print(f"golden missing coverage phase {phase} hdr{hdr} e{encoding}: {results[-1]}")
+
+def stripe_codes(position, left_code=255, right_code=0):
+    return tuple(code for y in range(H) for x in range(W) for code in (
+        (left_code,)*3+(255,) if x==position else
+        (right_code,)*3+(255,) if x==position+1 else (0,0,0,255)))
+
+
+def encode_unit_luminance(value, hdr):
+    # Independent scalar reference for black/white normalized light (sRGB /
+    # SMPTE ST 2084). The source stripe moves one pixel, so phase is directly
+    # the coverage of the new pixel; no reference warp implementation needed.
+    if hdr:
+        m1, m2 = 2610/16384, 2523/32
+        c1, c2, c3 = 3424/4096, 2413/128, 2392/128
+        p = value**m1
+        encoded = ((c1+c2*p)/(1+c3*p))**m2
+    else:
+        encoded = 12.92*value if value <= 0.0031308 else 1.055*value**(1/2.4)-0.055
+    return round(255*encoded)
+
+
+# Exercise fractional (rather than integer) positions, where averaging encoded
+# codes would darken a thin moving line. One code of tolerance is only permitted
+# on the two illuminated columns, for GLES conversion/rounding.
+for encoding in (0,1):
+    for hdr in (0,1):
+        for multiplier in (2,3,4):
+            for t in range(1,multiplier):
+                phase=t/multiplier
+                expected=stripe_codes(12,encode_unit_luminance(1-phase,hdr),
+                                      encode_unit_luminance(phase,hdr))
+                actual=render_golden(phase,1,0,encoding,source_a=stripe_codes(12),
+                                     source_b=stripe_codes(13),hdr=hdr)
+                bad=[i//4 for i,(a,b) in enumerate(zip(actual,expected))
+                     if abs(a-b) > int(i%4 != 3 and (i//4)%W in (12,13))]
+                results.append(not bad)
+                samples=(actual[4*12],actual[4*13])
+                print(f"golden fractional {multiplier}x phase {t} hdr{hdr} e{encoding}: "
+                      f"stripe={samples}, failing indices={bad[:4]}")
 
 print(f"Passed {sum(results)}/{len(results)}")
 sys.exit(not all(results))
