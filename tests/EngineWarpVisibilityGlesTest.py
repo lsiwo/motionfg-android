@@ -116,6 +116,52 @@ for enc in (0,1):
         run(f"constant color e{enc}",.5,12,(1,1,1,1),(1,1,1,1),red,enc,colB=red),
         run(f"HDR same codes e{enc}",.5,12,(1,1,1,1),(1,1,1,1),red,enc,colB=red,hdr=1),
     ]
+def golden_rgba(offset_x, offset_y):
+    # Constant backdrop and independently placed thin details. This creates
+    # A, B and the expected intermediate without using the shader output.
+    return tuple(code for y in range(H) for x in range(W) for code in (
+        (207, 183, 53, 255) if (x-offset_x, y-offset_y) in {(9,2), (9,3), (10,3), (15,4), (17,5)}
+        else (21, 36, 64, 255)))
+
+
+def render_golden(phase, dx, dy, encoding):
+    uni("hdr", 0)
+    sources = [tex(0,W,H,golden_rgba(0,0)), tex(1,W,H,golden_rgba(12,0))]
+    for n,sign in ((2,1),(3,-1)):
+        prefix = "forward" if n == 2 else "backward"
+        uni(prefix+"Encoding",encoding)
+        gl("Uniform1f",None,I,C.c_float)(location(prefix+"Range"),127.0)
+        if encoding:
+            sources.append(tex(n,4,1,(128+sign*dx,128+sign*dy,255,255)*4))
+        else:
+            sources.append(tex(n,4,1,(float(sign*dx),float(sign*dy),1.0,1.0)*4,True))
+    for n in (4,5):
+        sources.append(tex(n,4,1,rgba_mask((1,1,1,1))))
+    gl("Uniform1f",None,I,C.c_float)(location("phase"),phase)
+    gl("DrawArrays",None,I,I,I)(4,0,3)
+    frame=(C.c_ubyte*(W*H*4))()
+    gl("ReadPixels",None,I,I,I,I,I,I,P)(0,0,W,H,0x1908,0x1401,frame)
+    gl("DeleteTextures",None,I,P)(len(sources),(I*len(sources))(*sources))
+    assert gl("GetError",I)()==0
+    return tuple(frame)
+
+
+# Integer intermediate positions are intentional: the direct full-frame
+# comparison needs no fitted loss threshold and catches faint extra edges.
+for encoding in (0,1):
+    for multiplier in (2,3,4):
+        for t in range(1,multiplier):
+            phase=t/multiplier
+            expected=golden_rgba(12*t//multiplier,0)
+            actual=render_golden(phase,12,0,encoding)
+            mismatched=sum(actual[i:i+4]!=expected[i:i+4] for i in range(0,len(actual),4))
+            print(f"golden {multiplier}x phase {t} e{encoding}: {mismatched}/{W*H} pixels differ")
+            if mismatched: print([(i//4, actual[i:i+4], expected[i:i+4]) for i in range(0,len(actual),4) if actual[i:i+4]!=expected[i:i+4]][:4])
+            results.append(mismatched==0)
+    broken=render_golden(0.5,0,0,encoding)
+    results.append(broken!=golden_rgba(6,0))
+    print(f"golden negative control e{encoding}: {'rejected' if results[-1] else 'accepted'}")
+
 print(f"Passed {sum(results)}/{len(results)}")
 sys.exit(not all(results))
 

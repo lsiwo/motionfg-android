@@ -1,5 +1,10 @@
 # Motion FG changes
 
+## 2.0 Alpha — unreleased candidate changes
+
+- Preserve compact motion-vector sampling precision through the GLES reconstruction shader. A 32×8 analytical translation is now checked against exact full-frame RGBA for all 2×/3×/4× intermediate phases in both flow formats.
+- Test scope is host GLES with supplied flow; it does not qualify scene detection, SR, physical GPUs or real-game FPS.
+
 ## 1.5.2 — Native engine quality envelope
 
 - Raise the Native processing profile to the maximum useful GLES 3.0 search envelope: five pyramid levels (was three), 64-pixel base displacement (was 48), 8/4 coarse/refinement search radii (was 4/2) and a 5x5 photometric patch (was 3x3).

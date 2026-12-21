@@ -65,7 +65,7 @@ a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/sha
 0f0adf104627e88165dc69bc178e676db1b83a1eec06ccfeca62d83f6324f99f  app/java/dev/lsiwo/motionfg/EngineBidirectionalReconstruction.java
 
 # MotionFG Engine 1.4.0: isolated GLES bidirectional reconstruction pass.
-fc41a86a55ae8b7280bd050f609aa3d7aa860bb33bb84782eda166084479d8dd  app/assets/shaders/engine_reconstruct.frag
+b493d9f1d3a65b2a233e93eb7c26eb7f710423f128f717a9edf4ba97c88eaac3  app/assets/shaders/engine_reconstruct.frag
 
 # MotionFG Engine 1.4.0: reusable GLES bidirectional reconstruction target owner.
 cfef3e61d9a836147884e01852a03199eea58a3ea5c730beed8d6aa583da5015  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
