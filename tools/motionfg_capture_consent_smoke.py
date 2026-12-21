@@ -22,7 +22,7 @@ PROJECTION_DIALOG = re.compile(r'(?:mResumedActivity|topResumedActivity)[^\n]*co
 ENTIRE_SCREEN = ('Entire screen', 'Share entire screen')
 WHOLE_SCREEN_CHOOSER = ('A single app', 'Single app', 'Share a single app') + ENTIRE_SCREEN
 START_CAPTURE = ('Start now', 'Start', 'Share', 'Share screen')
-CAST_TILE = ('Screen Cast', 'Screen cast', 'Cast')
+CAST_TILE_ACTIVE = re.compile(r'^(?:Screen Cast|Cast), Motion FG(?: 2\.0 Alpha)?$', re.IGNORECASE)
 CAPTURE_SERVICE = re.compile(r'ServiceRecord[^\n]*CaptureService')
 CAPTURE_DISPLAY = re.compile(r'DisplayDeviceInfo\{"Motion FG": uniqueId="virtual:' + re.escape(PACKAGE) + r'(?:[:,"]|$)')
 
@@ -50,6 +50,18 @@ def find_click(root, package, texts=(), ids=()):
                 if box := bounds(node):
                     return box
             node = parents.get(node)
+    return None
+
+
+def active_cast_tile(root):
+    # On API 34 SystemUI the collapsed/expanded tile exposes its current target
+    # in its content description. A plain "Screen Cast" label is not sufficient:
+    # an inactive tile opens the chooser instead of stopping this projection.
+    for node in root.iter('node'):
+        if (node.get('package') == SYSUI and node.get('class') == 'android.widget.Button'
+                and node.get('enabled') == 'true' and node.get('clickable') == 'true'
+                and CAST_TILE_ACTIVE.fullmatch(node.get('content-desc', ''))):
+            return bounds(node)
     return None
 
 
@@ -304,7 +316,31 @@ class ConsentProbe(Probe):
         self.shell('settings', 'put', 'secure', 'sysui_qs_tiles', 'cast,internet,screenrecord')
         self.shell('cmd', 'statusbar', 'expand-settings')
         self.wait_capture_state(True, 'projection-before-system-stop')
-        self.click_system(SYSUI, CAST_TILE)
+        previous = None
+        attempts = 0
+        until = time.monotonic() + 25
+        while time.monotonic() < until:
+            if not self.capture_state()[1]:
+                break
+            root, raw = self.dump()
+            box = active_cast_tile(root)
+            if box is not None and box == previous and attempts < 2:
+                # The first observed layout can still be animating. Require
+                # stable bounds and the active Motion FG route before tapping.
+                # A second tap is allowed only if the exact route remains active.
+                if self.capture_state() != (True, True, True):
+                    break
+                attempts += 1
+                (self.out / f'cast-tile-attempt-{attempts}.xml').write_bytes(raw)
+                left, top, right, bottom = box
+                self.shell('input', 'tap', str((left+right)//2), str((top+bottom)//2))
+                time.sleep(2.0)
+                previous = None
+            else:
+                previous = box
+            time.sleep(.4)
+        if attempts == 0:
+            raise RuntimeError('Active Motion FG Cast tile did not become clickable and stable')
         self.wait_capture_state(False, 'projection-after-system-stop')
         logs = self.adb('logcat', '-d', '-s', 'MotionFG:I').decode('utf-8', 'replace')
         (self.out / 'app-after-system-stop.txt').write_text(logs[-65536:], encoding='utf-8')
@@ -415,11 +451,14 @@ def self_test():
     assert CAPTURE_DISPLAY.search('  DisplayDeviceInfo{"Motion FG": uniqueId="virtual:dev.lsiwo.motionfg.alpha"}')
     assert not CAPTURE_DISPLAY.search('  displayName=Motion FG')
     assert not CAPTURE_DISPLAY.search('  DisplayDeviceInfo{"Motion FG fixture": uniqueId="local:0"}')
-    cast = ET.fromstring(
-        f'<hierarchy><node package="{SYSUI}" text="Screen Cast" enabled="true" '
-        'clickable="true" bounds="[1,2][3,4]" /></hierarchy>')
-    assert find_click(cast, SYSUI, CAST_TILE) == (1, 2, 3, 4)
-    assert find_click(cast, PACKAGE, CAST_TILE) is None
+    def cast_node(package, label):
+        return ET.fromstring(f'<hierarchy><node package="{package}" content-desc="{label}" '
+                             'class="android.widget.Button" enabled="true" clickable="true" '
+                             'bounds="[1,2][3,4]" /></hierarchy>')
+    assert active_cast_tile(cast_node(SYSUI, 'Screen Cast, Motion FG 2.0 Alpha')) == (1, 2, 3, 4)
+    assert active_cast_tile(cast_node(PACKAGE, 'Screen Cast, Motion FG 2.0 Alpha')) is None
+    assert active_cast_tile(cast_node(SYSUI, 'Screen Cast')) is None
+    assert active_cast_tile(cast_node(SYSUI, 'Screen Cast, Unrelated TV')) is None
     print('CAPTURE_CONSENT_TEST_HELPERS_PASS')
 
 
