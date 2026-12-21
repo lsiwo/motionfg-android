@@ -122,6 +122,34 @@ class ConsentProbe(Probe):
                                   if n.get('package') == package and n.get('resource-id')})
         raise RuntimeError(f'Missing expected control in {package}: {labels!r}, resources={identifiers!r}')
 
+    def open_overlay_settings(self):
+        # Android's Settings can show the accessibility list before it accepts
+        # the first navigation input on a cold boot. Retrying the exact row is
+        # safe only while the detail switch is absent and the list is visible.
+        labels = ('Use Motion FG overlay', 'Use Motion FG')
+        deadline = time.monotonic() + 30
+        next_tap, taps, previous = 0.0, 0, None
+        while time.monotonic() < deadline:
+            try:
+                root, _ = self.dump()
+            except (subprocess.SubprocessError, ET.ParseError):
+                previous = None
+                time.sleep(.25)
+                continue
+            if find_click(root, SETTINGS, labels):
+                print(f'CAPTURE_QA_OVERLAY_DETAILS_OPEN row_taps={taps}', flush=True)
+                return
+            row = find_click(root, SETTINGS, (ACCESS_LABEL,))
+            now = time.monotonic()
+            if row is not None and row == previous and now >= next_tap and taps < 3:
+                left, top, right, bottom = row
+                self.shell('input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+                taps += 1
+                next_tap = time.monotonic() + 2.0
+            previous = row
+            time.sleep(.25)
+        raise RuntimeError(f'Motion FG accessibility details did not open after {taps} exact row taps')
+
     def wait_overlay_binding(self):
         component = PACKAGE + '/dev.lsiwo.motionfg.MotionOverlay'
         deadline = time.monotonic() + 25
@@ -243,7 +271,7 @@ class ConsentProbe(Probe):
         self.adb('logcat', '-c')
         self.start_launcher()
         self.tap(LAUNCH)
-        self.click_system(SETTINGS, (ACCESS_LABEL, 'Motion FG'))
+        self.open_overlay_settings()
         self.click_system(SETTINGS, ('Use Motion FG overlay', 'Use Motion FG'))
         self.click_system(SETTINGS, ('Allow',), ('android:id/accessibility_permission_enable_allow_button',))
         self.wait_overlay_binding()
@@ -402,6 +430,43 @@ def self_test():
         except ET.ParseError:
             continue
         raise AssertionError('Invalid hierarchy arguments must fail closed')
+
+    from unittest.mock import patch
+
+    class FakeSettings(ConsentProbe):
+        def __init__(self, detail_after, unrelated=False):
+            self.detail_after = detail_after
+            self.unrelated = unrelated
+            self.elapsed = 0.0
+            self.commands = []
+
+        def dump(self):
+            text = 'Use Motion FG overlay' if len(self.commands) >= self.detail_after else ACCESS_LABEL
+            package = PERMISSION if self.unrelated else SETTINGS
+            return ET.fromstring(f'<hierarchy><node package="{package}" text="{text}" '
+                                 'enabled="true" clickable="true" bounds="[2,4][6,8]" /></hierarchy>'), None
+
+        def shell(self, *args):
+            self.commands.append(args)
+
+        def sleep(self, seconds):
+            self.elapsed += seconds
+
+        def run(self):
+            with patch.object(time, 'monotonic', lambda: self.elapsed), patch.object(time, 'sleep', self.sleep):
+                return self.open_overlay_settings()
+
+    for expected in (0, 1, 2, 3):
+        settings = FakeSettings(expected)
+        settings.run()
+        assert settings.commands == [('input', 'tap', '4', '6')] * expected
+    for unexpected, expected_taps in ((FakeSettings(4), 3), (FakeSettings(1, unrelated=True), 0)):
+        try:
+            unexpected.run()
+        except RuntimeError:
+            assert len(unexpected.commands) == expected_taps
+        else:
+            raise AssertionError('Never accept missing details or tap a foreign permission prompt')
 
     class FakeNavigation(ConsentProbe):
         def __init__(self, packages):
