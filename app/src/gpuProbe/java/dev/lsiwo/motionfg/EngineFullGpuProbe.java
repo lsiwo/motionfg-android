@@ -205,6 +205,34 @@ final class EngineFullGpuProbe {
         return report.toString();
     }
 
+    private static String scriptedCut(GlContext context,EngineGpuFramePipeline pipeline,
+            EngineQualityPolicy.Settings quality,int[] textures,int fbo,int copy,int w,int h,
+            ByteBuffer bytes,GlTextureState textureState,GlFramebufferState framebufferState,
+            GlProgramState programState) throws Exception {
+        require(w==EngineScriptedCutOracle.W&&h==EngineScriptedCutOracle.H,"Cut fixture geometry");
+        for(int endpoint=0;endpoint<2;endpoint++){
+            EngineScriptedCutOracle.source(bytes,endpoint==1);
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,textures[endpoint]);
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+            glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
+            check("Scripted cut endpoint upload");
+        }
+        StringBuilder report=new StringBuilder();
+        for(int tick:new int[]{3,4,6,8,9}){
+            textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+            long now=System.nanoTime();
+            EngineGpuFramePipeline.Result frame=pipeline.buildRealtime(now,now+2_000_000_000L,
+                    now,2_000_000_000L,1_000_000L,1_000_000L,textures[0],textures[1],30L,31L,
+                    quality,tick/12.0f);
+            require(frame.syntheticOutputReady()&&(tick!=3||!frame.pairAnalysisReused()),
+                    "Scripted cut diagnostic did not render the selected pair");
+            completed(context);
+            copyHash(frame.outputTexture(),fbo,copy,w,h,bytes);
+            report.append(EngineScriptedCutOracle.score(bytes,tick).row(tick));
+        }
+        return report.toString();
+    }
+
     private static int hexDigit(int value) {
         if(value>='0'&&value<='9')return value-'0';
         if(value>='a'&&value<='f')return value-'a'+10;
@@ -600,6 +628,9 @@ final class EngineFullGpuProbe {
                         textureState,framebufferState,programState);
                 stage.accept("layered_occlusion_diagnostic");
                 cut+=layeredEdges(context,pipeline,quality,textures,fbo[0],copy,w,h,bytes,
+                        textureState,framebufferState,programState);
+                stage.accept("scripted_contrast_cut");
+                cut+=scriptedCut(context,pipeline,quality,textures,fbo[0],copy,w,h,bytes,
                         textureState,framebufferState,programState);
             }
             // No quality threshold: report error relative to known translated midpoint and nearest input.
