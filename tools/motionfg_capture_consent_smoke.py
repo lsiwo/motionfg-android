@@ -60,7 +60,8 @@ def active_cast_tile(root):
     for node in root.iter('node'):
         if (node.get('package') == SYSUI and node.get('class') == 'android.widget.Button'
                 and node.get('enabled') == 'true' and node.get('clickable') == 'true'
-                and CAST_TILE_ACTIVE.fullmatch(node.get('content-desc', ''))):
+                and any(CAST_TILE_ACTIVE.fullmatch(node.get(field, ''))
+                        for field in ('text', 'content-desc'))):
             return bounds(node)
     return None
 
@@ -457,6 +458,9 @@ def self_test():
                              'bounds="[1,2][3,4]" /></hierarchy>')
     assert active_cast_tile(cast_node(SYSUI, 'Screen Cast, Motion FG 2.0 Alpha')) == (1, 2, 3, 4)
     assert active_cast_tile(cast_node(PACKAGE, 'Screen Cast, Motion FG 2.0 Alpha')) is None
+    cast_exact = cast_node(SYSUI, 'Screen Cast')
+    next(cast_exact.iter('node')).set('text', 'Screen Cast, Motion FG 2.0 Alpha')
+    assert active_cast_tile(cast_exact) == (1, 2, 3, 4)
     assert active_cast_tile(cast_node(SYSUI, 'Screen Cast')) is None
     assert active_cast_tile(cast_node(SYSUI, 'Screen Cast, Unrelated TV')) is None
     print('CAPTURE_CONSENT_TEST_HELPERS_PASS')

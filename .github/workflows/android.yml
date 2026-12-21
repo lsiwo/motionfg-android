@@ -730,7 +730,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          "$ANDROID_HOME/emulator/emulator" -avd motionfg-ci -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/consent-emulator.log 2>&1 &
+          emulator=("$ANDROID_HOME/emulator/emulator")
+          gpu_mode=swiftshader
+          if [[ "$SCENARIO" != denial ]]; then
+            # A previous active projection hit invalid color buffers followed by a
+            # host emulator SIGSEGV with SwiftShader. Use the CI-proven host Mesa path.
+            emulator=(env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe xvfb-run -a "${emulator[@]}")
+            gpu_mode=host
+          fi
+          "${emulator[@]}" -avd motionfg-ci -port 5554 -accel on -gpu "$gpu_mode" -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/consent-emulator.log 2>&1 &
           emulator_pid=$!
           trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
           timeout 240s adb -s emulator-5554 wait-for-device
@@ -743,6 +751,9 @@ jobs:
             sleep 2
           done
           test "$ready" = 1
+          if [[ "$gpu_mode" == host ]]; then
+            grep -Ei 'Graphics Adapter .*llvmpipe' out/consent-emulator.log
+          fi
           timeout 15s adb -s emulator-5554 shell input keyevent 82
           adb -s emulator-5554 install -t out/motionfg-ci-ui-probe.apk
           python3 tools/motionfg_capture_consent_smoke.py --ci-emulator \
