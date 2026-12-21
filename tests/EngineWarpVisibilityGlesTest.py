@@ -124,9 +124,11 @@ def golden_rgba(offset_x, offset_y):
         else (21, 36, 64, 255)))
 
 
-def render_golden(phase, dx, dy, encoding):
-    uni("hdr", 0)
-    sources = [tex(0,W,H,golden_rgba(0,0)), tex(1,W,H,golden_rgba(12,0))]
+def render_golden(phase, dx, dy, encoding, *, source_b=None, coverage=1, hdr=0):
+    uni("hdr", hdr)
+    if source_b is None:
+        source_b = golden_rgba(12,0)
+    sources = [tex(0,W,H,golden_rgba(0,0)), tex(1,W,H,source_b)]
     for n,sign in ((2,1),(3,-1)):
         prefix = "forward" if n == 2 else "backward"
         uni(prefix+"Encoding",encoding)
@@ -136,7 +138,7 @@ def render_golden(phase, dx, dy, encoding):
         else:
             sources.append(tex(n,4,1,(float(sign*dx),float(sign*dy),1.0,1.0)*4,True))
     for n in (4,5):
-        sources.append(tex(n,4,1,rgba_mask((1,1,1,1))))
+        sources.append(tex(n,4,1,rgba_mask((coverage,)*4)))
     gl("Uniform1f",None,I,C.c_float)(location("phase"),phase)
     gl("DrawArrays",None,I,I,I)(4,0,3)
     frame=(C.c_ubyte*(W*H*4))()
@@ -161,6 +163,28 @@ for encoding in (0,1):
     broken=render_golden(0.5,0,0,encoding)
     results.append(broken!=golden_rgba(6,0))
     print(f"golden negative control e{encoding}: {'rejected' if results[-1] else 'accepted'}")
+
+# Exercise a negative x vector and both y directions. The previous
+# fixture only translated to the right and never used y motion.
+for encoding in (0,1):
+    for dx,dy in ((-4,2),(4,-2)):
+        source_b=golden_rgba(dx,dy)
+        expected=golden_rgba(dx//2,dy//2)
+        actual=render_golden(0.5,dx,dy,encoding,source_b=source_b)
+        results.append(actual==expected)
+        print(f"golden diagonal ({dx},{dy}) e{encoding}: {results[-1]}")
+    static=golden_rgba(0,0)
+    actual=render_golden(0.5,0,0,encoding,source_b=static)
+    results.append(actual==static)
+    print(f"golden static thin details e{encoding}: {results[-1]}")
+    # Force missing visibility explicitly. These cases prove the shader's
+    # fallback copies one complete source; they do not test cut detection.
+    source_b=golden_rgba(12,0)
+    for hdr in (0,1):
+        for phase in (0.25,0.5,0.75):
+            actual=render_golden(phase,12,0,encoding,source_b=source_b,coverage=0,hdr=hdr)
+            results.append(actual==(static if phase<0.5 else source_b))
+            print(f"golden missing coverage phase {phase} hdr{hdr} e{encoding}: {results[-1]}")
 
 print(f"Passed {sum(results)}/{len(results)}")
 sys.exit(not all(results))
