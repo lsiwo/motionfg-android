@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.lsiwo.motionfg.qauiprobe">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="34" />
+    <application android:label="MotionFG CI hierarchy probe" />
+    <instrumentation android:name=".HierarchyInstrumentation"
+        android:targetPackage="dev.lsiwo.motionfg.qauiprobe" />
+</manifest>

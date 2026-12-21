@@ -4,8 +4,9 @@ precision highp int;
 
 uniform sampler2D frameA;
 uniform sampler2D frameB;
-uniform sampler2D forwardFlow;
-uniform sampler2D backwardFlow;
+// Preserve compact RGBA8 flow codes through normalized texture sampling.
+uniform highp sampler2D forwardFlow;
+uniform highp sampler2D backwardFlow;
 uniform sampler2D consistencyA;
 uniform sampler2D consistencyB;
 uniform vec2 imageSize;
@@ -85,7 +86,7 @@ float flowSampleWeight(vec4 value, float spatialWeight, vec2 guide) {
     return spatialWeight * confidenceWeight * flowEdgeWeight(value.rg, guide);
 }
 
-vec4 sampleFlow(sampler2D source, vec2 pixel, int encoding, float rangeValue) {
+vec4 sampleFlow(highp sampler2D source, vec2 pixel, int encoding, float rangeValue) {
     ivec2 bounds = textureSize(source, 0);
     float safeTile = float(clamp(tileSize, 8, 64));
     vec2 grid = clamp((pixel - vec2(0.5 * safeTile)) / safeTile,

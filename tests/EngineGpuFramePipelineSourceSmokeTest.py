@@ -163,7 +163,7 @@ stage_end = PIPELINE.index("private static void validateFrameInputs(", stage_sta
 stages = PIPELINE[stage_start:stage_end]
 for token in (
     "bidirectionalFlow.buildFromColor(frameA, frameB",
-    "consistency.buildMeasured(",
+    "consistency.buildLevelZeroMeasured(",
     "reconstruction.buildMeasured(",
     "context.mode != GlContext.SDR",
     "forwardFlowTextures()",
@@ -173,7 +173,7 @@ for token in (
 ):
     if token not in stages:
         raise SystemExit(f"Measured stage chain is incomplete: missing {token!r}")
-if not (stages.index("bidirectionalFlow.buildFromColor(") < stages.index("consistency.buildMeasured(")
+if not (stages.index("bidirectionalFlow.buildFromColor(") < stages.index("consistency.buildLevelZeroMeasured(")
         < stages.index("reconstruction.buildMeasured(")):
     raise SystemExit("GPU stages must execute flow -> consistency -> reconstruction")
 
@@ -218,6 +218,10 @@ for token in (
 ):
     assert token in stages, token
 assert stages.index("clearPreparedPair();") < stages.index("bidirectionalFlow.buildFromColor(")
+new_analysis = stages.split("if (!reuse) {", 1)[1].split("\n        }", 1)[0]
+assert "consistency.buildLevelZeroMeasured(" in new_analysis
+assert PIPELINE.count("consistency.buildLevelZeroMeasured(") == 1
+assert "consistency.build(" not in PIPELINE
 assert stages.index("reconstruction.buildMeasured(") < stages.index("preparedQuality = quality;")
 assert "frameA, frameB, 0L, 0L, quality, phase" in live
 assert "clearPreparedPair(); // calibration always measures the complete chain" in warm
@@ -226,7 +230,14 @@ video = (ROOT / "app/java/dev/lsiwo/motionfg/GlVideo.java").read_text(encoding="
 assert "colors[prior], colors[slot], frameIds[prior], frameIds[slot]," in video
 release = video.split("private void releaseSizeResources()", 1)[1].split("private void clearGlErrors()", 1)[0]
 assert release.index("releaseExperimentalPipeline();") < release.index("sequence = 0;")
-print("Prepared pair source guard passed: identity, invalidation, full-cost admission and phase-independent reuse.")
+profile_rebuild = video.split("private boolean configureExperimentalPipeline()", 1)[1].split(
+    "private void releaseExperimentalPipeline()", 1)[0]
+assert profile_rebuild.index("releaseExperimentalPipeline();") < profile_rebuild.index(
+    "EngineQualityPolicy.forProfile(processingProfile)") < profile_rebuild.index(
+    "EngineGpuFramePipelineFactory.create(")
+abandon = PIPELINE.split("void abandonContext()", 1)[1].split("@Override public void close()", 1)[0]
+assert abandon.index("clearPreparedPair();") < abandon.index("consistency.abandonContext();")
+print("Prepared pair source guard passed: live L0-only consistency, policy/context invalidation, full-cost admission and reuse.")
 
 assert live.index("timerQueries.poll()") < live.index("long admissionNowNanos = Math.max(nowNanos, System.nanoTime());") < live.index("scheduler.planMeasured(")
 assert "admissionNowNanos, presentationDeadlineNanos, sourceTimestampNanos, maxSourceAgeNanos," in live

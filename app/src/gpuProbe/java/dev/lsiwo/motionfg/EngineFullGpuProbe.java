@@ -61,6 +61,178 @@ final class EngineFullGpuProbe {
         java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
         digest.update(view);return digest.digest();
     }
+    /** Gaussian-window SSIM (Wang et al. 2004), averaged over sampled valid
+     * luma windows. No downsample or boundary padding, and no release threshold. */
+    private static String translatedSsim(ByteBuffer actual,int w,int h,int shift) {
+        final double c1=Math.pow(.01*255,2),c2=Math.pow(.03*255,2);
+        double[] g=new double[11]; double total=0;
+        for(int k=-5;k<=5;k++){g[k+5]=Math.exp(-k*k/4.5);total+=g[k+5];}
+        for(int k=0;k<11;k++)g[k]/=total;
+        double[] sum=new double[3];
+        int windows=0;
+        for(int y=21;y<h-21;y+=8)for(int x=21;x<w-21;x+=8){
+            double mx=0,sxx=0;
+            double[] my=new double[3],syy=new double[3],sxy=new double[3];
+            for(int j=-5;j<=5;j++)for(int i=-5;i<=5;i++){
+                double weight=g[j+5]*g[i+5];
+                int xx=x+i,yy=y+j,at=4*(yy*w+xx);
+                double ref=luma(channel(xx-shift,yy,0),channel(xx-shift,yy,1),channel(xx-shift,yy,2));
+                double out=luma(actual.get(at)&255,actual.get(at+1)&255,actual.get(at+2)&255);
+                int endpoint=shift<4?xx:xx-8;
+                double held=luma(channel(endpoint,yy,0),channel(endpoint,yy,1),channel(endpoint,yy,2));
+                double[] compare={ref,out,held};
+                mx+=weight*ref;sxx+=weight*ref*ref;
+                for(int k=0;k<3;k++){
+                    double value=compare[k];
+                    my[k]+=weight*value;syy[k]+=weight*value*value;sxy[k]+=weight*ref*value;
+                }
+            }
+            for(int k=0;k<3;k++){
+                double v1=Math.max(0,sxx-mx*mx),v2=Math.max(0,syy[k]-my[k]*my[k]);
+                double cov=sxy[k]-mx*my[k];
+                sum[k]+=(2*mx*my[k]+c1)*(2*cov+c2)
+                        /((mx*mx+my[k]*my[k]+c1)*(v1+v2+c2));
+            }
+            windows++;
+        }
+        require(windows>0,"No SSIM windows");
+        double identity=sum[0]/windows,generated=sum[1]/windows,held=sum[2]/windows;
+        require(Math.abs(identity-1.0)<1e-8&&held<.95,"SSIM controls did not separate");
+        require(Double.isFinite(generated)&&generated>=-1&&generated<=1.000000001,"Invalid rendered SSIM");
+        return "\nMOTIONFG_TRANSLATION_SSIM: shift="+shift+" windows="+windows+" reference="+identity
+                +" render="+Math.min(1,generated)+" endpoint="+held+" scope=offscreen-only";
+    }
+
+    private static double luma(int r,int g,int b) { return .2126*r+.7152*g+.0722*b; }
+
+    private static int cutCode(int source, int x, int y) {
+        if(source==0)return 116+((x/9+2*(y/7))%6);
+        return 128+((2*(x/13)+(y/11))%6);
+    }
+
+    private static void uploadCutFixture(int texture,int source,int w,int h,ByteBuffer bytes) {
+        bytes.clear();
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++) {
+            byte code=(byte)cutCode(source,x,y);
+            bytes.put(code).put(code).put(code).put((byte)255);
+        }
+        bytes.flip();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D,texture);
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
+        check("Full GPU cut fixture upload");
+    }
+
+    /** Observation, not a release cutoff. The supplied endpoints give no ground
+     * truth about the instant of the hidden edit, but neither demands a blend. */
+    private static String cutEvidence(GlContext context,EngineGpuFramePipeline pipeline,
+            EngineQualityPolicy.Settings quality,int[] textures,int fbo,int copy,int w,int h,
+            ByteBuffer bytes,GlTextureState textureState,GlFramebufferState framebufferState,
+            GlProgramState programState) throws Exception {
+        uploadCutFixture(textures[0],0,w,h,bytes);
+        uploadCutFixture(textures[1],0,w,h,bytes);
+        StringBuilder report=new StringBuilder();
+        for(int trial=0;trial<2;trial++){
+            if(trial==1)uploadCutFixture(textures[1],1,w,h,bytes);
+            textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+            long now=System.nanoTime(),first=10L+2L*trial;
+            EngineGpuFramePipeline.Result midpoint=pipeline.buildRealtime(now,now+2_000_000_000L,
+                    now,2_000_000_000L,1_000_000L,1_000_000L,textures[0],textures[1],first,first+1,
+                    quality,.5f);
+            require(midpoint.syntheticOutputReady()&&!midpoint.pairAnalysisReused(),
+                    "Cut diagnostic requires a fresh pipeline result");
+            completed(context);
+            copyHash(midpoint.outputTexture(),fbo,copy,w,h,bytes);
+            int compared=0,neither=0,older=0,newer=0;
+            for(int y=16;y<h-16;y++)for(int x=16;x<w-16;x++){
+                int i=4*(y*w+x),a=cutCode(0,x,y),b=cutCode(trial,x,y);
+                boolean matchA=true,matchB=true;
+                require((bytes.get(i+3)&255)==255,"Cut diagnostic alpha differs");
+                for(int c=0;c<3;c++){
+                    int code=bytes.get(i+c)&255;
+                    matchA&=Math.abs(code-a)<=1;
+                    matchB&=Math.abs(code-b)<=1;
+                }
+                if(matchA)older++;
+                else if(matchB)newer++;
+                else neither++;
+                if(trial==1){
+                    int fakeBlend=(a+b)/2;
+                    require(Math.abs(fakeBlend-a)>1&&Math.abs(fakeBlend-b)>1,
+                            "Cut diagnostic failed to separate endpoints from a blend");
+                }
+                compared++;
+            }
+            require(compared>0,"Empty cut diagnostic ROI");
+            if(trial==0)require(older==compared,"No-cut identical-frame control changed pixels");
+            report.append("\nMOTIONFG_LOW_CONTRAST_CUT: fixture=")
+                    .append(trial==0?"IDENTICAL_CONTROL":"HARD_CUT")
+                    .append(" roi_pixels=").append(compared).append(" older=").append(older)
+                    .append(" newer=").append(newer).append(" neither=").append(neither)
+                    .append(" scope=offscreen-only");
+        }
+        return report.toString();
+    }
+
+    private static String layeredEdges(GlContext context,EngineGpuFramePipeline pipeline,
+            EngineQualityPolicy.Settings quality,int[] textures,int fbo,int copy,int w,int h,
+            ByteBuffer bytes,GlTextureState textureState,GlFramebufferState framebufferState,
+            GlProgramState programState) throws Exception {
+        require(w==EngineLayeredOcclusionOracle.WIDTH&&h==EngineLayeredOcclusionOracle.HEIGHT,
+                "Unexpected layered probe geometry");
+        for(int endpoint=0;endpoint<2;endpoint++){
+            EngineLayeredOcclusionOracle.compose(bytes,endpoint*EngineLayeredOcclusionOracle.DISTANCE);
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,textures[endpoint]);
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+            glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
+            check("Layered endpoint upload");
+        }
+        StringBuilder report=new StringBuilder();
+        for(int shift:new int[]{4,8,12}){
+            textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+            long now=System.nanoTime();
+            // Fresh capture IDs for the changed pair; later phases may reuse the same analysis.
+            EngineGpuFramePipeline.Result frame=pipeline.buildRealtime(now,now+2_000_000_000L,
+                    now,2_000_000_000L,1_000_000L,1_000_000L,textures[0],textures[1],20L,21L,
+                    quality,shift/(float)EngineLayeredOcclusionOracle.DISTANCE);
+            require(frame.syntheticOutputReady()&&(shift!=4||!frame.pairAnalysisReused()),
+                    "Layered diagnostic requires rendered output for the correct pair");
+            completed(context);
+            copyHash(frame.outputTexture(),fbo,copy,w,h,bytes);
+            report.append(EngineLayeredOcclusionOracle.score(bytes,shift).rows(shift));
+        }
+        return report.toString();
+    }
+
+    private static String scriptedCut(GlContext context,EngineGpuFramePipeline pipeline,
+            EngineQualityPolicy.Settings quality,int[] textures,int fbo,int copy,int w,int h,
+            ByteBuffer bytes,GlTextureState textureState,GlFramebufferState framebufferState,
+            GlProgramState programState) throws Exception {
+        require(w==EngineScriptedCutOracle.W&&h==EngineScriptedCutOracle.H,"Cut fixture geometry");
+        for(int endpoint=0;endpoint<2;endpoint++){
+            EngineScriptedCutOracle.source(bytes,endpoint==1);
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,textures[endpoint]);
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+            glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
+            check("Scripted cut endpoint upload");
+        }
+        StringBuilder report=new StringBuilder();
+        for(int tick:new int[]{3,4,6,8,9}){
+            textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+            long now=System.nanoTime();
+            EngineGpuFramePipeline.Result frame=pipeline.buildRealtime(now,now+2_000_000_000L,
+                    now,2_000_000_000L,1_000_000L,1_000_000L,textures[0],textures[1],30L,31L,
+                    quality,tick/12.0f);
+            require(frame.syntheticOutputReady()&&(tick!=3||!frame.pairAnalysisReused()),
+                    "Scripted cut diagnostic did not render the selected pair");
+            completed(context);
+            copyHash(frame.outputTexture(),fbo,copy,w,h,bytes);
+            report.append(EngineScriptedCutOracle.score(bytes,tick).row(tick));
+        }
+        return report.toString();
+    }
+
     private static int hexDigit(int value) {
         if(value>='0'&&value<='9')return value-'0';
         if(value>='a'&&value<='f')return value-'a'+10;
@@ -322,6 +494,7 @@ final class EngineFullGpuProbe {
             glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
             stage.accept("validation_readback_begin");
             bytes.clear();glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);check("Full GPU validation readback");
+            String ssim=w==640&&h==360?translatedSsim(bytes,w,h,4):"";
             stage.accept("validation_scan_begin");
             long error=0,nearest=0,count=0,nonzero=0;
             for(int y=0;y<h;y++)for(int x=16;x<w-16;x++) {
@@ -349,6 +522,7 @@ final class EngineFullGpuProbe {
             int reusedTexture=reused.outputTexture();
             completed(context);
             byte[] reusedHash=copyHash(reusedTexture,fbo[0],copy,w,h,bytes);
+            if(w==640&&h==360)ssim+=translatedSsim(bytes,w,h,2);
             textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             stage.accept("pair_rebuild_submit");
             now=System.nanoTime();
@@ -438,11 +612,32 @@ final class EngineFullGpuProbe {
                         "SR history still admitted after reset");
                 srReset="PASS";
             }
+            String cut="";
+            if(w==640&&h==360){
+                stage.accept("late_translation_golden");
+                textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+                long tick=System.nanoTime();
+                EngineGpuFramePipeline.Result late=pipeline.buildRealtime(tick,tick+2_000_000_000L,tick,
+                        2_000_000_000L,1_000_000L,1_000_000L,textures[0],textures[1],2L,3L,quality,.75f);
+                require(late.syntheticOutputReady(),"Missing late translation phase");
+                completed(context);
+                copyHash(late.outputTexture(),fbo[0],copy,w,h,bytes);
+                ssim+=translatedSsim(bytes,w,h,6);
+                stage.accept("low_contrast_cut_diagnostic");
+                cut=cutEvidence(context,pipeline,quality,textures,fbo[0],copy,w,h,bytes,
+                        textureState,framebufferState,programState);
+                stage.accept("layered_occlusion_diagnostic");
+                cut+=layeredEdges(context,pipeline,quality,textures,fbo[0],copy,w,h,bytes,
+                        textureState,framebufferState,programState);
+                stage.accept("scripted_contrast_cut");
+                cut+=scriptedCut(context,pipeline,quality,textures,fbo[0],copy,w,h,bytes,
+                        textureState,framebufferState,programState);
+            }
             // No quality threshold: report error relative to known translated midpoint and nearest input.
             textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             return prefix+memory+" warmups="+warm+" status=OUTPUT_VERIFIED midpoint_mae="+(double)error/count
                     +" nearest_mae="+(double)nearest/count+" "+timing+preparedBudget
-                    +"\nMOTIONFG_SR_MOTION_IDENTITY: size="+w+"x"+h+" identity=PASS reset="+srReset+" scope=offscreen-only";
+                    +"\nMOTIONFG_SR_MOTION_IDENTITY: size="+w+"x"+h+" identity=PASS reset="+srReset+" scope=offscreen-only"+cut+ssim;
         }
         // All caller-owned GL names/programs are reclaimed with this dedicated context.
     }

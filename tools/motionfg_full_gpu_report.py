@@ -320,6 +320,145 @@ def sr_evidence_self_test():
     return 3, len(bad)
 
 
+CUT_ROI = (640-32)*(360-32)
+CUT_PREFIX = 'MOTIONFG_LOW_CONTRAST_CUT:'
+CUT_ROW = re.compile(CUT_PREFIX +
+    r' fixture=(IDENTICAL_CONTROL|HARD_CUT) roi_pixels=(\d+) older=(\d+) newer=(\d+) neither=(\d+) scope=offscreen-only')
+
+
+def cut_fixture():
+    return [f'{CUT_PREFIX} fixture=IDENTICAL_CONTROL roi_pixels={CUT_ROI} older={CUT_ROI} newer=0 neither=0 scope=offscreen-only',
+            f'{CUT_PREFIX} fixture=HARD_CUT roi_pixels={CUT_ROI} older=0 newer={CUT_ROI-125} neither=125 scope=offscreen-only']
+
+
+def cut_evidence(lines):
+    rows = {}
+    for line in lines:
+        if not line.startswith(CUT_PREFIX):
+            continue
+        match = CUT_ROW.fullmatch(line)
+        if not match:
+            raise ValueError('Malformed low-contrast cut observation')
+        kind, *counts = match.groups()
+        total, older, newer, neither = map(int, counts)
+        if kind in rows or total != CUT_ROI or older+newer+neither != total:
+            raise ValueError('Contradictory low-contrast cut observation')
+        if kind == 'IDENTICAL_CONTROL' and older != total:
+            raise ValueError('Identical frame control was changed')
+        rows[kind] = dict(roi_pixels=total, older=older, newer=newer, neither=neither)
+    if set(rows) != {'IDENTICAL_CONTROL','HARD_CUT'}:
+        raise ValueError('Missing low-contrast cut observation')
+    return dict(rows=rows, scope='offscreen-only', release_qualified=False)
+
+
+SSIM_PREFIX = 'MOTIONFG_TRANSLATION_SSIM:'
+SSIM_FIXTURE = [SSIM_PREFIX + f' shift={shift} windows=3000 reference=1.0 render=0.95 endpoint=0.55 scope=offscreen-only'
+                for shift in (2,4,6)]
+
+
+def translation_ssim(lines):
+    rows = {}
+    token = r'(-?[0-9.eE+\-]+)'
+    pattern = re.compile(SSIM_PREFIX + r' shift=([246]) windows=(3000) reference='+token+
+                         r' render='+token+r' endpoint='+token+r' scope=offscreen-only')
+    for line in lines:
+        if not line.startswith(SSIM_PREFIX):
+            continue
+        match = pattern.fullmatch(line)
+        if not match:
+            raise ValueError('Malformed translation SSIM observation')
+        shift, windows = int(match[1]), int(match[2])
+        reference, render, endpoint = map(float, match.groups()[2:])
+        if shift in rows or not (abs(reference-1) < 1e-8 and -1 <= endpoint < .95 and -1 <= render <= 1):
+            raise ValueError('Contradictory translation SSIM evidence')
+        rows[shift] = dict(shift=shift, phase=shift/8, windows=windows, reference=reference,
+                           render=render, endpoint=endpoint, improves_endpoint=render>endpoint)
+    if set(rows) != {2,4,6}:
+        raise ValueError('Missing translation phase')
+    return dict(rows=[rows[k] for k in sorted(rows)], scope='offscreen-only',
+                release_qualified=False)
+
+
+LAYERED_PREFIX = 'MOTIONFG_LAYERED_EDGE:'
+LAYERED_BANDS = ('TRAIL_REVEALED', 'TRAIL_FOREGROUND', 'LEAD_COVERED', 'LEAD_BACKGROUND')
+LAYERED_ROW = re.compile(LAYERED_PREFIX + r' shift=(4|8|12) band=([A-Z_]+) pixels=(\d+)'
+                         r' wrong_layer=(\d+) outside_gamuts=(\d+) rgb_sad=(\d+) scope=offscreen-only')
+
+
+def layered_edges(lines):
+    rows = {}
+    for line in lines:
+        if not line.startswith(LAYERED_PREFIX):
+            continue
+        match = LAYERED_ROW.fullmatch(line)
+        if not match or match[2] not in LAYERED_BANDS:
+            raise ValueError('Malformed layered edge observation')
+        shift, band = int(match[1]), match[2]
+        changed = band in ('TRAIL_REVEALED', 'LEAD_COVERED')
+        pixels, wrong, outside, sad = map(int, match.groups()[2:])
+        expected = 160 * (shift if changed else 16 - shift)
+        # Opposite layer implies an error of >=81 codes in each channel;
+        # out-of-gamut samples differ by >=1 code. These are geometry and
+        # input-code invariants, not an adjustable renderer quality threshold.
+        if ((shift, band) in rows or pixels != expected or wrong + outside > pixels
+                or not 3*81*wrong + outside <= sad <= 3*255*pixels):
+            raise ValueError('Contradictory layered edge observation')
+        rows[shift, band] = dict(phase=shift/16, band=band, pixels=pixels, wrong_layer=wrong,
+                                 outside_gamuts=outside, rgb_sad=sad, rgb_mae=sad/(3*pixels),
+                                 held_a_wrong_layer=pixels if changed else 0,
+                                 held_b_wrong_layer=0 if changed else pixels)
+    keys = [(s, b) for s in (4, 8, 12) for b in LAYERED_BANDS]
+    if set(rows) != set(keys):
+        raise ValueError('Incomplete layered edge coverage')
+    return dict(rows=[rows[k] for k in keys], geometry='640x360/dx16/opaque-textured-sprite',
+                scope='offscreen-only', release_qualified=False)
+
+
+def layered_fixture():
+    return [f'{LAYERED_PREFIX} shift={shift} band={band} pixels={160*(shift if i%2==0 else 16-shift)}'
+            ' wrong_layer=0 outside_gamuts=0 rgb_sad=0 scope=offscreen-only'
+            for shift in (4,8,12) for i,band in enumerate(LAYERED_BANDS)]
+
+
+SCRIPTED_PREFIX = 'MOTIONFG_SCRIPTED_CUT:'
+SCRIPTED_TICKS = (3,4,6,8,9)
+SCRIPTED_ROW = re.compile(SCRIPTED_PREFIX + r' tick=([34689]) expected_source=([AB]) changed=(\d+)'
+                          r' shared=(\d+) expected=(\d+) opposite=(\d+) other=(\d+) shared_wrong=(\d+) scope=offscreen-only')
+
+
+def scripted_fixture():
+    return [f'{SCRIPTED_PREFIX} tick={tick} expected_source={"A" if tick<6 else "B"} changed=115154'
+            ' shared=115246 expected=115154 opposite=0 other=0 shared_wrong=0 scope=offscreen-only'
+            for tick in SCRIPTED_TICKS]
+
+
+def scripted_cut_evidence(lines):
+    rows = {}
+    for line in lines:
+        if not line.startswith(SCRIPTED_PREFIX):
+            continue
+        m = SCRIPTED_ROW.fullmatch(line)
+        if not m:
+            raise ValueError('Malformed scripted cut evidence')
+        tick, source = int(m[1]), m[2]
+        changed, shared, expected, opposite, other, shared_wrong = map(int,m.groups()[2:])
+        if (tick in rows or source != ('A' if tick<6 else 'B') or (changed,shared)!=(115154,115246)
+                or expected+opposite+other!=changed or shared_wrong>shared):
+            raise ValueError('Contradictory scripted cut observation')
+        rows[tick] = dict(phase=tick/12, expected_source=source, changed=changed, shared=shared,
+                          expected=expected, opposite=opposite, other=other, shared_wrong=shared_wrong)
+    if set(rows)!=set(SCRIPTED_TICKS):
+        raise ValueError('Incomplete scripted cut coverage')
+    # This is an exact, predeclared discrete edit with known A/B truth, not an
+    # SSIM acceptance cutoff or a claim about arbitrary cuts in real footage.
+    bad=[(t,rows[t]['opposite'],rows[t]['other'],rows[t]['shared_wrong']) for t in SCRIPTED_TICKS
+         if rows[t]['opposite'] or rows[t]['other'] or rows[t]['shared_wrong']]
+    if bad:
+        raise ValueError(f'Scripted contrast cut was not preserved (tick, opposite, other, shared_wrong): {bad}')
+    return dict(rows=[rows[t] for t in SCRIPTED_TICKS], script='switch-at-midpoint/orthogonal-stripes',
+                scope='offscreen-only', release_qualified=False)
+
+
 def evaluate(output, profile):
     if profile not in ('native', 'performance'):
         raise ValueError('Unknown profile')
@@ -379,7 +518,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=15, sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), local_history_mask_gpu=local_history_mask_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=20, scripted_cut=scripted_cut_evidence(lines), layered_edges=layered_edges(lines), translation_ssim=translation_ssim(lines), low_contrast_cut=cut_evidence(lines), sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), local_history_mask_gpu=local_history_mask_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -389,9 +528,59 @@ def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
     rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
-    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture())
+    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture()+cut_fixture()+SSIM_FIXTURE+layered_fixture()+scripted_fixture())
     sr_evidence_self_test()
     result=evaluate(good,'performance')
+    assert result['low_contrast_cut']['rows']['HARD_CUT']['neither'] == 125
+    assert all(row['improves_endpoint'] for row in result['translation_ssim']['rows'])
+    edges=layered_fixture()
+    assert len(result['layered_edges']['rows']) == 12
+    edits=scripted_fixture()
+    assert len(result['scripted_cut']['rows']) == 5
+    for broke in (edits[1:], edits+[edits[0]], [edits[0].replace('expected_source=A','expected_source=B')]+edits[1:],
+                  [edits[0].replace('expected=115154 opposite=0','expected=115153 opposite=1')]+edits[1:],
+                  [edits[0].replace('expected=115154','expected=115153').replace('other=0','other=1')]+edits[1:],
+                  [edits[0].replace('shared_wrong=0','shared_wrong=1')]+edits[1:]):
+        try: scripted_cut_evidence(broke)
+        except ValueError: pass
+        else: raise AssertionError('Missing, contradictory or contaminated scripted cut accepted')
+
+    # An honest bad result remains valid. Missing, duplicate, impossible and
+    # falsely perfect samples must fail even when the rest of the report passes.
+    bad=edges[0].replace('wrong_layer=0','wrong_layer=640').replace('rgb_sad=0','rgb_sad=155520')
+    assert layered_edges([bad]+edges[1:])['rows'][0]['wrong_layer']==640
+    for corrupted in (edges[1:], edges+[edges[0]],
+                      [bad.replace('pixels=640','pixels=641')]+edges[1:],
+                      [bad.replace('wrong_layer=640','wrong_layer=641')]+edges[1:],
+                      [bad.replace('rgb_sad=155520','rgb_sad=0')]+edges[1:],
+                      [edges[0].replace('outside_gamuts=0','outside_gamuts=1')]+edges[1:],
+                      [edges[0].replace('band=TRAIL_REVEALED','band=UNMASKED')]+edges[1:]):
+        try:
+            layered_edges(corrupted)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Corrupt layered observation was accepted')
+
+    first=SSIM_FIXTURE[0]
+    for invalid in ([], SSIM_FIXTURE+[first],
+                    SSIM_FIXTURE[1:]+[first.replace('reference=1.0','reference=0.99')],
+                    SSIM_FIXTURE[1:]+[first.replace('render=0.95','render=1.1')]):
+        try:
+            translation_ssim(invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Invalid SSIM evidence accepted')
+    c0,c1=cut_fixture()
+    for invalid in ([c0],[c0,c1,c0],[c0,c1.replace('neither=125','neither=126')],
+                    [c0.replace(f'older={CUT_ROI} newer=0', f'older={CUT_ROI-1} newer=1'),c1]):
+        try:
+            cut_evidence(invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Invalid cut evidence accepted')
     assert result['local_history_mask_gpu']['rows'][0]['accepted_tiles'] > 0
     assert result['local_history_mask_gpu']['rows'][2]['accepted_tiles'] == 0
     local_rows=local_history_mask_fixture()

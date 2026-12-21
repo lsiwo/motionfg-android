@@ -102,14 +102,8 @@ final class EngineModelRuntime implements AutoCloseable {
                 || features.length>MAX_ROWS || features.length!=priors.length)
             return new Result(Status.INVALID,null);
         int rows=features.length;
-        for(int i=0;i<rows;i++) {
-            if(features[i]==null || features[i].length!=EngineNeuralFusionReference.FEATURES
-                    || !Double.isFinite(priors[i]) || priors[i]<=0.0 || priors[i]>=1.0)
-                return new Result(Status.INVALID,null);
-            for(double value:features[i])
-                if(!Double.isFinite(value) || value<0.0 || value>1.0+1.0e-12)
-                    return new Result(Status.INVALID,null);
-        }
+        for(int i=0;i<rows;i++)
+            if(!validRow(features[i],priors[i])) return new Result(Status.INVALID,null);
         final long ticket;
         synchronized(this) {
             if(state!=State.READY) return new Result(Status.UNAVAILABLE,null);
@@ -120,8 +114,16 @@ final class EngineModelRuntime implements AutoCloseable {
         try {
             if(!live.getAsBoolean()) return new Result(Status.DROPPED,null);
             double[][] owned=new double[rows][];
-            for(int i=0;i<rows;i++) owned[i]=features[i].clone();
             double[] ownedPriors=priors.clone();
+            // Only a validated owned snapshot may reach a backend. A producer
+            // can replace a borrowed row between the initial check and copy.
+            for(int i=0;i<rows;i++) {
+                double[] row=features[i];
+                if(row==null || row.length!=EngineNeuralFusionReference.FEATURES)
+                    return new Result(Status.INVALID,null);
+                owned[i]=row.clone();
+                if(!validRow(owned[i],ownedPriors[i])) return new Result(Status.INVALID,null);
+            }
             if(!live.getAsBoolean()) return new Result(Status.DROPPED,null);
             double[] output=backend.infer(approval.model(),owned,ownedPriors,live);
             if(!live.getAsBoolean()) return new Result(Status.DROPPED,null);
@@ -150,6 +152,14 @@ final class EngineModelRuntime implements AutoCloseable {
             }
             if(shutdown) shutdownBackend();
         }
+    }
+
+    private static boolean validRow(double[] row,double prior) {
+        if(row==null || row.length!=EngineNeuralFusionReference.FEATURES
+                || !Double.isFinite(prior) || prior<=0.0 || prior>=1.0) return false;
+        for(double value:row)
+            if(!Double.isFinite(value) || value<0.0 || value>1.0+1.0e-12) return false;
+        return true;
     }
 
     private synchronized boolean isCurrent(long ticket) {

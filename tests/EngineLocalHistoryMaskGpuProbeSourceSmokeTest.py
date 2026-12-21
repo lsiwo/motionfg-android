@@ -22,7 +22,7 @@ assert "flowRejectedTiles+residualRejectedTiles+acceptedTiles" in probe
 assert "mismatches==0" in probe and "mode==0" in probe and "mode==2" in probe
 assert "GL_RGBA8" in probe and "glDrawArrays(GL_TRIANGLES,0,3)" in probe
 assert "local_history_mask_gpu=local_history_mask_evidence(lines)" in report
-assert "MOTIONFG_LOCAL_HISTORY_MASK_GPU:" in report and "schema=15" in report
+assert "MOTIONFG_LOCAL_HISTORY_MASK_GPU:" in report and "schema=20" in report
 assert "EngineLocalHistoryMaskGpuProbe" not in runtime
 assert "localHistoryMask" not in runtime_shader
 for path in (ROOT / "app/java").rglob("*.java"):

@@ -8,7 +8,7 @@ cba82784041d8c606e15608b8836e681fcc2da68e7c479e5af76ac0da60b366d  app/java/dev/l
 6508aba2ad83ee0ef85b6f6fc89c76e0435369e2d1ef92b369c184502d81cfbe  app/java/dev/lsiwo/motionfg/VideoExport.java
 5bd1e4ec0e3162955dbc3960b4fa4e8873576b514b8d27c45bd86ad0494481f3  app/assets/shaders/interpolate.frag
 78d5542c6bb6da41be98c78d26aa742b4c007201c827113479134459315bc8d6  app/java/dev/lsiwo/motionfg/FramePacer.java
-9f3abbb8b577d3cb37e32d8418b7266fb275e18e6f8926cf6189d7a30a98fd42  app/java/dev/lsiwo/motionfg/GlVideo.java
+beaafab09dda0ac576713709d64fd369fb5410820a9370b1bf0499526a1b8643  app/java/dev/lsiwo/motionfg/GlVideo.java
 192bc1794de5e5e5ed9d56999fe326db49c699c25150569a1d81c5e7d21e5caa  app/java/dev/lsiwo/motionfg/Ui.java
 bc89889ea9235a3d48bca22c7fa449a1a7edc4dd764a6cd1f59946418d380e52  app/java/dev/lsiwo/motionfg/CaptureGeometry.java
 1bed2b83aa61b3a5664a97f57f3852b03eb94d4448fd9953a46810380694f802  app/assets/shaders/flow.frag
@@ -58,14 +58,14 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 
 # MotionFG Engine 1.4.0: bounded bidirectional consistency memory and GLES reliability-mask pass.
 6cfa1dfbe96cd579ca475f277d9bd013bbace759823fe5c7503e11e7f64067ca  app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java
-8ae4647fbaf53d3cec086f98cb1d1570528b7050b49f56cdba3f13db5185fe3e  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
+2abcd5d44ea5bf1de53ee6a810e1d45f1cc1edb46fa2dc8275297ba162f9c686  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
 a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/shaders/engine_consistency.frag
 
 # MotionFG Engine 1.4.0: phase-aware bidirectional reconstruction reference.
 0f0adf104627e88165dc69bc178e676db1b83a1eec06ccfeca62d83f6324f99f  app/java/dev/lsiwo/motionfg/EngineBidirectionalReconstruction.java
 
 # MotionFG Engine 1.4.0: isolated GLES bidirectional reconstruction pass.
-fc41a86a55ae8b7280bd050f609aa3d7aa860bb33bb84782eda166084479d8dd  app/assets/shaders/engine_reconstruct.frag
+b493d9f1d3a65b2a233e93eb7c26eb7f710423f128f717a9edf4ba97c88eaac3  app/assets/shaders/engine_reconstruct.frag
 
 # MotionFG Engine 1.4.0: reusable GLES bidirectional reconstruction target owner.
 cfef3e61d9a836147884e01852a03199eea58a3ea5c730beed8d6aa583da5015  app/java/dev/lsiwo/motionfg/EngineGpuReconstruction.java
@@ -86,7 +86,7 @@ df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/l
 ecc8473c887bdb9ad91a0981a4d21dc551a50b83756545d4cfba71d6a77233ae  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.5.2: deadline-gated top-level GPU frame coordinator that consumes the validated quality policy.
-bf4299a6cf759c317a1ddfa936a6982bd44b232475861670a875542984b8d8ad  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+77e5fe3563cee69602a3563d4a4435849efc54fb2a3feffdcc7ceb2f94e03257  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.5.2: single validated Native-max/Performance-bounded quality policy.
 e00c15d97d9a1ca87ead355bc29d4d91ed1265f7deb79d53f5c0a6d874eb5a76  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java
@@ -152,7 +152,7 @@ d01535aced935b5536818203ef8567b8960c1a309eaec48d1f19c2c1e50019c1  app/java/dev/l
 # MotionFG 2.0 research branch: centralized MFM1 uniform writer and explicitly selected learned shader compiler variant.
 94b0e4e17904f6fe54c3cd6b1ba2fd8fb6bbec0d8e5a772a3b1cb886ffd0509f  app/java/dev/lsiwo/motionfg/GlProgram.java
 be41874f113f7ae6c4ac75d4ba2af647b4ddd689b1129544b564793f7edf2c65  app/java/dev/lsiwo/motionfg/EngineInferenceBackend.java
-932a9a2d9e6b9f93df88f8c0efdacf14230453047f8cb08926746e1dc8a49168  app/java/dev/lsiwo/motionfg/EngineModelRuntime.java
+f8d50ffd4419035aa6aa91751a917749f9630a00b5342b3b9ff384ac1426f27e  app/java/dev/lsiwo/motionfg/EngineModelRuntime.java
 09d1631c7bcdefad637c0b8c1a03297dfd2e9260a3b30dd70b6e5d6c98e97f82  app/java/dev/lsiwo/motionfg/EngineResearchBatchBackend.java
 
 # MotionFG 2.0: deterministic Java CPU reference adapter (not XNNPACK, not renderer-connected).

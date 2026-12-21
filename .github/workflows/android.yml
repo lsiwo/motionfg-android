@@ -510,6 +510,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify motion-edge visibility with deterministic GLES pixels
+        shell: bash
+        env:
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
+          python3 tests/EngineWarpVisibilityGlesTest.py
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
@@ -563,7 +574,7 @@ jobs:
           - Runtime: current research-branch Android/GLES implementation with the original-frame fallback retained.
           - Experimental SR remains opt-in and limited to the implemented SDR ×2 path.
           - Neural candidates and the native JNI reference are not presented as production runtime features.
-          - The project owner reports that physical-device testing has been completed; detailed device matrix and raw measurements are not embedded in this CI artifact.
+          - Software CI does not certify performance or quality on physical devices; device results are not part of this artifact.
           EOF
       - name: Upload MotionFG 2.0 Alpha pre-build
         uses: actions/upload-artifact@v7
@@ -593,7 +604,13 @@ jobs:
 
   launcher-emulator-smoke:
     # First device-like UI evidence, independent of the existing release gate.
-    if: github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06'
+    if: >-
+      github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' ||
+      github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'perf/2.0-present-target-once' &&
+       github.base_ref == 'release/2.0.0-alpha.1')
     needs: [verify-and-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -608,7 +625,7 @@ jobs:
       - name: Download verified debug APK from this run
         uses: actions/download-artifact@v8
         with:
-          name: MotionFG-1.5.2-debug
+          name: MotionFG-2.0.0-alpha.1-prebuild
           path: out/launcher-apk
       - name: Set up disposable Android 14 emulator
         shell: bash
@@ -637,7 +654,7 @@ jobs:
           done
           test "$ready" = 1
           timeout 15s adb -s emulator-5554 shell input keyevent 82
-          python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk out/launcher-apk/app-debug.apk --out out/launcher-ui
+          python3 tools/motionfg_launcher_smoke.py --ci-emulator --apk out/launcher-apk/MotionFG-2.0.0-alpha.1-debug.apk --out out/launcher-ui
       - name: Upload launcher UI evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -650,10 +667,121 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  capture-consent-emulator-smoke:
+    # Each case gets the exact same Alpha APK on a separate wiped AVD.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'perf/2.0-present-target-once' &&
+      github.base_ref == 'release/2.0.0-alpha.1'
+    needs: [verify-and-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: back
+            scenario: denial
+            return_method: back
+          - case: relaunch
+            scenario: denial
+            return_method: relaunch
+          - case: lifecycle
+            scenario: lifecycle
+            return_method: relaunch
+          - case: system-revoke
+            scenario: system-revoke
+            return_method: relaunch
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - name: Verify and build the UI hierarchy probe
+        shell: bash
+        run: |
+          python3 tools/motionfg_capture_consent_smoke.py --self-test
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          bash tools/build_ci_ui_probe.sh out/motionfg-ci-ui-probe.apk
+      - name: Download verified debug APK from this run
+        uses: actions/download-artifact@v8
+        with:
+          name: MotionFG-2.0.0-alpha.1-prebuild
+          path: out/consent-apk
+      - name: Set up disposable Android 14 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          bash tools/install-emulator-sdk.sh out/consent-sdk-install
+          echo no | avdmanager create avd --name motionfg-ci --package "system-images;android-34;google_apis;x86_64"
+      - name: Verify projection consent on a clean Android 14
+        shell: bash
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+          RETURN_METHOD: ${{ matrix.return_method }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          emulator=("$ANDROID_HOME/emulator/emulator")
+          gpu_mode=swiftshader
+          if [[ "$SCENARIO" != denial ]]; then
+            # A previous active projection hit invalid color buffers followed by a
+            # host emulator SIGSEGV with SwiftShader. Use the CI-proven host Mesa path.
+            emulator=(env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe xvfb-run -a "${emulator[@]}")
+            gpu_mode=host
+          fi
+          "${emulator[@]}" -avd motionfg-ci -port 5554 -accel on -gpu "$gpu_mode" -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data >out/consent-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'timeout 15s adb -s emulator-5554 emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 240s adb -s emulator-5554 wait-for-device
+          ready=0
+          for i in $(seq 1 120); do
+            if [ "$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          if [[ "$gpu_mode" == host ]]; then
+            grep -Ei 'Graphics Adapter .*llvmpipe' out/consent-emulator.log
+          fi
+          timeout 15s adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 install -t out/motionfg-ci-ui-probe.apk
+          python3 tools/motionfg_capture_consent_smoke.py --ci-emulator \
+            --apk out/consent-apk/MotionFG-2.0.0-alpha.1-debug.apk \
+            --scenario "$SCENARIO" --return-method "$RETURN_METHOD" --out out/consent-ui
+      - name: Upload consent UI evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MotionFG-consent-emulator-${{ matrix.case }}
+          path: |
+            out/consent-ui
+            out/consent-emulator.log
+            out/consent-sdk-install
+          if-no-files-found: warn
+          retention-days: 14
+
   gpu-emulator-sequence:
     # Execute JNI and GLES correctness independently of launcher evidence.
     # Software GPU only: not a mobile performance or release qualification.
-    if: github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' || github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06'
+    # Run once on the render candidate PR, not again on its branch push.
+    if: >-
+      github.head_ref == 'research/dlss-reverse-engineering-2026-12-06' ||
+      github.ref == 'refs/heads/research/dlss-reverse-engineering-2026-12-06' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'perf/2.0-present-target-once' &&
+       github.base_ref == 'release/2.0.0-alpha.1')
     needs: [rust-jni-android-reference]
     runs-on: ubuntu-latest
     timeout-minutes: 30

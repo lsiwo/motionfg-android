@@ -53,6 +53,23 @@ with tempfile.TemporaryDirectory() as tmp:
     assert data["scenarios"][0]["graphics"]["baseline_backend"] == "device-default"
     assert data["scenarios"][0]["graphics"]["candidate_backend"] == "device-default"
 
+    # Capture-MotionFGProfile.ps1 writes an optional diagnostic sidecar
+    # for the same run. Its contents must never be counted a second time.
+    sidecar = candidate / f"{cstem}-fallback-profile.log"
+    sidecar.write_text((FIXTURES / "candidate.log").read_text(encoding="utf-8"), encoding="utf-8")
+    with_sidecar = invoke(baseline, candidate)
+    assert with_sidecar.returncode == 0, with_sidecar.stderr
+    with_comparison = json.loads(with_sidecar.stdout)["scenarios"][0]["comparison"]
+    original_comparison = data["scenarios"][0]["comparison"]
+    assert with_comparison["candidate"]["windows"] == original_comparison["candidate"]["windows"] == 3
+    assert with_comparison["stages"] == original_comparison["stages"]
+    sidecar.unlink()
+    unrelated_sidecar = candidate / "unrelated-fallback-profile.log"
+    unrelated_sidecar.write_text("not from any registered capture", encoding="utf-8")
+    blocked = invoke(baseline, candidate)
+    assert blocked.returncode == 2 and "no matching metadata" in blocked.stderr
+    unrelated_sidecar.unlink()
+
     # An ANGLE candidate is explicit in the report, not inferred from FPS.
     candidate_meta = candidate / f"{cstem}-metadata.txt"
     candidate_meta.write_text(

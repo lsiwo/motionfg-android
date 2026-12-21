@@ -43,7 +43,10 @@ def load_captures(folder: Path, expected_label: str) -> dict[str, list[tuple[Pat
     metadata_files = sorted(folder.glob("*-metadata.txt"))
     if not metadata_files:
         raise SetError(f"No *-metadata.txt capture manifests found in {folder}")
-    known_logs = {path.name[:-len("-metadata.txt")] + ".log" for path in metadata_files}
+    # The PowerShell collector can retain an auxiliary copy of recovered
+    # records. Only its main log is authoritative for the declared count.
+    stems = {path.name[:-len("-metadata.txt")] for path in metadata_files}
+    known_logs = {stem + suffix for stem in stems for suffix in (".log", "-fallback-profile.log")}
     orphan_logs = sorted(path.name for path in folder.glob("*.log") if path.name not in known_logs)
     if orphan_logs:
         raise SetError(f"Log files have no matching metadata manifests in {folder}: {orphan_logs}")
