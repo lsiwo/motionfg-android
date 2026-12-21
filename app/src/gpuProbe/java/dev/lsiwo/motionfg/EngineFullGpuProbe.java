@@ -61,6 +61,49 @@ final class EngineFullGpuProbe {
         java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
         digest.update(view);return digest.digest();
     }
+    /** Gaussian-window SSIM (Wang et al. 2004), averaged over sampled valid
+     * luma windows. No downsample or boundary padding, and no release threshold. */
+    private static String translatedSsim(ByteBuffer actual,int w,int h) {
+        final double c1=Math.pow(.01*255,2),c2=Math.pow(.03*255,2);
+        double[] g=new double[11]; double total=0;
+        for(int k=-5;k<=5;k++){g[k+5]=Math.exp(-k*k/4.5);total+=g[k+5];}
+        for(int k=0;k<11;k++)g[k]/=total;
+        double[] sum=new double[3];
+        int windows=0;
+        for(int y=21;y<h-21;y+=8)for(int x=21;x<w-21;x+=8){
+            double mx=0,sxx=0;
+            double[] my=new double[3],syy=new double[3],sxy=new double[3];
+            for(int j=-5;j<=5;j++)for(int i=-5;i<=5;i++){
+                double weight=g[j+5]*g[i+5];
+                int xx=x+i,yy=y+j,at=4*(yy*w+xx);
+                double ref=luma(channel(xx-4,yy,0),channel(xx-4,yy,1),channel(xx-4,yy,2));
+                double out=luma(actual.get(at)&255,actual.get(at+1)&255,actual.get(at+2)&255);
+                double held=luma(channel(xx-8,yy,0),channel(xx-8,yy,1),channel(xx-8,yy,2));
+                double[] compare={ref,out,held};
+                mx+=weight*ref;sxx+=weight*ref*ref;
+                for(int k=0;k<3;k++){
+                    double value=compare[k];
+                    my[k]+=weight*value;syy[k]+=weight*value*value;sxy[k]+=weight*ref*value;
+                }
+            }
+            for(int k=0;k<3;k++){
+                double v1=Math.max(0,sxx-mx*mx),v2=Math.max(0,syy[k]-my[k]*my[k]);
+                double cov=sxy[k]-mx*my[k];
+                sum[k]+=(2*mx*my[k]+c1)*(2*cov+c2)
+                        /((mx*mx+my[k]*my[k]+c1)*(v1+v2+c2));
+            }
+            windows++;
+        }
+        require(windows>0,"No SSIM windows");
+        double identity=sum[0]/windows,generated=sum[1]/windows,held=sum[2]/windows;
+        require(Math.abs(identity-1.0)<1e-8&&held<.95,"SSIM controls did not separate");
+        require(Double.isFinite(generated)&&generated>=-1&&generated<=1.000000001,"Invalid rendered SSIM");
+        return "\nMOTIONFG_TRANSLATION_SSIM: windows="+windows+" reference="+identity
+                +" render="+Math.min(1,generated)+" endpoint="+held+" scope=offscreen-only";
+    }
+
+    private static double luma(int r,int g,int b) { return .2126*r+.7152*g+.0722*b; }
+
     private static int cutCode(int source, int x, int y) {
         if(source==0)return 116+((x/9+2*(y/7))%6);
         return 128+((2*(x/13)+(y/11))%6);
@@ -392,6 +435,7 @@ final class EngineFullGpuProbe {
             glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
             stage.accept("validation_readback_begin");
             bytes.clear();glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);check("Full GPU validation readback");
+            String ssim=w==640&&h==360?translatedSsim(bytes,w,h):"";
             stage.accept("validation_scan_begin");
             long error=0,nearest=0,count=0,nonzero=0;
             for(int y=0;y<h;y++)for(int x=16;x<w-16;x++) {
@@ -518,7 +562,7 @@ final class EngineFullGpuProbe {
             textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             return prefix+memory+" warmups="+warm+" status=OUTPUT_VERIFIED midpoint_mae="+(double)error/count
                     +" nearest_mae="+(double)nearest/count+" "+timing+preparedBudget
-                    +"\nMOTIONFG_SR_MOTION_IDENTITY: size="+w+"x"+h+" identity=PASS reset="+srReset+" scope=offscreen-only"+cut;
+                    +"\nMOTIONFG_SR_MOTION_IDENTITY: size="+w+"x"+h+" identity=PASS reset="+srReset+" scope=offscreen-only"+cut+ssim;
         }
         // All caller-owned GL names/programs are reclaimed with this dedicated context.
     }

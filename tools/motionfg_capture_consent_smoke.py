@@ -320,7 +320,12 @@ class ConsentProbe(Probe):
         previous = None
         until = time.monotonic() + 25
         while time.monotonic() < until:
-            root, raw = self.dump()
+            try:
+                root, raw = self.dump()
+            except (subprocess.SubprocessError, ET.ParseError):
+                previous = None
+                time.sleep(.4)
+                continue
             box = active_cast_tile(root)
             if box is not None and box == previous:
                 if self.capture_state() != (True, True, True):

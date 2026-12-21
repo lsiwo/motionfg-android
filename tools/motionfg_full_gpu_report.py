@@ -351,6 +351,27 @@ def cut_evidence(lines):
     return dict(rows=rows, scope='offscreen-only', release_qualified=False)
 
 
+SSIM_PREFIX = 'MOTIONFG_TRANSLATION_SSIM:'
+SSIM_FIXTURE = SSIM_PREFIX + ' windows=3000 reference=1.0 render=0.95 endpoint=0.55 scope=offscreen-only'
+
+
+def translation_ssim(lines):
+    rows = [line for line in lines if line.startswith(SSIM_PREFIX)]
+    if len(rows) != 1:
+        raise ValueError('Missing or duplicate translation SSIM observation')
+    token = r'(-?[0-9.eE+\-]+)'
+    match = re.fullmatch(SSIM_PREFIX + r' windows=(3000) reference='+token+
+                         r' render='+token+r' endpoint='+token+r' scope=offscreen-only', rows[0])
+    if not match:
+        raise ValueError('Malformed translation SSIM observation')
+    windows = int(match[1])
+    reference, render, endpoint = map(float, match.groups()[1:])
+    if not (abs(reference-1) < 1e-8 and -1 <= endpoint < .95 and -1 <= render <= 1):
+        raise ValueError('Contradictory translation SSIM evidence')
+    return dict(windows=windows, reference=reference, render=render, endpoint=endpoint,
+                improves_endpoint=render>endpoint, scope='offscreen-only', release_qualified=False)
+
+
 def evaluate(output, profile):
     if profile not in ('native', 'performance'):
         raise ValueError('Unknown profile')
@@ -410,7 +431,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=16, low_contrast_cut=cut_evidence(lines), sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), local_history_mask_gpu=local_history_mask_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=17, translation_ssim=translation_ssim(lines), low_contrast_cut=cut_evidence(lines), sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), local_history_mask_gpu=local_history_mask_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -420,10 +441,20 @@ def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
     rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
-    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture()+cut_fixture())
+    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture()+cut_fixture()+[SSIM_FIXTURE])
     sr_evidence_self_test()
     result=evaluate(good,'performance')
     assert result['low_contrast_cut']['rows']['HARD_CUT']['neither'] == 125
+    assert result['translation_ssim']['improves_endpoint']
+    for invalid in ([], [SSIM_FIXTURE,SSIM_FIXTURE],
+                    [SSIM_FIXTURE.replace('reference=1.0','reference=0.99')],
+                    [SSIM_FIXTURE.replace('render=0.95','render=1.1')]):
+        try:
+            translation_ssim(invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Invalid SSIM evidence accepted')
     c0,c1=cut_fixture()
     for invalid in ([c0],[c0,c1,c0],[c0,c1.replace('neither=125','neither=126')],
                     [c0.replace(f'older={CUT_ROI} newer=0', f'older={CUT_ROI-1} newer=1'),c1]):
