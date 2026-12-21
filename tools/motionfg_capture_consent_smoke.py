@@ -24,6 +24,11 @@ WHOLE_SCREEN_CHOOSER = ('A single app', 'Single app', 'Share a single app') + EN
 START_CAPTURE = ('Start now', 'Start', 'Share', 'Share screen')
 CAST_TILE_ACTIVE = re.compile(r'^(?:Screen Cast|Cast), Motion FG(?: 2\.0 Alpha)?$', re.IGNORECASE)
 CAPTURE_SERVICE = re.compile(r'ServiceRecord[^\n]*CaptureService')
+OVERLAY_WINDOWS = re.compile(r'^\s*Window #\d+ Window\{[^}]+ u\d+ (Motion FG '
+                             r'(?:presentation|controls|FPS counter|quick settings))( EXITING)?\}:?\s*$', re.M)
+ACTIVE_OVERLAY_WINDOWS = {'Motion FG presentation', 'Motion FG controls'}
+APP_ANR = re.compile(rb'\bam_anr\s*:\s*\[\d+,\s*\d+,\s*' +
+                     re.escape(PACKAGE.encode('ascii')) + rb'[,]')
 CAPTURE_DISPLAY = re.compile(r'DisplayDeviceInfo\{"Motion FG": uniqueId="virtual:' + re.escape(PACKAGE) + r'(?:[:,"]|$)')
 
 
@@ -239,6 +244,28 @@ class ConsentProbe(Probe):
         self.capture_state(phase)
         raise RuntimeError(f'{phase}: expected capture fields all {active}, last={last}')
 
+    def wait_overlay_windows(self, active, phase):
+        # The active overlay must really exist before a permission-revocation
+        # test counts. A cleared MediaProjection alone is not enough: orphaned
+        # presentation/control windows can still obscure Android after Stop.
+        path = self.out / f'{phase}-overlay-windows.txt'
+        until = time.monotonic() + 20
+        found = set()
+        while time.monotonic() < until:
+            report = self.shell('dumpsys', 'window', 'windows')
+            if 'WINDOW MANAGER WINDOWS' not in report or not re.search(r'^\s*Window #\d+ Window\{', report, re.M):
+                time.sleep(.5)
+                continue
+            entries = OVERLAY_WINDOWS.findall(report)
+            found = {name + exiting for name, exiting in entries}
+            path.write_text('\n'.join(sorted(found)) + '\n', encoding='ascii')
+            matches = ACTIVE_OVERLAY_WINDOWS.issubset(found) if active else not found
+            if matches:
+                print(f'CAPTURE_QA_OVERLAY_WINDOWS phase={phase} active={active}', flush=True)
+                return
+            time.sleep(.5)
+        raise RuntimeError(f'{phase}: expected overlay active={active}, found={sorted(found)!r}')
+
     def assert_idle(self):
         services = self.shell('dumpsys', 'activity', 'services', PACKAGE)
         if CAPTURE_SERVICE.search(services):
@@ -389,6 +416,7 @@ class ConsentProbe(Probe):
         self.tap(SELECT_LABEL)
         self.allow_test_projection()
         self.wait_capture_state(True, 'projection-active')
+        self.wait_overlay_windows(True, 'capture-active')
         print('CAPTURE_QA_ACTIVE_FRAMEWORK_PROJECTION_AND_VIRTUAL_DISPLAY', flush=True)
         if stop_by_system:
             self.stop_from_system_ui()
@@ -397,6 +425,7 @@ class ConsentProbe(Probe):
             self.start_launcher()
             self.tap('Stop processing')
             self.wait_capture_state(False, 'projection-stopped')
+        self.wait_overlay_windows(False, 'capture-stopped')
         self.wait((), (SELECT_LABEL,))
         self.tap(SELECT_LABEL)
         self.wait_projection_dialog()
@@ -404,6 +433,10 @@ class ConsentProbe(Probe):
                           ('android:id/button2',))
         self.wait((), (SELECT_LABEL,))
         self.wait_capture_state(False, 'fresh-consent-denied')
+        anrs = self.adb('logcat', '-b', 'events', '-d', '-s', 'am_anr')
+        (self.out / 'capture-lifecycle-anr-events.txt').write_bytes(anrs[-65536:])
+        if APP_ANR.search(anrs):
+            raise RuntimeError('Android recorded a Motion FG ANR in the capture lifecycle')
         marker = ('ALPHA_API34_CAPTURE_SYSTEM_STOP_AND_FRESH_CONSENT_PASS' if stop_by_system
                   else 'ALPHA_API34_CAPTURE_START_STOP_AND_FRESH_CONSENT_PASS')
         print(marker, flush=True)
@@ -419,6 +452,20 @@ def self_test():
     assert find_click(sample, SETTINGS, ('Cancel',)) is None
     assert find_click(sample, SYSUI, ('Allow',)) is None
     assert find_click(sample, SYSUI, ('Start now',)) is None
+    active_dump = """WINDOW MANAGER WINDOWS (dumpsys window windows)
+  Window #3 Window{3e81 u0 Motion FG controls}:
+  Window #4 Window{bfd8 u0 Motion FG presentation}:
+  Window #5 Window{5cd4 u0 other/Motion FG quick settings}:
+  Window #6 Window{5cd4 u0 Motion FG quick settings preview}:
+    mFocusedWindow=Window{abab u0 Motion FG FPS counter}
+"""
+    assert set(OVERLAY_WINDOWS.findall(active_dump)) == {(name, "") for name in ACTIVE_OVERLAY_WINDOWS}
+    assert OVERLAY_WINDOWS.findall("  Window #3 Window{3e81 u0 Motion FG controls EXITING}:") == [
+        ("Motion FG controls", " EXITING"),
+    ]
+    assert not OVERLAY_WINDOWS.findall("  Window #1 Window{f00d u0 Motion FG unrelated}:")
+    assert APP_ANR.search(b'I am_anr : [0,3124,dev.lsiwo.motionfg.alpha,0,Input dispatch timed out]')
+    assert not APP_ANR.search(b'I am_anr : [0,3124,dev.lsiwo.motionfg.alphax,0,Input dispatch timed out]')
     assert hasattr(ConsentProbe, 'start_launcher')
     doc = b'<hierarchy />'
     valid = b'INSTRUMENTATION_RESULT: snapshot=' + base64.b64encode(doc) + b'\r\nINSTRUMENTATION_CODE: -1\r\n'
