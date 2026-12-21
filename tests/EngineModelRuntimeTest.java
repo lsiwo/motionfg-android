@@ -169,6 +169,29 @@ final class EngineModelRuntimeTest {
         check(run(runtime,.5).status==EngineModelRuntime.Status.FAILED);
         check(runtime.state()==EngineModelRuntime.State.FAILED && exception.closeCalls==1);
 
+        Fake invalidSnapshot=new Fake();
+        runtime=EngineModelRuntime.forResearch(approval,invalidSnapshot);
+        check(runtime.prepare(()->true)==EngineModelRuntime.Status.READY);
+        double[][] changedFeatures={new double[12]};
+        double[] changedPriors={.5};
+        check(runtime.infer(changedFeatures,changedPriors,()->{
+            changedFeatures[0][0]=Double.NaN;
+            return true;
+        }).status==EngineModelRuntime.Status.INVALID);
+        changedFeatures[0][0]=0;
+        check(runtime.infer(changedFeatures,changedPriors,()->{
+            changedPriors[0]=1.0;
+            return true;
+        }).status==EngineModelRuntime.Status.INVALID);
+        changedPriors[0]=.5;
+        check(runtime.infer(changedFeatures,changedPriors,()->{
+            changedFeatures[0]=null;
+            return true;
+        }).status==EngineModelRuntime.Status.INVALID);
+        check(invalidSnapshot.inferCalls==0 && runtime.state()==EngineModelRuntime.State.READY);
+        check(run(runtime,.5).status==EngineModelRuntime.Status.COMPLETED);
+        runtime.close();
+
         Fake oversized=new Fake();
         runtime=EngineModelRuntime.forResearch(approval,oversized);
         check(runtime.prepare(()->true)==EngineModelRuntime.Status.READY);
