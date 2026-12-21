@@ -690,6 +690,9 @@ jobs:
           - case: lifecycle
             scenario: lifecycle
             return_method: relaunch
+          - case: system-revoke
+            scenario: system-revoke
+            return_method: relaunch
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

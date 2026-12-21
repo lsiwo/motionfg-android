@@ -22,6 +22,7 @@ PROJECTION_DIALOG = re.compile(r'(?:mResumedActivity|topResumedActivity)[^\n]*co
 ENTIRE_SCREEN = ('Entire screen', 'Share entire screen')
 WHOLE_SCREEN_CHOOSER = ('A single app', 'Single app', 'Share a single app') + ENTIRE_SCREEN
 START_CAPTURE = ('Start now', 'Start', 'Share', 'Share screen')
+CAST_TILE = ('Screen Cast', 'Screen cast', 'Cast')
 CAPTURE_SERVICE = re.compile(r'ServiceRecord[^\n]*CaptureService')
 CAPTURE_DISPLAY = re.compile(r'DisplayDeviceInfo\{"Motion FG": uniqueId="virtual:' + re.escape(PACKAGE) + r'(?:[:,"]|$)')
 
@@ -296,15 +297,35 @@ class ConsentProbe(Probe):
         # or an Android notification permission dialog.
         self.click_system(SYSUI, START_CAPTURE)
 
-    def test_lifecycle(self, apk, return_method):
+    def stop_from_system_ui(self):
+        # The AOSP Screen Cast tile disconnects the active MediaProjection
+        # instead of showing a device chooser when no other route is active.
+        # Only configure tiles on the dedicated wiped AVD, never on a real device.
+        self.shell('settings', 'put', 'secure', 'sysui_qs_tiles', 'cast,internet,screenrecord')
+        self.shell('cmd', 'statusbar', 'expand-settings')
+        self.wait_capture_state(True, 'projection-before-system-stop')
+        self.click_system(SYSUI, CAST_TILE)
+        self.wait_capture_state(False, 'projection-after-system-stop')
+        logs = self.adb('logcat', '-d', '-s', 'MotionFG:I').decode('utf-8', 'replace')
+        (self.out / 'app-after-system-stop.txt').write_text(logs[-65536:], encoding='utf-8')
+        if not re.search(r'Capture session (?:CAPTURING|SUSPENDED|RESIZING) -> STOPPING \(stop requested\)', logs):
+            raise RuntimeError('Active app session did not receive a projection stop request')
+        self.shell('cmd', 'statusbar', 'collapse')
+        print('CAPTURE_QA_SYSTEMUI_CAST_STOP_CLEANUP', flush=True)
+
+    def test_lifecycle(self, apk, return_method, stop_by_system=False):
         self.prepare_capture(apk, return_method)
         self.tap(SELECT_LABEL)
         self.allow_test_projection()
         self.wait_capture_state(True, 'projection-active')
         print('CAPTURE_QA_ACTIVE_FRAMEWORK_PROJECTION_AND_VIRTUAL_DISPLAY', flush=True)
-        self.start_launcher()
-        self.tap('Stop processing')
-        self.wait_capture_state(False, 'projection-stopped')
+        if stop_by_system:
+            self.stop_from_system_ui()
+            self.start_launcher()
+        else:
+            self.start_launcher()
+            self.tap('Stop processing')
+            self.wait_capture_state(False, 'projection-stopped')
         self.wait((), (SELECT_LABEL,))
         self.tap(SELECT_LABEL)
         self.wait_projection_dialog()
@@ -312,7 +333,9 @@ class ConsentProbe(Probe):
                           ('android:id/button2',))
         self.wait((), (SELECT_LABEL,))
         self.wait_capture_state(False, 'fresh-consent-denied')
-        print('ALPHA_API34_CAPTURE_START_STOP_AND_FRESH_CONSENT_PASS', flush=True)
+        marker = ('ALPHA_API34_CAPTURE_SYSTEM_STOP_AND_FRESH_CONSENT_PASS' if stop_by_system
+                  else 'ALPHA_API34_CAPTURE_START_STOP_AND_FRESH_CONSENT_PASS')
+        print(marker, flush=True)
 
 
 def self_test():
@@ -392,6 +415,11 @@ def self_test():
     assert CAPTURE_DISPLAY.search('  DisplayDeviceInfo{"Motion FG": uniqueId="virtual:dev.lsiwo.motionfg.alpha"}')
     assert not CAPTURE_DISPLAY.search('  displayName=Motion FG')
     assert not CAPTURE_DISPLAY.search('  DisplayDeviceInfo{"Motion FG fixture": uniqueId="local:0"}')
+    cast = ET.fromstring(
+        f'<hierarchy><node package="{SYSUI}" text="Screen Cast" enabled="true" '
+        'clickable="true" bounds="[1,2][3,4]" /></hierarchy>')
+    assert find_click(cast, SYSUI, CAST_TILE) == (1, 2, 3, 4)
+    assert find_click(cast, PACKAGE, CAST_TILE) is None
     print('CAPTURE_CONSENT_TEST_HELPERS_PASS')
 
 
@@ -401,7 +429,7 @@ if __name__ == '__main__':
     mode.add_argument('--self-test', action='store_true')
     mode.add_argument('--ci-emulator', action='store_true')
     parser.add_argument('--out', type=Path)
-    parser.add_argument('--scenario', choices=('denial', 'lifecycle'), default='denial')
+    parser.add_argument('--scenario', choices=('denial', 'lifecycle', 'system-revoke'), default='denial')
     parser.add_argument('--apk', type=Path)
     parser.add_argument('--return-method', choices=('back', 'relaunch'), default='relaunch')
     args = parser.parse_args()
@@ -412,9 +440,10 @@ if __name__ == '__main__':
     else:
         args.out.mkdir(parents=True, exist_ok=False)
         probe = ConsentProbe(args.out)
-        if args.scenario == 'lifecycle':
+        if args.scenario in ('lifecycle', 'system-revoke'):
             try:
-                probe.test_lifecycle(args.apk, args.return_method)
+                probe.test_lifecycle(args.apk, args.return_method,
+                                     stop_by_system=args.scenario == 'system-revoke')
             except (RuntimeError, subprocess.SubprocessError, ET.ParseError):
                 probe.snapshot_overlay('lifecycle-failure')
                 raise
