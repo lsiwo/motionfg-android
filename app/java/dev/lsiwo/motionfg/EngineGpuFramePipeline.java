@@ -354,7 +354,7 @@ final class EngineGpuFramePipeline implements AutoCloseable {
                     quality.coarseSearchRadius, quality.refineSearchRadius,
                     quality.patchRadius, quality.maxBaseDisplacement);
 
-            consistency.buildMeasured(bidirectionalFlow.forwardFlowTextures(),
+            consistency.buildLevelZeroMeasured(bidirectionalFlow.forwardFlowTextures(),
                     bidirectionalFlow.backwardFlowTextures(),
                     bidirectionalFlow.forwardFlowEncoding(), bidirectionalFlow.backwardFlowEncoding(),
                     quality.maxBaseDisplacement, quality.alpha, quality.beta,

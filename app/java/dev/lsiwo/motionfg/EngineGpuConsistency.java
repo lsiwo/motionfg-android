@@ -6,8 +6,9 @@ import static android.opengl.GLES30.*;
  * Experimental GLES 3.0 bidirectional consistency pass.
  *
  * The caller supplies forward and backward flow pyramids from the same frame
- * pair. This owner writes separate RGBA8 reliability maps in A and B coordinates
- * for every level. All methods run on the owning GL thread/EGL context. No
+ * pair. This owner allocates separate RGBA8 reliability maps in A and B coordinates
+ * for every level. The live pipeline writes only level zero; diagnostics can build
+ * the full set. All methods run on the owning GL thread/EGL context. No
  * CPU readback or blocking fence wait occurs; this pass is used by the opt-in
  * MotionFG 1.4 preview coordinator.
  */
@@ -79,9 +80,17 @@ final class EngineGpuConsistency implements AutoCloseable {
     /**
      * flowEncoding: 0 = RGBA16F signed vectors, 1 = per-level RGBA8 signed codec.
      * maxBaseDisplacement must match the setting used by both EngineGpuFlow builds.
-     * Each level is evaluated twice: A->B reliability and B->A reliability.
+     * Full diagnostic pyramid: each level is evaluated in both directions.
      */
     void build(int[] forwardFlows, int[] backwardFlows,
+            int forwardEncoding, int backwardEncoding, int maxBaseDisplacement,
+            float alpha, float beta, float minimumConfidence) {
+        buildThroughLevel(forwardMasks.length - 1, forwardFlows, backwardFlows,
+                forwardEncoding, backwardEncoding, maxBaseDisplacement,
+                alpha, beta, minimumConfidence);
+    }
+
+    private void buildThroughLevel(int coarsestLevel, int[] forwardFlows, int[] backwardFlows,
             int forwardEncoding, int backwardEncoding, int maxBaseDisplacement,
             float alpha, float beta, float minimumConfidence) {
         ensureOpen();
@@ -93,7 +102,7 @@ final class EngineGpuConsistency implements AutoCloseable {
 
         try {
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            for (int i = forwardMasks.length - 1; i >= 0; i--) {
+            for (int i = coarsestLevel; i >= 0; i--) {
                 EngineFlowPlan.Level level = plan.flowPlan.level(i);
                 float range = Math.max(1,
                         (maxBaseDisplacement + level.levelScale - 1) / level.levelScale);
@@ -108,16 +117,22 @@ final class EngineGpuConsistency implements AutoCloseable {
         }
     }
 
-    /** Measure both directional consistency maps as one logical GPU stage. */
-    void buildMeasured(int[] forwardFlows, int[] backwardFlows,
+    /**
+     * Measure the complete live consistency stage: both level-zero directions.
+     * Reconstruction and SR history read only these outputs. Coarse flow is
+     * still used by the solver; the coarse consistency masks are neither read
+     * by that solver nor refreshed here. Use build() for a full diagnostic pyramid.
+     */
+    void buildLevelZeroMeasured(int[] forwardFlows, int[] backwardFlows,
             int forwardEncoding, int backwardEncoding, int maxBaseDisplacement,
             float alpha, float beta, float minimumConfidence,
             EngineGlesTimerQueryAdapter timerQueries) {
         boolean measured = timerQueries != null
                 && timerQueries.begin(EngineGpuStageCostModel.CONSISTENCY);
         try {
-            build(forwardFlows, backwardFlows, forwardEncoding, backwardEncoding,
-                    maxBaseDisplacement, alpha, beta, minimumConfidence);
+            buildThroughLevel(0, forwardFlows, backwardFlows,
+                    forwardEncoding, backwardEncoding, maxBaseDisplacement,
+                    alpha, beta, minimumConfidence);
         } finally {
             if (measured) timerQueries.end();
         }

@@ -44,7 +44,7 @@ if pair_body.index("forwardFlow.build") > pair_body.index("backwardFlow.build"):
     raise SystemExit("Both flow directions must be built inside the same measured stage")
 
 for source, method, stage in (
-    (CONSISTENCY, "void buildMeasured(", "EngineGpuStageCostModel.CONSISTENCY"),
+    (CONSISTENCY, "void buildLevelZeroMeasured(", "EngineGpuStageCostModel.CONSISTENCY"),
     (RECONSTRUCTION, "int buildMeasured(", "EngineGpuStageCostModel.RECONSTRUCTION"),
 ):
     if method not in source or stage not in source:
@@ -65,7 +65,7 @@ for source, token in (
 
 for source, method, end_marker in (
     (PAIR, "void buildFromColor(", "private void buildFromLuma("),
-    (CONSISTENCY, "void buildMeasured(", "private void drawMask("),
+    (CONSISTENCY, "void buildLevelZeroMeasured(", "private void drawMask("),
     (RECONSTRUCTION, "int buildMeasured(", "int outputTexture()"),
 ):
     start = source.index(method)

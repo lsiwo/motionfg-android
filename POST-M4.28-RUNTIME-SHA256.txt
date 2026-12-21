@@ -58,7 +58,7 @@ e56b457d54d111cb6a03ca27f390a52cee24d7a077f7a6173888a7f7c504aaea  app/java/dev/l
 
 # MotionFG Engine 1.4.0: bounded bidirectional consistency memory and GLES reliability-mask pass.
 6cfa1dfbe96cd579ca475f277d9bd013bbace759823fe5c7503e11e7f64067ca  app/java/dev/lsiwo/motionfg/EngineConsistencyPlan.java
-8ae4647fbaf53d3cec086f98cb1d1570528b7050b49f56cdba3f13db5185fe3e  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
+2abcd5d44ea5bf1de53ee6a810e1d45f1cc1edb46fa2dc8275297ba162f9c686  app/java/dev/lsiwo/motionfg/EngineGpuConsistency.java
 a31f003790ed406d6a69400055f44efbc7bb29e76f78aa82064a72ef7133f567  app/assets/shaders/engine_consistency.frag
 
 # MotionFG Engine 1.4.0: phase-aware bidirectional reconstruction reference.
@@ -86,7 +86,7 @@ df43d873da80296b9610fdca2dc65d6b5fc63a311c6ebc5a70d64c9e8bcaa940  app/java/dev/l
 ecc8473c887bdb9ad91a0981a4d21dc551a50b83756545d4cfba71d6a77233ae  app/java/dev/lsiwo/motionfg/EngineGpuBidirectionalFlow.java
 
 # MotionFG Engine 1.5.2: deadline-gated top-level GPU frame coordinator that consumes the validated quality policy.
-bf4299a6cf759c317a1ddfa936a6982bd44b232475861670a875542984b8d8ad  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
+77e5fe3563cee69602a3563d4a4435849efc54fb2a3feffdcc7ceb2f94e03257  app/java/dev/lsiwo/motionfg/EngineGpuFramePipeline.java
 
 # MotionFG Engine 1.5.2: single validated Native-max/Performance-bounded quality policy.
 e00c15d97d9a1ca87ead355bc29d4d91ed1265f7deb79d53f5c0a6d874eb5a76  app/java/dev/lsiwo/motionfg/EngineQualityPolicy.java
