@@ -379,6 +379,47 @@ def translation_ssim(lines):
                 release_qualified=False)
 
 
+LAYERED_PREFIX = 'MOTIONFG_LAYERED_EDGE:'
+LAYERED_BANDS = ('TRAIL_REVEALED', 'TRAIL_FOREGROUND', 'LEAD_COVERED', 'LEAD_BACKGROUND')
+LAYERED_ROW = re.compile(LAYERED_PREFIX + r' shift=(4|8|12) band=([A-Z_]+) pixels=(\d+)'
+                         r' wrong_layer=(\d+) outside_gamuts=(\d+) rgb_sad=(\d+) scope=offscreen-only')
+
+
+def layered_edges(lines):
+    rows = {}
+    for line in lines:
+        if not line.startswith(LAYERED_PREFIX):
+            continue
+        match = LAYERED_ROW.fullmatch(line)
+        if not match or match[2] not in LAYERED_BANDS:
+            raise ValueError('Malformed layered edge observation')
+        shift, band = int(match[1]), match[2]
+        changed = band in ('TRAIL_REVEALED', 'LEAD_COVERED')
+        pixels, wrong, outside, sad = map(int, match.groups()[2:])
+        expected = 160 * (shift if changed else 16 - shift)
+        # Opposite layer implies an error of >=81 codes in each channel;
+        # out-of-gamut samples differ by >=1 code. These are geometry and
+        # input-code invariants, not an adjustable renderer quality threshold.
+        if ((shift, band) in rows or pixels != expected or wrong + outside > pixels
+                or not 3*81*wrong + outside <= sad <= 3*255*pixels):
+            raise ValueError('Contradictory layered edge observation')
+        rows[shift, band] = dict(phase=shift/16, band=band, pixels=pixels, wrong_layer=wrong,
+                                 outside_gamuts=outside, rgb_sad=sad, rgb_mae=sad/(3*pixels),
+                                 held_a_wrong_layer=pixels if changed else 0,
+                                 held_b_wrong_layer=0 if changed else pixels)
+    keys = [(s, b) for s in (4, 8, 12) for b in LAYERED_BANDS]
+    if set(rows) != set(keys):
+        raise ValueError('Incomplete layered edge coverage')
+    return dict(rows=[rows[k] for k in keys], geometry='640x360/dx16/opaque-textured-sprite',
+                scope='offscreen-only', release_qualified=False)
+
+
+def layered_fixture():
+    return [f'{LAYERED_PREFIX} shift={shift} band={band} pixels={160*(shift if i%2==0 else 16-shift)}'
+            ' wrong_layer=0 outside_gamuts=0 rgb_sad=0 scope=offscreen-only'
+            for shift in (4,8,12) for i,band in enumerate(LAYERED_BANDS)]
+
+
 def evaluate(output, profile):
     if profile not in ('native', 'performance'):
         raise ValueError('Unknown profile')
@@ -438,7 +479,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=18, translation_ssim=translation_ssim(lines), low_contrast_cut=cut_evidence(lines), sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), local_history_mask_gpu=local_history_mask_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=19, layered_edges=layered_edges(lines), translation_ssim=translation_ssim(lines), low_contrast_cut=cut_evidence(lines), sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), local_history_mask_gpu=local_history_mask_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -448,11 +489,30 @@ def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
     rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
-    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture()+cut_fixture()+SSIM_FIXTURE)
+    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture()+cut_fixture()+SSIM_FIXTURE+layered_fixture())
     sr_evidence_self_test()
     result=evaluate(good,'performance')
     assert result['low_contrast_cut']['rows']['HARD_CUT']['neither'] == 125
     assert all(row['improves_endpoint'] for row in result['translation_ssim']['rows'])
+    edges=layered_fixture()
+    assert len(result['layered_edges']['rows']) == 12
+    # An honest bad result remains valid. Missing, duplicate, impossible and
+    # falsely perfect samples must fail even when the rest of the report passes.
+    bad=edges[0].replace('wrong_layer=0','wrong_layer=640').replace('rgb_sad=0','rgb_sad=155520')
+    assert layered_edges([bad]+edges[1:])['rows'][0]['wrong_layer']==640
+    for corrupted in (edges[1:], edges+[edges[0]],
+                      [bad.replace('pixels=640','pixels=641')]+edges[1:],
+                      [bad.replace('wrong_layer=640','wrong_layer=641')]+edges[1:],
+                      [bad.replace('rgb_sad=155520','rgb_sad=0')]+edges[1:],
+                      [edges[0].replace('outside_gamuts=0','outside_gamuts=1')]+edges[1:],
+                      [edges[0].replace('band=TRAIL_REVEALED','band=UNMASKED')]+edges[1:]):
+        try:
+            layered_edges(corrupted)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Corrupt layered observation was accepted')
+
     first=SSIM_FIXTURE[0]
     for invalid in ([], SSIM_FIXTURE+[first],
                     SSIM_FIXTURE[1:]+[first.replace('reference=1.0','reference=0.99')],

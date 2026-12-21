@@ -175,6 +175,36 @@ final class EngineFullGpuProbe {
         return report.toString();
     }
 
+    private static String layeredEdges(GlContext context,EngineGpuFramePipeline pipeline,
+            EngineQualityPolicy.Settings quality,int[] textures,int fbo,int copy,int w,int h,
+            ByteBuffer bytes,GlTextureState textureState,GlFramebufferState framebufferState,
+            GlProgramState programState) throws Exception {
+        require(w==EngineLayeredOcclusionOracle.WIDTH&&h==EngineLayeredOcclusionOracle.HEIGHT,
+                "Unexpected layered probe geometry");
+        for(int endpoint=0;endpoint<2;endpoint++){
+            EngineLayeredOcclusionOracle.compose(bytes,endpoint*EngineLayeredOcclusionOracle.DISTANCE);
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,textures[endpoint]);
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+            glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
+            check("Layered endpoint upload");
+        }
+        StringBuilder report=new StringBuilder();
+        for(int shift:new int[]{4,8,12}){
+            textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+            long now=System.nanoTime();
+            // Fresh capture IDs for the changed pair; later phases may reuse the same analysis.
+            EngineGpuFramePipeline.Result frame=pipeline.buildRealtime(now,now+2_000_000_000L,
+                    now,2_000_000_000L,1_000_000L,1_000_000L,textures[0],textures[1],20L,21L,
+                    quality,shift/(float)EngineLayeredOcclusionOracle.DISTANCE);
+            require(frame.syntheticOutputReady()&&(shift!=4||!frame.pairAnalysisReused()),
+                    "Layered diagnostic requires rendered output for the correct pair");
+            completed(context);
+            copyHash(frame.outputTexture(),fbo,copy,w,h,bytes);
+            report.append(EngineLayeredOcclusionOracle.score(bytes,shift).rows(shift));
+        }
+        return report.toString();
+    }
+
     private static int hexDigit(int value) {
         if(value>='0'&&value<='9')return value-'0';
         if(value>='a'&&value<='f')return value-'a'+10;
@@ -567,6 +597,9 @@ final class EngineFullGpuProbe {
                 ssim+=translatedSsim(bytes,w,h,6);
                 stage.accept("low_contrast_cut_diagnostic");
                 cut=cutEvidence(context,pipeline,quality,textures,fbo[0],copy,w,h,bytes,
+                        textureState,framebufferState,programState);
+                stage.accept("layered_occlusion_diagnostic");
+                cut+=layeredEdges(context,pipeline,quality,textures,fbo[0],copy,w,h,bytes,
                         textureState,framebufferState,programState);
             }
             // No quality threshold: report error relative to known translated midpoint and nearest input.
