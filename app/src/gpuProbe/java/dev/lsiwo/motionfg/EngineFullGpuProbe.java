@@ -63,7 +63,7 @@ final class EngineFullGpuProbe {
     }
     /** Gaussian-window SSIM (Wang et al. 2004), averaged over sampled valid
      * luma windows. No downsample or boundary padding, and no release threshold. */
-    private static String translatedSsim(ByteBuffer actual,int w,int h) {
+    private static String translatedSsim(ByteBuffer actual,int w,int h,int shift) {
         final double c1=Math.pow(.01*255,2),c2=Math.pow(.03*255,2);
         double[] g=new double[11]; double total=0;
         for(int k=-5;k<=5;k++){g[k+5]=Math.exp(-k*k/4.5);total+=g[k+5];}
@@ -76,9 +76,10 @@ final class EngineFullGpuProbe {
             for(int j=-5;j<=5;j++)for(int i=-5;i<=5;i++){
                 double weight=g[j+5]*g[i+5];
                 int xx=x+i,yy=y+j,at=4*(yy*w+xx);
-                double ref=luma(channel(xx-4,yy,0),channel(xx-4,yy,1),channel(xx-4,yy,2));
+                double ref=luma(channel(xx-shift,yy,0),channel(xx-shift,yy,1),channel(xx-shift,yy,2));
                 double out=luma(actual.get(at)&255,actual.get(at+1)&255,actual.get(at+2)&255);
-                double held=luma(channel(xx-8,yy,0),channel(xx-8,yy,1),channel(xx-8,yy,2));
+                int endpoint=shift<4?xx:xx-8;
+                double held=luma(channel(endpoint,yy,0),channel(endpoint,yy,1),channel(endpoint,yy,2));
                 double[] compare={ref,out,held};
                 mx+=weight*ref;sxx+=weight*ref*ref;
                 for(int k=0;k<3;k++){
@@ -98,7 +99,7 @@ final class EngineFullGpuProbe {
         double identity=sum[0]/windows,generated=sum[1]/windows,held=sum[2]/windows;
         require(Math.abs(identity-1.0)<1e-8&&held<.95,"SSIM controls did not separate");
         require(Double.isFinite(generated)&&generated>=-1&&generated<=1.000000001,"Invalid rendered SSIM");
-        return "\nMOTIONFG_TRANSLATION_SSIM: windows="+windows+" reference="+identity
+        return "\nMOTIONFG_TRANSLATION_SSIM: shift="+shift+" windows="+windows+" reference="+identity
                 +" render="+Math.min(1,generated)+" endpoint="+held+" scope=offscreen-only";
     }
 
@@ -435,7 +436,7 @@ final class EngineFullGpuProbe {
             glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
             stage.accept("validation_readback_begin");
             bytes.clear();glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);check("Full GPU validation readback");
-            String ssim=w==640&&h==360?translatedSsim(bytes,w,h):"";
+            String ssim=w==640&&h==360?translatedSsim(bytes,w,h,4):"";
             stage.accept("validation_scan_begin");
             long error=0,nearest=0,count=0,nonzero=0;
             for(int y=0;y<h;y++)for(int x=16;x<w-16;x++) {
@@ -463,6 +464,7 @@ final class EngineFullGpuProbe {
             int reusedTexture=reused.outputTexture();
             completed(context);
             byte[] reusedHash=copyHash(reusedTexture,fbo[0],copy,w,h,bytes);
+            if(w==640&&h==360)ssim+=translatedSsim(bytes,w,h,2);
             textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             stage.accept("pair_rebuild_submit");
             now=System.nanoTime();
@@ -554,6 +556,15 @@ final class EngineFullGpuProbe {
             }
             String cut="";
             if(w==640&&h==360){
+                stage.accept("late_translation_golden");
+                textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+                long tick=System.nanoTime();
+                EngineGpuFramePipeline.Result late=pipeline.buildRealtime(tick,tick+2_000_000_000L,tick,
+                        2_000_000_000L,1_000_000L,1_000_000L,textures[0],textures[1],2L,3L,quality,.75f);
+                require(late.syntheticOutputReady(),"Missing late translation phase");
+                completed(context);
+                copyHash(late.outputTexture(),fbo[0],copy,w,h,bytes);
+                ssim+=translatedSsim(bytes,w,h,6);
                 stage.accept("low_contrast_cut_diagnostic");
                 cut=cutEvidence(context,pipeline,quality,textures,fbo[0],copy,w,h,bytes,
                         textureState,framebufferState,programState);

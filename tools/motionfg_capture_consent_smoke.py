@@ -145,6 +145,9 @@ class ConsentProbe(Probe):
             ('accessibility', ('shell', 'dumpsys', 'accessibility')),
             ('services', ('shell', 'dumpsys', 'activity', 'services', PACKAGE)),
             ('activities', ('shell', 'dumpsys', 'activity', 'activities')),
+            ('lastanr', ('shell', 'dumpsys', 'activity', 'lastanr')),
+            ('anr-events', ('logcat', '-b', 'events', '-d', '-s', 'am_anr')),
+
             ('pid', ('shell', 'pidof', PACKAGE)),
             ('logcat', ('logcat', '-d', '-s', 'MotionFG:I', 'AndroidRuntime:E')),
         )
