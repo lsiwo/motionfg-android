@@ -132,28 +132,35 @@ class ConsentProbe(Probe):
         # the first navigation input on a cold boot. Retrying the exact row is
         # safe only while the detail switch is absent and the list is visible.
         labels = ('Use Motion FG overlay', 'Use Motion FG')
-        deadline = time.monotonic() + 30
-        next_tap, taps, previous = 0.0, 0, None
+        deadline = time.monotonic() + 45
+        next_tap, taps, snapshots, failed_snapshots = 0.0, 0, 0, 0
+        last_packages = []
         while time.monotonic() < deadline:
             try:
                 root, _ = self.dump()
             except (subprocess.SubprocessError, ET.ParseError):
-                previous = None
+                failed_snapshots += 1
                 time.sleep(.25)
                 continue
+            snapshots += 1
+            last_packages = sorted({node.get('package') for node in root.iter('node') if node.get('package')})
             if find_click(root, SETTINGS, labels):
-                print(f'CAPTURE_QA_OVERLAY_DETAILS_OPEN row_taps={taps}', flush=True)
+                print(f'CAPTURE_QA_OVERLAY_DETAILS_OPEN row_taps={taps} snapshots={snapshots}'
+                      f' failed_snapshots={failed_snapshots}', flush=True)
                 return
             row = find_click(root, SETTINGS, (ACCESS_LABEL,))
             now = time.monotonic()
-            if row is not None and row == previous and now >= next_tap and taps < 3:
+            # Use a fresh exact row immediately. On a loaded runner another
+            # instrumentation dump can time out, so requiring two identical
+            # readings may discard the only valid one without tapping once.
+            if row is not None and next_tap <= now < deadline and taps < 3:
                 left, top, right, bottom = row
                 self.shell('input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
                 taps += 1
                 next_tap = time.monotonic() + 2.0
-            previous = row
             time.sleep(.25)
-        raise RuntimeError(f'Motion FG accessibility details did not open after {taps} exact row taps')
+        raise RuntimeError(f'Motion FG accessibility details did not open after {taps} exact row taps'
+                           f' ({snapshots} snapshots, {failed_snapshots} failed, packages={last_packages!r})')
 
     def wait_overlay_binding(self):
         component = PACKAGE + '/dev.lsiwo.motionfg.MotionOverlay'
@@ -507,6 +514,21 @@ def self_test():
         settings = FakeSettings(expected)
         settings.run()
         assert settings.commands == [('input', 'tap', '4', '6')] * expected
+    class IntermittentSettings(FakeSettings):
+        def __init__(self):
+            super().__init__(1)
+            self.snapshots = 0
+
+        def dump(self):
+            self.snapshots += 1
+            if self.snapshots % 2:
+                self.elapsed += 14.0
+                raise ET.ParseError('intermittent instrumentation timeout')
+            return super().dump()
+
+    jitter = IntermittentSettings()
+    jitter.run()
+    assert jitter.commands == [('input', 'tap', '4', '6')] and jitter.snapshots == 4
     for unexpected, expected_taps in ((FakeSettings(4), 3), (FakeSettings(1, unrelated=True), 0)):
         try:
             unexpected.run()
@@ -609,4 +631,8 @@ if __name__ == '__main__':
                 probe.snapshot_overlay('lifecycle-failure')
                 raise
         else:
-            probe.test_denial(args.apk, args.return_method)
+            try:
+                probe.test_denial(args.apk, args.return_method)
+            except (RuntimeError, subprocess.SubprocessError, ET.ParseError):
+                probe.snapshot_overlay('denial-failure')
+                raise
