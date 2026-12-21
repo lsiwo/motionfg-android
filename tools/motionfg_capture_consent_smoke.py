@@ -318,29 +318,27 @@ class ConsentProbe(Probe):
         self.shell('cmd', 'statusbar', 'expand-settings')
         self.wait_capture_state(True, 'projection-before-system-stop')
         previous = None
-        attempts = 0
         until = time.monotonic() + 25
         while time.monotonic() < until:
-            if not self.capture_state()[1]:
-                break
             root, raw = self.dump()
             box = active_cast_tile(root)
-            if box is not None and box == previous and attempts < 2:
-                # The first observed layout can still be animating. Require
-                # stable bounds and the active Motion FG route before tapping.
-                # A second tap is allowed only if the exact route remains active.
+            if box is not None and box == previous:
                 if self.capture_state() != (True, True, True):
-                    break
-                attempts += 1
-                (self.out / f'cast-tile-attempt-{attempts}.xml').write_bytes(raw)
-                left, top, right, bottom = box
-                self.shell('input', 'tap', str((left+right)//2), str((top+bottom)//2))
-                time.sleep(2.0)
-                previous = None
-            else:
-                previous = box
+                    raise RuntimeError('Projection ended before the SystemUI action')
+                (self.out / 'cast-tile-before-action.xml').write_bytes(raw)
+                # Invoke the exact visible SystemUI control via Android's
+                # accessibility action, not coordinates that another window
+                # (e.g. the active overlay) could consume.
+                action = self.adb('shell', 'am', 'instrument', '-w', '-r',
+                                  '-e', 'clickActiveMotionFgCast', 'true', PROBE, timeout=18)
+                (self.out / 'cast-tile-action.txt').write_bytes(action)
+                if not (re.search(rb'(?m)^INSTRUMENTATION_RESULT: cast_action=accepted\r?$', action)
+                        and re.search(rb'(?m)^INSTRUMENTATION_CODE: -1\r?$', action)):
+                    raise RuntimeError('SystemUI Cast tile accessibility action was not accepted')
+                break
+            previous = box
             time.sleep(.4)
-        if attempts == 0:
+        else:
             raise RuntimeError('Active Motion FG Cast tile did not become clickable and stable')
         self.wait_capture_state(False, 'projection-after-system-stop')
         logs = self.adb('logcat', '-d', '-s', 'MotionFG:I').decode('utf-8', 'replace')
