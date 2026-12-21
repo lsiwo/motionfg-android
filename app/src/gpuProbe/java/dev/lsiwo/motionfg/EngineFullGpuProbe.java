@@ -61,6 +61,76 @@ final class EngineFullGpuProbe {
         java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
         digest.update(view);return digest.digest();
     }
+    private static int cutCode(int source, int x, int y) {
+        if(source==0)return 116+((x/9+2*(y/7))%6);
+        return 128+((2*(x/13)+(y/11))%6);
+    }
+
+    private static void uploadCutFixture(int texture,int source,int w,int h,ByteBuffer bytes) {
+        bytes.clear();
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++) {
+            byte code=(byte)cutCode(source,x,y);
+            bytes.put(code).put(code).put(code).put((byte)255);
+        }
+        bytes.flip();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D,texture);
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,bytes);
+        check("Full GPU cut fixture upload");
+    }
+
+    /** Observation, not a release cutoff. The supplied endpoints give no ground
+     * truth about the instant of the hidden edit, but neither demands a blend. */
+    private static String cutEvidence(GlContext context,EngineGpuFramePipeline pipeline,
+            EngineQualityPolicy.Settings quality,int[] textures,int fbo,int copy,int w,int h,
+            ByteBuffer bytes,GlTextureState textureState,GlFramebufferState framebufferState,
+            GlProgramState programState) throws Exception {
+        uploadCutFixture(textures[0],0,w,h,bytes);
+        uploadCutFixture(textures[1],0,w,h,bytes);
+        StringBuilder report=new StringBuilder();
+        for(int trial=0;trial<2;trial++){
+            if(trial==1)uploadCutFixture(textures[1],1,w,h,bytes);
+            textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
+            long now=System.nanoTime(),first=10L+2L*trial;
+            EngineGpuFramePipeline.Result midpoint=pipeline.buildRealtime(now,now+2_000_000_000L,
+                    now,2_000_000_000L,1_000_000L,1_000_000L,textures[0],textures[1],first,first+1,
+                    quality,.5f);
+            require(midpoint.syntheticOutputReady()&&!midpoint.pairAnalysisReused(),
+                    "Cut diagnostic requires a fresh pipeline result");
+            completed(context);
+            copyHash(midpoint.outputTexture(),fbo,copy,w,h,bytes);
+            int compared=0,neither=0,older=0,newer=0;
+            for(int y=16;y<h-16;y++)for(int x=16;x<w-16;x++){
+                int i=4*(y*w+x),a=cutCode(0,x,y),b=cutCode(trial,x,y);
+                boolean matchA=true,matchB=true;
+                require((bytes.get(i+3)&255)==255,"Cut diagnostic alpha differs");
+                for(int c=0;c<3;c++){
+                    int code=bytes.get(i+c)&255;
+                    matchA&=Math.abs(code-a)<=1;
+                    matchB&=Math.abs(code-b)<=1;
+                }
+                if(matchA)older++;
+                else if(matchB)newer++;
+                else neither++;
+                if(trial==1){
+                    int fakeBlend=(a+b)/2;
+                    require(Math.abs(fakeBlend-a)>1&&Math.abs(fakeBlend-b)>1,
+                            "Cut diagnostic failed to separate endpoints from a blend");
+                }
+                compared++;
+            }
+            require(compared>0,"Empty cut diagnostic ROI");
+            if(trial==0)require(older==compared,"No-cut identical-frame control changed pixels");
+            report.append("\nMOTIONFG_LOW_CONTRAST_CUT: fixture=")
+                    .append(trial==0?"IDENTICAL_CONTROL":"HARD_CUT")
+                    .append(" roi_pixels=").append(compared).append(" older=").append(older)
+                    .append(" newer=").append(newer).append(" neither=").append(neither)
+                    .append(" scope=offscreen-only");
+        }
+        return report.toString();
+    }
+
     private static int hexDigit(int value) {
         if(value>='0'&&value<='9')return value-'0';
         if(value>='a'&&value<='f')return value-'a'+10;
@@ -438,11 +508,17 @@ final class EngineFullGpuProbe {
                         "SR history still admitted after reset");
                 srReset="PASS";
             }
+            String cut="";
+            if(w==640&&h==360){
+                stage.accept("low_contrast_cut_diagnostic");
+                cut=cutEvidence(context,pipeline,quality,textures,fbo[0],copy,w,h,bytes,
+                        textureState,framebufferState,programState);
+            }
             // No quality threshold: report error relative to known translated midpoint and nearest input.
             textureState.invalidateAll();framebufferState.invalidateAll();programState.invalidateAll();
             return prefix+memory+" warmups="+warm+" status=OUTPUT_VERIFIED midpoint_mae="+(double)error/count
                     +" nearest_mae="+(double)nearest/count+" "+timing+preparedBudget
-                    +"\nMOTIONFG_SR_MOTION_IDENTITY: size="+w+"x"+h+" identity=PASS reset="+srReset+" scope=offscreen-only";
+                    +"\nMOTIONFG_SR_MOTION_IDENTITY: size="+w+"x"+h+" identity=PASS reset="+srReset+" scope=offscreen-only"+cut;
         }
         // All caller-owned GL names/programs are reclaimed with this dedicated context.
     }

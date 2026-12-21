@@ -320,6 +320,37 @@ def sr_evidence_self_test():
     return 3, len(bad)
 
 
+CUT_ROI = (640-32)*(360-32)
+CUT_PREFIX = 'MOTIONFG_LOW_CONTRAST_CUT:'
+CUT_ROW = re.compile(CUT_PREFIX +
+    r' fixture=(IDENTICAL_CONTROL|HARD_CUT) roi_pixels=(\d+) older=(\d+) newer=(\d+) neither=(\d+) scope=offscreen-only')
+
+
+def cut_fixture():
+    return [f'{CUT_PREFIX} fixture=IDENTICAL_CONTROL roi_pixels={CUT_ROI} older={CUT_ROI} newer=0 neither=0 scope=offscreen-only',
+            f'{CUT_PREFIX} fixture=HARD_CUT roi_pixels={CUT_ROI} older=0 newer={CUT_ROI-125} neither=125 scope=offscreen-only']
+
+
+def cut_evidence(lines):
+    rows = {}
+    for line in lines:
+        if not line.startswith(CUT_PREFIX):
+            continue
+        match = CUT_ROW.fullmatch(line)
+        if not match:
+            raise ValueError('Malformed low-contrast cut observation')
+        kind, *counts = match.groups()
+        total, older, newer, neither = map(int, counts)
+        if kind in rows or total != CUT_ROI or older+newer+neither != total:
+            raise ValueError('Contradictory low-contrast cut observation')
+        if kind == 'IDENTICAL_CONTROL' and older != total:
+            raise ValueError('Identical frame control was changed')
+        rows[kind] = dict(roi_pixels=total, older=older, newer=newer, neither=neither)
+    if set(rows) != {'IDENTICAL_CONTROL','HARD_CUT'}:
+        raise ValueError('Missing low-contrast cut observation')
+    return dict(rows=rows, scope='offscreen-only', release_qualified=False)
+
+
 def evaluate(output, profile):
     if profile not in ('native', 'performance'):
         raise ValueError('Unknown profile')
@@ -379,7 +410,7 @@ def evaluate(output, profile):
     if set(rows) != set(SIZES):
         raise ValueError('Missing resolution')
     ordered = [rows[size] for size in SIZES]
-    return dict(schema=15, sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), local_history_mask_gpu=local_history_mask_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
+    return dict(schema=16, low_contrast_cut=cut_evidence(lines), sr_motion_identity=sr_identity_evidence(lines), production_flow_sr=production_flow_sr_evidence(lines), local_history_mask_gpu=local_history_mask_evidence(lines), exact_spatial_cost=exact_spatial_cost_evidence(lines), rolling_sr_gpu=rolling_sr_evidence(lines), integrated_sr_gpu=integrated_sr_evidence(lines), gpu_flow_temporal=gpu_flow_temporal_evidence(lines), estimated_temporal_gpu=estimated_temporal_evidence(lines), temporal_gpu=temporal_gpu_evidence(lines), spatial_cost=spatial_cost_evidence(lines), spatial_gpu=dict(cases=9,rgb_channels=4437,max_code_error=int(sm.group(1)),split_max_code_error=int(sm.group(2)),split_vs_original=int(sm.group(3)),block_max_code_error=int(sm.group(4)),block_vs_original=int(sm.group(5)),block_vs_split=int(sm.group(6)),compact_max_code_error=int(sm.group(7)),compact_vs_block=int(sm.group(8)),scope='offscreen-only',realtime_qualified=False), prepared_budget=rows['640x360']['prepared_budget'], scope='offscreen-only-single-sample-per-budget', profile=profile,
                 status='OUTPUT_COVERAGE_ONLY', quality_improves_nearest_all=all(r['improves_nearest'] for r in ordered),
                 observed_budget_fit_counts={str(b):sum(r['samples'][i]['within_budget'] for r in ordered) for i,b in enumerate(BUDGETS)},
                 rows=ordered, release_qualified=False)
@@ -389,9 +420,19 @@ def self_test():
     samples = ''.join(f' budget_ns={b},admitted=true,reason=READY,estimate_ns=1000000,submit_to_observed_fence_ns=2000000,within_budget=true' for b in BUDGETS)
     rows = [f'{PREFIX} size={s} profile=performance estimated_texture_bytes={22*int(s.split("x")[0])*int(s.split("x")[1])} tile=32 levels=3 warmups=8 status=OUTPUT_VERIFIED midpoint_mae=2.0 nearest_mae=10.0 '+samples for s in SIZES]
     rows[0] += ' prepared_budget=PARITY_VERIFIED,estimate_ns=1000000,observed_fence_ns=2000000'
-    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture())
+    good = '\n'.join(rows+['MOTIONFG_SPATIAL_GPU: cases=9 rgb_channels=4437 max_code_error=1 split_max_code_error=1 split_vs_original=1 block_max_code_error=1 block_vs_original=1 block_vs_split=1 compact_max_code_error=1 compact_vs_block=1 scope=offscreen-only',PREFIX+' groups=3 verified_outputs=3 scope=offscreen-only','INSTRUMENTATION_CODE: -1']+spatial_cost_fixture()+exact_spatial_cost_fixture()+[TEMPORAL_FIXTURE,ESTIMATED_TEMPORAL_FIXTURE,GPU_FLOW_TEMPORAL_FIXTURE,INTEGRATED_SR_FIXTURE,ROLLING_SR_FIXTURE]+sr_evidence_fixture()+local_history_mask_fixture()+cut_fixture())
     sr_evidence_self_test()
     result=evaluate(good,'performance')
+    assert result['low_contrast_cut']['rows']['HARD_CUT']['neither'] == 125
+    c0,c1=cut_fixture()
+    for invalid in ([c0],[c0,c1,c0],[c0,c1.replace('neither=125','neither=126')],
+                    [c0.replace(f'older={CUT_ROI} newer=0', f'older={CUT_ROI-1} newer=1'),c1]):
+        try:
+            cut_evidence(invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Invalid cut evidence accepted')
     assert result['local_history_mask_gpu']['rows'][0]['accepted_tiles'] > 0
     assert result['local_history_mask_gpu']['rows'][2]['accepted_tiles'] == 0
     local_rows=local_history_mask_fixture()
