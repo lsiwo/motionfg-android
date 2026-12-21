@@ -1,7 +1,8 @@
-"""MediaProjection consent denial/retry smoke on the dedicated API 34 CI AVD."""
+"""MediaProjection consent and lifecycle smoke on the dedicated API 34 CI AVD."""
 import argparse
 import base64
 import binascii
+import hashlib
 import re
 import subprocess
 import time
@@ -17,6 +18,12 @@ NOTIFICATION_PERMISSION = 'android.permission.POST_NOTIFICATIONS'
 ACCESS_LABEL = 'Motion FG overlay'
 SELECT_LABEL = 'Select game'
 PROBE = 'dev.lsiwo.motionfg.qauiprobe/.HierarchyInstrumentation'
+PROJECTION_DIALOG = re.compile(r'(?:mResumedActivity|topResumedActivity)[^\n]*com\.android\.systemui/[^\n]*MediaProjectionPermissionActivity')
+ENTIRE_SCREEN = ('Entire screen', 'Share entire screen')
+WHOLE_SCREEN_CHOOSER = ('A single app', 'Single app', 'Share a single app') + ENTIRE_SCREEN
+START_CAPTURE = ('Start now', 'Start', 'Share', 'Share screen')
+CAPTURE_SERVICE = re.compile(r'ServiceRecord[^\n]*CaptureService')
+CAPTURE_DISPLAY = re.compile(r'DisplayDeviceInfo\{"Motion FG": uniqueId="virtual:' + re.escape(PACKAGE) + r'(?:[:,"]|$)')
 
 
 def snapshot_result(result):
@@ -158,9 +165,38 @@ class ConsentProbe(Probe):
         if PACKAGE not in packages or SETTINGS in packages or PERMISSION in packages:
             raise RuntimeError(f'Back did not return to the alpha launcher: {sorted(packages)!r}')
 
+    def capture_state(self, record=None):
+        services = self.shell('dumpsys', 'activity', 'services', PACKAGE)
+        projection = self.shell('dumpsys', 'media_projection')
+        display = self.shell('dumpsys', 'display')
+        if not services or not projection or not display:
+            raise RuntimeError('Incomplete Android capture diagnostics')
+        state = (bool(CAPTURE_SERVICE.search(services)), PACKAGE in projection,
+                 bool(CAPTURE_DISPLAY.search(display)))
+        if record:
+            (self.out / (record + '.txt')).write_text(
+                f'service={state[0]} projection={state[1]} virtual_display={state[2]}\n'
+                f'--- media_projection ---\n{projection}\n'
+                f'--- matching display records ---\n'
+                + '\n'.join(line for line in display.splitlines() if CAPTURE_DISPLAY.search(line)),
+                encoding='utf-8')
+        return state
+
+    def wait_capture_state(self, active, phase):
+        last = None
+        until = time.monotonic() + 35
+        while time.monotonic() < until:
+            last = self.capture_state()
+            if last == (active, active, active):
+                if self.capture_state(phase) == last:
+                    return
+            time.sleep(.5)
+        self.capture_state(phase)
+        raise RuntimeError(f'{phase}: expected capture fields all {active}, last={last}')
+
     def assert_idle(self):
         services = self.shell('dumpsys', 'activity', 'services', PACKAGE)
-        if re.search(r'ServiceRecord[^\n]*CaptureService', services):
+        if CAPTURE_SERVICE.search(services):
             raise RuntimeError('CaptureService exists after denying consent')
         if PACKAGE in self.shell('dumpsys', 'media_projection'):
             raise RuntimeError('Projection exists after denying consent')
@@ -171,7 +207,7 @@ class ConsentProbe(Probe):
         # unrelated notification prompt. Never grant MediaProjection consent.
         self.shell('pm', 'grant', PACKAGE, NOTIFICATION_PERMISSION)
 
-    def test_denial(self, apk, return_method):
+    def prepare_capture(self, apk, return_method):
         if self.adb('emu', 'avd', 'name').decode().splitlines() != [AVD, 'OK']:
             raise RuntimeError('Not the dedicated CI AVD')
         if self.shell('getprop', 'ro.kernel.qemu') != '1' or self.shell('getprop', 'ro.build.version.sdk') != '34':
@@ -182,6 +218,8 @@ class ConsentProbe(Probe):
         if self.shell('pm', 'path', PACKAGE, check=False).startswith('package:'):
             if self.adb('uninstall', PACKAGE).decode().strip() != 'Success':
                 raise RuntimeError('Could not reset the disposable alpha app')
+        (self.out / 'apk-sha256.txt').write_text(
+            hashlib.sha256(apk.read_bytes()).hexdigest() + '\n', encoding='ascii')
         self.install_consent_fixture(apk)
         self.shell('wm', 'user-rotation', 'lock', '0')
         self.shell('settings', 'put', 'system', 'font_scale', '1.0')
@@ -213,6 +251,9 @@ class ConsentProbe(Probe):
                                f'overlayConnectionSeen={bool(connections)}, '
                                f'connectedInLauncherProcess={pid in connections}, alphaCrashLogged={crashed}') from None
         self.assert_idle()
+
+    def test_denial(self, apk, return_method):
+        self.prepare_capture(apk, return_method)
         for attempt in (1, 2):
             self.tap(SELECT_LABEL)
             self.click_system(SYSUI, ('Cancel', 'Don’t allow', "Don't allow"),
@@ -223,6 +264,55 @@ class ConsentProbe(Probe):
             # after denial instead of reusing any projection token.
             print(f'CAPTURE_CONSENT_DENIED_IDLE attempt={attempt}', flush=True)
         print('ALPHA_API34_CAPTURE_CONSENT_DENIAL_PASS 2 attempts', flush=True)
+
+
+    def wait_projection_dialog(self):
+        until = time.monotonic() + 25
+        while time.monotonic() < until:
+            activities = self.shell('dumpsys', 'activity', 'activities')
+            if PROJECTION_DIALOG.search(activities):
+                return
+            time.sleep(.4)
+        raise RuntimeError('Android MediaProjection permission activity is not in the foreground')
+
+    def allow_test_projection(self):
+        # Called only by the dedicated consent lifecycle on a wiped CI emulator.
+        # When Android offers partial/full sharing, explicitly select the screen
+        # of that emulator (no connected device, signed-in account, or user data).
+        self.wait_projection_dialog()
+        root, raw = self.dump()
+        (self.out / 'permission-before-approval.xml').write_bytes(raw)
+        if not any(n.get('package') == SYSUI and 'motion fg' in
+                   ' '.join((n.get('text', ''), n.get('content-desc', ''))).casefold()
+                   for n in root.iter('node')):
+            raise RuntimeError('Consent dialog does not identify Motion FG')
+        if find_click(root, SYSUI, WHOLE_SCREEN_CHOOSER,
+                      ('com.android.systemui:id/screen_share_mode_spinner',)):
+            self.click_system(SYSUI, WHOLE_SCREEN_CHOOSER,
+                              ('com.android.systemui:id/screen_share_mode_spinner',))
+            self.click_system(SYSUI, ENTIRE_SCREEN)
+        self.wait_projection_dialog()
+        # Match the visible affirmative label, not generic button coordinates
+        # or an Android notification permission dialog.
+        self.click_system(SYSUI, START_CAPTURE)
+
+    def test_lifecycle(self, apk, return_method):
+        self.prepare_capture(apk, return_method)
+        self.tap(SELECT_LABEL)
+        self.allow_test_projection()
+        self.wait_capture_state(True, 'projection-active')
+        print('CAPTURE_QA_ACTIVE_FRAMEWORK_PROJECTION_AND_VIRTUAL_DISPLAY', flush=True)
+        self.start_launcher()
+        self.tap('Stop processing')
+        self.wait_capture_state(False, 'projection-stopped')
+        self.wait((), (SELECT_LABEL,))
+        self.tap(SELECT_LABEL)
+        self.wait_projection_dialog()
+        self.click_system(SYSUI, ('Cancel', 'Don’t allow', "Don't allow"),
+                          ('android:id/button2',))
+        self.wait((), (SELECT_LABEL,))
+        self.wait_capture_state(False, 'fresh-consent-denied')
+        print('ALPHA_API34_CAPTURE_START_STOP_AND_FRESH_CONSENT_PASS', flush=True)
 
 
 def self_test():
@@ -295,6 +385,13 @@ def self_test():
         assert not unexpected.commands
     else:
         raise AssertionError('Back must not dismiss a permission dialog')
+    assert PROJECTION_DIALOG.search(
+        '  mResumedActivity: ActivityRecord{42 u0 com.android.systemui/.mediaprojection.permission.MediaProjectionPermissionActivity t5}')
+    assert not PROJECTION_DIALOG.search(
+        '  mResumedActivity: ActivityRecord{42 u0 com.google.android.permissioncontroller/.GrantPermissionsActivity t5}')
+    assert CAPTURE_DISPLAY.search('  DisplayDeviceInfo{"Motion FG": uniqueId="virtual:dev.lsiwo.motionfg.alpha"}')
+    assert not CAPTURE_DISPLAY.search('  displayName=Motion FG')
+    assert not CAPTURE_DISPLAY.search('  DisplayDeviceInfo{"Motion FG fixture": uniqueId="local:0"}')
     print('CAPTURE_CONSENT_TEST_HELPERS_PASS')
 
 
@@ -304,6 +401,7 @@ if __name__ == '__main__':
     mode.add_argument('--self-test', action='store_true')
     mode.add_argument('--ci-emulator', action='store_true')
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--scenario', choices=('denial', 'lifecycle'), default='denial')
     parser.add_argument('--apk', type=Path)
     parser.add_argument('--return-method', choices=('back', 'relaunch'), default='relaunch')
     args = parser.parse_args()
@@ -313,4 +411,12 @@ if __name__ == '__main__':
         parser.error('--ci-emulator requires --out and --apk')
     else:
         args.out.mkdir(parents=True, exist_ok=False)
-        ConsentProbe(args.out).test_denial(args.apk, args.return_method)
+        probe = ConsentProbe(args.out)
+        if args.scenario == 'lifecycle':
+            try:
+                probe.test_lifecycle(args.apk, args.return_method)
+            except (RuntimeError, subprocess.SubprocessError, ET.ParseError):
+                probe.snapshot_overlay('lifecycle-failure')
+                raise
+        else:
+            probe.test_denial(args.apk, args.return_method)

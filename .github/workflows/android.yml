@@ -668,7 +668,7 @@ jobs:
           retention-days: 14
 
   capture-consent-emulator-smoke:
-    # The verified Alpha must stay idle after denial and request consent again.
+    # Each case gets the exact same Alpha APK on a separate wiped AVD.
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -680,7 +680,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        return_method: [back, relaunch]
+        include:
+          - case: back
+            scenario: denial
+            return_method: back
+          - case: relaunch
+            scenario: denial
+            return_method: relaunch
+          - case: lifecycle
+            scenario: lifecycle
+            return_method: relaunch
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -710,9 +719,10 @@ jobs:
           sudo chmod a+rw /dev/kvm
           bash tools/install-emulator-sdk.sh out/consent-sdk-install
           echo no | avdmanager create avd --name motionfg-ci --package "system-images;android-34;google_apis;x86_64"
-      - name: Verify projection denial and retry on a clean Android 14
+      - name: Verify projection consent on a clean Android 14
         shell: bash
         env:
+          SCENARIO: ${{ matrix.scenario }}
           RETURN_METHOD: ${{ matrix.return_method }}
         run: |
           set -euo pipefail
@@ -734,12 +744,12 @@ jobs:
           adb -s emulator-5554 install -t out/motionfg-ci-ui-probe.apk
           python3 tools/motionfg_capture_consent_smoke.py --ci-emulator \
             --apk out/consent-apk/MotionFG-2.0.0-alpha.1-debug.apk \
-            --return-method "$RETURN_METHOD" --out out/consent-ui
+            --scenario "$SCENARIO" --return-method "$RETURN_METHOD" --out out/consent-ui
       - name: Upload consent UI evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MotionFG-consent-emulator-${{ matrix.return_method }}
+          name: MotionFG-consent-emulator-${{ matrix.case }}
           path: |
             out/consent-ui
             out/consent-emulator.log
